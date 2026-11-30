@@ -1,5 +1,11 @@
 # VRT-014 — LiveKit native feasibility spike
 
+> **Historical checkpoint:** This native feasibility work is preserved in Git at
+> `archive/mobile-pre-web-first-2026-11-30` (`b6cebc71bca4b56803c0cc312c4086a5b73b9eee`). The
+> active working tree is web-first; use the [restoration runbook](../mobile-restore/RESTORATION_RUNBOOK.md)
+> to resume it after web MVP acceptance. This document records spike evidence, not current native
+> build availability.
+
 **Status:** Source integration and Metro Android manifest/bundle serving verified. Device runtime diagnosis is blocked because no Android device is attached to this audit environment.  
 **Decision:** Conditional GO for both Android and iOS; no media interoperability claim is made yet.
 

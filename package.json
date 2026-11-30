@@ -13,7 +13,8 @@
     "design/tokens"
   ],
   "scripts": {
-    "dev": "turbo run dev",
+    "dev": "bun run dev:web",
+    "dev:web": "turbo run dev --filter=@vaartiva/web",
     "build": "turbo run build",
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",

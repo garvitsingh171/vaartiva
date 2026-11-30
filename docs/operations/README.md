@@ -1,12 +1,20 @@
 # VRT-009 — Nonfunctional SLOs and Cost Budgets
 
+> **Delivery update (2026-11-30):** Development is web-first until the 2027-01-05 web MVP
+> acceptance target. Native development resumes after that gate. See
+> [ADR-0001](../architecture/adr/ADR-0001-web-first-native-deferral.md) and the
+> [web-first local workflow](./web-first-development.md).
+
 **Status:** Proposed design baseline (not measured, not production commitments)  
 **Owner:** Engineering / project maintainer (specific accountable person TBD)  
 **Reviewed:** 2026-11-21; re-review before beta and whenever vendor prices or architecture change.
 
 ## Purpose
 
-Vaartiva is an AI-native meeting and collaboration product: Next.js web; Expo React Native mobile; Express TypeScript business API; FastAPI Python AI workers; LiveKit media; PostgreSQL and pgvector. This folder defines what a *controlled MVP beta* should achieve, how to measure it, and how to avoid unplanned infrastructure spending.
+Vaartiva is an AI-native meeting and collaboration product. The current active app is Next.js web;
+native Expo, Express TypeScript API, and FastAPI Python AI workers are future workspaces. LiveKit,
+PostgreSQL, and pgvector remain target platform components. This folder defines what a *controlled
+MVP beta* should achieve, how to measure it, and how to avoid unplanned infrastructure spending.
 
 ## Documents
 
@@ -18,6 +26,7 @@ Vaartiva is an AI-native meeting and collaboration product: Next.js web; Expo Re
 | [cost-budgets.md](./cost-budgets.md) | Proposed spending ceilings, cost ownership, billing checks |
 | [usage-cost-model.md](./usage-cost-model.md) | Capacity scenarios, variable-cost formulas, guardrails |
 | [release-gates-and-validation.md](./release-gates-and-validation.md) | Performance testing, evidence, release gates, open decisions |
+| [web-first-development.md](./web-first-development.md) | Web-only commands and safe, optional process inspection |
 
 ## Required distinction
 

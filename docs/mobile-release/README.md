@@ -1,5 +1,9 @@
 # VRT-007 — Mobile Release Readiness Plan
 
+> **Deferred:** Native delivery is paused until web MVP acceptance. This document remains historical
+> planning material; do not start Expo/EAS builds as part of routine development. Reactivate from the
+> [mobile restoration runbook](../mobile-restore/RESTORATION_RUNBOOK.md) after the stage gate.
+
 **Status:** Proposed / documentation only  
 **Last reviewed:** 2026-11-20  
 **Scope:** Vaartiva Expo React Native applications for Android and iOS  

@@ -4,6 +4,12 @@
 > **Status:** Proposed target behavior; no tests executed or exceptions approved.  
 > **Accountable owner:** Cross-platform QA Lead (role assignment pending)
 
+> **Sequencing update (2026-11-30):** This remains the target parity contract for the eventual web,
+> Android, and iOS clients. Current implementation is web-first; native work resumes after the
+> 2027-01-05 web MVP acceptance target. A cross-platform demo is targeted for 2027-01-20. See
+> [ADR-0001](./architecture/adr/ADR-0001-web-first-native-deferral.md). No parity test is implied
+> passed by this schedule change.
+
 ## 1. Parity policy
 
 One product, three real clients: a responsive **web app**, a **native Android app**, and a **native iOS app**. All share the same backend permission and domain contracts. Visual layout may differ; user-critical jobs and privacy rules cannot silently differ.

@@ -4,6 +4,12 @@
 > **Status:** **PROPOSED — requires Product Owner and Security/Privacy sign-off.** This document is not evidence that a product exists or is approved for launch.  
 > **Decision owner:** Product Owner / repository maintainer · **Security reviewer:** Security & Privacy Lead (assignment pending)
 
+> **Strategy update (2026-11-30):** The delivery sequence and native timing below are superseded by
+> [ADR-0001](./architecture/adr/ADR-0001-web-first-native-deferral.md). Web MVP acceptance is targeted
+> for 2027-01-05; a cross-platform demonstration is targeted for 2027-01-20 after web acceptance;
+> broader production release remains targeted for 2027-02-24. This historical contract remains useful
+> for product scope and security constraints, but does not mean native store release is due by Jan 20.
+
 ## 1. Purpose and precedence
 
 This contract defines the **intended first public flagship release** of Vaartiva. It turns [VRT-001's PRD](./PRD.md), [audience map](./AUDIENCE_MAP.md) and [feature registry](./FEATURE_VALUE_MATRIX.md) into testable launch boundaries. It does **not** assert that any feature has been implemented, validated, or released.

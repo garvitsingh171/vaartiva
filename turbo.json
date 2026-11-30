@@ -19,6 +19,7 @@
       "outputs": []
     },
     "test": {
+      "dependsOn": ["^test"],
       "outputs": ["coverage/**"]
     },
     "clean": {

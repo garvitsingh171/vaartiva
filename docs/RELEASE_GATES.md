@@ -4,6 +4,12 @@
 > **Status:** Proposed acceptance gates; **none passed or signed**.  
 > **Gate authority:** Product Owner (release decision), Security & Privacy Lead (safety sign-off), Cross-platform QA Lead (test evidence)
 
+> **Strategy update (2026-11-30):** Delivery is now staged under
+> [ADR-0001](./architecture/adr/ADR-0001-web-first-native-deferral.md): web MVP acceptance target
+> 2027-01-05; web/native demonstration target 2027-01-20 after web acceptance; broader production
+> release target 2027-02-24. These are targets, not passed gates. The three-platform public-release
+> criteria in this historical plan remain applicable to a later public release, not the Jan 20 demo.
+
 ## 1. Release rule
 
 **There is no public launch until all G0–G6 gates pass** with linked evidence, explicit reviewer approvals and a confirmed coordinated rollout of the web production app, Google Play production Android app and Apple App Store production iOS app. Staging, beta, private testing, submitted builds and app-store review approval **without production download availability** do not meet the public-release contract.
@@ -16,7 +22,7 @@ Gates reflect the [Scope Contract](./MVP_SCOPE_CONTRACT.md) and [Platform Parity
 - **Evidence:** test report/run ID, build version/commit SHA, device/OS matrix, named reviewer, observed result, relevant artifact URL, issue IDs and decision timestamp.
 - **Proposed evidence location:** `docs/evidence/G0/` ... `docs/evidence/G6/` or linked CI/device-test artifacts. Do not commit secrets, real transcripts, customer data or app-store credentials.
 - **Approval:** a checkbox is not evidence. Gate pass requires Product Owner and relevant security/QA role acknowledgement. All role assignments currently pending.
-- **Timing:** No fixed launch date is promised; approval and platform readiness take precedence over an aspirational schedule.
+- **Timing:** The dated targets in ADR-0001 are planning milestones; Product Owner, privacy/security approval, and platform readiness still take precedence over any target date.
 
 ## 3. Gate definitions
 

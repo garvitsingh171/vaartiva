@@ -1,6 +1,7 @@
 # Vaartiva Architecture
 
-Vaartiva is an AI-native meeting and collaboration platform supporting web, Android, and iOS clients.
+Vaartiva is an AI-native meeting and collaboration platform. The active delivery stage is web-first;
+native Android and iOS clients remain part of the target architecture but are temporarily deferred.
 
 This directory documents the intended architecture, security boundaries, component responsibilities, and critical workflows.
 
@@ -17,7 +18,7 @@ This directory documents the intended architecture, security boundaries, compone
 | Layer | Technology |
 |---|---|
 | Web | Next.js |
-| Mobile | Expo React Native |
+| Mobile | Expo React Native (deferred; recoverable from the archive branch) |
 | Business backend | Express.js + TypeScript |
 | AI processing | FastAPI + Python |
 | Media | LiveKit |
@@ -42,6 +43,9 @@ This directory documents the intended architecture, security boundaries, compone
 ## Implementation Status
 
 These documents describe the target architecture, not a claim that all services have been implemented.
+
+The web-first staging decision and native reactivation criteria are recorded in
+[ADR-0001](./adr/ADR-0001-web-first-native-deferral.md).
 
 Infrastructure choices such as durable job dispatch, recording storage, retention schedules, and external model providers must be finalized in their respective implementation PRs.
 

@@ -14,7 +14,19 @@ Vaartiva aims to solve this problem by integrating a visible AI participant dire
 
 The AI participant can understand authorized meeting context, respond to questions, retrieve relevant information, identify decisions, and propose meaningful actions with human approval.
 
-**Project Status:** Planning & Active Development
+**Project Status:** Web-first MVP foundation; native development is temporarily deferred.
+
+## Delivery strategy
+
+Development proceeds in stages. Stage 1 is the web MVP and shared backend, with acceptance targeted
+for **January 5, 2027**. Stage 2 resumes Android and iOS work after web MVP acceptance, targeting a
+cross-platform demonstration by **January 20, 2027**. The broader production release target remains
+**February 24, 2027**. These are planning targets, not evidence that a milestone has passed.
+
+The active client is `apps/web`. The Expo application and its native LiveKit spike are preserved in
+the local Git recovery branch `archive/mobile-pre-web-first-2026-11-30` at commit
+`b6cebc71bca4b56803c0cc312c4086a5b73b9eee`. See the [architecture decision record](./docs/architecture/adr/ADR-0001-web-first-native-deferral.md)
+and [native restoration runbook](./docs/mobile-restore/RESTORATION_RUNBOOK.md).
 
 ## The Problem
 
@@ -42,7 +54,7 @@ The system is designed around human control, secure information access, and veri
 - Secure meeting rooms and invitation links
 - Screen sharing and in-meeting chat
 - Participant and meeting controls
-- Cross-platform web, Android, and iOS applications
+- Responsive web now; Android and iOS follow after web MVP acceptance
 
 ### AI Meeting Participant
 - Visible AI participation within meetings
@@ -77,7 +89,7 @@ The system is designed around human control, secure information access, and veri
 | Layer | Technologies |
 |---|---|
 | Web | Next.js App Router, React, TypeScript |
-| Mobile | React Native, Expo Router, NativeWind |
+| Mobile (deferred) | React Native, Expo Router, NativeWind; recoverable from Git checkpoint |
 | Backend | Node.js, Express, TypeScript |
 | AI Services | Python, FastAPI |
 | AI Orchestration | LangGraph |
@@ -126,13 +138,14 @@ To build an intelligent collaboration platform where meetings do more than conne
 
 Vaartiva uses Bun workspaces to install and link JavaScript and TypeScript packages from one root
 manifest and lockfile. Turborepo runs workspace scripts as a dependency-aware task graph and caches
-deterministic tasks locally. Bun handles JavaScript dependency management; it does not replace
-Node.js requirements for frameworks and native tooling, or uv for Python services.
+deterministic tasks locally. Bun handles JavaScript dependency management; Next.js uses Node.js at
+runtime, and future Python services will use uv. The active web workflow has no Expo, Android,
+Gradle, emulator, CocoaPods, or Xcode requirement.
 
 ### Technology stack
 
 - Web: Next.js App Router and TypeScript (foundation initialized in VRT-012).
-- Mobile: Expo React Native, Expo Router, and NativeWind (Android and iOS foundation initialized in VRT-013).
+- Mobile: temporarily deferred; prior Expo/LiveKit native work is recoverable from the local archive branch.
 - Business API: Express and TypeScript (reserved; application not initialized).
 - AI service: FastAPI and Python, managed independently with uv (reserved; service not initialized).
 - Shared TypeScript presets: `@vaartiva/typescript-config`.
@@ -143,14 +156,13 @@ Node.js requirements for frameworks and native tooling, or uv for Python service
 
 ```text
 apps/web/                Next.js App Router application (VRT-012)
-apps/mobile/             Expo Router Android and iOS application (VRT-013)
 apps/api/                Future Express business API
 services/ai-worker/      Future independent Python AI service
 packages/                Shared TypeScript configuration and future shared packages
 design/tokens/           Canonical design tokens and their workspace manifest
 infra/                   Reserved infrastructure configuration
 docs/                    Product, architecture, security, privacy, and engineering docs
-.github/                 Reserved GitHub workflows and repository templates
+.github/                 Web-only validation workflow and repository automation notes
 package.json             Bun workspace root and repository commands
 bun.lock                 Single JavaScript dependency lockfile
 turbo.json               Turborepo task graph and local cache configuration
@@ -165,9 +177,7 @@ workspace.
 - Bun **1.3.14**, pinned in `packageManager` and `engines` in the root `package.json`. Install Bun
   using the [official installation instructions](https://bun.sh/docs/installation), then verify
   `bun --version` prints `1.3.14`.
-- Node.js **22.13.0 or newer** for the web and mobile toolchains. Expo SDK 57 requires Node 22.13 or
-  newer; the existing Next.js/ESLint toolchain also works on this version. Verify using
-  `node --version`.
+- Node.js **22.13.0 or newer** for the Next.js/ESLint toolchain. Verify using `node --version`.
 - Python and uv will be needed only when `services/ai-worker` is initialized. No Python packages
   are installed or validated by the root JavaScript commands.
 
@@ -185,20 +195,19 @@ bun run check
 Run a task for an initialized workspace using Turbo filters, for example:
 
 ```bash
-bun run dev --filter=@vaartiva/web
-bun run dev --filter=@vaartiva/mobile
-bun run dev --filter=@vaartiva/api
+bun run dev
+bun run dev:web
+bun run lint --filter=@vaartiva/web
+bun run typecheck --filter=@vaartiva/web
+bun run build --filter=@vaartiva/web
 ```
 
-The web and mobile workspaces are initialized. Their filtered dev, build, lint, and typecheck
-commands are available. The mobile app contains a development-only LiveKit native feasibility
-screen; it requires a custom development build, not Expo Go. Android/iOS native and physical-device
-verification is pending; see [`VRT-014`](./docs/spikes/vrt-014-livekit-native-feasibility.md). The
-API remains planned. Root commands delegate to Turbo; typecheck tasks
-exist for the web, mobile, and design-token workspaces. No test task is registered yet. An empty
-Turbo task run is not evidence of a build or test. `format` and
-`format:check` use the root Prettier configuration; `check` runs the implemented formatting and
-typecheck commands.
+Only the web application is an active app workspace. The Express API and FastAPI AI service remain
+planned placeholders and are not bootstrapped by this migration. The root `dev` command delegates to
+`dev:web`, which filters Turbo to `@vaartiva/web`. Root lint,
+typecheck and build commands delegate to Turborepo. There are no test suites yet, so `bun run test`
+does not establish test coverage. `check` runs Prettier verification and implemented TypeScript
+checks.
 
 ### Internal package conventions
 
@@ -228,13 +237,13 @@ Each deployable app or service owns its own `.env.example` when it has establish
 no example files or integration variables are invented before then. Copy an example to a local
 ignored `.env` file only when a workspace documents the variables it needs. Never commit secrets.
 
-Next.js `NEXT_PUBLIC_*` and Expo `EXPO_PUBLIC_*` variables are included in client-visible code or
-bundles and must contain no secrets. Database credentials, LiveKit API secrets, and AI provider keys
-remain server-side. Mobile clients cannot securely hold embedded server credentials. Shared
-packages must not read or expose server secrets. Web and mobile do not connect directly to
-PostgreSQL; the API remains authoritative for business logic and authorization. Python worker code
-is not imported by clients, and private AI knowledge is still subject to source permissions and
-runtime authorization regardless of monorepo location. These boundaries reflect the existing
+Next.js `NEXT_PUBLIC_*` variables are included in client-visible code and must contain no secrets.
+Database credentials, LiveKit API secrets, and AI provider keys remain server-side. Future native
+clients are also untrusted and cannot securely hold embedded server credentials. Shared packages
+must not read or expose server secrets. Web clients do not connect directly to PostgreSQL; the API
+remains authoritative for business logic and authorization. Python worker code is not imported by
+clients, and private AI knowledge remains subject to source permissions and runtime authorization
+regardless of monorepo location. These boundaries reflect the existing
 [trust-boundary documentation](./docs/architecture/trust-boundaries.md).
 
 Turborepo uses strict environment handling. When applications add build-affecting environment
@@ -247,7 +256,7 @@ caching is not enabled; the current cache is local under `.turbo/`.
 Git ignores dependency directories, Turbo and framework caches, build outputs, TypeScript build
 metadata, Python virtual environments and caches, local environment files, common signing keys, and
 OS temporary files. Bun and uv lockfiles are not ignored. `.env.example` and `.env.*.example` files
-remain trackable. Native Android and iOS project directories are not broadly ignored.
+remain trackable. Generated Android/iOS directories are ignored for future mobile reactivation.
 
 If frozen installation fails, first verify that `bun --version` is exactly `1.3.14`, then rerun
 `bun install` after an intentional manifest change and commit the resulting `bun.lock` update. A

@@ -15,6 +15,12 @@
 
 **Roadmap precedence:** This PRD reflects the **18 November 2026 flagship cross-platform master plan**. It supersedes earlier web-first/mobile-later assumptions in the 16 November conceptual blueprint. VRT-002 owns final release scope and acceptance gates; VRT-003 owns detailed cross-platform flows.
 
+> **Sequencing update (2026-11-30):** The later web-first decision in
+> [ADR-0001](./architecture/adr/ADR-0001-web-first-native-deferral.md) supersedes this PRD's
+> implementation sequence, not its cross-platform product vision. Web MVP acceptance is targeted
+> for 2027-01-05; native work resumes after that gate, with a cross-platform demonstration targeted
+> for 2027-01-20. See the ADR and VRT-002 strategy update for current delivery timing.
+
 ## 2. The problem
 
 Small-group meetings transfer information but often fail to preserve trustworthy context and turn decisions into completed work:

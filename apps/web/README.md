@@ -4,6 +4,10 @@ The Vaartiva web client uses Next.js App Router and TypeScript. This workspace c
 a small branded foundation page, root metadata, and route-level error and not-found experiences; it
 does not yet implement authentication, meetings, or calls to the business API.
 
+The repository is following a web-first delivery stage. Responsive mobile-browser layouts remain
+supported. Native Android and iOS development resumes after the web MVP acceptance gate; see the
+[restoration runbook](../../docs/mobile-restore/RESTORATION_RUNBOOK.md).
+
 ## Versions and prerequisites
 
 - Node.js 20.19.0 or newer (Next.js 16 requires Node 20.9+, and ESLint 10 raises the toolchain
