@@ -1,0 +1,30 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { parseEnvironment } from '../src/config/env.js';
+
+test('environment defaults are suitable for local development', () => {
+  assert.deepEqual(parseEnvironment({}), {
+    port: 4000,
+    host: '127.0.0.1',
+    nodeEnv: 'development',
+  });
+});
+
+test('valid environment values allow an explicit public bind address', () => {
+  assert.deepEqual(parseEnvironment({ PORT: '8080', HOST: '0.0.0.0', NODE_ENV: 'production' }), {
+    port: 8080,
+    host: '0.0.0.0',
+    nodeEnv: 'production',
+  });
+});
+
+test('invalid ports are rejected', () => {
+  for (const PORT of ['0', '65536', '1.5', 'four']) {
+    assert.throws(() => parseEnvironment({ PORT }), /PORT must be an integer/);
+  }
+});
+
+test('empty hosts and unsupported environments are rejected', () => {
+  assert.throws(() => parseEnvironment({ HOST: '   ' }), /HOST must not be empty/);
+  assert.throws(() => parseEnvironment({ NODE_ENV: 'staging' }), /NODE_ENV must be/);
+});

@@ -14,7 +14,8 @@ Vaartiva aims to solve this problem by integrating a visible AI participant dire
 
 The AI participant can understand authorized meeting context, respond to questions, retrieve relevant information, identify decisions, and propose meaningful actions with human approval.
 
-**Project Status:** Web-first MVP foundation; native development is temporarily deferred.
+**Project Status:** Web-first MVP foundation with the Express business API initialized; native
+development is temporarily deferred.
 
 ## Delivery strategy
 
@@ -106,7 +107,7 @@ The technology stack may evolve as architecture decisions and feasibility testin
 
 Vaartiva follows a modular monorepo architecture designed to support independent application development and shared contracts.
 
-The platform separates user-facing applications, business APIs, real-time media, AI intelligence, and background processing into clear service boundaries.
+The platform separates user-facing applications, business APIs, real-time media, AI intelligence, and background processing into clear service boundaries. The Express and TypeScript business API foundation now lives in `apps/api`; it currently provides configuration validation, a process-level health endpoint, and sanitized HTTP errors. Authentication, authorization, protected data access, and integrations remain future work.
 
 This approach supports maintainability, independent testing, and future scalability.
 
@@ -146,7 +147,7 @@ Gradle, emulator, CocoaPods, or Xcode requirement.
 
 - Web: Next.js App Router and TypeScript (foundation initialized in VRT-012).
 - Mobile: temporarily deferred; prior Expo/LiveKit native work is recoverable from the local archive branch.
-- Business API: Express and TypeScript (reserved; application not initialized).
+- Business API: Express and TypeScript (foundation initialized in VRT-016; business operations remain future work).
 - AI service: FastAPI and Python, managed independently with uv (reserved; service not initialized).
 - Shared TypeScript presets: `@vaartiva/typescript-config`.
 - Canonical cross-platform tokens: `@vaartiva/design-tokens`, backed by the existing
@@ -156,7 +157,7 @@ Gradle, emulator, CocoaPods, or Xcode requirement.
 
 ```text
 apps/web/                Next.js App Router application (VRT-012)
-apps/api/                Future Express business API
+apps/api/                Express business API foundation (VRT-016)
 services/ai-worker/      Future independent Python AI service
 packages/                Shared TypeScript configuration and future shared packages
 design/tokens/           Canonical design tokens and their workspace manifest
@@ -168,9 +169,8 @@ bun.lock                 Single JavaScript dependency lockfile
 turbo.json               Turborepo task graph and local cache configuration
 ```
 
-The app and service folders are intentionally reserved with short responsibility notes. They have
-no package manifests until they contain real application functionality. Python is not a Bun
-workspace.
+The web and API folders are initialized application workspaces. The AI service remains a reserved
+placeholder; Python is not a Bun workspace.
 
 ### Development prerequisites and setup
 
@@ -197,17 +197,22 @@ Run a task for an initialized workspace using Turbo filters, for example:
 ```bash
 bun run dev
 bun run dev:web
+bun run dev --filter=@vaartiva/api
 bun run lint --filter=@vaartiva/web
 bun run typecheck --filter=@vaartiva/web
 bun run build --filter=@vaartiva/web
+bun run lint --filter=@vaartiva/api
+bun run typecheck --filter=@vaartiva/api
+bun run test --filter=@vaartiva/api
+bun run build --filter=@vaartiva/api
 ```
 
-Only the web application is an active app workspace. The Express API and FastAPI AI service remain
-planned placeholders and are not bootstrapped by this migration. The root `dev` command delegates to
-`dev:web`, which filters Turbo to `@vaartiva/web`. Root lint,
-typecheck and build commands delegate to Turborepo. There are no test suites yet, so `bun run test`
-does not establish test coverage. `check` runs Prettier verification and implemented TypeScript
-checks.
+The web application remains the active client and native development stays deferred. The Express
+API is an initialized workspace with a health endpoint and testable app/server separation; it does
+not yet implement business operations. The FastAPI AI service remains a planned placeholder. Root
+`dev` runs initialized workspace dev tasks through Turbo, and `dev:web` remains available for
+web-only development. Root lint, typecheck, test, and build commands delegate to Turborepo. `check`
+runs Prettier verification and implemented TypeScript checks.
 
 ### Internal package conventions
 
