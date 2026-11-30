@@ -1,0 +1,21 @@
+{
+  "expo": {
+    "name": "Vaartiva",
+    "slug": "vaartiva",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "scheme": "vaartiva",
+    "platforms": ["android", "ios"],
+    "ios": {
+      "bundleIdentifier": "dev.vaartiva.mobile"
+    },
+    "android": {
+      "package": "dev.vaartiva.mobile"
+    },
+    "plugins": ["expo-router"],
+    "experiments": {
+      "autolinkingModuleResolution": true
+    }
+  }
+}

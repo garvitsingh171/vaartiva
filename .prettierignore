@@ -3,6 +3,7 @@ node_modules/
 .git/
 .next/
 **/next-env.d.ts
+**/expo-env.d.ts
 out/
 dist/
 build/

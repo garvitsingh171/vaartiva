@@ -76,8 +76,8 @@ The system is designed around human control, secure information access, and veri
 
 | Layer | Technologies |
 |---|---|
-| Web | Next.js, React, TypeScript |
-| Mobile | React Native, Expo |
+| Web | Next.js App Router, React, TypeScript |
+| Mobile | React Native, Expo Router, NativeWind |
 | Backend | Node.js, Express, TypeScript |
 | AI Services | Python, FastAPI |
 | AI Orchestration | LangGraph |
@@ -131,8 +131,8 @@ Node.js requirements for frameworks and native tooling, or uv for Python service
 
 ### Technology stack
 
-- Web: Next.js App Router and TypeScript (reserved; application not initialized).
-- Mobile: Expo React Native (reserved; application not initialized).
+- Web: Next.js App Router and TypeScript (foundation initialized in VRT-012).
+- Mobile: Expo React Native, Expo Router, and NativeWind (Android and iOS foundation initialized in VRT-013).
 - Business API: Express and TypeScript (reserved; application not initialized).
 - AI service: FastAPI and Python, managed independently with uv (reserved; service not initialized).
 - Shared TypeScript presets: `@vaartiva/typescript-config`.
@@ -143,7 +143,7 @@ Node.js requirements for frameworks and native tooling, or uv for Python service
 
 ```text
 apps/web/                Next.js App Router application (VRT-012)
-apps/mobile/             Future Expo React Native application
+apps/mobile/             Expo Router Android and iOS application (VRT-013)
 apps/api/                Future Express business API
 services/ai-worker/      Future independent Python AI service
 packages/                Shared TypeScript configuration and future shared packages
@@ -165,7 +165,8 @@ workspace.
 - Bun **1.3.14**, pinned in `packageManager` and `engines` in the root `package.json`. Install Bun
   using the [official installation instructions](https://bun.sh/docs/installation), then verify
   `bun --version` prints `1.3.14`.
-- Node.js **20.19.0 or newer** for the web toolchain and planned native JavaScript tooling. Verify using
+- Node.js **22.13.0 or newer** for the web and mobile toolchains. Expo SDK 57 requires Node 22.13 or
+  newer; the existing Next.js/ESLint toolchain also works on this version. Verify using
   `node --version`.
 - Python and uv will be needed only when `services/ai-worker` is initialized. No Python packages
   are installed or validated by the root JavaScript commands.
@@ -189,10 +190,10 @@ bun run dev --filter=@vaartiva/mobile
 bun run dev --filter=@vaartiva/api
 ```
 
-The web workspace is initialized. Its filtered dev, build, lint, and typecheck commands are
-available. Mobile and API commands remain planned because those apps are not initialized. Root
-commands delegate to Turbo; typecheck tasks exist for the web and design-token workspaces. No test
-task is registered yet. An empty Turbo task run is not evidence of a build or test. `format` and
+The web and mobile workspaces are initialized. Their filtered dev, build, lint, and typecheck
+commands are available. The API remains planned. Root commands delegate to Turbo; typecheck tasks
+exist for the web, mobile, and design-token workspaces. No test task is registered yet. An empty
+Turbo task run is not evidence of a build or test. `format` and
 `format:check` use the root Prettier configuration; `check` runs the implemented formatting and
 typecheck commands.
 
