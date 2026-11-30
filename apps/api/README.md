@@ -1,4 +1,112 @@
-# Business API (planned)
+# Vaartiva Business API
 
-Reserved for the Express and TypeScript business API. It is not initialized in VRT-011. The API
-will own authoritative business operations, authorization decisions, and protected data access.
+The business API is the server-side authority for future authentication, authorization, protected
+data access, meeting lifecycle operations, LiveKit token issuance, and approved communication with
+AI services. VRT-016 initializes the Express application and its runtime foundation. It does not
+implement those business features or constitute a fully production-hardened API.
+
+## Structure
+
+```text
+src/config/       Runtime environment parsing and validation
+src/routes/       HTTP routes, currently the process liveness endpoint
+src/middleware/   Not-found and sanitized error responses
+src/app.ts        Side-effect-free Express application factory for tests and runtime
+src/server.ts     Runtime configuration, HTTP listener, and graceful shutdown
+tests/            Node.js test-runner suites using Supertest
+```
+
+`app.ts` configures and returns an Express application without listening on a port or initializing
+external services. `server.ts` is the executable entry point: it validates configuration, creates
+the HTTP listener, reports startup failures, and handles SIGINT/SIGTERM with a bounded shutdown.
+
+## Prerequisites and installation
+
+- Bun 1.3.14, matching the repository's pinned package manager.
+- Node.js 22.13.0 or newer.
+
+From the repository root, install JavaScript dependencies with the shared lockfile:
+
+```bash
+bun install
+```
+
+## Environment
+
+Copy the example to a local, ignored environment file when desired:
+
+```bash
+cp apps/api/.env.example apps/api/.env
+```
+
+| Variable   | Default       | Meaning                                                                 |
+| ---------- | ------------- | ----------------------------------------------------------------------- |
+| `PORT`     | `4000`        | Integer HTTP port from 1 through 65535                                  |
+| `HOST`     | `127.0.0.1`   | Bind address; set to `0.0.0.0` when explicitly required by a deployment |
+| `NODE_ENV` | `development` | `development`, `test`, or `production`                                  |
+
+The development and production scripts use Node's optional environment-file support, so this
+configuration works with both TypeScript development execution and compiled JavaScript. These are
+the only settings required by this foundation; database, media, AI, and authentication secrets are
+not used here.
+
+## Development and production
+
+Run the API through Turborepo from the repository root:
+
+```bash
+bun run dev --filter=@vaartiva/api
+bun run lint --filter=@vaartiva/api
+bun run typecheck --filter=@vaartiva/api
+bun run test --filter=@vaartiva/api
+bun run build --filter=@vaartiva/api
+```
+
+The development script runs Node.js with `tsx` watch mode. The production build emits ESM JavaScript
+to `apps/api/dist`; start it with:
+
+```bash
+bun run start --filter=@vaartiva/api
+```
+
+The compiled entry point runs with Node.js and does not require `tsx` or TypeScript at runtime. For
+production startup from the repository root:
+
+```bash
+cd apps/api
+bun run start
+```
+
+## Health endpoint
+
+`GET /health` is an unauthenticated process-level liveness endpoint. It does not contact a database
+or any other service. A successful response is HTTP 200 with JSON content type:
+
+```json
+{
+  "status": "ok",
+  "service": "vaartiva-api"
+}
+```
+
+Unknown routes return a stable 404 JSON response. Malformed JSON returns 400, oversized JSON
+returns 413, and unexpected errors return a generic 500 response without internal details.
+
+## Verification
+
+The test suite uses Node's built-in test runner and Supertest, and does not need a running API,
+database, Redis, LiveKit, AI credentials, or network services. Run the API checks from the root with
+the filtered commands above. Repository-wide formatting and workspace checks are available as:
+
+```bash
+bun run format:check
+bun run check
+```
+
+## Current limitations
+
+This is an application foundation, not a complete production-hardened API. Authentication,
+authorization, database access, domain operations, LiveKit integration, AI service calls, rate
+limiting, deployment configuration, and production observability are intentionally deferred. The
+API must remain the authoritative boundary for future protected business operations; clients must
+not be treated as trusted sources of identity or permissions.
