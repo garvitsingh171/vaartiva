@@ -1,0 +1,13 @@
+{
+  "extends": ["expo/tsconfig.base", "@vaartiva/typescript-config/base.json"],
+  "compilerOptions": {
+    "strict": true,
+    "paths": {
+      "@/*": ["./src/*"]
+    },
+    "noEmit": true,
+    "resolveJsonModule": true
+  },
+  "include": ["**/*.ts", "**/*.tsx", "nativewind-env.d.ts"],
+  "exclude": ["node_modules", "dist"]
+}

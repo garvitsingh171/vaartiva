@@ -95,6 +95,15 @@ __pycache__/
 *.key
 *.p12
 *.pfx
+*.jks
+*.keystore
+*.mobileprovision
+*.provisionprofile
+android/.gradle/
+android/local.properties
+android/app/build/
+ios/Pods/
+ios/build/
 .DS_Store
 Thumbs.db
 *.swp
