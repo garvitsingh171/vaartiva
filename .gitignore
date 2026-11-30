@@ -104,6 +104,10 @@ android/local.properties
 android/app/build/
 ios/Pods/
 ios/build/
+# CNG native projects and local IDE state are generated per developer/workspace.
+/apps/mobile/android/
+/apps/mobile/ios/
+/.idea/
 .DS_Store
 Thumbs.db
 *.swp

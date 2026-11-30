@@ -8,12 +8,38 @@
     "scheme": "vaartiva",
     "platforms": ["android", "ios"],
     "ios": {
-      "bundleIdentifier": "dev.vaartiva.mobile"
+      "bundleIdentifier": "dev.vaartiva.mobile",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Vaartiva uses the camera only when you enable video in the development LiveKit test room.",
+        "NSMicrophoneUsageDescription": "Vaartiva uses the microphone only when you enable audio in the development LiveKit test room."
+      }
     },
     "android": {
-      "package": "dev.vaartiva.mobile"
+      "package": "dev.vaartiva.mobile",
+      "permissions": ["android.permission.CAMERA", "android.permission.RECORD_AUDIO"]
     },
-    "plugins": ["expo-router"],
+    "plugins": [
+      "expo-router",
+      [
+        "@livekit/react-native-expo-plugin",
+        {
+          "android": {
+            "audioType": "communication",
+            "enableScreenShareService": false
+          },
+          "ios": {
+            "enableMultitaskingCameraAccess": false
+          }
+        }
+      ],
+      [
+        "@config-plugins/react-native-webrtc",
+        {
+          "cameraPermission": "Allow $(PRODUCT_NAME) to access the camera when you enable video in a development test room.",
+          "microphonePermission": "Allow $(PRODUCT_NAME) to access the microphone when you enable audio in a development test room."
+        }
+      ]
+    ],
     "experiments": {
       "autolinkingModuleResolution": true
     }
