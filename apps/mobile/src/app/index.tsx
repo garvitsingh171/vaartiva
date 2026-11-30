@@ -1,4 +1,5 @@
 import { ScrollView, Text, View } from 'react-native';
+import { Link } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 export default function HomeScreen() {
@@ -57,6 +58,15 @@ export default function HomeScreen() {
             </Text>
           </View>
         </View>
+
+        {__DEV__ ? (
+          <Link
+            href="/(dev)/livekit-spike"
+            className="self-start rounded-xl bg-action-primary px-4 py-3 dark:bg-dark-action-primary"
+          >
+            <Text className="font-semibold text-white">Open LiveKit feasibility spike</Text>
+          </Link>
+        ) : null}
       </ScrollView>
     </SafeAreaView>
   );

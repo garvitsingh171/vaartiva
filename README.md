@@ -191,7 +191,10 @@ bun run dev --filter=@vaartiva/api
 ```
 
 The web and mobile workspaces are initialized. Their filtered dev, build, lint, and typecheck
-commands are available. The API remains planned. Root commands delegate to Turbo; typecheck tasks
+commands are available. The mobile app contains a development-only LiveKit native feasibility
+screen; it requires a custom development build, not Expo Go. Android/iOS native and physical-device
+verification is pending; see [`VRT-014`](./docs/spikes/vrt-014-livekit-native-feasibility.md). The
+API remains planned. Root commands delegate to Turbo; typecheck tasks
 exist for the web, mobile, and design-token workspaces. No test task is registered yet. An empty
 Turbo task run is not evidence of a build or test. `format` and
 `format:check` use the root Prettier configuration; `check` runs the implemented formatting and
