@@ -101,7 +101,9 @@ export function LiveKitSpikeScreen() {
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (appState) => {
-      if (appState !== 'active') {
+      // iOS may enter `inactive` while showing the system microphone/camera
+      // permission prompt. Keep the room alive until the app actually backgrounds.
+      if (appState === 'background') {
         addEvent('background_disconnect_requested');
         void disconnectRef.current();
       }
