@@ -6,6 +6,7 @@
       "env": ["HOST", "NODE_ENV", "PORT"]
     },
     "test": {
+      "cache": false,
       "outputs": []
     }
   }

@@ -1,0 +1,14 @@
+{
+  "specversion": "1.0",
+  "id": "8c173ff6-b5a2-4d7b-a9e9-5cbca4113843",
+  "type": "com.vaartiva.ai.summary.completed.v1",
+  "source": "urn:vaartiva:ai-worker",
+  "time": "2026-01-15T09:32:00Z",
+  "datacontenttype": "application/json",
+  "subject": "meeting-demo-42",
+  "data": {
+    "meetingId": "meeting-demo-42",
+    "jobId": "job-demo-731",
+    "summaryId": "summary-demo-905"
+  }
+}

@@ -93,6 +93,22 @@ The development docs are available locally at:
 
 Documentation endpoints are disabled in production configuration.
 
+## OpenAPI contract export
+
+`packages/contracts/openapi/ai-worker.json` is generated from the actual FastAPI application factory
+and Pydantic response models. From this directory, refresh it or verify it is current without
+starting Uvicorn:
+
+```bash
+uv run --locked python scripts/export_openapi.py
+uv run --locked python scripts/export_openapi.py --check
+```
+
+The export uses isolated test settings and does not enable production documentation routes. The
+shared contracts package generates its internal TypeScript types from this committed JSON artifact.
+The health route declares the stable operation ID `getAiWorkerHealth`; this OpenAPI metadata does
+not change its HTTP path, status, or response body.
+
 ## Health endpoint
 
 `GET /health` is a public, deterministic process-level liveness check. It does not imply that a

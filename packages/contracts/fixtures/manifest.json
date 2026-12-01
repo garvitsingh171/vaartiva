@@ -1,0 +1,69 @@
+{
+  "cases": [
+    {
+      "file": "valid/meeting-ended.json",
+      "schema": "meeting-ended.v1.schema.json",
+      "valid": true
+    },
+    {
+      "file": "valid/ai-summary-completed.json",
+      "schema": "ai-summary-completed.v1.schema.json",
+      "valid": true
+    },
+    {
+      "file": "invalid/missing-envelope-metadata.json",
+      "schema": "meeting-ended.v1.schema.json",
+      "valid": false
+    },
+    {
+      "file": "invalid/incorrect-specversion.json",
+      "schema": "meeting-ended.v1.schema.json",
+      "valid": false
+    },
+    {
+      "file": "invalid/incorrect-event-type.json",
+      "schema": "meeting-ended.v1.schema.json",
+      "valid": false
+    },
+    {
+      "file": "invalid/incorrect-producer-source.json",
+      "schema": "ai-summary-completed.v1.schema.json",
+      "valid": false
+    },
+    {
+      "file": "invalid/missing-data.json",
+      "schema": "meeting-ended.v1.schema.json",
+      "valid": false
+    },
+    {
+      "file": "invalid/missing-payload-field.json",
+      "schema": "ai-summary-completed.v1.schema.json",
+      "valid": false
+    },
+    {
+      "file": "invalid/incorrect-field-type.json",
+      "schema": "meeting-ended.v1.schema.json",
+      "valid": false
+    },
+    {
+      "file": "invalid/invalid-date-time.json",
+      "schema": "meeting-ended.v1.schema.json",
+      "valid": false
+    },
+    {
+      "file": "invalid/invalid-event-id.json",
+      "schema": "meeting-ended.v1.schema.json",
+      "valid": false
+    },
+    {
+      "file": "invalid/unexpected-envelope-property.json",
+      "schema": "meeting-ended.v1.schema.json",
+      "valid": false
+    },
+    {
+      "file": "invalid/unauthorized-payload-field.json",
+      "schema": "ai-summary-completed.v1.schema.json",
+      "valid": false
+    }
+  ]
+}

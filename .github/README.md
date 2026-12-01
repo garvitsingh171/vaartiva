@@ -1,6 +1,7 @@
 # GitHub repository automation
 
-`workflows/ci.yml` validates the active web application with Bun 1.3.14, workspace
-format/type checks, web lint, and a Next.js production build. Native Android/iOS builds are deferred
-and are deliberately not part of this workflow. There are no initialized Python services yet, so
-uv checks are added with the first real Python workspace rather than as a placeholder job.
+`workflows/ci.yml` validates the active web application and runs a separate contracts/API/AI-worker
+job. The latter checks generated OpenAPI and TypeScript drift, Redocly lint, the Express API, Python
+format/lint/tests, and the FastAPI export. The independent worker uses uv and does not become a Bun
+workspace dependency. Native Android/iOS builds are deferred and are deliberately not part of this
+workflow.

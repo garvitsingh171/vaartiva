@@ -1,0 +1,13 @@
+extends:
+  - recommended
+rules:
+  # The only implemented operations are dependency-free health checks. Their error behavior is not
+  # a 4xx operation response, and the Express generic error components are kept unattached to /health.
+  operation-4xx-response: off
+  # Generic Express error response components are intentionally reusable but currently have no
+  # operation to reference; do not invent a route solely to make these components appear used.
+  no-unused-components: off
+  # The repository has not selected or published an API license, so declaring one would be inaccurate.
+  info-license: off
+  operation-operationId: error
+  no-unresolved-refs: error

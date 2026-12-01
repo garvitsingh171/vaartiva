@@ -1,0 +1,63 @@
+{
+  "components": {
+    "schemas": {
+      "HealthResponse": {
+        "properties": {
+          "service": {
+            "const": "vaartiva-ai-worker",
+            "title": "Service",
+            "type": "string"
+          },
+          "status": {
+            "const": "ok",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "service"
+        ],
+        "title": "HealthResponse",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "title": "Vaartiva AI Worker",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/health": {
+      "get": {
+        "description": "Public process-level liveness check. It does not imply that models, databases, queues, or external providers are ready.",
+        "operationId": "getAiWorkerHealth",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "service": "vaartiva-ai-worker",
+                  "status": "ok"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            },
+            "description": "The AI worker process is responding."
+          }
+        },
+        "security": [],
+        "summary": "Check AI worker process liveness"
+      }
+    }
+  },
+  "servers": [
+    {
+      "description": "Local FastAPI development server",
+      "url": "http://127.0.0.1:8000"
+    }
+  ]
+}
