@@ -14,7 +14,7 @@ function isNodeEnvironment(value: string): value is NodeEnvironment {
 
 export function parseEnvironment(environment: NodeJS.ProcessEnv = process.env): ApiEnvironment {
   const rawPort = environment.PORT;
-  let port = 4000;
+  let port = 5000;
 
   if (rawPort !== undefined) {
     if (!/^\d+$/.test(rawPort)) {
