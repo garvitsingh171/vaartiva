@@ -12,6 +12,7 @@ This directory documents the intended architecture, security boundaries, compone
 | [System Context](./system-context.md) | Components, responsibilities, dependencies, and data ownership |
 | [Trust Boundaries](./trust-boundaries.md) | Authentication, authorization, privacy, and security boundaries |
 | [Critical Flows](./critical-flows.md) | Meeting lifecycle and human-approved AI actions |
+| [Database Architecture](./database-architecture.md) | Core PostgreSQL schema, migration workflow, and database trust boundaries |
 
 ## Technology Decisions
 
@@ -46,6 +47,11 @@ These documents describe the target architecture, not a claim that all services 
 
 The web-first staging decision and native reactivation criteria are recorded in
 [ADR-0001](./adr/ADR-0001-web-first-native-deferral.md).
+
+The initial PostgreSQL schema and sole migration authority are recorded in
+[ADR-0002](./adr/ADR-0002-database-migration-authority.md). The implementation remains a database
+foundation; it does not imply that the current API has database access or that proposed product
+policies have final approval.
 
 Infrastructure choices such as durable job dispatch, recording storage, retention schedules, and external model providers must be finalized in their respective implementation PRs.
 

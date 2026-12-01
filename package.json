@@ -19,6 +19,11 @@
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
+    "db:create": "bun run --cwd packages/database create",
+    "db:migrate": "bun run --cwd packages/database migrate",
+    "db:status": "bun run --cwd packages/database status",
+    "db:check": "bun run --cwd packages/database check",
+    "db:test": "bun run --cwd packages/database test",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "check": "bun run format:check && bun run typecheck"

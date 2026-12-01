@@ -110,3 +110,7 @@ authorization, database access, domain operations, LiveKit integration, AI servi
 limiting, deployment configuration, and production observability are intentionally deferred. The
 API must remain the authoritative boundary for future protected business operations; clients must
 not be treated as trusted sources of identity or permissions.
+
+The PostgreSQL schema and migration workflow are owned by the separate
+[`@vaartiva/database`](../../packages/database/README.md) workspace. This API foundation still has no database
+connection or database-backed routes.

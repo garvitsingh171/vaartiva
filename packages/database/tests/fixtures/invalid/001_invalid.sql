@@ -1,0 +1,1 @@
+SELECT vaartiva_missing_migration_fixture_function();

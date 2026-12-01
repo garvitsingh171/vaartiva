@@ -1,0 +1,20 @@
+{
+  "name": "@vaartiva/database",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "create": "node scripts/db-command.mjs create",
+    "migrate": "node scripts/db-command.mjs up",
+    "status": "node scripts/db-command.mjs status --exit-code",
+    "check": "node scripts/db-command.mjs status --exit-code && node scripts/check-schema.mjs",
+    "test": "node --env-file-if-exists=../../infra/.env --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "node-pg-migrate": "9.0.0",
+    "pg": "8.20.0"
+  }
+}
