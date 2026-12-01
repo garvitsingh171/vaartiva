@@ -1,70 +1,22 @@
-# ADR-0002: PostgreSQL migration authority
+# ADR-0002: Prisma owns PostgreSQL access and migrations
 
-- **Status:** Accepted for the VRT-024 schema foundation
+- **Status:** Accepted for VRT-024
 - **Date:** 2026-12-01
-- **Decision owners:** Engineering implementation; product and security review remain pending for
-  proposed role, guest, and lifecycle contracts
 
 ## Context
 
-Vaartiva has PostgreSQL in its target architecture, but the repository had no database dependency,
-schema, migration framework, PostgreSQL Compose service, or earlier migration-authority ADR. The
-monorepo uses Bun for JavaScript package management, TypeScript/Express for the business API, and
-Python/FastAPI for restricted AI work. A migration authority must work independently of either
-runtime service and preserve PostgreSQL-specific constraints and extension setup.
+Vaartiva uses PostgreSQL for durable business state, Express for its business API, FastAPI for scoped AI work, and Bun for JavaScript package management. The initial SQL migration runner preceded the approved ORM decision. The system needs one reviewed migration history while retaining PostgreSQL-specific constraints.
 
 ## Decision
 
-Use `node-pg-migrate` as the single migration runner/history system in `packages/database`, with
-version-controlled PostgreSQL SQL migration files. Run its CLI on the supported Node runtime; use
-Bun only to install/manage JavaScript dependencies and invoke workspace scripts. Do not introduce
-an ORM or a second schema history.
+Use Prisma ORM 7 and Prisma Migrate as the sole PostgreSQL schema and migration authority in `packages/database`. Prisma schema defines models, relationships, native types, and indexes. Reviewed SQL under `prisma/migrations` adds constraints, triggers, and pgvector activation that Prisma schema cannot express. Prisma Client with the `@prisma/adapter-pg` driver is the TypeScript access path for Express. Prisma Migrate records applied files in `_prisma_migrations` and uses its supported advisory lock. Migrations run as a controlled deployment step, never on API startup.
 
-The repository owns one `public.pgmigrations` history. Migrations are applied explicitly, in order,
-with transactions and advisory locking. Schema changes are raw SQL and remain the reviewed source
-of truth. The initial core migration has no down path; future recovery uses backups and reviewed
-forward migrations, not a blanket database reset.
+The initial migration is forward-only and explicitly transactional. Review future migrations for changes that could drop custom SQL objects. A failed migration requires inspection of the exact error and history, then a reviewed forward fix or Prisma's documented recovery procedure. Never rewrite an applied migration or edit `_prisma_migrations` manually.
 
-## Alternatives considered
+## Boundaries and consequences
 
-- **Drizzle ORM and Drizzle Kit:** TypeScript schema definitions integrate well with the API, but
-  introduce a schema DSL and ORM runtime that the Python service would not share. Raw SQL is clearer
-  for composite tenant keys, deferred triggers, pgvector extension initialization, and future SQL
-  review.
-- **Prisma Migrate:** strong schema tooling and migration history, but adds a Prisma data model and
-  client not currently required by the API; provider-specific SQL still needs custom migrations.
-- **A standalone SQL runner or database container CLI:** could apply SQL, but creates another
-  operational runtime or an in-house migration mechanism to maintain. `node-pg-migrate` already
-  provides ordered SQL migrations, history, transactions, and PostgreSQL advisory locking.
+The API still authenticates, authorizes, and filters by workspace. Foreign keys do not grant access; RLS is deferred until request identity and pool behavior are designed. The browser receives no database credential or generated client. The FastAPI worker has no direct business-table credential or separate migration tool. Redis remains ephemeral coordination, not durable record authority.
 
-## Consequences
+Local Compose uses one PostgreSQL owner role. Deployed environments should use a DDL-capable migration role with `MIGRATION_DATABASE_URL` and a narrower DML runtime role with `DATABASE_URL`. A migration role needs extension privileges or a preapproved privileged extension bootstrap. Prisma Client is one per process, so each API replica has its own connection pool. Generated client code must be rebuilt after schema changes. Prisma schema does not encode every custom SQL constraint, so review migration diffs and run integration tests before deployment.
 
-- TypeScript, Python, and operational tools consume the same PostgreSQL schema without owning
-  competing migrations.
-- SQL is reviewable and can use native constraints, triggers, and extensions directly.
-- The framework does not generate application types or prove that API queries match the schema;
-  future API work must add appropriate typing and database integration tests.
-- Migration execution requires Node.js 22.13+ and a PostgreSQL connection. Local development uses
-  the isolated Compose PostgreSQL service; production migration execution remains a controlled
-  deployment step.
-- The local image is `pgvector/pgvector:0.8.7-pg17`; it supplies PostgreSQL 17 plus pgvector. The
-  schema migration creates the extension, but this task adds no vector storage or search.
-- Workspace authorization is not delegated to foreign keys or row-level security. API
-  authentication, authorization, tenant filtering, and future RLS review remain required.
-
-## Operational rules
-
-1. Create a timestamped SQL migration with `bun run db:create <name>`.
-2. Review its SQL and test it against an isolated PostgreSQL database.
-3. Never rewrite an applied migration or mark an unverified migration as applied.
-4. Run production migrations once through a controlled deployment identity, before compatible
-   application code needs the new schema.
-5. For destructive changes, use expand/contract migrations, verify backups/PITR, review retention
-   implications, and prepare a forward recovery or restore procedure.
-
-## References
-
-- [node-pg-migrate getting started](https://salsita.github.io/node-pg-migrate/getting-started)
-- [node-pg-migrate SQL migration loaders](https://salsita.github.io/node-pg-migrate/migration-loading-strategies)
-- [node-pg-migrate locking and transactions](https://salsita.github.io/node-pg-migrate/migrations/)
-- [pgvector PostgreSQL Docker tags](https://github.com/pgvector/pgvector)
+[Prisma 7 upgrade guide](https://www.prisma.io/docs/guides/upgrade-prisma-orm/v7) · [Prisma Migrate deploy](https://www.prisma.io/docs/cli/v7/migrate/deploy)

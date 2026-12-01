@@ -1,8 +1,14 @@
+BEGIN;
+
 -- Vaartiva core PostgreSQL schema.
 -- This migration is intentionally forward-only: production recovery uses backups and reviewed
 -- forward migrations rather than an automatic destructive rollback.
 
 CREATE EXTENSION vector;
+
+CREATE TYPE workspace_role AS ENUM ('OWNER', 'ADMIN', 'MEMBER');
+CREATE TYPE meeting_status AS ENUM ('SCHEDULED', 'IN_PROGRESS', 'ENDED', 'CANCELLED');
+CREATE TYPE meeting_participant_role AS ENUM ('HOST', 'CO_HOST', 'PARTICIPANT');
 
 CREATE FUNCTION set_updated_at()
 RETURNS trigger
@@ -18,8 +24,8 @@ CREATE TABLE users (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   email text NOT NULL,
   display_name text NOT NULL,
-  created_at timestamptz NOT NULL DEFAULT transaction_timestamp(),
-  updated_at timestamptz NOT NULL DEFAULT transaction_timestamp(),
+  created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT users_email_not_blank CHECK (length(btrim(email)) > 0),
   CONSTRAINT users_display_name_not_blank CHECK (length(btrim(display_name)) > 0)
 );
@@ -29,8 +35,8 @@ CREATE UNIQUE INDEX users_email_normalized_uq ON users (lower(btrim(email)));
 CREATE TABLE workspaces (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   name text NOT NULL,
-  created_at timestamptz NOT NULL DEFAULT transaction_timestamp(),
-  updated_at timestamptz NOT NULL DEFAULT transaction_timestamp(),
+  created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT workspaces_name_not_blank CHECK (length(btrim(name)) > 0)
 );
 
@@ -38,11 +44,10 @@ CREATE TABLE workspace_members (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   workspace_id uuid NOT NULL,
   user_id uuid NOT NULL,
-  role text NOT NULL,
+  role workspace_role NOT NULL,
   removed_at timestamptz,
-  created_at timestamptz NOT NULL DEFAULT transaction_timestamp(),
-  updated_at timestamptz NOT NULL DEFAULT transaction_timestamp(),
-  CONSTRAINT workspace_members_role_valid CHECK (role IN ('OWNER', 'ADMIN', 'MEMBER')),
+  created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT workspace_members_removed_at_valid
     CHECK (removed_at IS NULL OR removed_at >= created_at),
   CONSTRAINT workspace_members_workspace_fk
@@ -66,19 +71,18 @@ CREATE TABLE meetings (
   created_by_membership_id uuid NOT NULL,
   title text NOT NULL,
   description text,
-  status text NOT NULL DEFAULT 'SCHEDULED',
+  status meeting_status NOT NULL DEFAULT 'SCHEDULED',
   scheduled_at timestamptz,
   started_at timestamptz,
   ended_at timestamptz,
-  created_at timestamptz NOT NULL DEFAULT transaction_timestamp(),
-  updated_at timestamptz NOT NULL DEFAULT transaction_timestamp(),
+  created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT meetings_title_not_blank CHECK (length(btrim(title)) > 0),
-  CONSTRAINT meetings_status_valid CHECK (status IN ('SCHEDULED', 'IN_PROGRESS', 'ENDED', 'CANCELLED')),
   CONSTRAINT meetings_lifecycle_timestamps_valid CHECK (
-    (status = 'SCHEDULED' AND started_at IS NULL AND ended_at IS NULL)
-    OR (status = 'IN_PROGRESS' AND started_at IS NOT NULL AND ended_at IS NULL)
-    OR (status = 'ENDED' AND started_at IS NOT NULL AND ended_at IS NOT NULL)
-    OR (status = 'CANCELLED' AND started_at IS NULL AND ended_at IS NULL)
+    (status = 'SCHEDULED'::meeting_status AND started_at IS NULL AND ended_at IS NULL)
+    OR (status = 'IN_PROGRESS'::meeting_status AND started_at IS NOT NULL AND ended_at IS NULL)
+    OR (status = 'ENDED'::meeting_status AND started_at IS NOT NULL AND ended_at IS NOT NULL)
+    OR (status = 'CANCELLED'::meeting_status AND started_at IS NULL AND ended_at IS NULL)
   ),
   CONSTRAINT meetings_end_not_before_start CHECK (
     ended_at IS NULL OR (started_at IS NOT NULL AND ended_at >= started_at)
@@ -97,17 +101,16 @@ CREATE INDEX meetings_workspace_status_created_idx
   ON meetings (workspace_id, status, created_at DESC);
 CREATE INDEX meetings_scheduled_workspace_idx
   ON meetings (workspace_id, scheduled_at)
-  WHERE status = 'SCHEDULED' AND scheduled_at IS NOT NULL;
+  WHERE status = 'SCHEDULED'::meeting_status AND scheduled_at IS NOT NULL;
 
 CREATE TABLE meeting_participants (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   workspace_id uuid NOT NULL,
   meeting_id uuid NOT NULL,
   workspace_member_id uuid NOT NULL,
-  role text NOT NULL,
-  created_at timestamptz NOT NULL DEFAULT transaction_timestamp(),
-  updated_at timestamptz NOT NULL DEFAULT transaction_timestamp(),
-  CONSTRAINT meeting_participants_role_valid CHECK (role IN ('HOST', 'CO_HOST', 'PARTICIPANT')),
+  role meeting_participant_role NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT meeting_participants_meeting_fk
     FOREIGN KEY (workspace_id, meeting_id)
     REFERENCES meetings (workspace_id, id) ON DELETE RESTRICT,
@@ -190,25 +193,26 @@ BEGIN
       SELECT 1
       FROM workspace_members
       WHERE workspace_id = affected_workspace_id
-        AND role = 'OWNER'
+        AND role = 'OWNER'::workspace_role
         AND removed_at IS NULL
     ) THEN
     RAISE EXCEPTION 'workspace % must have at least one active OWNER', affected_workspace_id
       USING ERRCODE = '23514';
   END IF;
 
-  IF TG_TABLE_NAME = 'workspace_members' AND TG_OP = 'UPDATE'
-    AND OLD.workspace_id IS DISTINCT FROM NEW.workspace_id
-    AND EXISTS (SELECT 1 FROM workspaces WHERE id = OLD.workspace_id)
-    AND NOT EXISTS (
-      SELECT 1
-      FROM workspace_members
-      WHERE workspace_id = OLD.workspace_id
-        AND role = 'OWNER'
-        AND removed_at IS NULL
-    ) THEN
-    RAISE EXCEPTION 'workspace % must have at least one active OWNER', OLD.workspace_id
-      USING ERRCODE = '23514';
+  IF TG_TABLE_NAME = 'workspace_members' AND TG_OP = 'UPDATE' THEN
+    IF OLD.workspace_id IS DISTINCT FROM NEW.workspace_id
+      AND EXISTS (SELECT 1 FROM workspaces WHERE id = OLD.workspace_id)
+      AND NOT EXISTS (
+        SELECT 1
+        FROM workspace_members
+        WHERE workspace_id = OLD.workspace_id
+          AND role = 'OWNER'::workspace_role
+          AND removed_at IS NULL
+      ) THEN
+      RAISE EXCEPTION 'workspace % must have at least one active OWNER', OLD.workspace_id
+        USING ERRCODE = '23514';
+    END IF;
   END IF;
 
   RETURN NULL;
@@ -259,7 +263,7 @@ BEGIN
     AND id = membership_id
   FOR UPDATE;
 
-  IF NOT FOUND OR membership_removed_at IS NOT NULL THEN
+  IF FOUND AND membership_removed_at IS NOT NULL THEN
     RAISE EXCEPTION 'meeting creator and participants must be active workspace members'
       USING ERRCODE = '23514';
   END IF;
@@ -274,3 +278,5 @@ FOR EACH ROW EXECUTE FUNCTION require_active_meeting_membership();
 CREATE TRIGGER meeting_participants_must_be_active_member
 BEFORE INSERT OR UPDATE OF workspace_id, workspace_member_id ON meeting_participants
 FOR EACH ROW EXECUTE FUNCTION require_active_meeting_membership();
+
+COMMIT;

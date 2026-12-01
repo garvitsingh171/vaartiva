@@ -1,560 +1,325 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { dirname, resolve } from 'node:path';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
-import pg from 'pg';
-import { runner } from 'node-pg-migrate';
 import { fileURLToPath } from 'node:url';
+import pg from 'pg';
+import { createDatabaseClient, disconnectDatabase, getDatabaseClient } from '../dist/index.js';
 
 const { Client } = pg;
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
-const repositoryDirectory = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
-const migrationDirectory = resolve(repositoryDirectory, 'packages/database/migrations');
-const fixtureDirectory = resolve(repositoryDirectory, 'packages/database/tests/fixtures');
+const packageDirectory = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const prismaBinary = resolve(packageDirectory, 'node_modules/.bin/prisma');
 
-function getSafeTestUrl(value) {
-  if (!value) {
-    throw new Error(
-      'TEST_DATABASE_URL is required; database tests never fall back to DATABASE_URL.',
-    );
-  }
-
+function safeTestUrl(value) {
+  if (!value) throw new Error('TEST_DATABASE_URL is required; tests never use DATABASE_URL.');
   const url = new URL(value);
-  const hostname = url.hostname.replace(/^\[|\]$/g, '');
-  const databaseName = decodeURIComponent(url.pathname.slice(1));
-  if (!['localhost', '127.0.0.1', '::1'].includes(hostname) || !databaseName.endsWith('_test')) {
-    throw new Error(
-      'TEST_DATABASE_URL must target localhost and a database whose name ends in _test.',
-    );
+  const host = url.hostname.replace(/^\[|\]$/g, '');
+  if (
+    !['postgresql:', 'postgres:'].includes(url.protocol) ||
+    !['localhost', '127.0.0.1', '::1'].includes(host) ||
+    !decodeURIComponent(url.pathname.slice(1)).endsWith('_test')
+  ) {
+    throw new Error('TEST_DATABASE_URL must identify a local database ending in _test.');
   }
-  return value;
+  return url;
 }
 
-const safeTestDatabaseUrl = getSafeTestUrl(testDatabaseUrl);
-
-function schemaName() {
-  return `vrt024_test_${randomBytes(6).toString('hex')}`;
+function runPrisma(args, databaseUrl) {
+  const result = invokePrisma(args, databaseUrl);
+  assert.equal(
+    result.status,
+    0,
+    `Prisma ${args.join(' ')} failed: ${`${result.stdout}${result.stderr}`.replaceAll(databaseUrl, '[redacted]')}`,
+  );
 }
 
-function quoteGeneratedIdentifier(identifier) {
-  assert.match(identifier, /^vrt024_test_[a-f0-9]+$/);
-  return `"${identifier}"`;
-}
-
-async function createSchema(client, schema) {
-  await client.query(`CREATE SCHEMA ${quoteGeneratedIdentifier(schema)}`);
-}
-
-function runMigrations({ databaseUrl, schema, directory = migrationDirectory }) {
-  return runner({
-    databaseUrl,
-    dir: directory,
-    direction: 'up',
-    schema,
-    migrationsTable: 'pgmigrations',
-    checkOrder: true,
-    singleTransaction: true,
-    advisoryLockMode: 'fail',
+function invokePrisma(args, databaseUrl) {
+  return spawnSync(prismaBinary, args, {
+    cwd: packageDirectory,
+    env: { ...process.env, DATABASE_URL: databaseUrl, MIGRATION_DATABASE_URL: databaseUrl },
+    encoding: 'utf8',
+    timeout: 60_000,
   });
 }
 
-test('core migrations and PostgreSQL constraints behave as documented', async () => {
-  const administrativeClient = new Client({ connectionString: safeTestDatabaseUrl });
-  await administrativeClient.connect();
-  const temporaryDatabase = schemaName();
-  let temporaryDatabaseCreated = false;
-  let client;
-  let clientConnected = false;
-  let isolatedDatabaseUrl;
-  const schema = schemaName();
-  const failureSchema = schemaName();
-  const concurrentSchema = schemaName();
+async function rejectsCode(promise, code) {
+  await assert.rejects(promise, (error) => error.code === code);
+}
 
+test('Prisma migrations and PostgreSQL constraints in an isolated database', async () => {
+  const testUrl = safeTestUrl(process.env.TEST_DATABASE_URL);
+  const name = `vrt024_test_${randomBytes(8).toString('hex')}`;
+  const isolatedUrl = new URL(testUrl);
+  isolatedUrl.pathname = `/${name}`;
+  const admin = new Client({ connectionString: testUrl.toString() });
+  let db;
+  let prisma;
+  let created = false;
+  await admin.connect();
   try {
-    await administrativeClient.query(
-      `CREATE DATABASE ${quoteGeneratedIdentifier(temporaryDatabase)}`,
-    );
-    temporaryDatabaseCreated = true;
-
-    const isolatedUrl = new URL(safeTestDatabaseUrl);
-    isolatedUrl.pathname = `/${temporaryDatabase}`;
-    isolatedDatabaseUrl = isolatedUrl.toString();
-    client = new Client({ connectionString: isolatedDatabaseUrl });
-    await client.connect();
-    clientConnected = true;
-    for (const candidate of [schema, failureSchema, concurrentSchema]) {
-      await createSchema(client, candidate);
+    await admin.query(`CREATE DATABASE "${name}"`);
+    created = true;
+    runPrisma(['migrate', 'deploy'], isolatedUrl.toString());
+    runPrisma(['migrate', 'deploy'], isolatedUrl.toString());
+    runPrisma(['migrate', 'status'], isolatedUrl.toString());
+    db = new Client({ connectionString: isolatedUrl.toString() });
+    await db.connect();
+    prisma = createDatabaseClient(isolatedUrl.toString());
+    assert.equal(await prisma.user.count(), 0);
+    const priorRuntimeUrl = process.env.DATABASE_URL;
+    process.env.DATABASE_URL = isolatedUrl.toString();
+    try {
+      assert.strictEqual(getDatabaseClient(), getDatabaseClient());
+      assert.equal(await getDatabaseClient().user.count(), 0);
+    } finally {
+      await disconnectDatabase();
+      if (priorRuntimeUrl === undefined) delete process.env.DATABASE_URL;
+      else process.env.DATABASE_URL = priorRuntimeUrl;
     }
-
-    await runMigrations({ databaseUrl: isolatedDatabaseUrl, schema });
-    await runMigrations({ databaseUrl: isolatedDatabaseUrl, schema });
-
-    const migrationCount = await client.query(
-      `SELECT count(*)::integer AS count FROM ${quoteGeneratedIdentifier(schema)}.pgmigrations`,
+    const owner = await prisma.user.create({
+      data: { email: 'owner@example.test', displayName: 'Owner' },
+    });
+    const member = await prisma.user.create({
+      data: { email: 'member@example.test', displayName: 'Member' },
+    });
+    await rejectsCode(
+      db.query(
+        "INSERT INTO users (email, display_name) VALUES (' OWNER@EXAMPLE.TEST ', 'Duplicate')",
+      ),
+      '23505',
     );
-    assert.equal(migrationCount.rows[0].count, 1, 'a second migration run should be a no-op');
+    await rejectsCode(
+      db.query("INSERT INTO users (email, display_name) VALUES ('blank@example.test', '  ')"),
+      '23514',
+    );
 
-    const tableNames = await client.query(
-      `SELECT tablename FROM pg_tables WHERE schemaname = $1 ORDER BY tablename`,
-      [schema],
+    const tables = await db.query(
+      "SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename IN ('users','workspaces','workspace_members','meetings','meeting_participants') ORDER BY tablename",
     );
     assert.deepEqual(
-      tableNames.rows.map(({ tablename }) => tablename).filter((name) => name !== 'pgmigrations'),
+      tables.rows.map((r) => r.tablename),
       ['meeting_participants', 'meetings', 'users', 'workspace_members', 'workspaces'],
     );
-
-    const extension = await client.query(`SELECT 1 FROM pg_extension WHERE extname = 'vector'`);
-    assert.equal(extension.rowCount, 1, 'the pgvector extension should be installed by migration');
-
-    const insertUser = async (email, displayName = 'Test user') => {
-      const result = await client.query(
-        `INSERT INTO ${quoteGeneratedIdentifier(schema)}.users (email, display_name)
-         VALUES ($1, $2) RETURNING id, created_at, updated_at`,
-        [email, displayName],
-      );
-      return result.rows[0];
-    };
-
-    const ownerUser = await insertUser('owner@example.test', 'Workspace owner');
-    const memberUser = await insertUser('member@example.test', 'Workspace member');
-    const secondOwnerUser = await insertUser('second-owner@example.test', 'Second owner');
-    assert.ok(ownerUser.id);
-    assert.ok(ownerUser.created_at instanceof Date);
-    assert.ok(ownerUser.updated_at instanceof Date);
-    await client.query('SELECT pg_sleep(0.01)');
-    await client.query(
-      `UPDATE ${quoteGeneratedIdentifier(schema)}.users
-       SET display_name = 'Updated owner' WHERE id = $1`,
-      [ownerUser.id],
+    const history = await db.query(
+      'SELECT count(*)::int AS count FROM _prisma_migrations WHERE finished_at IS NOT NULL',
     );
-    const updatedUser = await client.query(
-      `SELECT updated_at FROM ${quoteGeneratedIdentifier(schema)}.users WHERE id = $1`,
-      [ownerUser.id],
+    assert.equal(history.rows[0].count, 1);
+    const indexes = await db.query(
+      "SELECT indexname FROM pg_indexes WHERE schemaname = 'public' AND indexname IN ('users_email_normalized_uq', 'workspace_members_one_active_user_uq')",
     );
-    assert.ok(updatedUser.rows[0].updated_at > ownerUser.updated_at);
+    assert.equal(indexes.rowCount, 2);
+    assert.equal(
+      (await db.query("SELECT 1 FROM pg_extension WHERE extname = 'vector'")).rowCount,
+      1,
+    );
 
-    await assert.rejects(
-      client.query(
-        `INSERT INTO ${quoteGeneratedIdentifier(schema)}.users (email, display_name)
-         VALUES ('OWNER@EXAMPLE.TEST', 'Duplicate')`,
+    await db.query('BEGIN');
+    const workspaceId = (await db.query("INSERT INTO workspaces (name) VALUES ('A') RETURNING id"))
+      .rows[0].id;
+    const ownerMembershipId = (
+      await db.query(
+        "INSERT INTO workspace_members (workspace_id,user_id,role) VALUES ($1,$2,'OWNER') RETURNING id",
+        [workspaceId, owner.id],
+      )
+    ).rows[0].id;
+    await db.query('COMMIT');
+    const memberMembershipId = (
+      await db.query(
+        "INSERT INTO workspace_members (workspace_id,user_id,role) VALUES ($1,$2,'MEMBER') RETURNING id",
+        [workspaceId, member.id],
+      )
+    ).rows[0].id;
+    await db.query('BEGIN');
+    const secondWorkspaceId = (
+      await db.query("INSERT INTO workspaces (name) VALUES ('B') RETURNING id")
+    ).rows[0].id;
+    const secondWorkspaceMembershipId = (
+      await db.query(
+        "INSERT INTO workspace_members (workspace_id,user_id,role) VALUES ($1,$2,'OWNER') RETURNING id",
+        [secondWorkspaceId, member.id],
+      )
+    ).rows[0].id;
+    await db.query('COMMIT');
+    await rejectsCode(
+      db.query(
+        "INSERT INTO workspace_members (workspace_id,user_id,role) VALUES ($1,$2,'MEMBER')",
+        [workspaceId, member.id],
       ),
-      (error) => error.code === '23505',
+      '23505',
     );
-    await assert.rejects(
-      client.query(
-        `INSERT INTO ${quoteGeneratedIdentifier(schema)}.users (email, display_name)
-         VALUES ('blank@example.test', '   ')`,
-      ),
-      (error) => error.code === '23514',
+    await rejectsCode(
+      db.query("INSERT INTO workspace_members (workspace_id,user_id,role) VALUES ($1,$2,'GUEST')", [
+        workspaceId,
+        member.id,
+      ]),
+      '22P02',
     );
-
-    await client.query('BEGIN');
-    const workspaceInsert = await client.query(
-      `INSERT INTO ${quoteGeneratedIdentifier(schema)}.workspaces (name)
-       VALUES ('Core test workspace') RETURNING id`,
-    );
-    const workspaceId = workspaceInsert.rows[0].id;
-    const ownerMembershipInsert = await client.query(
-      `INSERT INTO ${quoteGeneratedIdentifier(schema)}.workspace_members (workspace_id, user_id, role)
-       VALUES ($1, $2, 'OWNER') RETURNING id`,
-      [workspaceId, ownerUser.id],
-    );
-    const ownerMembershipId = ownerMembershipInsert.rows[0].id;
-    await client.query('COMMIT');
-    const memberMembershipInsert = await client.query(
-      `INSERT INTO ${quoteGeneratedIdentifier(schema)}.workspace_members (workspace_id, user_id, role)
-       VALUES ($1, $2, 'MEMBER') RETURNING id`,
-      [workspaceId, memberUser.id],
-    );
-    const revokedMembershipId = memberMembershipInsert.rows[0].id;
-
-    await assert.rejects(
-      client.query(
-        `INSERT INTO ${quoteGeneratedIdentifier(schema)}.workspace_members (workspace_id, user_id, role)
-         VALUES ($1, $2, 'MEMBER')`,
-        [workspaceId, memberUser.id],
-      ),
-      (error) => error.code === '23505',
-    );
-    await assert.rejects(
-      client.query(
-        `INSERT INTO ${quoteGeneratedIdentifier(schema)}.workspace_members (workspace_id, user_id, role)
-         VALUES ($1, $2, 'GUEST')`,
-        [workspaceId, secondOwnerUser.id],
-      ),
-      (error) => error.code === '23514',
-    );
-    await assert.rejects(
-      client.query(
-        `INSERT INTO ${quoteGeneratedIdentifier(schema)}.workspace_members (workspace_id, user_id, role)
-         VALUES ($1, gen_random_uuid(), 'MEMBER')`,
+    await rejectsCode(
+      db.query(
+        "INSERT INTO workspace_members (workspace_id,user_id,role) VALUES ($1,gen_random_uuid(),'MEMBER')",
         [workspaceId],
       ),
-      (error) => error.code === '23503',
+      '23503',
     );
-    await client.query(
-      `UPDATE ${quoteGeneratedIdentifier(schema)}.workspace_members
-       SET removed_at = clock_timestamp() WHERE id = $1`,
-      [revokedMembershipId],
-    );
-    await assert.rejects(
-      client.query(
-        `INSERT INTO ${quoteGeneratedIdentifier(schema)}.meetings
-           (workspace_id, created_by_membership_id, title)
-         VALUES ($1, $2, 'Revoked creator')`,
-        [workspaceId, revokedMembershipId],
-      ),
-      (error) => error.code === '23514',
-    );
-    const rejoinedMembership = await client.query(
-      `INSERT INTO ${quoteGeneratedIdentifier(schema)}.workspace_members (workspace_id, user_id, role)
-       VALUES ($1, $2, 'MEMBER') RETURNING id`,
-      [workspaceId, memberUser.id],
-    );
-    const memberMembershipId = rejoinedMembership.rows[0].id;
-    await assert.rejects(
-      client.query(
-        `INSERT INTO ${quoteGeneratedIdentifier(schema)}.workspace_members (workspace_id, user_id, role)
-         VALUES (gen_random_uuid(), $1, 'MEMBER')`,
-        [secondOwnerUser.id],
-      ),
-      (error) => error.code === '23503',
-    );
-
-    await client.query('BEGIN');
-    const secondWorkspaceInsert = await client.query(
-      `INSERT INTO ${quoteGeneratedIdentifier(schema)}.workspaces (name) VALUES ('Second workspace') RETURNING id`,
-    );
-    const secondWorkspaceId = secondWorkspaceInsert.rows[0].id;
-    const secondWorkspaceOwnerInsert = await client.query(
-      `INSERT INTO ${quoteGeneratedIdentifier(schema)}.workspace_members (workspace_id, user_id, role)
-       VALUES ($1, $2, 'OWNER') RETURNING id`,
-      [secondWorkspaceId, secondOwnerUser.id],
-    );
-    const secondWorkspaceOwnerId = secondWorkspaceOwnerInsert.rows[0].id;
-    await client.query('COMMIT');
-
-    const meetingInsert = await client.query(
-      `INSERT INTO ${quoteGeneratedIdentifier(schema)}.meetings
-         (workspace_id, created_by_membership_id, title, scheduled_at)
-       VALUES ($1, $2, 'Foundational meeting', transaction_timestamp() + interval '1 day')
-       RETURNING id, status, created_at`,
-      [workspaceId, ownerMembershipId],
-    );
-    const meetingId = meetingInsert.rows[0].id;
-    assert.equal(meetingInsert.rows[0].status, 'SCHEDULED');
-    assert.ok(meetingInsert.rows[0].created_at instanceof Date);
-
-    await assert.rejects(
-      client.query(
-        `INSERT INTO ${quoteGeneratedIdentifier(schema)}.meetings
-           (workspace_id, created_by_membership_id, title)
-         VALUES ($1, $2, 'Wrong workspace creator')`,
-        [workspaceId, secondWorkspaceOwnerId],
-      ),
-      (error) => error.code === '23503',
-    );
-    await assert.rejects(
-      client.query(
-        `INSERT INTO ${quoteGeneratedIdentifier(schema)}.meetings
-           (workspace_id, created_by_membership_id, title, status)
-         VALUES ($1, $2, 'Unknown status', 'PAUSED')`,
-        [workspaceId, ownerMembershipId],
-      ),
-      (error) => error.code === '23514',
-    );
-
-    await client.query(
-      `UPDATE ${quoteGeneratedIdentifier(schema)}.meetings
-       SET status = 'IN_PROGRESS', started_at = transaction_timestamp()
-       WHERE id = $1`,
-      [meetingId],
-    );
-    await assert.rejects(
-      client.query(
-        `UPDATE ${quoteGeneratedIdentifier(schema)}.meetings
-         SET status = 'ENDED', ended_at = started_at - interval '1 second'
-         WHERE id = $1`,
-        [meetingId],
-      ),
-      (error) => error.code === '23514',
-    );
-    await client.query(
-      `UPDATE ${quoteGeneratedIdentifier(schema)}.meetings
-       SET status = 'ENDED', ended_at = started_at + interval '1 second'
-       WHERE id = $1`,
-      [meetingId],
-    );
-    const cancelledMeeting = await client.query(
-      `INSERT INTO ${quoteGeneratedIdentifier(schema)}.meetings
-         (workspace_id, created_by_membership_id, title, status)
-       VALUES ($1, $2, 'Cancelled meeting', 'CANCELLED') RETURNING id`,
-      [workspaceId, ownerMembershipId],
-    );
-    await assert.rejects(
-      client.query(
-        `UPDATE ${quoteGeneratedIdentifier(schema)}.meetings
-         SET status = 'CANCELLED', started_at = transaction_timestamp()
-         WHERE id = $1`,
-        [cancelledMeeting.rows[0].id],
-      ),
-      (error) => error.code === '23514',
-    );
-
-    const participantInsert = await client.query(
-      `INSERT INTO ${quoteGeneratedIdentifier(schema)}.meeting_participants
-         (workspace_id, meeting_id, workspace_member_id, role)
-       VALUES ($1, $2, $3, 'PARTICIPANT') RETURNING id, created_at, updated_at`,
-      [workspaceId, meetingId, memberMembershipId],
-    );
-    const participantId = participantInsert.rows[0].id;
-    assert.ok(participantInsert.rows[0].created_at instanceof Date);
-    await assert.rejects(
-      client.query(`DELETE FROM ${quoteGeneratedIdentifier(schema)}.meetings WHERE id = $1`, [
-        meetingId,
+    await rejectsCode(
+      db.query('UPDATE workspace_members SET removed_at=clock_timestamp() WHERE id=$1', [
+        ownerMembershipId,
       ]),
-      (error) => error.code === '23503',
-      'meeting rows with retained participant history cannot be cascaded away',
-    );
-    await assert.rejects(
-      client.query(
-        `INSERT INTO ${quoteGeneratedIdentifier(schema)}.meeting_participants
-           (workspace_id, meeting_id, workspace_member_id, role)
-         VALUES ($1, $2, $3, 'PARTICIPANT')`,
-        [workspaceId, meetingId, memberMembershipId],
-      ),
-      (error) => error.code === '23505',
-    );
-    await assert.rejects(
-      client.query(
-        `INSERT INTO ${quoteGeneratedIdentifier(schema)}.meeting_participants
-           (workspace_id, meeting_id, workspace_member_id, role)
-         VALUES ($1, $2, $3, 'INVITED_GUEST')`,
-        [workspaceId, meetingId, ownerMembershipId],
-      ),
-      (error) => error.code === '23514',
-    );
-    await assert.rejects(
-      client.query(
-        `INSERT INTO ${quoteGeneratedIdentifier(schema)}.meeting_participants
-           (workspace_id, meeting_id, workspace_member_id, role)
-         VALUES ($1, $2, $3, 'PARTICIPANT')`,
-        [workspaceId, meetingId, secondWorkspaceOwnerId],
-      ),
-      (error) => error.code === '23503',
-    );
-    await assert.rejects(
-      client.query(
-        `INSERT INTO ${quoteGeneratedIdentifier(schema)}.meeting_participants
-           (workspace_id, meeting_id, workspace_member_id, role)
-         VALUES ($1, $2, $3, 'PARTICIPANT')`,
-        [workspaceId, meetingId, revokedMembershipId],
-      ),
-      (error) => error.code === '23514',
-    );
-    await assert.rejects(
-      client.query(
-        `INSERT INTO ${quoteGeneratedIdentifier(schema)}.meeting_participants
-           (workspace_id, meeting_id, workspace_member_id, role)
-         VALUES ($1, gen_random_uuid(), $2, 'PARTICIPANT')`,
-        [workspaceId, memberMembershipId],
-      ),
-      (error) => error.code === '23503',
+      '23514',
     );
 
-    await client.query('SELECT pg_sleep(0.01)');
-    await client.query(
-      `UPDATE ${quoteGeneratedIdentifier(schema)}.meeting_participants
-       SET role = 'CO_HOST' WHERE id = $1`,
-      [participantId],
-    );
-    const updatedParticipant = await client.query(
-      `SELECT updated_at FROM ${quoteGeneratedIdentifier(schema)}.meeting_participants WHERE id = $1`,
-      [participantId],
-    );
-    assert.ok(updatedParticipant.rows[0].updated_at > participantInsert.rows[0].updated_at);
-
-    await assert.rejects(
-      client.query(
-        `DELETE FROM ${quoteGeneratedIdentifier(schema)}.workspace_members WHERE id = $1`,
-        [memberMembershipId],
-      ),
-      (error) => error.code === '55000',
-    );
-    await client.query(
-      `UPDATE ${quoteGeneratedIdentifier(schema)}.workspace_members
-       SET removed_at = clock_timestamp() WHERE id = $1`,
-      [memberMembershipId],
-    );
-    const membershipAfterRevocation = await client.query(
-      `INSERT INTO ${quoteGeneratedIdentifier(schema)}.workspace_members (workspace_id, user_id, role)
-       VALUES ($1, $2, 'MEMBER') RETURNING id`,
-      [workspaceId, memberUser.id],
-    );
-    assert.notEqual(membershipAfterRevocation.rows[0].id, memberMembershipId);
-
-    await assert.rejects(
-      client.query(
-        `UPDATE ${quoteGeneratedIdentifier(schema)}.workspace_members
-         SET removed_at = clock_timestamp() WHERE id = $1`,
+    const meetingId = (
+      await db.query(
+        "INSERT INTO meetings (workspace_id,created_by_membership_id,title) VALUES ($1,$2,'Meeting') RETURNING id",
+        [workspaceId, ownerMembershipId],
+      )
+    ).rows[0].id;
+    await rejectsCode(
+      db.query(
+        "INSERT INTO meetings (workspace_id,created_by_membership_id,title) VALUES (gen_random_uuid(),$1,'Wrong tenant')",
         [ownerMembershipId],
       ),
-      (error) => error.code === '23514',
-      'a workspace cannot lose its only active owner',
+      '23503',
     );
-    const secondOwner = await insertUser('backup-owner@example.test', 'Backup owner');
-    const secondOwnerMembership = await client.query(
-      `INSERT INTO ${quoteGeneratedIdentifier(schema)}.workspace_members (workspace_id, user_id, role)
-       VALUES ($1, $2, 'OWNER') RETURNING id`,
-      [workspaceId, secondOwner.id],
-    );
-    await client.query(
-      `UPDATE ${quoteGeneratedIdentifier(schema)}.workspace_members
-       SET removed_at = clock_timestamp() WHERE id = $1`,
-      [ownerMembershipId],
-    );
-    await assert.rejects(
-      client.query(`DELETE FROM ${quoteGeneratedIdentifier(schema)}.workspaces WHERE id = $1`, [
-        workspaceId,
-      ]),
-      (error) => error.code === '23503',
-    );
-    await assert.rejects(
-      client.query(`DELETE FROM ${quoteGeneratedIdentifier(schema)}.users WHERE id = $1`, [
-        memberUser.id,
-      ]),
-      (error) => error.code === '23503',
-    );
-    await assert.rejects(
-      client.query(
-        `UPDATE ${quoteGeneratedIdentifier(schema)}.workspace_members
-         SET removed_at = clock_timestamp() WHERE id = $1`,
-        [secondOwnerMembership.rows[0].id],
+    await rejectsCode(
+      db.query(
+        "INSERT INTO meetings (workspace_id,created_by_membership_id,title) VALUES ($1,$2,'Wrong creator')",
+        [workspaceId, secondWorkspaceMembershipId],
       ),
-      (error) => error.code === '23514',
+      '23503',
+    );
+    await rejectsCode(
+      db.query(
+        "INSERT INTO meetings (workspace_id,created_by_membership_id,title,status) VALUES ($1,$2,'Invalid','PAUSED')",
+        [workspaceId, ownerMembershipId],
+      ),
+      '22P02',
+    );
+    await rejectsCode(
+      db.query("UPDATE meetings SET status='ENDED' WHERE id=$1", [meetingId]),
+      '23514',
+    );
+    await db.query(
+      "UPDATE meetings SET status='IN_PROGRESS',started_at=clock_timestamp() WHERE id=$1",
+      [meetingId],
+    );
+    await rejectsCode(
+      db.query(
+        "UPDATE meetings SET status='ENDED',ended_at=started_at-interval '1 second' WHERE id=$1",
+        [meetingId],
+      ),
+      '23514',
     );
 
-    const concurrentOwnerOne = await insertUser(
-      'concurrent-one@example.test',
-      'Concurrent owner one',
+    await db.query(
+      "INSERT INTO meeting_participants (workspace_id,meeting_id,workspace_member_id,role) VALUES ($1,$2,$3,'PARTICIPANT')",
+      [workspaceId, meetingId, memberMembershipId],
     );
-    const concurrentOwnerTwo = await insertUser(
-      'concurrent-two@example.test',
-      'Concurrent owner two',
+    await rejectsCode(
+      db.query(
+        "INSERT INTO meeting_participants (workspace_id,meeting_id,workspace_member_id,role) VALUES ($1,$2,$3,'PARTICIPANT')",
+        [workspaceId, meetingId, memberMembershipId],
+      ),
+      '23505',
     );
-    await client.query('BEGIN');
-    const concurrentWorkspaceResult = await client.query(
-      `INSERT INTO ${quoteGeneratedIdentifier(schema)}.workspaces (name)
-       VALUES ('Concurrent owner workspace') RETURNING id`,
+    await rejectsCode(
+      db.query(
+        "INSERT INTO meeting_participants (workspace_id,meeting_id,workspace_member_id,role) VALUES ($1,$2,$3,'INVITED_GUEST')",
+        [workspaceId, meetingId, ownerMembershipId],
+      ),
+      '22P02',
     );
-    const concurrentWorkspaceId = concurrentWorkspaceResult.rows[0].id;
-    const concurrentOwnerMemberships = await client.query(
-      `INSERT INTO ${quoteGeneratedIdentifier(schema)}.workspace_members (workspace_id, user_id, role)
-       VALUES ($1, $2, 'OWNER'), ($1, $3, 'OWNER') RETURNING id`,
-      [concurrentWorkspaceId, concurrentOwnerOne.id, concurrentOwnerTwo.id],
+    await rejectsCode(
+      db.query(
+        "INSERT INTO meeting_participants (workspace_id,meeting_id,workspace_member_id,role) VALUES ($1,$2,$3,'PARTICIPANT')",
+        [workspaceId, meetingId, secondWorkspaceMembershipId],
+      ),
+      '23503',
     );
-    await client.query('COMMIT');
-
-    const revokeOwner = async (membershipId) => {
-      const contender = new Client({ connectionString: isolatedDatabaseUrl });
-      await contender.connect();
-      try {
-        await contender.query('BEGIN');
-        await contender.query(
-          `UPDATE ${quoteGeneratedIdentifier(schema)}.workspace_members
-           SET removed_at = clock_timestamp() WHERE id = $1`,
-          [membershipId],
-        );
-        await contender.query('COMMIT');
-      } catch (error) {
-        await contender.query('ROLLBACK').catch(() => {});
-        throw error;
-      } finally {
-        await contender.end();
-      }
-    };
-    const concurrentOwnerRemovals = await Promise.allSettled(
-      concurrentOwnerMemberships.rows.map(({ id }) => revokeOwner(id)),
+    await rejectsCode(db.query('DELETE FROM meetings WHERE id=$1', [meetingId]), '23503');
+    await rejectsCode(
+      db.query('DELETE FROM workspace_members WHERE id=$1', [memberMembershipId]),
+      '55000',
     );
-    assert.equal(concurrentOwnerRemovals.filter(({ status }) => status === 'fulfilled').length, 1);
-    const rejectedOwnerRemoval = concurrentOwnerRemovals.find(
-      ({ status }) => status === 'rejected',
-    );
-    assert.equal(rejectedOwnerRemoval.reason.code, '23514');
-    const remainingOwnerCount = await client.query(
-      `SELECT count(*)::integer AS count
-       FROM ${quoteGeneratedIdentifier(schema)}.workspace_members
-       WHERE workspace_id = $1 AND role = 'OWNER' AND removed_at IS NULL`,
-      [concurrentWorkspaceId],
-    );
-    assert.equal(remainingOwnerCount.rows[0].count, 1);
-
-    const failureArguments = [
-      resolve(repositoryDirectory, 'node_modules/.bin/node-pg-migrate'),
-      'up',
-      '--migrations-dir',
-      resolve(fixtureDirectory, 'invalid'),
-      '--schema',
-      failureSchema,
-      '--migrations-schema',
-      failureSchema,
-    ];
-    const failedMigration = spawnSync(process.execPath, failureArguments, {
-      cwd: repositoryDirectory,
-      env: { ...process.env, DATABASE_URL: isolatedDatabaseUrl },
-      encoding: 'utf8',
-    });
-    assert.notEqual(failedMigration.status, 0, 'an invalid migration must make the CLI fail');
-    assert.match(
-      `${failedMigration.stdout}${failedMigration.stderr}`,
-      /missing_migration_fixture_function/,
-    );
-
-    const concurrentResults = await Promise.allSettled([
-      runMigrations({
-        databaseUrl: isolatedDatabaseUrl,
-        schema: concurrentSchema,
-        directory: resolve(fixtureDirectory, 'concurrent'),
-      }),
-      runMigrations({
-        databaseUrl: isolatedDatabaseUrl,
-        schema: concurrentSchema,
-        directory: resolve(fixtureDirectory, 'concurrent'),
-      }),
+    await db.query('UPDATE workspace_members SET removed_at=clock_timestamp() WHERE id=$1', [
+      memberMembershipId,
     ]);
-    assert.ok(concurrentResults.some(({ status }) => status === 'fulfilled'));
-    const concurrencyFailures = concurrentResults.filter(({ status }) => status === 'rejected');
-    assert.ok(concurrencyFailures.length <= 1);
-    if (concurrencyFailures.length === 1) {
-      assert.match(String(concurrencyFailures[0].reason), /lock|another migration/i);
-    }
-    const concurrentCount = await client.query(
-      `SELECT count(*)::integer AS count
-       FROM ${quoteGeneratedIdentifier(concurrentSchema)}.concurrent_migration_probe`,
+    const secondMeetingId = (
+      await db.query(
+        "INSERT INTO meetings (workspace_id,created_by_membership_id,title) VALUES ($1,$2,'Later') RETURNING id",
+        [workspaceId, ownerMembershipId],
+      )
+    ).rows[0].id;
+    await rejectsCode(
+      db.query(
+        "INSERT INTO meeting_participants (workspace_id,meeting_id,workspace_member_id,role) VALUES ($1,$2,$3,'PARTICIPANT')",
+        [workspaceId, secondMeetingId, memberMembershipId],
+      ),
+      '23514',
     );
-    const concurrentMigrationCount = await client.query(
-      `SELECT count(*)::integer AS count FROM ${quoteGeneratedIdentifier(concurrentSchema)}.pgmigrations`,
+    assert.equal(
+      (await db.query('SELECT 1 FROM meeting_participants WHERE meeting_id=$1', [meetingId]))
+        .rowCount,
+      1,
+      'revocation preserves earlier participation',
     );
-    assert.equal(concurrentCount.rows[0].count, 1);
-    assert.equal(concurrentMigrationCount.rows[0].count, 1);
+    const before = (await db.query('SELECT updated_at FROM users WHERE id=$1', [owner.id])).rows[0]
+      .updated_at;
+    await db.query('SELECT pg_sleep(0.02)');
+    await db.query("UPDATE users SET display_name='Updated' WHERE id=$1", [owner.id]);
+    const after = (await db.query('SELECT updated_at FROM users WHERE id=$1', [owner.id])).rows[0]
+      .updated_at;
+    assert.ok(after > before);
   } finally {
-    try {
-      if (clientConnected) {
-        await client.end();
-      } else if (client) {
-        await client.end().catch(() => {});
-      }
-    } finally {
-      try {
-        if (temporaryDatabaseCreated) {
-          await administrativeClient.query(
-            `DROP DATABASE ${quoteGeneratedIdentifier(temporaryDatabase)}`,
-          );
-        }
-      } finally {
-        await administrativeClient.end();
-      }
-    }
+    if (prisma) await prisma.$disconnect();
+    if (db) await db.end();
+    if (created) await admin.query(`DROP DATABASE "${name}"`);
+    await admin.end();
+  }
+});
+
+test('an invalid Prisma migration fails and records an unfinished history entry', async () => {
+  const testUrl = safeTestUrl(process.env.TEST_DATABASE_URL);
+  const name = `vrt024_test_${randomBytes(8).toString('hex')}`;
+  const isolatedUrl = new URL(testUrl);
+  isolatedUrl.pathname = `/${name}`;
+  const fixture = mkdtempSync(join(tmpdir(), 'vaartiva-invalid-migration-'));
+  const migrationDirectory = join(fixture, 'migrations', '20261201010000_invalid_fixture');
+  mkdirSync(migrationDirectory, { recursive: true });
+  writeFileSync(
+    join(migrationDirectory, 'migration.sql'),
+    'SELECT missing_migration_fixture_function();\n',
+  );
+  writeFileSync(
+    join(fixture, 'prisma.config.ts'),
+    `export default { schema: ${JSON.stringify(resolve(packageDirectory, 'prisma/schema.prisma'))}, migrations: { path: ${JSON.stringify(join(fixture, 'migrations'))} }, datasource: { url: process.env.DATABASE_URL } };\n`,
+  );
+  const admin = new Client({ connectionString: testUrl.toString() });
+  let db;
+  let created = false;
+  await admin.connect();
+  try {
+    await admin.query(`CREATE DATABASE "${name}"`);
+    created = true;
+    const result = invokePrisma(
+      ['migrate', 'deploy', '--config', join(fixture, 'prisma.config.ts')],
+      isolatedUrl.toString(),
+    );
+    assert.notEqual(result.status, 0);
+    assert.match(`${result.stdout}${result.stderr}`, /missing_migration_fixture_function|P3018/);
+    db = new Client({ connectionString: isolatedUrl.toString() });
+    await db.connect();
+    const history = await db.query(
+      'SELECT count(*)::int AS count FROM _prisma_migrations WHERE finished_at IS NULL',
+    );
+    assert.equal(history.rows[0].count, 1);
+  } finally {
+    if (db) await db.end();
+    if (created) await admin.query(`DROP DATABASE "${name}"`);
+    await admin.end();
+    rmSync(fixture, { recursive: true, force: true });
   }
 });

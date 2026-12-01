@@ -15,3 +15,4 @@ design/tokens/tokens.json
 /design/tokens/DESIGN_TOKENS.md
 /design/tokens/tokens.css
 /packages/contracts/openapi/ai-worker.json
+/packages/database/src/generated/

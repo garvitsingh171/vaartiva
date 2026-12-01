@@ -9,6 +9,7 @@
     },
     "dev": {
       "cache": false,
+      "passThroughEnv": ["DATABASE_URL"],
       "persistent": true
     },
     "lint": {
@@ -20,7 +21,9 @@
     },
     "test": {
       "dependsOn": ["^test"],
-      "outputs": ["coverage/**"]
+      "cache": false,
+      "passThroughEnv": ["DATABASE_URL", "MIGRATION_DATABASE_URL", "TEST_DATABASE_URL"],
+      "outputs": []
     },
     "clean": {
       "cache": false

@@ -24,7 +24,7 @@ docker compose --env-file infra/.env -f infra/compose.yaml exec postgres \
   createdb -U vaartiva_local -O vaartiva_local vaartiva_test
 ```
 
-The migration and test commands require explicit URLs. Check the target printed by `db:migrate`;
+The migration and test commands require explicit URLs. Verify the target in `DATABASE_URL` or `MIGRATION_DATABASE_URL`;
 host commands use `127.0.0.1:55432`, while applications running inside this Compose network use the
 service hostname `postgres` and port `5432`. Do not point migrations at a machine-wide default
 `localhost:5432` database.
