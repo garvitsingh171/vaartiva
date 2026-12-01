@@ -1,0 +1,209 @@
+name: vaartiva-local
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: 'no'
+
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+
+    ports:
+      - '127.0.0.1:${POSTGRES_PORT:-5432}:5432'
+
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+    networks:
+      - vaartiva-network
+
+  redis:
+    image: redis:7.4-alpine
+    restart: 'no'
+
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD}
+
+    command:
+      - sh
+      - -c
+      - >
+        exec redis-server
+        --appendonly yes
+        --maxmemory 128mb
+        --maxmemory-policy noeviction
+        --requirepass "$$REDIS_PASSWORD"
+
+    ports:
+      - '127.0.0.1:${REDIS_PORT:-6379}:6379'
+
+    volumes:
+      - redis_data:/data
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -qx PONG
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+    networks:
+      - vaartiva-network
+
+  api:
+    build:
+      context: ..
+      dockerfile: infra/docker/node.Dockerfile
+      target: api
+
+    restart: 'no'
+    init: true
+
+    environment:
+      NODE_ENV: development
+      HOST: 0.0.0.0
+      PORT: '5000'
+
+    ports:
+      - '127.0.0.1:${API_PORT:-5000}:5000'
+
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - >
+          fetch('http://127.0.0.1:5000/health')
+          .then(r => {
+            if (!r.ok) process.exit(1);
+          })
+          .catch(() => process.exit(1))
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+
+    networks:
+      - vaartiva-network
+
+  ai-worker:
+    build:
+      context: ..
+      dockerfile: infra/docker/ai-worker.Dockerfile
+
+    restart: 'no'
+    init: true
+
+    environment:
+      AI_WORKER_ENV: development
+
+    ports:
+      - '127.0.0.1:${AI_WORKER_PORT:-8000}:8000'
+
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - >
+          import urllib.request;
+          urllib.request.urlopen(
+          'http://127.0.0.1:8000/health',
+          timeout=3).read()
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+
+    networks:
+      - vaartiva-network
+
+  object-storage:
+    image: motoserver/moto:5.1.17
+    restart: 'no'
+
+    profiles:
+      - extended
+
+    environment:
+      MOTO_PORT: '5000'
+
+    ports:
+      - '127.0.0.1:${S3_PORT:-9000}:5000'
+
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - >
+          import urllib.request;
+          urllib.request.urlopen(
+          'http://127.0.0.1:5000/',
+          timeout=3).read()
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+    networks:
+      - vaartiva-network
+
+  collaboration:
+    build:
+      context: ..
+      dockerfile: infra/docker/node.Dockerfile
+      target: collaboration
+
+    restart: 'no'
+    init: true
+
+    profiles:
+      - extended
+
+    environment:
+      COLLABORATION_DEV_TOKEN: ${COLLABORATION_DEV_TOKEN:?Set COLLABORATION_DEV_TOKEN}
+
+    ports:
+      - '127.0.0.1:${COLLABORATION_PORT:-1234}:1234'
+
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - >
+          const s = require('node:net').connect(
+          1234, '127.0.0.1');
+          s.on('connect', () => {
+          s.end(); process.exit(0); });
+          s.on('error', () => process.exit(1));
+          s.setTimeout(3000, () => process.exit(1));
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+
+    networks:
+      - vaartiva-network
+
+volumes:
+  postgres_data:
+  redis_data:
+
+networks:
+  vaartiva-network:
+    driver: bridge
