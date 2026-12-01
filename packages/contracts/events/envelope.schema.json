@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:vaartiva:contracts:event-envelope:1",
+  "title": "Vaartiva CloudEvents JSON envelope profile",
+  "description": "A strict, transport-neutral subset of CloudEvents 1.0 JSON format.",
+  "type": "object",
+  "required": ["specversion", "id", "type", "source", "time", "datacontenttype", "data"],
+  "properties": {
+    "specversion": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Globally unique event identity. Producers should generate a UUID per event."
+    },
+    "type": {
+      "type": "string",
+      "pattern": "^com\\.vaartiva\\.[a-z0-9.-]+\\.v[1-9][0-9]*$",
+      "maxLength": 160
+    },
+    "source": {
+      "type": "string",
+      "format": "uri-reference",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "time": {
+      "type": "string",
+      "format": "date-time",
+      "description": "RFC 3339 date-time with an explicit offset."
+    },
+    "datacontenttype": {
+      "type": "string",
+      "const": "application/json"
+    },
+    "subject": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "correlationid": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+    },
+    "data": {
+      "type": "object"
+    }
+  },
+  "additionalProperties": false
+}

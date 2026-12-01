@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:vaartiva:contracts:event:ai-summary-completed:v1",
+  "title": "AI summary completed v1",
+  "description": "Draft notification that an authorized AI summary job completed.",
+  "type": "object",
+  "allOf": [
+    {
+      "$ref": "urn:vaartiva:contracts:event-envelope:1"
+    },
+    {
+      "type": "object",
+      "required": ["type", "source", "data"],
+      "properties": {
+        "type": {
+          "const": "com.vaartiva.ai.summary.completed.v1"
+        },
+        "source": {
+          "const": "urn:vaartiva:ai-worker"
+        },
+        "data": {
+          "$ref": "#/$defs/AiSummaryCompletedData"
+        }
+      }
+    }
+  ],
+  "unevaluatedProperties": false,
+  "$defs": {
+    "AiSummaryCompletedData": {
+      "type": "object",
+      "required": ["meetingId", "jobId", "summaryId"],
+      "properties": {
+        "meetingId": {
+          "$ref": "#/$defs/ResourceIdentifier"
+        },
+        "jobId": {
+          "$ref": "#/$defs/ResourceIdentifier"
+        },
+        "summaryId": {
+          "$ref": "#/$defs/ResourceIdentifier"
+        }
+      },
+      "additionalProperties": false
+    },
+    "ResourceIdentifier": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+    }
+  }
+}

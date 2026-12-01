@@ -12,6 +12,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         title="Vaartiva AI Worker",
         version="0.1.0",
         debug=False,
+        servers=[
+            {"url": "http://127.0.0.1:8000", "description": "Local FastAPI development server"}
+        ],
         docs_url="/docs" if documentation_enabled else None,
         redoc_url="/redoc" if documentation_enabled else None,
         openapi_url="/openapi.json" if documentation_enabled else None,

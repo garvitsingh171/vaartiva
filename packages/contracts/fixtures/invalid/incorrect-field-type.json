@@ -1,0 +1,12 @@
+{
+  "specversion": "1.0",
+  "id": "7e8c41cc-27cb-47d2-9927-64d8af639ecd",
+  "type": "com.vaartiva.meeting.ended.v1",
+  "source": "urn:vaartiva:business-api",
+  "time": "2026-01-15T09:30:00Z",
+  "datacontenttype": "application/json",
+  "data": {
+    "meetingId": 42,
+    "endedAt": "2026-01-15T09:29:51Z"
+  }
+}

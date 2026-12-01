@@ -159,7 +159,8 @@ Gradle, emulator, CocoaPods, or Xcode requirement.
 apps/web/                Next.js App Router application (VRT-012)
 apps/api/                Express business API foundation (VRT-016)
 services/ai-worker/      Independent FastAPI/Python foundation (VRT-017)
-packages/                Shared TypeScript configuration and future shared packages
+packages/                Shared TypeScript configuration and internal packages
+packages/contracts/      Shared OpenAPI, event schemas, examples, and generated HTTP types
 design/tokens/           Canonical design tokens and their workspace manifest
 infra/                   Reserved infrastructure configuration
 docs/                    Product, architecture, security, privacy, and engineering docs
@@ -205,6 +206,10 @@ bun run lint --filter=@vaartiva/api
 bun run typecheck --filter=@vaartiva/api
 bun run test --filter=@vaartiva/api
 bun run build --filter=@vaartiva/api
+bun run lint --filter=@vaartiva/contracts
+bun run typecheck --filter=@vaartiva/contracts
+bun run test --filter=@vaartiva/contracts
+bun run --cwd packages/contracts generate:check
 ```
 
 The web application remains the active client and native development stays deferred. The Express
@@ -214,7 +219,12 @@ a health endpoint, and development-only OpenAPI documentation; it does not yet p
 Python validation runs separately from the JavaScript monorepo commands. Root
 `dev` runs initialized workspace dev tasks through Turbo, and `dev:web` remains available for
 web-only development. Root lint, typecheck, test, and build commands delegate to Turborepo. `check`
-runs Prettier verification and implemented TypeScript checks.
+runs Prettier verification and implemented TypeScript checks. The private `@vaartiva/contracts`
+workspace owns the authored Express OpenAPI, generated FastAPI OpenAPI, draft event JSON Schemas,
+shared fixtures, and generated TypeScript HTTP types. See
+[`packages/contracts/README.md`](./packages/contracts/README.md) and
+[`docs/architecture/contracts-and-versioning.md`](./docs/architecture/contracts-and-versioning.md)
+for ownership, generation, compatibility, and security rules.
 
 ### Python AI worker checks
 
@@ -226,6 +236,7 @@ cd services/ai-worker
 uv sync --locked
 uv run --locked ruff check .
 uv run --locked ruff format --check .
+uv run --locked python scripts/export_openapi.py --check
 uv run --locked pytest
 ```
 
