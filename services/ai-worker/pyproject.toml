@@ -1,5 +1,5 @@
 [project]
-name = "vaartiva-ai"
+name = "vaartiva-ai-worker"
 version = "0.1.0"
 description = "Restricted AI processing service for Vaartiva"
 requires-python = ">=3.12,<3.13"
