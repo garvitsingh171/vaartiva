@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import type { Server } from 'node:http';
+import { disconnectDatabase } from '@vaartiva/database';
 import { createApp } from './app.js';
 import { parseEnvironment } from './config/env.js';
 
@@ -18,10 +19,16 @@ function closeServer(server: Server, signal: string): void {
   }, shutdownTimeoutMs);
   timeout.unref();
 
-  server.close((error) => {
+  server.close(async (error) => {
     clearTimeout(timeout);
     if (error) {
       console.error('API shutdown failed:', error);
+      process.exitCode = 1;
+    }
+    try {
+      await disconnectDatabase();
+    } catch (databaseError) {
+      console.error('Database shutdown failed:', databaseError);
       process.exitCode = 1;
     }
   });

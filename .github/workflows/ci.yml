@@ -17,6 +17,23 @@ jobs:
     name: Validate contracts, API, and AI worker
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.7-pg17
+        env:
+          POSTGRES_DB: vaartiva_test
+          POSTGRES_USER: vaartiva_test
+          POSTGRES_PASSWORD: ci-only-test-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U vaartiva_test -d vaartiva_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://vaartiva_test:ci-only-test-password@127.0.0.1:5432/vaartiva_test
+      TEST_DATABASE_URL: postgresql://vaartiva_test:ci-only-test-password@127.0.0.1:5432/vaartiva_test
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -30,6 +47,16 @@ jobs:
           bun-version: 1.3.14
       - name: Install locked JavaScript dependencies
         run: bun install --frozen-lockfile
+      - name: Validate Prisma schema and PostgreSQL migrations
+        run: |
+          bun run db:generate
+          bun run db:validate
+          bun run db:migrate:deploy
+          bun run db:migrate:deploy
+          bun run db:migrate:status
+          bun run db:diff:check
+          bun run build --filter=@vaartiva/database
+          bun run db:test
       - name: Validate contracts and Express API
         run: |
           bun run lint --filter=@vaartiva/contracts
