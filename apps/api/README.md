@@ -41,7 +41,7 @@ cp apps/api/.env.example apps/api/.env
 
 | Variable   | Default       | Meaning                                                                 |
 | ---------- | ------------- | ----------------------------------------------------------------------- |
-| `PORT`     | `4000`        | Integer HTTP port from 1 through 65535                                  |
+| `PORT`     | `5000`        | Integer HTTP port from 1 through 65535                                  |
 | `HOST`     | `127.0.0.1`   | Bind address; set to `0.0.0.0` when explicitly required by a deployment |
 | `NODE_ENV` | `development` | `development`, `test`, or `production`                                  |
 

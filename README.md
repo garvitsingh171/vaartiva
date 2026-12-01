@@ -14,8 +14,8 @@ Vaartiva aims to solve this problem by integrating a visible AI participant dire
 
 The AI participant can understand authorized meeting context, respond to questions, retrieve relevant information, identify decisions, and propose meaningful actions with human approval.
 
-**Project Status:** Web-first MVP foundation with the Express business API initialized; native
-development is temporarily deferred.
+**Project Status:** Web-first MVP foundation with the Express API and independent FastAPI AI worker
+initialized; native development is temporarily deferred.
 
 ## Delivery strategy
 
@@ -140,7 +140,7 @@ To build an intelligent collaboration platform where meetings do more than conne
 Vaartiva uses Bun workspaces to install and link JavaScript and TypeScript packages from one root
 manifest and lockfile. Turborepo runs workspace scripts as a dependency-aware task graph and caches
 deterministic tasks locally. Bun handles JavaScript dependency management; Next.js uses Node.js at
-runtime, and future Python services will use uv. The active web workflow has no Expo, Android,
+runtime, and the independent Python AI service uses uv. The active web workflow has no Expo, Android,
 Gradle, emulator, CocoaPods, or Xcode requirement.
 
 ### Technology stack
@@ -148,7 +148,7 @@ Gradle, emulator, CocoaPods, or Xcode requirement.
 - Web: Next.js App Router and TypeScript (foundation initialized in VRT-012).
 - Mobile: temporarily deferred; prior Expo/LiveKit native work is recoverable from the local archive branch.
 - Business API: Express and TypeScript (foundation initialized in VRT-016; business operations remain future work).
-- AI service: FastAPI and Python, managed independently with uv (reserved; service not initialized).
+- AI service: FastAPI and Python, managed independently with uv (foundation initialized in VRT-017; AI processing remains future work).
 - Shared TypeScript presets: `@vaartiva/typescript-config`.
 - Canonical cross-platform tokens: `@vaartiva/design-tokens`, backed by the existing
   `design/tokens/tokens.json` source.
@@ -158,7 +158,7 @@ Gradle, emulator, CocoaPods, or Xcode requirement.
 ```text
 apps/web/                Next.js App Router application (VRT-012)
 apps/api/                Express business API foundation (VRT-016)
-services/ai-worker/      Future independent Python AI service
+services/ai-worker/      Independent FastAPI/Python foundation (VRT-017)
 packages/                Shared TypeScript configuration and future shared packages
 design/tokens/           Canonical design tokens and their workspace manifest
 infra/                   Reserved infrastructure configuration
@@ -169,8 +169,8 @@ bun.lock                 Single JavaScript dependency lockfile
 turbo.json               Turborepo task graph and local cache configuration
 ```
 
-The web and API folders are initialized application workspaces. The AI service remains a reserved
-placeholder; Python is not a Bun workspace.
+The web and Express API are Bun workspaces. The AI service is an initialized independent Python
+project managed by uv, not a Bun workspace.
 
 ### Development prerequisites and setup
 
@@ -178,8 +178,8 @@ placeholder; Python is not a Bun workspace.
   using the [official installation instructions](https://bun.sh/docs/installation), then verify
   `bun --version` prints `1.3.14`.
 - Node.js **22.13.0 or newer** for the Next.js/ESLint toolchain. Verify using `node --version`.
-- Python and uv will be needed only when `services/ai-worker` is initialized. No Python packages
-  are installed or validated by the root JavaScript commands.
+- Python 3.12 and uv are required to work on `services/ai-worker`. Its dependencies, lockfile, tests,
+  and checks are managed independently; root JavaScript commands do not validate the Python service.
 
 From the repository root, install and check the current foundation:
 
@@ -209,10 +209,27 @@ bun run build --filter=@vaartiva/api
 
 The web application remains the active client and native development stays deferred. The Express
 API is an initialized workspace with a health endpoint and testable app/server separation; it does
-not yet implement business operations. The FastAPI AI service remains a planned placeholder. Root
+not yet implement business operations. The FastAPI AI worker is initialized with validated settings,
+a health endpoint, and development-only OpenAPI documentation; it does not yet process AI tasks.
+Python validation runs separately from the JavaScript monorepo commands. Root
 `dev` runs initialized workspace dev tasks through Turbo, and `dev:web` remains available for
 web-only development. Root lint, typecheck, test, and build commands delegate to Turborepo. `check`
 runs Prettier verification and implemented TypeScript checks.
+
+### Python AI worker checks
+
+The FastAPI service is an independent Python project. From its directory, synchronize and validate
+it with uv:
+
+```bash
+cd services/ai-worker
+uv sync --locked
+uv run --locked ruff check .
+uv run --locked ruff format --check .
+uv run --locked pytest
+```
+
+These commands are not part of Bun or Turborepo validation.
 
 ### Internal package conventions
 
@@ -233,7 +250,7 @@ bun add --cwd apps/web <package>
 
 Use `bun add --cwd apps/web --dev <package>` for a development dependency. Change `--cwd` to the
 workspace that owns the dependency. Do not add dependencies to the root merely to make them
-accidentally resolvable in another workspace. Python dependencies belong to the AI service's future
+accidentally resolvable in another workspace. Python dependencies belong to the AI service's
 `pyproject.toml` and `uv.lock` and are managed with uv.
 
 ### Environment variables and trust boundaries

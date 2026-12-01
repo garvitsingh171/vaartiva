@@ -4,7 +4,7 @@ import { parseEnvironment } from '../src/config/env.js';
 
 test('environment defaults are suitable for local development', () => {
   assert.deepEqual(parseEnvironment({}), {
-    port: 4000,
+    port: 5000,
     host: '127.0.0.1',
     nodeEnv: 'development',
   });
