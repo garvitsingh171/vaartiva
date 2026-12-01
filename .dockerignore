@@ -1,0 +1,63 @@
+# Git
+.git
+.github
+
+# JavaScript dependencies
+node_modules
+**/node_modules
+
+# Build outputs
+dist
+**/dist
+build
+**/build
+.next
+**/.next
+out
+**/out
+.turbo
+**/.turbo
+
+# Python virtual environments
+.venv
+**/.venv
+__pycache__
+**/__pycache__
+**/*.pyc
+**/*.pyo
+
+# Test and lint caches
+coverage
+**/coverage
+.pytest_cache
+**/.pytest_cache
+.ruff_cache
+**/.ruff_cache
+**/.mypy_cache
+
+# Environment variables
+.env*
+**/.env*
+
+# Credentials
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
+**/*.jks
+**/*.keystore
+
+# Mobile artifacts
+**/.expo
+apps/mobile
+
+# IDE and operating system
+.vscode
+.idea
+**/.DS_Store
+
+# Logs
+**/*.log
+
+# Documentation and design previews
+docs
