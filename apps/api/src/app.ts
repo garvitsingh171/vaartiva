@@ -13,6 +13,7 @@ import { AppError } from './middleware/app-error.js';
 import { errorHandler } from './middleware/error-handler.js';
 import { notFoundHandler } from './middleware/not-found.js';
 import { createAccountRouter } from './modules/account/account.routes.js';
+import { createWorkspaceRouters } from './modules/workspace/workspace.routes.js';
 import { healthRouter } from './routes/health.routes.js';
 
 interface AppDependencies {
@@ -44,6 +45,31 @@ export function createApp(dependencies?: AppDependencies) {
   });
   app.use(express.json({ limit: '1mb' }));
   app.use(healthRouter);
+  let workspaceRouters: ReturnType<typeof createWorkspaceRouters> | undefined;
+  function routes() {
+    workspaceRouters ??= createWorkspaceRouters({
+      auth: dependencies?.auth ?? getAuth(),
+      database: dependencies?.database ?? getDatabaseClient(),
+      publicOrigin:
+        dependencies?.authConfig.publicOrigin ??
+        parseAuthConfig(process.env, parseEnvironment().nodeEnv).publicOrigin,
+    });
+    return workspaceRouters;
+  }
+  app.use('/me/workspaces', (request, response, next) => {
+    try {
+      routes().personal(request, response, next);
+    } catch (error) {
+      next(error);
+    }
+  });
+  app.use('/workspaces', (request, response, next) => {
+    try {
+      routes().workspace(request, response, next);
+    } catch (error) {
+      next(error);
+    }
+  });
   let accountRouter: ReturnType<typeof createAccountRouter> | undefined;
   app.use('/me', (request, response, next) => {
     try {

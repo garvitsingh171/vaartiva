@@ -121,7 +121,7 @@ test('Prisma migrations and PostgreSQL constraints in an isolated database', asy
     const history = await db.query(
       'SELECT count(*)::int AS count FROM _prisma_migrations WHERE finished_at IS NOT NULL',
     );
-    assert.equal(history.rows[0].count, 2);
+    assert.equal(history.rows[0].count, 3);
     const appliedMigration = await db.query(
       'SELECT checksum FROM _prisma_migrations WHERE migration_name=$1 AND finished_at IS NOT NULL',
       ['20261201000000_init_core_schema'],
@@ -342,6 +342,7 @@ test('API-owned migration path recognizes history applied from the former packag
     const legacy = new Client({ connectionString: isolatedUrl.toString() });
     await legacy.connect();
     let legacyId;
+    let legacyWorkspaceId;
     try {
       await legacy.query('BEGIN');
       legacyId = (
@@ -354,6 +355,7 @@ test('API-owned migration path recognizes history applied from the former packag
           "INSERT INTO workspaces (name) VALUES ('Existing workspace') RETURNING id",
         )
       ).rows[0].id;
+      legacyWorkspaceId = workspaceId;
       await legacy.query(
         "INSERT INTO workspace_members (workspace_id,user_id,role) VALUES ($1,$2,'OWNER')",
         [workspaceId, legacyId],
@@ -385,10 +387,15 @@ test('API-owned migration path recognizes history applied from the former packag
         ).rows[0].count,
         0,
       );
+      assert.equal(
+        (await db.query('SELECT type FROM workspaces WHERE id=$1', [legacyWorkspaceId])).rows[0]
+          .type,
+        'ORGANIZATION',
+      );
       const history = await db.query(
         'SELECT migration_name, checksum FROM _prisma_migrations ORDER BY migration_name',
       );
-      assert.equal(history.rowCount, 2);
+      assert.equal(history.rowCount, 3);
       assert.equal(history.rows[0].migration_name, migrationName);
       assert.equal(
         history.rows[0].checksum,

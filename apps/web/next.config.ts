@@ -7,6 +7,8 @@ const nextConfig: NextConfig = {
       { source: '/api/auth/:path*', destination: `${apiOrigin}/api/auth/:path*` },
       { source: '/me', destination: `${apiOrigin}/me` },
       { source: '/me/:path*', destination: `${apiOrigin}/me/:path*` },
+      { source: '/api/business/workspaces', destination: `${apiOrigin}/workspaces` },
+      { source: '/api/business/workspaces/:path*', destination: `${apiOrigin}/workspaces/:path*` },
     ];
   },
 };

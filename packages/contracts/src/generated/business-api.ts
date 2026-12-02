@@ -74,6 +74,64 @@ export interface paths {
     patch: operations['updateMySettings'];
     trace?: never;
   };
+  '/me/workspaces/initialize': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Provision or retrieve the current account's personal workspace
+     * @description Idempotent for a verified registered account. The request accepts no owner or workspace fields.
+     */
+    post: operations['initializePersonalWorkspace'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List current active workspace memberships */
+    get: operations['listMyWorkspaces'];
+    put?: never;
+    /** Create an organization workspace and its initial OWNER membership */
+    post: operations['createOrganizationWorkspace'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    /** Read a workspace through the caller's active membership */
+    get: operations['getMyWorkspace'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Rename a personal workspace as OWNER or an organization as OWNER or ADMIN */
+    patch: operations['renameMyWorkspace'];
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -149,6 +207,30 @@ export interface components {
       theme: 'LIGHT' | 'DARK' | 'SYSTEM';
       timezone: string;
     };
+    Workspace: {
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: uuid */
+      id: string;
+      name: string;
+      role: components['schemas']['WorkspaceRole'];
+      type: components['schemas']['WorkspaceType'];
+      /** Format: date-time */
+      updatedAt: string;
+    };
+    WorkspaceList: {
+      /** Format: uuid */
+      nextCursor: string | null;
+      workspaces: components['schemas']['Workspace'][];
+    };
+    WorkspaceNameInput: {
+      /** @description Leading and trailing whitespace is trimmed; blank names and control characters are rejected. */
+      name: string;
+    };
+    /** @enum {string} */
+    WorkspaceRole: 'OWNER' | 'ADMIN' | 'MEMBER';
+    /** @enum {string} */
+    WorkspaceType: 'PERSONAL' | 'ORGANIZATION';
   };
   responses: {
     /** @description Invalid account field or avatar upload. */
@@ -491,6 +573,139 @@ export interface operations {
       400: components['responses']['AccountBadRequest'];
       401: components['responses']['Unauthenticated'];
       403: components['responses']['Forbidden'];
+    };
+  };
+  initializePersonalWorkspace: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Existing or newly provisioned personal workspace. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Workspace'];
+        };
+      };
+      400: components['responses']['AccountBadRequest'];
+      401: components['responses']['Unauthenticated'];
+      403: components['responses']['Forbidden'];
+    };
+  };
+  listMyWorkspaces: {
+    parameters: {
+      query?: {
+        /** @description Membership cursor returned by a prior page. It does not authorize access. */
+        cursor?: string;
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Authorized workspaces in membership creation order. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['WorkspaceList'];
+        };
+      };
+      400: components['responses']['AccountBadRequest'];
+      401: components['responses']['Unauthenticated'];
+      403: components['responses']['Forbidden'];
+    };
+  };
+  createOrganizationWorkspace: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['WorkspaceNameInput'];
+      };
+    };
+    responses: {
+      /** @description Committed organization workspace. */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Workspace'];
+        };
+      };
+      400: components['responses']['AccountBadRequest'];
+      401: components['responses']['Unauthenticated'];
+      403: components['responses']['Forbidden'];
+    };
+  };
+  getMyWorkspace: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Authorized workspace metadata. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Workspace'];
+        };
+      };
+      400: components['responses']['AccountBadRequest'];
+      401: components['responses']['Unauthenticated'];
+      403: components['responses']['Forbidden'];
+      404: components['responses']['AccountNotFound'];
+    };
+  };
+  renameMyWorkspace: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['WorkspaceNameInput'];
+      };
+    };
+    responses: {
+      /** @description Updated workspace metadata. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Workspace'];
+        };
+      };
+      400: components['responses']['AccountBadRequest'];
+      401: components['responses']['Unauthenticated'];
+      403: components['responses']['Forbidden'];
+      404: components['responses']['AccountNotFound'];
     };
   };
 }

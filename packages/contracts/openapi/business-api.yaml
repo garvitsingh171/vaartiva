@@ -12,6 +12,100 @@ servers:
 security:
   - sessionCookie: []
 paths:
+  /me/workspaces/initialize:
+    post:
+      operationId: initializePersonalWorkspace
+      tags: [Workspace]
+      summary: Provision or retrieve the current account's personal workspace
+      description: Idempotent for a verified registered account. The request accepts no owner or workspace fields.
+      responses:
+        '200':
+          description: Existing or newly provisioned personal workspace.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Workspace' }
+        '400': { $ref: '#/components/responses/AccountBadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /workspaces:
+    get:
+      operationId: listMyWorkspaces
+      tags: [Workspace]
+      summary: List current active workspace memberships
+      parameters:
+        - name: cursor
+          in: query
+          schema: { type: string, format: uuid }
+          description: Membership cursor returned by a prior page. It does not authorize access.
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 25 }
+      responses:
+        '200':
+          description: Authorized workspaces in membership creation order.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WorkspaceList' }
+        '400': { $ref: '#/components/responses/AccountBadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      operationId: createOrganizationWorkspace
+      tags: [Workspace]
+      summary: Create an organization workspace and its initial OWNER membership
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WorkspaceNameInput' }
+      responses:
+        '201':
+          description: Committed organization workspace.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Workspace' }
+        '400': { $ref: '#/components/responses/AccountBadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /workspaces/{workspaceId}:
+    parameters:
+      - name: workspaceId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getMyWorkspace
+      tags: [Workspace]
+      summary: Read a workspace through the caller's active membership
+      responses:
+        '200':
+          description: Authorized workspace metadata.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Workspace' }
+        '400': { $ref: '#/components/responses/AccountBadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
+    patch:
+      operationId: renameMyWorkspace
+      tags: [Workspace]
+      summary: Rename a personal workspace as OWNER or an organization as OWNER or ADMIN
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WorkspaceNameInput' }
+      responses:
+        '200':
+          description: Updated workspace metadata.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Workspace' }
+        '400': { $ref: '#/components/responses/AccountBadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
   /me:
     get:
       operationId: getMyProfile
@@ -167,6 +261,44 @@ components:
       in: cookie
       name: vaartiva.session_token
   schemas:
+    WorkspaceType:
+      type: string
+      enum: [PERSONAL, ORGANIZATION]
+    WorkspaceRole:
+      type: string
+      enum: [OWNER, ADMIN, MEMBER]
+    Workspace:
+      type: object
+      required: [id, name, type, role, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, minLength: 1, maxLength: 100 }
+        type: { $ref: '#/components/schemas/WorkspaceType' }
+        role: { $ref: '#/components/schemas/WorkspaceRole' }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+      additionalProperties: false
+    WorkspaceList:
+      type: object
+      required: [workspaces, nextCursor]
+      properties:
+        workspaces:
+          type: array
+          items: { $ref: '#/components/schemas/Workspace' }
+        nextCursor: { type: [string, 'null'], format: uuid }
+      additionalProperties: false
+    WorkspaceNameInput:
+      type: object
+      required: [name]
+      properties:
+        name:
+          {
+            type: string,
+            minLength: 1,
+            maxLength: 100,
+            description: Leading and trailing whitespace is trimmed; blank names and control characters are rejected.,
+          }
+      additionalProperties: false
     Profile:
       type: object
       required: [id, displayName, email, emailVerified, avatarUrl, createdAt]

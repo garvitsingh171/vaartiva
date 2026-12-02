@@ -66,6 +66,7 @@ export default function SettingsPage() {
         <Link href="/" className="brand">
           vaarti<span>va</span>
         </Link>
+        <Link href="/workspaces">Workspaces</Link>
         <button
           type="button"
           onClick={async () => {
