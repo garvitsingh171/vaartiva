@@ -1,3 +1,5 @@
+import Link from 'next/link';
+
 export default function HomePage() {
   return (
     <div className="mx-auto flex min-h-screen w-full max-w-6xl flex-col px-5 sm:px-8">
@@ -8,9 +10,10 @@ export default function HomePage() {
         >
           vaarti<span className="text-primary">va</span>
         </p>
-        <p className="m-0 text-xs font-medium tracking-[0.14em] text-muted-foreground uppercase sm:text-sm">
-          Web foundation
-        </p>
+        <nav className="flex gap-4 text-sm">
+          <Link href="/sign-in">Sign in</Link>
+          <Link href="/settings">Settings</Link>
+        </nav>
       </header>
 
       <main className="flex flex-1 items-center py-16 sm:py-24">
@@ -29,10 +32,12 @@ export default function HomePage() {
             An AI-native meeting and collaboration platform designed to bring people, knowledge, and
             intelligent assistance together.
           </p>
-          <div className="mt-12 inline-flex max-w-full items-center gap-3 rounded-full border border-border bg-surface px-4 py-3 text-sm text-foreground sm:mt-16 sm:px-5">
-            <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-status-success" />
-            <span>Web application foundation initialized</span>
-          </div>
+          <Link
+            className="mt-12 inline-flex rounded-full bg-primary px-6 py-3 font-medium text-primary-foreground"
+            href="/sign-up"
+          >
+            Create your account
+          </Link>
         </section>
       </main>
     </div>

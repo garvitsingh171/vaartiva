@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
 
 import './globals.css';
+import { ThemeController } from '../components/theme-controller';
 
 export const metadata: Metadata = {
   title: {
@@ -22,6 +23,7 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
   return (
     <html lang="en" data-theme="light">
       <body className="min-h-screen bg-canvas font-sans text-foreground antialiased">
+        <ThemeController />
         {children}
       </body>
     </html>

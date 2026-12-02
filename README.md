@@ -108,7 +108,7 @@ The technology stack may evolve as architecture decisions and feasibility testin
 
 Vaartiva follows a modular monorepo architecture designed to support independent application development and shared contracts.
 
-The platform separates user-facing applications, business APIs, real-time media, AI intelligence, and background processing into clear service boundaries. The Express and TypeScript business API foundation now lives in `apps/api`; it currently provides configuration validation, a process-level health endpoint, and sanitized HTTP errors. Authentication, authorization, protected data access, and integrations remain future work.
+The platform separates user-facing applications, business APIs, real-time media, AI intelligence, and background processing into clear service boundaries. The Express API owns Better Auth, verified account access, profile settings, private avatars, a health endpoint, and sanitized business HTTP errors. Meeting authorization and additional domain operations remain future work.
 
 This approach supports maintainability, independent testing, and future scalability.
 
@@ -148,7 +148,7 @@ Gradle, emulator, CocoaPods, or Xcode requirement.
 
 - Web: Next.js App Router and TypeScript (foundation initialized in VRT-012).
 - Mobile: temporarily deferred; prior Expo/LiveKit native work is recoverable from the local archive branch.
-- Business API: Express and TypeScript (foundation initialized in VRT-016; business operations remain future work).
+- Business API: Express, Better Auth, Prisma, private R2 avatars, and TypeScript (account operations implemented in VRT-027).
 - AI service: FastAPI and Python, managed independently with uv (foundation initialized in VRT-017; AI processing remains future work).
 - Shared TypeScript presets: `@vaartiva/typescript-config`.
 - Canonical cross-platform tokens: `@vaartiva/design-tokens`, backed by the existing
@@ -194,7 +194,7 @@ bun run check
 ```
 
 Object storage uses a private Cloudflare R2 bucket in the production design and local MotoServer
-for integration tests. The API has the storage client foundation but no file routes yet. See the
+for integration tests. The API serves private account avatars through authenticated routes. See the
 [object storage setup guide](./docs/architecture/object-storage.md) for configuration and testing.
 
 ### Workspace commands and status
@@ -220,8 +220,7 @@ bun run --cwd packages/contracts generate:check
 ```
 
 The web application remains the active client and native development stays deferred. The Express
-API is an initialized workspace with a health endpoint and testable app/server separation; it does
-not yet implement business operations. The FastAPI AI worker is initialized with validated settings,
+API has authentication, account endpoints, a health endpoint, and testable app/server separation. The FastAPI AI worker is initialized with validated settings,
 a health endpoint, and development-only OpenAPI documentation; it does not yet process AI tasks.
 Python validation runs separately from the JavaScript monorepo commands. Root
 `dev` runs web and API development tasks through Turbo. Collaboration needs a development token,

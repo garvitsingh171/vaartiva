@@ -121,7 +121,7 @@ test('Prisma migrations and PostgreSQL constraints in an isolated database', asy
     const history = await db.query(
       'SELECT count(*)::int AS count FROM _prisma_migrations WHERE finished_at IS NOT NULL',
     );
-    assert.equal(history.rows[0].count, 1);
+    assert.equal(history.rows[0].count, 2);
     const appliedMigration = await db.query(
       'SELECT checksum FROM _prisma_migrations WHERE migration_name=$1 AND finished_at IS NOT NULL',
       ['20261201000000_init_core_schema'],
@@ -339,13 +339,56 @@ test('API-owned migration path recognizes history applied from the former packag
       ['migrate', 'deploy', '--config', join(fixture, 'prisma.config.ts')],
       isolatedUrl.toString(),
     );
+    const legacy = new Client({ connectionString: isolatedUrl.toString() });
+    await legacy.connect();
+    let legacyId;
+    try {
+      await legacy.query('BEGIN');
+      legacyId = (
+        await legacy.query(
+          "INSERT INTO users (email, display_name) VALUES ('legacy@example.test', 'Legacy Member') RETURNING id",
+        )
+      ).rows[0].id;
+      const workspaceId = (
+        await legacy.query(
+          "INSERT INTO workspaces (name) VALUES ('Existing workspace') RETURNING id",
+        )
+      ).rows[0].id;
+      await legacy.query(
+        "INSERT INTO workspace_members (workspace_id,user_id,role) VALUES ($1,$2,'OWNER')",
+        [workspaceId, legacyId],
+      );
+      await legacy.query('COMMIT');
+    } finally {
+      await legacy.end();
+    }
     runPrisma(['migrate', 'deploy'], isolatedUrl.toString());
     runPrisma(['migrate', 'status'], isolatedUrl.toString());
     const db = new Client({ connectionString: isolatedUrl.toString() });
     await db.connect();
     try {
-      const history = await db.query('SELECT migration_name, checksum FROM _prisma_migrations');
-      assert.equal(history.rowCount, 1);
+      const preserved = await db.query(
+        'SELECT u.email_verified, u.theme, u.timezone, count(wm.id)::int AS memberships FROM users u JOIN workspace_members wm ON wm.user_id=u.id WHERE u.id=$1 GROUP BY u.id',
+        [legacyId],
+      );
+      assert.deepEqual(preserved.rows[0], {
+        email_verified: false,
+        theme: 'SYSTEM',
+        timezone: 'UTC',
+        memberships: 1,
+      });
+      assert.equal(
+        (
+          await db.query('SELECT count(*)::int AS count FROM auth_accounts WHERE user_id=$1', [
+            legacyId,
+          ])
+        ).rows[0].count,
+        0,
+      );
+      const history = await db.query(
+        'SELECT migration_name, checksum FROM _prisma_migrations ORDER BY migration_name',
+      );
+      assert.equal(history.rowCount, 2);
       assert.equal(history.rows[0].migration_name, migrationName);
       assert.equal(
         history.rows[0].checksum,

@@ -1,4 +1,6 @@
 import type { ErrorRequestHandler } from 'express';
+import multer from 'multer';
+import { AppError } from './app-error.js';
 
 interface TypedError {
   type: string;
@@ -13,6 +15,22 @@ function hasErrorType(error: unknown): error is TypedError {
 export const errorHandler: ErrorRequestHandler = (error, _request, response, next) => {
   if (response.headersSent) {
     next(error);
+    return;
+  }
+
+  if (error instanceof AppError) {
+    response.status(error.status).json({ error: { code: error.code, message: error.message } });
+    return;
+  }
+
+  if (error instanceof multer.MulterError) {
+    const tooLarge = error.code === 'LIMIT_FILE_SIZE';
+    response.status(tooLarge ? 413 : 400).json({
+      error: {
+        code: tooLarge ? 'PAYLOAD_TOO_LARGE' : 'BAD_REQUEST',
+        message: tooLarge ? 'Avatar image must be at most 5 MiB.' : 'Invalid avatar upload.',
+      },
+    });
     return;
   }
 
