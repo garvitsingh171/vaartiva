@@ -1,0 +1,96 @@
+import type { RequestHandler, Response } from 'express';
+import type { PrismaClient } from '../../database/client.js';
+import { AppError } from '../../middleware/app-error.js';
+import { digestToken } from '../access/opaque-token.js';
+
+const cookieName = 'vaartiva_guest_session';
+const browserPath = '/api/business/guest';
+
+export interface GuestPrincipal {
+  guestId: string;
+  sessionId: string;
+  workspaceId: string;
+  meetingId: string;
+  displayName: string;
+  status: 'PENDING' | 'ADMITTED' | 'DENIED' | 'REVOKED' | 'EXPIRED';
+}
+
+function cookieValue(header: string | undefined): string | undefined {
+  return header
+    ?.split(';')
+    .map((item) => item.trim())
+    .find((item) => item.startsWith(`${cookieName}=`))
+    ?.slice(cookieName.length + 1);
+}
+
+export function setGuestCookie(
+  response: Response,
+  token: string,
+  expiresAt: Date,
+  production: boolean,
+) {
+  response.cookie(cookieName, token, {
+    httpOnly: true,
+    secure: production,
+    sameSite: 'strict',
+    path: browserPath,
+    expires: expiresAt,
+  });
+}
+
+export function clearGuestCookie(response: Response, production: boolean) {
+  response.clearCookie(cookieName, {
+    httpOnly: true,
+    secure: production,
+    sameSite: 'strict',
+    path: browserPath,
+  });
+}
+
+export function requireGuestSession(database: PrismaClient): RequestHandler {
+  return async (request, _response, next) => {
+    try {
+      const token = cookieValue(request.headers.cookie);
+      if (!token) throw new AppError(401, 'GUEST_UNAUTHENTICATED', 'Guest session required.');
+      let digest: string;
+      try {
+        digest = digestToken('gs', token);
+      } catch {
+        throw new AppError(401, 'GUEST_UNAUTHENTICATED', 'Guest session required.');
+      }
+      const session = await database.guestSession.findUnique({
+        where: { tokenHash: digest },
+        include: { guest: { include: { meeting: { select: { status: true } } } } },
+      });
+      if (!session || session.revokedAt || session.expiresAt <= new Date()) {
+        throw new AppError(401, 'GUEST_UNAUTHENTICATED', 'Guest session expired.');
+      }
+      const guest = session.guest;
+      const status =
+        guest.expiresAt <= new Date() ||
+        guest.meeting.status === 'ENDED' ||
+        guest.meeting.status === 'CANCELLED'
+          ? ('EXPIRED' as const)
+          : guest.status;
+      request.guestPrincipal = {
+        guestId: guest.id,
+        sessionId: session.id,
+        workspaceId: guest.workspaceId,
+        meetingId: guest.meetingId,
+        displayName: guest.displayName,
+        status,
+      };
+      next();
+    } catch (error) {
+      next(error);
+    }
+  };
+}
+
+export const requireAdmittedGuest: RequestHandler = (request, _response, next) => {
+  if (request.guestPrincipal?.status !== 'ADMITTED') {
+    next(new AppError(403, 'GUEST_NOT_ADMITTED', 'Guest admission is required.'));
+    return;
+  }
+  next();
+};

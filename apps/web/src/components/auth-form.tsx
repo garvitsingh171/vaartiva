@@ -52,7 +52,11 @@ export function AuthForm({ mode, token }: { mode: Mode; token?: string }) {
       } else if (mode === 'sign-in') {
         const result = await authClient.signIn.email({ email: email.trim(), password });
         if (result.error) throw new Error(result.error.message || 'Sign in failed.');
-        router.push('/settings');
+        router.push(
+          sessionStorage.getItem('vaartiva-pending-invitation:v1')
+            ? '/invitations/accept'
+            : '/settings',
+        );
       } else if (mode === 'forgot-password') {
         const result = await authClient.requestPasswordReset({
           email: email.trim(),

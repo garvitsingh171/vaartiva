@@ -1,6 +1,6 @@
 # Database architecture
 
-**Migration authority:** Prisma Migrate 7 in `apps/api`. The foundational schema and unchanged migration are implemented; guest persistence, meeting lifecycle details, and retention periods still require product review. See [ADR-0003](./adr/ADR-0003-repository-ownership.md).
+**Migration authority:** Prisma Migrate 7 in `apps/api`. The foundational schema and forward VRT-028/VRT-030 migrations are implemented. Full meeting lifecycle, media authorization, and retention periods still require product review. See [ADR-0003](./adr/ADR-0003-repository-ownership.md).
 
 ## Responsibilities
 
@@ -65,13 +65,15 @@ erDiagram
     }
 ```
 
-PostgreSQL generates UUIDs and creation times. All timestamps are `timestamptz(6)`. Database triggers update `updated_at` for Prisma, Python, and raw SQL writers. SQL names are snake case; Prisma names are PascalCase and camelCase. Email uniqueness uses `lower(btrim(email))`; authentication and verified email are outside this schema. Names/titles cannot be blank.
+PostgreSQL generates UUIDs and creation times. Timestamps use `timestamptz(6)`. Database triggers maintain `updated_at` on tables that have it. SQL names are snake case; Prisma names are PascalCase and camelCase. Email uniqueness uses `lower(btrim(email))`; Better Auth owns verification and registered sessions. Names/titles cannot be blank.
 
 Workspace ownership is the active `OWNER` membership, not a second owner column. Create a workspace and its first owner in one transaction. A deferred constraint requires an active owner; a workspace lock serializes membership writes. Removing access sets `removed_at`; historical membership rows are retained. The partial unique index permits one active membership per user/workspace while allowing a later rejoin. Foreign keys use `ON DELETE RESTRICT`, and membership deletion is explicitly blocked.
 
 The VRT-028 forward migration adds immutable `workspace_type`: `PERSONAL` or `ORGANIZATION`. Existing workspaces become `ORGANIZATION`; no previous migration is edited. Personal provisioning locks the verified registered user's row and atomically creates the workspace and owner membership. A PostgreSQL trigger takes the same user lock for direct personal-membership writes, enforcing one personal workspace per owner and one active OWNER per personal workspace. See [workspaces](./workspaces.md) for API and web selection behavior.
 
-Workspace roles are `OWNER`, `ADMIN`, `MEMBER`. Meeting statuses are `SCHEDULED`, `IN_PROGRESS`, `ENDED`, `CANCELLED`; timestamp checks require the appropriate start/end pair and end after start. Roster roles are `HOST`, `CO_HOST`, `PARTICIPANT`. Composite foreign keys require meeting, creator membership, and participant membership to share a workspace. Insert/update triggers require active creator/roster membership; later revocation preserves history. The roster is a durable relationship, not a connection-session log, so reconnections do not create duplicate participant records. Guest and AI identity models await an approved contract.
+Workspace roles are `OWNER`, `ADMIN`, `MEMBER`. Meeting statuses are `SCHEDULED`, `IN_PROGRESS`, `ENDED`, `CANCELLED`; timestamp checks require the appropriate start/end pair and end after start. Roster roles are `HOST`, `CO_HOST`, `PARTICIPANT`. Composite foreign keys require meeting, creator membership, and registered participant membership to share a workspace. Insert/update triggers require active creator/registered roster membership; later revocation preserves history. VRT-030 adds meeting-scoped guest identities and participants. AI identity remains a future design decision.
+
+The VRT-030 forward migrations add `workspace_invitations`, `access_audits`, `guest_invitations`, `guest_identities`, and `guest_sessions`, and add nullable `guest_identity_id` to `meeting_participants`. A check requires exactly one of `workspace_member_id` and `guest_identity_id`. Composite foreign keys keep guest identity, invitation, and roster rows in the same workspace and meeting; a guest participant can only be `PARTICIPANT`. A deferred constraint requires every admitted guest to have a durable roster row at commit. Guest status transitions are SQL guarded. Existing registered participant rows retain their member references and unique roster key. Invitation token digests are unique; a partial unique index permits one pending organization invitation per normalized address. Audit rows are append-only. See [guest access](./guest-access.md) and [workspaces](./workspaces.md).
 
 Indexes cover normalized email, active memberships, member lookup, workspace meeting status/creation, scheduled meetings, and participant membership lookup. The pgvector image supplies extension binaries; the migration enables `vector` in each database. No vector columns or search exist yet.
 
@@ -96,38 +98,27 @@ For a new migration, use `bun run db:migrate:create --name descriptive_change` a
 
 If deployment fails, inspect Prisma's error and migration status before acting. The initial migration is enclosed in `BEGIN`/`COMMIT`, so its DDL rolls back together. For later migrations, review whether a transaction wrapper is appropriate. Do not reset a populated database, rewrite an applied migration, or hand-edit `_prisma_migrations`. Use a reviewed forward migration, documented Prisma recovery, or a verified backup restore according to the failure. A fresh database and repeat deployment are exercised by the integration suite; drift of external manual changes needs separate inspection because `migrate deploy` alone does not prove full drift absence.
 
-## Model audit and unresolved decisions
+## Current model audit and open decisions
 
-| Model | Current integrity | Remaining decision |
+| Model | Implemented integrity | Remaining decision |
 | --- | --- | --- |
-| `User` | UUID, required nonblank email/display name, normalized unique email index, timezone timestamps, restricted deletion. | Authentication provider and verified-email identities need a separate contract. Email uniqueness alone is not authentication; no credential belongs here yet. |
-| `Workspace` | UUID, nonblank name, timestamps, restricted references. Deferred trigger requires at least one active owner at commit. | Ownership transfer must be an API transaction; retention and deletion procedure are not signed off. No redundant owner column should be added. |
-| `WorkspaceMember` | UUID, tenant and user FKs, partial active uniqueness, history-preserving removal, active-owner enforcement, scoped composite key. | Define invitation and role-change authorization, rejoin semantics, and treatment of historical membership in retention requests. |
-| `Meeting` | UUID, tenant-scoped creator FK, status enum, timestamp checks, useful status/schedule indexes, restricted deletion. | Confirm instant versus scheduled contract, timezone presentation, recurrence, visibility, admission, cancellation and host-transfer rules. A LiveKit room is not its lifecycle authority. |
-| `MeetingParticipant` | UUID, tenant-scoped meeting/member FKs, one durable membership roster row per meeting, active-member insert checks. | This models registered members only. Guest and AI identities need distinct principals and admission grants; reconnections need separate short-lived sessions. |
+| User and Session | Better Auth verified registered account and session; normalized unique email. | Retention and account deletion workflow. |
+| Workspace and WorkspaceMember | Immutable personal/organization classification, active owner, partial active membership uniqueness, history-preserving removal. | Ownership transfer and retention workflow. |
+| WorkspaceInvitation | Organization-only role, scope, token digest, lifecycle, recipient and pending uniqueness. | Production email delivery and retention policy. |
+| Meeting | Scoped creator and status/timestamp checks. | Complete creation, visibility, host transfer, and lifecycle APIs. |
+| MeetingParticipant | Exactly one scoped member or guest identity; registered and guest uniqueness; guest role restricted to PARTICIPANT. | Media/presence connection lifecycle. |
+| GuestInvitation, GuestIdentity, GuestSession | Meeting scope, one-use secret digest, admission transitions, session expiration and revocation. | LiveKit grants and immediate media disconnection. |
+| AccessAudit | Append-only actor/action/target/scope evidence in access-changing transactions. | Production retention, export, and operational review. |
 
-All five models use a generated UUID primary key, required `createdAt`/`updatedAt` as `timestamptz(6)`, and SQL update triggers. These timestamps record row creation/change, not an audit trail or proof of who acted. The API will need actor-aware audit events for protected changes. Referential deletion is restricted throughout; this preserves history but requires a reviewed deletion/privacy workflow. No table uses row-level security today, so every API read and write must check the caller and tenant scope.
-
-| Model | Field and relationship review | Access pattern and authorization review |
-| --- | --- | --- |
-| `User` | Required email and display name; one user has many memberships. No provider ID, password, token or nullable identity shortcut. | Normalized unique SQL email index supports lookup. Email must be verified by the eventual auth system; a user row alone grants no workspace access. |
-| `Workspace` | Required name; one workspace has many memberships and meetings. Owner is an active `WorkspaceMember`, with no competing owner field. | Owner trigger serializes membership changes. Workspace creation and first owner must be one transaction; only authorized owners/admins may change membership by policy. |
-| `WorkspaceMember` | Required workspace/user FKs and role; optional `removedAt` marks revocation. Historical rows can coexist with one active row for each workspace/user. | Partial active index and user lookup indexes support access checks; composite `(workspaceId,id)` key scopes meeting relationships. Revocation needs downstream token/session cutoff. |
-| `Meeting` | Required workspace, active creator membership, title and status; optional description, schedule/start/end times. One workspace has many meetings; one creator membership may create many. | Composite creator FK and workspace/status/creation plus scheduled indexes support tenant lists. SQL checks timestamps by status, but do not yet define every allowed transition or host permission. |
-| `MeetingParticipant` | Required scoped meeting and membership FKs and room role; one meeting has many durable roster rows, each member at most once per meeting. No presence/connection timestamps. | Composite FKs prevent cross-workspace roster links; membership lookup index supports history. Active-member insert/update trigger checks validity, but an API still must authorize admission and role changes. |
-
-No schema correction was applied in this repository move because a guest principal, admission/revocation contract, and service-identity lifecycle are still open. Making `workspaceMemberId` nullable without a checked alternative identity would create unauthorized or orphanable roster rows. The next schema change must be a reviewed forward migration with isolated fresh and existing-history tests. The current SQL migration SHA-256 is `768c8abb8cf0096894396699d77e0ba385c224c3e8ae222f7243b0e8038d3740` before and after relocation.
-
-Proposed identity direction for review: preserve `MeetingParticipant` as durable meeting-scoped identity; represent exactly one of active/historical workspace membership, scoped guest identity, or non-human service identity. Invitations need hashed proof, expiry, intended meeting scope, admission state, and revocation. API authorization must check the current grant on every token issuance and access, with active-session cutoff coordinated with LiveKit and collaboration. A connection/session row, if needed for audit, references the durable participant and has its own connection lifecycle. AI service identity cannot be represented by a fake human or workspace membership. These are design requirements, not implemented tables.
+PostgreSQL integrity does not replace API authorization. Express checks current registered membership and meeting-host authority before privileged operations, while the guest middleware accepts only a meeting-scoped guest cookie. No table uses row-level security today. Future features must check their own resource audience, consent, and current admission state.
 
 ## Future data model roadmap
 
-The API owns all durable entities below. Each row describes a planned stage, not a table that exists today.
+The API owns the remaining planned entities below. Guest invitations, identities, sessions, and member/guest roster records are implemented above.
 
 | Entity | Purpose and important relationships | Stage |
 | --- | --- | --- |
-| Invitation, guest identity | Meeting-scoped invite proof, expiry, revocation, guest principal and admission; link to meeting and issuer. | Guest access contract |
-| Participant, media/presence session | Durable member/guest/service roster versus reconnectable LiveKit connection; link session to roster and meeting. | Guest access contract |
+| Media/presence session | Reconnectable LiveKit connection separate from the durable member/guest roster. | Media integration |
 | Chat message | Authorized room message with author principal, audience, edit/deletion metadata. | Meeting collaboration |
 | Collaborative document | Meeting/workspace scoped Yjs document with audience and versioned persistence; API grants editing rights. | Meeting collaboration |
 | Knowledge source, document access | Storage metadata, tenant, owner, visibility and explicit grants; source access must be checked before retrieval. | Knowledge |
@@ -139,7 +130,7 @@ The API owns all durable entities below. Each row describes a planned stage, not
 | Task | Assigned follow-up tied to meeting/decision and authorized workspace scope. | Decision workflow |
 | Action proposal, approval | Exact proposed parameters, eligible approver, expiry and current authorization check. | Agent actions |
 | Execution record | Idempotent external/internal effect status, result and failure evidence. | Agent actions |
-| Audit event | Actor, tenant, target, action and trace without raw secrets. | As each protected feature ships |
+| Additional audit events | Extend the existing access audit approach to later protected features. | As each protected feature ships |
 | Retention/deletion record | Policy basis, hold, purge work and verification across raw/derived data and storage. | Privacy implementation |
 
 All tenant-scoped tables should carry explicit workspace ownership, suitable composite relationships and query indexes justified by actual access paths. Database constraints enforce integrity; API checks enforce identity, role, resource audience and consent. Choose cascade, restriction, or soft deletion only after the retention schedule and legal-hold behavior are approved.

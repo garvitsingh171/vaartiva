@@ -1,4 +1,89 @@
 export interface paths {
+  '/guest/admission': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read the current meeting admission state */
+    get: operations['getGuestAdmission'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/guest/invitations/inspect': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Inspect a guest link without consuming it */
+    post: operations['inspectGuestInvitation'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/guest/invitations/redeem': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Redeem a guest link and request admission */
+    post: operations['redeemGuestInvitation'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/guest/session': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read the restricted guest session */
+    get: operations['getGuestSession'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/guest/sign-out': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Revoke the current restricted guest session */
+    post: operations['signOutGuest'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/health': {
     parameters: {
       query?: never;
@@ -94,6 +179,159 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/meetings/{meetingId}/guest-invitations': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    /** List guest links as an active meeting creator, HOST, or CO_HOST */
+    get: operations['listGuestInvitations'];
+    put?: never;
+    /** Create a one-use guest link; the raw link appears only in this response */
+    post: operations['createGuestInvitation'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/meetings/{meetingId}/guest-invitations/{invitationId}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        invitationId: string;
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Revoke an unused guest link */
+    delete: operations['revokeGuestInvitation'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/meetings/{meetingId}/guests': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    /** List requests for one meeting as an authorized host */
+    get: operations['listMeetingGuests'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/meetings/{meetingId}/guests/{guestId}/admit': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        guestId: string;
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Admit a pending guest into the meeting roster */
+    post: operations['admitGuest'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/meetings/{meetingId}/guests/{guestId}/deny': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        guestId: string;
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Deny a pending guest request */
+    post: operations['denyGuest'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/meetings/{meetingId}/guests/{guestId}/revoke': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        guestId: string;
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Revoke pending or admitted guest access */
+    post: operations['revokeGuest'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspace-invitations/accept': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Accept using the exact verified invited account */
+    post: operations['acceptWorkspaceInvitation'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspace-invitations/inspect': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Inspect an opaque invitation token without consuming it */
+    post: operations['inspectWorkspaceInvitation'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/workspaces': {
     parameters: {
       query?: never;
@@ -132,6 +370,106 @@ export interface paths {
     patch: operations['renameMyWorkspace'];
     trace?: never;
   };
+  '/workspaces/{workspaceId}/invitations': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    /** OWNER sees all invitations; ADMIN sees MEMBER invitations */
+    get: operations['listWorkspaceInvitations'];
+    put?: never;
+    /** Invite a verified account by email; email delivery status is returned */
+    post: operations['createWorkspaceInvitation'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/invitations/{invitationId}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        invitationId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Revoke an unused organization invitation */
+    delete: operations['revokeWorkspaceInvitation'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/invitations/{invitationId}/resend': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        invitationId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Rotate and resend an organization invitation */
+    post: operations['resendWorkspaceInvitation'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/members': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    /** List active members; MEMBER receives names and roles, OWNER and ADMIN also receive email addresses */
+    get: operations['listOrganizationMembers'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/members/{membershipId}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        membershipId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** OWNER removes MEMBER or ADMIN; ADMIN removes MEMBER; historical membership is retained */
+    delete: operations['removeOrganizationMember'];
+    options?: never;
+    head?: never;
+    /** OWNER changes another MEMBER or ADMIN role */
+    patch: operations['changeOrganizationMemberRole'];
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -144,6 +482,18 @@ export interface components {
         message: 'Request body must contain valid JSON';
       };
     };
+    CreatedGuestInvitation: {
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: date-time */
+      expiresAt: string;
+      /** Format: uuid */
+      id: string;
+      /** @enum {string} */
+      status: 'PENDING' | 'REDEEMED' | 'REVOKED' | 'EXPIRED';
+      /** Format: uri */
+      url: string;
+    };
     ErrorDetail: {
       /** @enum {string} */
       code:
@@ -155,11 +505,75 @@ export interface components {
         | 'EMAIL_NOT_VERIFIED'
         | 'FORBIDDEN'
         | 'CONFLICT'
-        | 'STORAGE_UNAVAILABLE';
+        | 'STORAGE_UNAVAILABLE'
+        | 'RATE_LIMITED'
+        | 'GUEST_UNAUTHENTICATED'
+        | 'GUEST_NOT_ADMITTED';
       message: string;
     };
     ErrorEnvelope: {
       error: components['schemas']['ErrorDetail'];
+    };
+    GuestIdentity: {
+      /** Format: date-time */
+      admittedAt: string | null;
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: date-time */
+      deniedAt: string | null;
+      displayName: string;
+      /** Format: date-time */
+      expiresAt: string;
+      /** Format: uuid */
+      id: string;
+      /** Format: date-time */
+      revokedAt: string | null;
+      /** @enum {string} */
+      status: 'PENDING' | 'ADMITTED' | 'DENIED' | 'REVOKED' | 'EXPIRED';
+    };
+    GuestInvitation: {
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: date-time */
+      expiresAt: string;
+      /** Format: uuid */
+      id: string;
+      /** @enum {string} */
+      status: 'PENDING' | 'REDEEMED' | 'REVOKED' | 'EXPIRED';
+    };
+    GuestInvitationInspection: {
+      /** Format: date-time */
+      expiresAt?: string;
+      meetingTitle?: string;
+      /** @enum {string} */
+      status: 'VALID' | 'INVALID' | 'REDEEMED' | 'REVOKED' | 'EXPIRED';
+    };
+    GuestInvitationList: {
+      invitations: components['schemas']['GuestInvitation'][];
+      /** Format: uuid */
+      nextCursor: string | null;
+    };
+    GuestList: {
+      guests: components['schemas']['GuestIdentity'][];
+      /** Format: uuid */
+      nextCursor: string | null;
+    };
+    GuestRedeemInput: {
+      displayName: string;
+      token: string;
+    };
+    GuestSession: {
+      displayName: string;
+      /** Format: uuid */
+      guestId: string;
+      /** Format: uuid */
+      meetingId: string;
+      /** @enum {string} */
+      status: 'PENDING' | 'ADMITTED' | 'DENIED' | 'REVOKED' | 'EXPIRED';
+    };
+    GuestSignOut: {
+      /** @constant */
+      signedOut: true;
     };
     HealthResponse: {
       /** @constant */
@@ -175,6 +589,31 @@ export interface components {
         message: 'An unexpected error occurred';
       };
     };
+    InvitationAcceptance: {
+      /** Format: uuid */
+      membershipId: string;
+      /** @enum {string} */
+      role: 'ADMIN' | 'MEMBER';
+      /** Format: uuid */
+      workspaceId: string;
+    };
+    Member: {
+      displayName: string;
+      /** Format: email */
+      email?: string;
+      /** Format: date-time */
+      joinedAt: string;
+      /** Format: uuid */
+      membershipId: string;
+      role: components['schemas']['WorkspaceRole'];
+      /** Format: uuid */
+      userId: string;
+    };
+    MemberList: {
+      members: components['schemas']['Member'][];
+      /** Format: uuid */
+      nextCursor: string | null;
+    };
     NotFoundErrorEnvelope: {
       error: {
         /** @constant */
@@ -182,6 +621,9 @@ export interface components {
         /** @constant */
         message: 'Route not found';
       };
+    };
+    OpaqueTokenInput: {
+      token: string;
     };
     PayloadTooLargeErrorEnvelope: {
       error: {
@@ -202,6 +644,22 @@ export interface components {
       /** Format: uuid */
       id: string;
     };
+    RemovalResult: {
+      /** Format: uuid */
+      membershipId: string;
+      /** @constant */
+      removed: true;
+    };
+    RoleChangeInput: {
+      /** @enum {string} */
+      role: 'ADMIN' | 'MEMBER';
+    };
+    RoleChangeResult: {
+      /** Format: uuid */
+      membershipId: string;
+      /** @enum {string} */
+      role: 'ADMIN' | 'MEMBER';
+    };
     Settings: {
       /** @enum {string} */
       theme: 'LIGHT' | 'DARK' | 'SYSTEM';
@@ -217,6 +675,44 @@ export interface components {
       type: components['schemas']['WorkspaceType'];
       /** Format: date-time */
       updatedAt: string;
+    };
+    WorkspaceInvitation: {
+      /** Format: date-time */
+      createdAt: string;
+      /** @enum {string} */
+      deliveryStatus: 'PENDING' | 'SENT' | 'FAILED';
+      /** Format: email */
+      email: string;
+      /** Format: date-time */
+      expiresAt: string;
+      /** Format: uuid */
+      id: string;
+      /** @enum {string} */
+      role: 'ADMIN' | 'MEMBER';
+      /** @enum {string} */
+      status: 'PENDING' | 'ACCEPTED' | 'REVOKED' | 'EXPIRED';
+      /** Format: date-time */
+      updatedAt: string;
+    };
+    WorkspaceInvitationInput: {
+      /** Format: email */
+      email: string;
+      /** @enum {string} */
+      role: 'ADMIN' | 'MEMBER';
+    };
+    WorkspaceInvitationInspection: {
+      /** Format: date-time */
+      expiresAt?: string;
+      /** @enum {string} */
+      role?: 'ADMIN' | 'MEMBER';
+      /** @enum {string} */
+      status: 'PENDING' | 'ACCEPTED' | 'REVOKED' | 'EXPIRED' | 'INVALID';
+      workspaceName?: string;
+    };
+    WorkspaceInvitationList: {
+      invitations: components['schemas']['WorkspaceInvitation'][];
+      /** Format: uuid */
+      nextCursor: string | null;
     };
     WorkspaceList: {
       /** Format: uuid */
@@ -286,8 +782,26 @@ export interface components {
         'application/json': components['schemas']['BadRequestErrorEnvelope'];
       };
     };
+    /** @description Access state no longer permits the request. */
+    Conflict: {
+      headers: {
+        [name: string]: unknown;
+      };
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope'];
+      };
+    };
     /** @description The email is unverified or the mutation origin is invalid. */
     Forbidden: {
+      headers: {
+        [name: string]: unknown;
+      };
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope'];
+      };
+    };
+    /** @description Restricted guest session is absent, revoked, or expired. */
+    GuestUnauthenticated: {
       headers: {
         [name: string]: unknown;
       };
@@ -346,6 +860,15 @@ export interface components {
         'application/json': components['schemas']['PayloadTooLargeErrorEnvelope'];
       };
     };
+    /** @description Rate limit reached. */
+    RateLimited: {
+      headers: {
+        [name: string]: unknown;
+      };
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope'];
+      };
+    };
     /** @description Private object storage is unavailable. */
     StorageUnavailable: {
       headers: {
@@ -372,6 +895,120 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+  getGuestAdmission: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Current admission state */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['GuestSession'];
+        };
+      };
+      401: components['responses']['GuestUnauthenticated'];
+    };
+  };
+  inspectGuestInvitation: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['OpaqueTokenInput'];
+      };
+    };
+    responses: {
+      /** @description Guest invitation status */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['GuestInvitationInspection'];
+        };
+      };
+      429: components['responses']['RateLimited'];
+    };
+  };
+  redeemGuestInvitation: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['GuestRedeemInput'];
+      };
+    };
+    responses: {
+      /** @description Pending guest; sets restricted guest cookie */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['GuestIdentity'];
+        };
+      };
+      409: components['responses']['Conflict'];
+      429: components['responses']['RateLimited'];
+    };
+  };
+  getGuestSession: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Meeting-scoped guest session */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['GuestSession'];
+        };
+      };
+      401: components['responses']['GuestUnauthenticated'];
+    };
+  };
+  signOutGuest: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Guest session revoked */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['GuestSignOut'];
+        };
+      };
+      401: components['responses']['GuestUnauthenticated'];
+    };
+  };
   getBusinessApiHealth: {
     parameters: {
       query?: never;
@@ -598,6 +1235,229 @@ export interface operations {
       403: components['responses']['Forbidden'];
     };
   };
+  listGuestInvitations: {
+    parameters: {
+      query?: {
+        cursor?: string;
+        limit?: number;
+      };
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Guest links without raw tokens */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['GuestInvitationList'];
+        };
+      };
+      404: components['responses']['AccountNotFound'];
+    };
+  };
+  createGuestInvitation: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Guest link */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CreatedGuestInvitation'];
+        };
+      };
+      409: components['responses']['Conflict'];
+      429: components['responses']['RateLimited'];
+    };
+  };
+  revokeGuestInvitation: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        invitationId: string;
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Revoked link */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['GuestInvitation'];
+        };
+      };
+      409: components['responses']['Conflict'];
+    };
+  };
+  listMeetingGuests: {
+    parameters: {
+      query?: {
+        cursor?: string;
+        limit?: number;
+      };
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Guest requests and decisions */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['GuestList'];
+        };
+      };
+      404: components['responses']['AccountNotFound'];
+    };
+  };
+  admitGuest: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        guestId: string;
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Admitted guest and durable participant */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['GuestIdentity'];
+        };
+      };
+      409: components['responses']['Conflict'];
+    };
+  };
+  denyGuest: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        guestId: string;
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Denied guest */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['GuestIdentity'];
+        };
+      };
+      409: components['responses']['Conflict'];
+    };
+  };
+  revokeGuest: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        guestId: string;
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Revoked guest */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['GuestIdentity'];
+        };
+      };
+      409: components['responses']['Conflict'];
+    };
+  };
+  acceptWorkspaceInvitation: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['OpaqueTokenInput'];
+      };
+    };
+    responses: {
+      /** @description New active membership */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['InvitationAcceptance'];
+        };
+      };
+      403: components['responses']['Forbidden'];
+      409: components['responses']['Conflict'];
+    };
+  };
+  inspectWorkspaceInvitation: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['OpaqueTokenInput'];
+      };
+    };
+    responses: {
+      /** @description Invitation status and limited display information */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['WorkspaceInvitationInspection'];
+        };
+      };
+      429: components['responses']['RateLimited'];
+    };
+  };
   listMyWorkspaces: {
     parameters: {
       query?: {
@@ -706,6 +1566,190 @@ export interface operations {
       401: components['responses']['Unauthenticated'];
       403: components['responses']['Forbidden'];
       404: components['responses']['AccountNotFound'];
+    };
+  };
+  listWorkspaceInvitations: {
+    parameters: {
+      query?: {
+        cursor?: string;
+        limit?: number;
+      };
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Invitation history */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['WorkspaceInvitationList'];
+        };
+      };
+      403: components['responses']['Forbidden'];
+    };
+  };
+  createWorkspaceInvitation: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['WorkspaceInvitationInput'];
+      };
+    };
+    responses: {
+      /** @description Invitation persisted and delivery attempted */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['WorkspaceInvitation'];
+        };
+      };
+      403: components['responses']['Forbidden'];
+      409: components['responses']['Conflict'];
+      429: components['responses']['RateLimited'];
+    };
+  };
+  revokeWorkspaceInvitation: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        invitationId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Revoked invitation */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['WorkspaceInvitation'];
+        };
+      };
+      409: components['responses']['Conflict'];
+    };
+  };
+  resendWorkspaceInvitation: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        invitationId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Rotated token and attempted delivery */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['WorkspaceInvitation'];
+        };
+      };
+      409: components['responses']['Conflict'];
+      429: components['responses']['RateLimited'];
+    };
+  };
+  listOrganizationMembers: {
+    parameters: {
+      query?: {
+        cursor?: string;
+        limit?: number;
+      };
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Active members */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MemberList'];
+        };
+      };
+      401: components['responses']['Unauthenticated'];
+      404: components['responses']['AccountNotFound'];
+    };
+  };
+  removeOrganizationMember: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        membershipId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Removed membership */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RemovalResult'];
+        };
+      };
+      403: components['responses']['Forbidden'];
+    };
+  };
+  changeOrganizationMemberRole: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        membershipId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RoleChangeInput'];
+      };
+    };
+    responses: {
+      /** @description Updated role */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RoleChangeResult'];
+        };
+      };
+      403: components['responses']['Forbidden'];
+      409: components['responses']['Conflict'];
     };
   };
 }
