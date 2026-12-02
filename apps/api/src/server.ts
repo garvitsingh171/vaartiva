@@ -4,6 +4,9 @@ import { disconnectDatabase } from './database/client.js';
 import { disconnectObjectStorage } from './integrations/object-storage/client.js';
 import { createApp } from './app.js';
 import { parseEnvironment } from './config/env.js';
+import { getAuth } from './auth/auth.js';
+import { parseAuthConfig } from './config/auth.js';
+import { getDatabaseClient } from './database/client.js';
 
 const shutdownTimeoutMs = 10_000;
 
@@ -39,7 +42,10 @@ function closeServer(server: Server, signal: string): void {
 
 async function startServer(): Promise<void> {
   const environment = parseEnvironment();
-  const server = createServer(createApp());
+  const authConfig = parseAuthConfig(process.env, environment.nodeEnv);
+  const server = createServer(
+    createApp({ auth: getAuth(), database: getDatabaseClient(), authConfig }),
+  );
 
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject);

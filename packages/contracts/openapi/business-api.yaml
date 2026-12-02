@@ -3,17 +3,140 @@ info:
   title: Vaartiva Business API
   version: 0.1.0
   description: >-
-    Contract-first HTTP interface for the Express business API. The only implemented operation
-    currently documented is process-level health. Authentication and authorization are not
-    implemented yet. The health operation is intentionally public so local and deployment
-    monitoring can confirm that the process responds; it reveals no protected resource data.
-    Generic request parsing, payload size, unknown-route, and unexpected-error behaviors are
-    described by reusable response components below. They are not attached to the health operation
-    because those failure conditions do not describe its normal response contract.
+    Express business API. Better Auth owns /api/auth/* and publishes its own endpoint contract.
+    Account endpoints require a verified Better Auth session cookie; mutations also require
+    the configured web Origin.
 servers:
   - url: http://127.0.0.1:5000
     description: Local Express development server
+security:
+  - sessionCookie: []
 paths:
+  /me:
+    get:
+      operationId: getMyProfile
+      tags: [Account]
+      summary: Read the current verified account profile
+      responses:
+        '200':
+          {
+            description: Profile,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Profile' } } },
+          }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    patch:
+      operationId: updateMyProfile
+      tags: [Account]
+      summary: Change the current account display name
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [displayName]
+              properties:
+                displayName: { type: string, minLength: 1, maxLength: 100 }
+              additionalProperties: false
+      responses:
+        '200':
+          {
+            description: Updated profile,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Profile' } } },
+          }
+        '400': { $ref: '#/components/responses/AccountBadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /me/settings:
+    get:
+      operationId: getMySettings
+      tags: [Account]
+      summary: Read the current account preferences
+      responses:
+        '200':
+          {
+            description: Settings,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Settings' } } },
+          }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    patch:
+      operationId: updateMySettings
+      tags: [Account]
+      summary: Change theme or time zone
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                theme: { type: string, enum: [LIGHT, DARK, SYSTEM] }
+                timezone: { type: string, minLength: 1, maxLength: 100 }
+              additionalProperties: false
+      responses:
+        '200':
+          {
+            description: Updated settings,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Settings' } } },
+          }
+        '400': { $ref: '#/components/responses/AccountBadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /me/avatar:
+    get:
+      operationId: getMyAvatar
+      tags: [Account]
+      summary: Stream the current account private avatar
+      responses:
+        '200':
+          {
+            description: WebP image,
+            content: { image/webp: { schema: { type: string, format: binary } } },
+          }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
+        '503': { $ref: '#/components/responses/StorageUnavailable' }
+    put:
+      operationId: putMyAvatar
+      tags: [Account]
+      summary: Upload and replace the current account avatar
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [avatar]
+              properties:
+                avatar: { type: string, format: binary }
+      responses:
+        '200':
+          {
+            description: Updated profile,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Profile' } } },
+          }
+        '400': { $ref: '#/components/responses/AccountBadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/AccountConflict' }
+        '413': { $ref: '#/components/responses/AvatarTooLarge' }
+        '503': { $ref: '#/components/responses/StorageUnavailable' }
+    delete:
+      operationId: deleteMyAvatar
+      tags: [Account]
+      summary: Remove the current account avatar
+      responses:
+        '200':
+          {
+            description: Updated profile,
+            content: { application/json: { schema: { $ref: '#/components/schemas/Profile' } } },
+          }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/AccountConflict' }
   /health:
     get:
       operationId: getBusinessApiHealth
@@ -38,7 +161,30 @@ paths:
                     status: ok
                     service: vaartiva-api
 components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: vaartiva.session_token
   schemas:
+    Profile:
+      type: object
+      required: [id, displayName, email, emailVerified, avatarUrl, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        displayName: { type: string }
+        email: { type: string, format: email }
+        emailVerified: { type: boolean }
+        avatarUrl: { type: [string, 'null'] }
+        createdAt: { type: string, format: date-time }
+      additionalProperties: false
+    Settings:
+      type: object
+      required: [theme, timezone]
+      properties:
+        theme: { type: string, enum: [LIGHT, DARK, SYSTEM] }
+        timezone: { type: string }
+      additionalProperties: false
     HealthResponse:
       type: object
       required:
@@ -73,6 +219,11 @@ components:
             - PAYLOAD_TOO_LARGE
             - NOT_FOUND
             - INTERNAL_SERVER_ERROR
+            - UNAUTHENTICATED
+            - EMAIL_NOT_VERIFIED
+            - FORBIDDEN
+            - CONFLICT
+            - STORAGE_UNAVAILABLE
         message:
           type: string
           minLength: 1
@@ -154,6 +305,41 @@ components:
           additionalProperties: false
       additionalProperties: false
   responses:
+    AccountConflict:
+      description: Concurrent avatar update or removal.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    AvatarTooLarge:
+      description: Avatar exceeds the five MiB upload limit.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    StorageUnavailable:
+      description: Private object storage is unavailable.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    AccountBadRequest:
+      description: Invalid account field or avatar upload.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    AccountNotFound:
+      description: Account avatar was not found.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    Unauthenticated:
+      description: A verified session is required.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    Forbidden:
+      description: The email is unverified or the mutation origin is invalid.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
     BadRequest:
       description: Request JSON could not be parsed. The middleware returns this for malformed JSON.
       content:

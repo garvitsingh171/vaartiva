@@ -35,5 +35,12 @@ services:
       retries: 20
       start_period: 5s
 
+  mailpit:
+    image: axllent/mailpit:v1.27.11
+    profiles: ['auth']
+    ports:
+      - '127.0.0.1:55434:1025'
+      - '127.0.0.1:55435:8025'
+
 volumes:
   postgres_data:

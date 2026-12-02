@@ -1,0 +1,47 @@
+import { fromNodeHeaders } from 'better-auth/node';
+import type { RequestHandler } from 'express';
+import type { AuthInstance } from './auth.js';
+
+export interface AuthPrincipal {
+  userId: string;
+}
+
+export function requireAuth(auth: AuthInstance): RequestHandler {
+  return async (request, response, next) => {
+    try {
+      const session = await auth.api.getSession({ headers: fromNodeHeaders(request.headers) });
+      if (!session) {
+        response
+          .status(401)
+          .json({ error: { code: 'UNAUTHENTICATED', message: 'Sign in to continue.' } });
+        return;
+      }
+      if (!session.user.emailVerified) {
+        response.status(403).json({
+          error: { code: 'EMAIL_NOT_VERIFIED', message: 'Verify your email before continuing.' },
+        });
+        return;
+      }
+      request.principal = { userId: session.user.id };
+      next();
+    } catch (error) {
+      next(error);
+    }
+  };
+}
+
+export function requireSameOrigin(publicOrigin: string): RequestHandler {
+  return (request, response, next) => {
+    if (request.method === 'GET' || request.method === 'HEAD') {
+      next();
+      return;
+    }
+    if (request.get('origin') !== publicOrigin || request.get('sec-fetch-site') === 'cross-site') {
+      response
+        .status(403)
+        .json({ error: { code: 'FORBIDDEN', message: 'Request origin is not allowed.' } });
+      return;
+    }
+    next();
+  };
+}

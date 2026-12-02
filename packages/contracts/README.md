@@ -14,7 +14,7 @@ dependencies. It is not published to npm.
 | Events                    | `events/*.schema.json`, JSON Schema Draft 2020-12           | No duplicate language-specific schemas                      |
 | Examples                  | `fixtures/**/*.json` plus `fixtures/manifest.json`          | Consumed directly by JS and Python tests                    |
 
-`GET /health` is the only implemented business operation in the authored OpenAPI document. The
+`GET /health` and the verified-account `/me` operations are implemented in the authored OpenAPI document. The
 worker document is exported from the running application's `app.openapi()` method without starting
 Uvicorn. Both health endpoints are intentionally public, process-only checks with no protected data;
 their OpenAPI operations explicitly declare an empty security requirement. They do not report
@@ -93,9 +93,8 @@ same explicit fixture map. The Express suite validates Supertest responses again
 schemas. The FastAPI suite validates the actual `TestClient` response against the exported schema
 and asserts that the generated document is current.
 
-The two Redocly exceptions in `redocly.yaml` are scoped to the current foundation: the only
-operations are public health checks, so no operation has a 4xx contract; Express's reusable generic
-error components have no implemented operation to reference. `security: []` on each health
+The Redocly exceptions in `redocly.yaml` remain scoped to reusable generic response components.
+`security: []` on each health
 operation is intentional and means no authentication is required for that minimal liveness result.
 The repository has not selected an API license, so the linter does not invent a license declaration.
 

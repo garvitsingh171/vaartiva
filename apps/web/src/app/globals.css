@@ -46,3 +46,210 @@ body {
     scroll-behavior: auto;
   }
 }
+
+.brand {
+  color: var(--v-text-primary);
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.06em;
+  text-decoration: none;
+}
+.brand span {
+  color: var(--v-action-primary);
+}
+.auth-layout {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(340px, 480px);
+  gap: clamp(2rem, 6vw, 7rem);
+  align-items: center;
+  max-width: 1200px;
+  margin: auto;
+  padding: 3rem clamp(1.25rem, 5vw, 4rem);
+}
+.auth-intro h1,
+.settings-content h1 {
+  font-size: clamp(2.5rem, 5vw, 4.5rem);
+  line-height: 1.05;
+  letter-spacing: -0.06em;
+  margin: 1.5rem 0;
+}
+.auth-intro > p:last-child,
+.muted {
+  color: var(--v-text-secondary);
+}
+.eyebrow {
+  color: var(--v-action-primary);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  font-size: 0.8rem;
+  margin-top: 3rem;
+}
+.auth-card,
+.settings-card {
+  background: var(--v-bg-surface);
+  border: 1px solid var(--v-border-subtle);
+  border-radius: 1.5rem;
+  padding: clamp(1.5rem, 3vw, 2.5rem);
+  box-shadow: 0 14px 50px rgba(0, 0, 0, 0.04);
+}
+.form-stack {
+  display: grid;
+  gap: 1.1rem;
+}
+.form-stack label {
+  display: grid;
+  gap: 0.5rem;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+.form-stack input,
+.form-stack select {
+  width: 100%;
+  border: 1px solid var(--v-border-interactive);
+  background: var(--v-bg-canvas);
+  color: var(--v-text-primary);
+  border-radius: 0.65rem;
+  padding: 0.8rem 0.9rem;
+  font: inherit;
+}
+.form-stack input[readonly] {
+  opacity: 0.7;
+}
+.primary-button,
+.secondary-button,
+.upload-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.8rem;
+  padding: 0.7rem 1.2rem;
+  border-radius: 0.7rem;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+.primary-button {
+  border: 1px solid var(--v-action-primary);
+  background: var(--v-action-primary);
+  color: var(--v-action-on-primary);
+}
+.secondary-button {
+  width: 100%;
+  margin-top: 1rem;
+  border: 1px solid var(--v-border-interactive);
+  background: transparent;
+  color: var(--v-text-primary);
+}
+.primary-button:disabled,
+.secondary-button:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+.auth-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.7rem;
+  justify-content: space-between;
+  margin-top: 1.5rem;
+  font-size: 0.9rem;
+}
+.auth-links a,
+.text-button {
+  color: var(--v-action-primary);
+  text-decoration: underline;
+}
+.form-error {
+  color: var(--v-status-danger);
+  background: var(--v-status-danger-surface);
+  border-radius: 0.6rem;
+  padding: 0.8rem;
+}
+.form-success {
+  color: var(--v-status-success);
+  background: var(--v-status-success-surface);
+  border-radius: 0.6rem;
+  padding: 0.8rem;
+}
+.settings-layout {
+  min-height: 100vh;
+}
+.settings-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 1.4rem max(1.25rem, calc((100vw - 900px) / 2));
+  border-bottom: 1px solid var(--v-border-subtle);
+}
+.settings-header button,
+.text-button {
+  background: none;
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+}
+.settings-content {
+  max-width: 900px;
+  margin: auto;
+  padding: 2rem 1.25rem 5rem;
+}
+.settings-content .eyebrow {
+  margin-top: 0;
+}
+.settings-card {
+  margin-top: 1.5rem;
+}
+.settings-card h2 {
+  font-size: 1.3rem;
+  margin: 0 0 1.5rem;
+}
+.settings-card .primary-button {
+  justify-self: start;
+}
+.avatar-row {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  flex-wrap: wrap;
+}
+.avatar {
+  width: 6rem;
+  height: 6rem;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--v-bg-raised);
+  color: var(--v-action-primary);
+  font-weight: 700;
+  font-size: 1.8rem;
+  overflow: hidden;
+}
+.avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.upload-button {
+  border: 1px solid var(--v-border-interactive);
+  margin-right: 1rem;
+}
+.upload-button input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+.small {
+  font-size: 0.85rem;
+}
+@media (max-width: 760px) {
+  .auth-layout {
+    grid-template-columns: 1fr;
+    gap: 2rem;
+    align-items: start;
+  }
+  .auth-intro .eyebrow {
+    margin-top: 2rem;
+  }
+}

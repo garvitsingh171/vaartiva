@@ -30,26 +30,33 @@
   "dependencies": {
     "@aws-sdk/client-s3": "3.1040.0",
     "@aws-sdk/s3-request-presigner": "3.1040.0",
+    "@better-auth/prisma-adapter": "1.7.29",
     "@prisma/adapter-pg": "7.8.0",
     "@prisma/client": "7.8.0",
     "@smithy/node-http-handler": "4.6.1",
+    "better-auth": "1.7.29",
     "express": "5.1.0",
-    "pg": "8.20.0"
+    "multer": "2.0.2",
+    "nodemailer": "7.0.11",
+    "pg": "8.20.0",
+    "sharp": "0.34.5"
   },
   "devDependencies": {
     "@types/express": "5.0.3",
+    "@types/multer": "2.0.0",
     "@types/node": "24.19.2",
+    "@types/nodemailer": "7.0.9",
+    "@types/pg": "8.20.0",
     "@types/supertest": "6.0.3",
+    "@vaartiva/typescript-config": "workspace:*",
     "ajv": "^8.17.1",
     "ajv-formats": "^3.0.1",
-    "@vaartiva/typescript-config": "workspace:*",
     "eslint": "10.11.0",
+    "prisma": "7.8.0",
     "supertest": "7.1.4",
     "tsx": "4.20.6",
     "typescript": "5.9.3",
-    "yaml": "^2.8.1",
     "typescript-eslint": "8.74.0",
-    "@types/pg": "8.20.0",
-    "prisma": "7.8.0"
+    "yaml": "^2.8.1"
   }
 }

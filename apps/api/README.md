@@ -1,18 +1,19 @@
 # Vaartiva Business API
 
-The business API is the server-side authority for future authentication, authorization, protected
+The business API is the server-side authority for authentication, account authorization, protected
 data access, meeting lifecycle operations, LiveKit token issuance, and approved communication with
-AI services. VRT-016 initializes the Express application and its runtime foundation. It does not
-implement those business features or constitute a fully production-hardened API.
+AI services. VRT-027 implements Better Auth and account operations; meeting lifecycle and AI features remain future work.
 
 ## Structure
 
 ```text
 src/config/       Runtime environment parsing and validation
-src/routes/       HTTP routes, currently the process liveness endpoint
+src/routes/       Process liveness route
+src/auth/         Better Auth and verified-session middleware
+src/modules/account/  Profile, preferences, and avatar routes
 src/database/     Lazy Prisma client and generated code (generated code ignored)
 src/integrations/object-storage/  Lazy S3-compatible client for MotoServer or R2
-prisma/          Schema and unchanged migration history
+prisma/          Schema and forward-only migration history
 tests/database/  Disposable PostgreSQL integration tests
 tests/storage/   MotoServer object storage integration tests
 src/middleware/   Not-found and sanitized error responses
@@ -114,9 +115,8 @@ bun run check
 
 ## Current limitations
 
-This is an application foundation, not a complete production-hardened API. Authentication,
-authorization, database access, domain operations, LiveKit integration, AI service calls, rate
-limiting, deployment configuration, and production observability are intentionally deferred. The
+This is an application foundation, not a complete production-hardened API. Meeting authorization,
+LiveKit integration, AI service calls, deployment configuration, and production observability are deferred. The
 API must remain the authoritative boundary for future protected business operations; clients must
 not be treated as trusted sources of identity or permissions.
 

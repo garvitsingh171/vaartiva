@@ -1,8 +1,7 @@
 # Vaartiva web
 
-The Vaartiva web client uses Next.js App Router and TypeScript. This workspace currently contains
-a small branded foundation page, root metadata, and route-level error and not-found experiences; it
-does not yet implement authentication, meetings, or calls to the business API.
+The Vaartiva web client uses Next.js App Router and TypeScript. It provides branded Better Auth
+pages, account settings, and a same-origin forwarding path to the Express API. Meetings remain future work.
 
 The repository is following a web-first delivery stage. Responsive mobile-browser layouts remain
 supported. Native Android and iOS development resumes after the web MVP acceptance gate; see the
@@ -30,6 +29,7 @@ From the monorepo root:
 bun run dev --filter=@vaartiva/web
 bun run lint --filter=@vaartiva/web
 bun run typecheck --filter=@vaartiva/web
+bun run test --filter=@vaartiva/web
 bun run build --filter=@vaartiva/web
 ```
 
@@ -69,14 +69,13 @@ the documented Inter/system font stack.
 
 ## Environment and trust boundaries
 
-The static foundation requires no environment variables, and there is no `.env.example` yet. If
-variables are added later, server-only values must stay out of Client Components and client bundles.
+Set server-only `API_INTERNAL_URL` to the Express origin if it is not `http://127.0.0.1:5000`.
+Keep it out of Client Components and client bundles.
 Every `NEXT_PUBLIC_*` value is public. Database credentials, LiveKit API secrets, AI provider keys,
 and service credentials remain on trusted server infrastructure. The web app does not connect
 directly to PostgreSQL or call private AI workers.
 
 ## Current and deferred work
 
-Implemented: one App Router home page, semantic metadata, responsive token-backed styling, keyboard
-focus styling, a route error boundary, and a not-found page. Deferred: auth, workspace routes,
-meeting flows, API client, data fetching, dark-mode controls, analytics, and production deployment.
+Implemented: home, authentication and settings pages, account API client, token-backed styling,
+theme controls, error and not-found pages. Deferred: workspaces, meetings, analytics, and production deployment.

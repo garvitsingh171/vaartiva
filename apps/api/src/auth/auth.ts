@@ -1,0 +1,157 @@
+import { betterAuth } from 'better-auth';
+import { APIError, createAuthMiddleware } from 'better-auth/api';
+import { prismaAdapter } from 'better-auth/adapters/prisma';
+import type { PrismaClient } from '../database/client.js';
+import { getDatabaseClient } from '../database/client.js';
+import { parseAuthConfig } from '../config/auth.js';
+import type { AuthConfig } from '../config/auth.js';
+import { parseEnvironment } from '../config/env.js';
+import { createAuthEmailSender } from './email.js';
+
+const permittedSignupFields = new Set(['name', 'email', 'password', 'callbackURL']);
+
+function normalizeSignup(body: unknown): {
+  name: string;
+  email: string;
+  password: string;
+  callbackURL?: string;
+} {
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+    throw new APIError('BAD_REQUEST', { message: 'Invalid registration information.' });
+  }
+  const input = body as Record<string, unknown>;
+  if (Object.keys(input).some((key) => !permittedSignupFields.has(key))) {
+    throw new APIError('BAD_REQUEST', { message: 'Unsupported registration field.' });
+  }
+  const name = typeof input.name === 'string' ? input.name.trim() : '';
+  const email = typeof input.email === 'string' ? input.email.trim().toLowerCase() : '';
+  if (!name || Array.from(name).length > 100 || /[\p{Cc}]/u.test(name)) {
+    throw new APIError('BAD_REQUEST', {
+      message: 'Display name must be 1 to 100 characters without control characters.',
+    });
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
+    throw new APIError('BAD_REQUEST', { message: 'Enter a valid email address.' });
+  }
+  if (typeof input.password !== 'string') {
+    throw new APIError('BAD_REQUEST', { message: 'Enter a password.' });
+  }
+  if (input.callbackURL !== undefined && input.callbackURL !== '/verify-email?verified=1') {
+    throw new APIError('BAD_REQUEST', { message: 'Invalid verification destination.' });
+  }
+  return {
+    name,
+    email,
+    password: input.password,
+    ...(input.callbackURL ? { callbackURL: input.callbackURL } : {}),
+  };
+}
+
+export function createAuth(
+  config: AuthConfig,
+  database: PrismaClient,
+  sendEmail = createAuthEmailSender(config),
+) {
+  return betterAuth({
+    appName: 'Vaartiva',
+    baseURL: config.publicOrigin,
+    secret: config.secret,
+    trustedOrigins: [config.publicOrigin],
+    database: prismaAdapter(database, { provider: 'postgresql', transaction: true }),
+    advanced: {
+      database: { generateId: 'uuid' },
+      useSecureCookies: config.production,
+      cookiePrefix: 'vaartiva',
+      ipAddress: { ipAddressHeaders: ['x-vaartiva-client-ip'] },
+    },
+    session: {
+      expiresIn: 60 * 60 * 24 * 7,
+      updateAge: 60 * 60 * 24,
+      cookieCache: { enabled: false },
+    },
+    rateLimit: {
+      enabled: true,
+      storage: 'database',
+      window: 60,
+      max: 100,
+      customRules: {
+        '/sign-up/email': { window: 60 * 15, max: 5 },
+        '/sign-in/email': { window: 60, max: 10 },
+        '/send-verification-email': { window: 60 * 15, max: 5 },
+        '/request-password-reset': { window: 60 * 15, max: 5 },
+      },
+    },
+    user: {
+      fields: { name: 'displayName', image: 'authImage' },
+      changeEmail: { enabled: false },
+      deleteUser: { enabled: false },
+    },
+    account: { accountLinking: { enabled: false, disableImplicitLinking: true } },
+    emailAndPassword: {
+      enabled: true,
+      minPasswordLength: 12,
+      maxPasswordLength: 128,
+      autoSignIn: false,
+      requireEmailVerification: true,
+      revokeSessionsOnPasswordReset: true,
+      sendResetPassword: async ({ user, url }) => {
+        await sendEmail('reset', user.email, url);
+      },
+    },
+    emailVerification: {
+      sendOnSignUp: true,
+      sendOnSignIn: false,
+      autoSignInAfterVerification: false,
+      sendVerificationEmail: async ({ user, url }) => {
+        await sendEmail('verification', user.email, url);
+      },
+    },
+    ...(config.google
+      ? {
+          socialProviders: {
+            google: {
+              clientId: config.google.clientId,
+              clientSecret: config.google.clientSecret,
+              requireEmailVerification: true,
+              overrideUserInfoOnSignIn: false,
+            },
+          },
+        }
+      : {}),
+    disabledPaths: [
+      '/update-user',
+      '/change-email',
+      '/delete-user',
+      '/link-social',
+      '/unlink-account',
+      '/set-password',
+      '/change-password',
+    ],
+    hooks: {
+      before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path === '/sign-up/email') {
+          return { context: { ...ctx, body: normalizeSignup(ctx.body) } };
+        }
+      }),
+    },
+    databaseHooks: {
+      user: {
+        create: {
+          before: async (user) => ({ data: { ...user, image: null } }),
+        },
+      },
+    },
+  });
+}
+
+export type AuthInstance = ReturnType<typeof createAuth>;
+
+let processAuth: AuthInstance | undefined;
+
+export function getAuth(): AuthInstance {
+  if (!processAuth) {
+    const config = parseAuthConfig(process.env, parseEnvironment().nodeEnv);
+    processAuth = createAuth(config, getDatabaseClient());
+  }
+  return processAuth;
+}
