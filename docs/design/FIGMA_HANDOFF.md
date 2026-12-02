@@ -29,7 +29,7 @@
 
 - Two color modes: `Light` and `Dark`; semantic names remain identical in each mode.
 - Variable paths follow the canonical tokens, e.g. `color/background/canvas`, `color/text/primary`, `color/action/primary`, `color/ai/accent`.
-- Type, spacing and radius use the same scales as [`tokens.json`](../../design/tokens/tokens.json).
+- Type, spacing and radius use the same scales as [`tokens.json`](../../packages/design-tokens/tokens.json).
 - Avoid raw hex values in component instances when a semantic token exists.
 - Component variant format: `Component / Variant / Size / State`, e.g. `Button / Primary / MD / Focus`.
 - AI components need an explicit AI label, state and audience scope, not just the gold swatch.

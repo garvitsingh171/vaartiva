@@ -10,6 +10,11 @@ implement those business features or constitute a fully production-hardened API.
 ```text
 src/config/       Runtime environment parsing and validation
 src/routes/       HTTP routes, currently the process liveness endpoint
+src/database/     Lazy Prisma client and generated code (generated code ignored)
+src/integrations/object-storage/  Lazy S3-compatible client for MotoServer or R2
+prisma/          Schema and unchanged migration history
+tests/database/  Disposable PostgreSQL integration tests
+tests/storage/   MotoServer object storage integration tests
 src/middleware/   Not-found and sanitized error responses
 src/app.ts        Side-effect-free Express application factory for tests and runtime
 src/server.ts     Runtime configuration, HTTP listener, and graceful shutdown
@@ -28,7 +33,7 @@ the HTTP listener, reports startup failures, and handles SIGINT/SIGTERM with a b
 From the repository root, install JavaScript dependencies with the shared lockfile:
 
 ```bash
-bun install
+bun install --frozen-lockfile
 ```
 
 ## Environment
@@ -46,9 +51,13 @@ cp apps/api/.env.example apps/api/.env
 | `NODE_ENV` | `development` | `development`, `test`, or `production`                                  |
 
 The development and production scripts use Node's optional environment-file support, so this
-configuration works with both TypeScript development execution and compiled JavaScript. These are
-the only settings required by this foundation; database, media, AI, and authentication secrets are
-not used here.
+configuration works with both TypeScript development execution and compiled JavaScript. The health endpoint needs no database connection. Database operations use `DATABASE_URL`; Prisma CLI
+loads `infra/.env` for migration URLs when present. Never put those URLs in public web variables.
+
+The example also configures local MotoServer with dummy credentials. Storage is optional until a
+file feature uses it; a partial storage configuration or unsafe production provider fails API
+startup. See the [object storage guide](../../docs/architecture/object-storage.md) for all
+`OBJECT_STORAGE_*` variables, Cloudflare R2 setup, security requirements, and smoke tests.
 
 ## Development and production
 
@@ -111,6 +120,5 @@ limiting, deployment configuration, and production observability are intentional
 API must remain the authoritative boundary for future protected business operations; clients must
 not be treated as trusted sources of identity or permissions.
 
-The PostgreSQL schema and migration workflow are owned by the separate
-[`@vaartiva/database`](../../packages/database/README.md) workspace. This API foundation still has no database
-connection or database-backed routes.
+Prisma and migrations are owned here; see [DATABASE.md](./DATABASE.md). The API still has no
+database-backed business routes. The client is lazy and is disconnected on server shutdown.

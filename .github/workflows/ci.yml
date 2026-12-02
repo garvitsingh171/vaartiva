@@ -31,6 +31,15 @@ jobs:
           --health-interval 5s
           --health-timeout 3s
           --health-retries 20
+      moto:
+        image: motoserver/moto:5.2.6
+        ports:
+          - 55433:5000
+        options: >-
+          --health-cmd "python -c 'import socket; socket.create_connection((\"127.0.0.1\", 5000), 2).close()'"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
     env:
       DATABASE_URL: postgresql://vaartiva_test:ci-only-test-password@127.0.0.1:5432/vaartiva_test
       TEST_DATABASE_URL: postgresql://vaartiva_test:ci-only-test-password@127.0.0.1:5432/vaartiva_test
@@ -55,7 +64,6 @@ jobs:
           bun run db:migrate:deploy
           bun run db:migrate:status
           bun run db:diff:check
-          bun run build --filter=@vaartiva/database
           bun run db:test
       - name: Validate contracts and Express API
         run: |
@@ -67,6 +75,25 @@ jobs:
           bun run typecheck --filter=@vaartiva/api
           bun run test --filter=@vaartiva/api
           bun run build --filter=@vaartiva/api
+      - name: Validate S3-compatible storage against MotoServer
+        env:
+          OBJECT_STORAGE_PROVIDER: moto
+          OBJECT_STORAGE_ENDPOINT: http://127.0.0.1:55433
+          OBJECT_STORAGE_REGION: us-east-1
+          OBJECT_STORAGE_BUCKET: vaartiva-ci
+          OBJECT_STORAGE_ACCESS_KEY_ID: test
+          OBJECT_STORAGE_SECRET_ACCESS_KEY: test
+          OBJECT_STORAGE_FORCE_PATH_STYLE: 'true'
+          OBJECT_STORAGE_SIGNED_URL_TTL_SECONDS: '300'
+        run: |
+          bun run storage:bootstrap
+          bun run storage:test
+      - name: Validate collaboration development service
+        run: |
+          bun run lint --filter=@vaartiva/collaboration
+          bun run typecheck --filter=@vaartiva/collaboration
+          bun run test --filter=@vaartiva/collaboration
+          bun run build --filter=@vaartiva/collaboration
       - name: Set up Python
         uses: actions/setup-python@v7.1.0
         with:

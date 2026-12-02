@@ -14,12 +14,12 @@ COPY package.json bun.lock ./
 # Workspace package manifests
 COPY apps/web/package.json ./apps/web/package.json
 COPY apps/api/package.json ./apps/api/package.json
-COPY apps/collaboration/package.json ./apps/collaboration/package.json
+COPY services/collaboration/package.json ./services/collaboration/package.json
 
 COPY packages/contracts/package.json ./packages/contracts/package.json
 COPY packages/typescript-config/package.json ./packages/typescript-config/package.json
 
-COPY design/tokens/package.json ./design/tokens/package.json
+COPY packages/design-tokens/package.json ./packages/design-tokens/package.json
 
 # Install locked workspace dependencies
 RUN bun install --frozen-lockfile
@@ -34,13 +34,15 @@ FROM dependencies AS api
 COPY packages/typescript-config ./packages/typescript-config
 
 COPY apps/api/tsconfig*.json ./apps/api/
+COPY apps/api/prisma.config.ts ./apps/api/
+COPY apps/api/prisma ./apps/api/prisma
 COPY apps/api/src ./apps/api/src
 
 RUN bun run --cwd apps/api build
 
 WORKDIR /workspace/apps/api
 
-ENV NODE_ENV=development
+ENV NODE_ENV=production
 ENV HOST=0.0.0.0
 ENV PORT=5000
 
@@ -57,14 +59,18 @@ CMD ["node", "dist/server.js"]
 
 FROM dependencies AS collaboration
 
-COPY apps/collaboration/server.mjs ./apps/collaboration/server.mjs
+COPY packages/typescript-config ./packages/typescript-config
+COPY services/collaboration/tsconfig*.json ./services/collaboration/
+COPY services/collaboration/src ./services/collaboration/src
+RUN bun run --cwd services/collaboration build
 
-WORKDIR /workspace/apps/collaboration
+WORKDIR /workspace/services/collaboration
 
 ENV NODE_ENV=development
+ENV COLLABORATION_HOST=0.0.0.0
 
 EXPOSE 1234
 
 USER node
 
-CMD ["node", "server.mjs"]
+CMD ["node", "dist/server.js"]

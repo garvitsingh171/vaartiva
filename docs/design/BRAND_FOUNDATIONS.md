@@ -31,7 +31,7 @@ An AI-native collaboration platform where groups talk, evaluate evidence, preser
 - **Surfaces:** mostly flat layered cards with purposeful borders; avoid permanent visual noise.
 - **Typography:** Inter where available, platform-native sans fallbacks; prioritize readable 16px base and responsive scaling. No bundled font files.
 
-The canonical primitive and semantic values are in [tokens.json](../../design/tokens/tokens.json); theme values are mirrored for the preview in [tokens.css](../../design/tokens/tokens.css).
+The canonical primitive and semantic values are in [tokens.json](../../packages/design-tokens/tokens.json); theme values are mirrored for the preview in [tokens.css](../../packages/design-tokens/tokens.css).
 
 ## 4. Approved-type copy patterns
 

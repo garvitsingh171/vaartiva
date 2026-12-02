@@ -3,7 +3,8 @@
   "extends": ["//"],
   "tasks": {
     "dev": {
-      "env": ["HOST", "NODE_ENV", "PORT"]
+      "env": ["HOST", "NODE_ENV", "PORT"],
+      "passThroughEnv": ["DATABASE_URL"]
     },
     "test": {
       "cache": false,

@@ -35,6 +35,8 @@ flowchart TB
         MODEL["AI Model Provider (optional)"]
     end
 
+    COLLAB["Collaboration service (development only)"]
+
     WEB -->|"Authenticated HTTPS"| API
     MOB -->|"Authenticated HTTPS"| API
 
@@ -50,6 +52,9 @@ flowchart TB
     WEB -->|"Scoped room token"| MEDIA
     MOB -->|"Scoped room token"| MEDIA
     MEDIA -->|"Verified events"| API
+
+    WEB -.->|"Future document-scoped grant"| COLLAB
+    API -.->|"Future authorization"| COLLAB
 
     AI -.->|"Approved minimized data"| MODEL
 ```
@@ -84,7 +89,8 @@ AI workers cannot grant new permissions to themselves.
 
 ### TB3: Application Services to Data Storage
 
-PostgreSQL is a protected resource.
+PostgreSQL and the planned private Cloudflare R2 bucket are protected resources. MotoServer is
+only a local/CI simulator. The API currently has a storage client but no user-facing file route.
 
 Required controls:
 - Use narrowly scoped database credentials.
@@ -93,6 +99,10 @@ Required controls:
 - Isolate tenant-owned resources.
 - Maintain auditable permission changes.
 - Use database-level isolation where practical as defense in depth.
+- Keep R2 S3 credentials server-side and scoped to the application bucket.
+- Authorize owner, workspace, meeting, and visibility before object reads or signed URL issuance.
+- Treat object keys and signed URLs as references, never as proof of permission; do not persist signed URLs.
+- Bound signed URL lifetimes and verify file size, type, and metadata before finalizing uploads.
 
 ### TB4: Clients and Services to LiveKit
 
@@ -170,6 +180,15 @@ A model response or worker callback must never directly authorize a privileged m
 - Retention and deletion policies must cover raw and derived data.
 - Logs must avoid unnecessary personal information and secrets.
 - Sensitive knowledge must not cross tenant or visibility boundaries.
+
+## Collaboration boundary
+
+The current Hocuspocus server permits only local development sessions and refuses production mode.
+Before production, the Express API must issue document-scoped, short-lived grants after checking
+current participant and audience permissions. The collaboration service validates each grant and
+must enforce revocation and document-level authorization. Neither a document name nor a shared
+development token is production proof of access. It must not receive an unrestricted business
+database login.
 
 ## Threats and Mitigations
 

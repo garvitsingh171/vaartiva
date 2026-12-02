@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
 import type { Server } from 'node:http';
-import { disconnectDatabase } from '@vaartiva/database';
+import { disconnectDatabase } from './database/client.js';
+import { disconnectObjectStorage } from './integrations/object-storage/client.js';
 import { createApp } from './app.js';
 import { parseEnvironment } from './config/env.js';
 
@@ -31,6 +32,7 @@ function closeServer(server: Server, signal: string): void {
       console.error('Database shutdown failed:', databaseError);
       process.exitCode = 1;
     }
+    disconnectObjectStorage();
   });
   server.closeIdleConnections();
 }

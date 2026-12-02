@@ -1,0 +1,5 @@
+# Dependency rules
+
+`apps/web` calls `apps/api` over documented HTTP contracts and later connects to LiveKit and collaboration with scoped grants. It must not import Prisma or receive database credentials. `apps/api` owns PostgreSQL through its local Prisma implementation and may call approved infrastructure adapters and the AI worker through contracts. `services/ai-worker` receives authorized task context and returns validated results; `services/collaboration` operates only on authorized documents. Neither owns business-table migrations or independently grants workspace privileges.
+
+Applications and services may import `packages/contracts`, `packages/typescript-config`, or `packages/design-tokens` where relevant. Shared packages cannot import application internals. Cross-service relative filesystem imports and circular workspace dependencies are forbidden. `scripts/check-boundaries.mjs` checks the current source and manifest boundaries; runtime authorization still needs tests when those capabilities are implemented.

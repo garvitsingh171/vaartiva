@@ -1,0 +1,29 @@
+{
+  "name": "@vaartiva/collaboration",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "dev": "node --env-file-if-exists=.env --import tsx --watch src/server.ts",
+    "build": "tsc --project tsconfig.build.json",
+    "start": "node --env-file-if-exists=.env dist/server.js",
+    "lint": "eslint .",
+    "typecheck": "tsc --project tsconfig.json --noEmit",
+    "test": "node --import tsx --test tests/*.test.ts"
+  },
+  "dependencies": {
+    "@hocuspocus/server": "4",
+    "yjs": "13"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "@vaartiva/typescript-config": "workspace:*",
+    "eslint": "10.11.0",
+    "tsx": "4.20.6",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.74.0"
+  }
+}

@@ -1,0 +1,111 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/database/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum WorkspaceRole {
+  OWNER
+  ADMIN
+  MEMBER
+
+  @@map("workspace_role")
+}
+
+enum MeetingStatus {
+  SCHEDULED
+  IN_PROGRESS
+  ENDED
+  CANCELLED
+
+  @@map("meeting_status")
+}
+
+enum MeetingParticipantRole {
+  HOST
+  CO_HOST
+  PARTICIPANT
+
+  @@map("meeting_participant_role")
+}
+
+model User {
+  id          String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email       String
+  displayName String            @map("display_name")
+  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime          @default(now()) @map("updated_at") @db.Timestamptz(6)
+  memberships WorkspaceMember[]
+
+  @@map("users")
+}
+
+model Workspace {
+  id        String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name      String
+  createdAt DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime          @default(now()) @map("updated_at") @db.Timestamptz(6)
+  members   WorkspaceMember[]
+  meetings  Meeting[]
+
+  @@map("workspaces")
+}
+
+model WorkspaceMember {
+  id                   String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId          String               @map("workspace_id") @db.Uuid
+  userId               String               @map("user_id") @db.Uuid
+  role                 WorkspaceRole
+  removedAt            DateTime?            @map("removed_at") @db.Timestamptz(6)
+  createdAt            DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime             @default(now()) @map("updated_at") @db.Timestamptz(6)
+  workspace            Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "workspace_members_workspace_fk")
+  user                 User                 @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "workspace_members_user_fk")
+  createdMeetings      Meeting[]            @relation("MeetingCreator")
+  meetingParticipation MeetingParticipant[] @relation("ParticipantMembership")
+
+  @@unique([workspaceId, id], map: "workspace_members_workspace_id_id_uq")
+  @@index([userId], map: "workspace_members_user_fk_idx")
+  @@map("workspace_members")
+}
+
+model Meeting {
+  id                    String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId           String               @map("workspace_id") @db.Uuid
+  createdByMembershipId String               @map("created_by_membership_id") @db.Uuid
+  title                 String
+  description           String?
+  status                MeetingStatus        @default(SCHEDULED)
+  scheduledAt           DateTime?            @map("scheduled_at") @db.Timestamptz(6)
+  startedAt             DateTime?            @map("started_at") @db.Timestamptz(6)
+  endedAt               DateTime?            @map("ended_at") @db.Timestamptz(6)
+  createdAt             DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime             @default(now()) @map("updated_at") @db.Timestamptz(6)
+  workspace             Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "meetings_workspace_fk")
+  createdByMembership   WorkspaceMember      @relation("MeetingCreator", fields: [workspaceId, createdByMembershipId], references: [workspaceId, id], onDelete: Restrict, onUpdate: NoAction, map: "meetings_creator_membership_fk")
+  participants          MeetingParticipant[]
+
+  @@unique([workspaceId, id], map: "meetings_workspace_id_id_uq")
+  @@index([workspaceId, createdByMembershipId], map: "meetings_creator_membership_fk_idx")
+  @@index([workspaceId, status, createdAt(sort: Desc)], map: "meetings_workspace_status_created_idx")
+  @@map("meetings")
+}
+
+model MeetingParticipant {
+  id                String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId       String                 @map("workspace_id") @db.Uuid
+  meetingId         String                 @map("meeting_id") @db.Uuid
+  workspaceMemberId String                 @map("workspace_member_id") @db.Uuid
+  role              MeetingParticipantRole
+  createdAt         DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime               @default(now()) @map("updated_at") @db.Timestamptz(6)
+  meeting           Meeting                @relation(fields: [workspaceId, meetingId], references: [workspaceId, id], onDelete: Restrict, onUpdate: NoAction, map: "meeting_participants_meeting_fk")
+  workspaceMember   WorkspaceMember        @relation("ParticipantMembership", fields: [workspaceId, workspaceMemberId], references: [workspaceId, id], onDelete: Restrict, onUpdate: NoAction, map: "meeting_participants_membership_fk")
+
+  @@unique([workspaceId, meetingId, workspaceMemberId], map: "meeting_participants_meeting_member_uq")
+  @@index([workspaceId, workspaceMemberId], map: "meeting_participants_membership_fk_idx")
+  @@map("meeting_participants")
+}

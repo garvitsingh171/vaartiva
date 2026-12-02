@@ -10,18 +10,21 @@ Define how Vaartiva's clients, business API, AI workers, media infrastructure, a
 flowchart TB
     subgraph CLIENT["Client Applications"]
         WEB["Next.js Web"]
-        MOBILE["Expo Android / iOS"]
+        MOBILE["Expo Android / iOS (deferred)"]
     end
 
     subgraph CORE["Application Backend"]
         API["Express + TypeScript API"]
         DB[("PostgreSQL + pgvector")]
+        STORE[("Object storage: R2 production / Moto local and CI")]
         JOBS["Durable Job Dispatch (planned)"]
     end
 
     subgraph AI["Restricted AI Processing"]
         WORKER["FastAPI / Python Workers"]
     end
+
+    COLLAB["Hocuspocus / Yjs collaboration (development only)"]
 
     subgraph EXTERNAL["Separate Media / Provider Boundary"]
         LK["LiveKit"]
@@ -32,11 +35,14 @@ flowchart TB
     MOBILE -->|"HTTPS"| API
 
     API -->|"Authorized reads/writes"| DB
+    API -.->|"Future authorized object operations"| STORE
     API -->|"Scoped jobs"| JOBS
     JOBS -->|"Authorized work"| WORKER
     WORKER -->|"Results and proposals"| API
 
     WEB -->|"WebRTC + scoped token"| LK
+    WEB -.->|"Future scoped document grant"| COLLAB
+    API -.->|"Future document authorization"| COLLAB
     MOBILE -->|"WebRTC + scoped token"| LK
 
     API -->|"Media token issuance"| WEB
@@ -84,6 +90,12 @@ flowchart TB
 - Return results to the application backend.
 - Avoid unrestricted access to application data.
 - Never independently approve privileged actions.
+
+### Collaboration service
+
+- Today: ephemeral Hocuspocus/Yjs documents with a development-only token; production startup is disabled.
+- Planned: validate short-lived API-issued document grants, handle realtime editing and persist authorized documents.
+- Never decide workspace or guest permissions independently or treat a guessed document name as authorization.
 
 ### LiveKit
 

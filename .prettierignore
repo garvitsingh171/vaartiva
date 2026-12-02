@@ -8,11 +8,11 @@ out/
 dist/
 build/
 coverage/
-design/tokens/tokens.json
+packages/design-tokens/tokens.json
 /README.md
 /docs/
-/design/UI_KIT_PREVIEW.html
-/design/tokens/DESIGN_TOKENS.md
-/design/tokens/tokens.css
+/docs/design/UI_KIT_PREVIEW.html
+/docs/design/DESIGN_TOKENS.md
+/packages/design-tokens/tokens.css
 /packages/contracts/openapi/ai-worker.json
-/packages/database/src/generated/
+/apps/api/src/database/generated/

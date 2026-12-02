@@ -56,7 +56,7 @@ flowchart TB
     end
     subgraph B3["TB-3: Protected persistence"]
       DB[("PostgreSQL + pgvector: tenant ACLs / audit")]
-      STORE[("Recording / file storage - TBD")]
+      STORE[("Private object storage: R2 target / Moto local and CI; file routes pending")]
     end
     subgraph B4["TB-4: Restricted AI service"]
       WORKER["FastAPI workers: scoped context / structured proposals"]
@@ -100,6 +100,7 @@ This is a logical DFD and boundary map, **not a claim that these services are al
 | TB-2 -> action executor | Approval, model proposal, idempotency | Exact-action human authorization, state-version match, execution-time checks | TH-008, TH-009 |
 | Client -> device/update ecosystem | Cached auth, build variables and deep links | Secure storage, no embedded secrets, verified links/build pipeline | TH-010, TH-016 |
 | Upload -> API/AI/storage | File and embedded instructions | Content-type/size checks, malware scanning as applicable, sandboxing | TH-006, TH-017 |
+| API -> private R2 bucket (future file flow) | Object key, signed URL, storage credentials | API authorization before signing, bucket-scoped credentials, short expiry, verified object metadata | TH-002, TH-017 |
 
 ## 6. STRIDE lens
 

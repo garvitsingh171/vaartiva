@@ -33,6 +33,7 @@ These are **allocations**, not predictions of actual bills. They may be too low 
 - **Postgres:** provider/compute/storage/network charge depends on plan; if choosing Neon, check current usage allowances and idle behavior. [Neon pricing](https://neon.com/pricing)
 - **AI:** API token, audio-minute, realtime/session, or model-specific billing depends on selected provider; pricing and minimums must be confirmed. [OpenAI pricing](https://developers.openai.com/api/docs/pricing) (example only, not a selected provider)
 - **Hosting:** choose region and plan only after testing latency and privacy constraints. Fixed monthly minimums can defeat assumed 'free' spending.
+- **Cloudflare R2 Standard:** intended production object storage. Its current monthly free allowance is 10 GB-month, 1 million Class A operations and 10 million Class B operations; direct R2 internet egress is free. These are allowances, not a hard billing cap. Monitor storage bytes, request classes, retries and abandoned objects against the $5/$10 allocation. [R2 pricing](https://developers.cloudflare.com/r2/pricing/)
 
 ## Allocation governance
 

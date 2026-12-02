@@ -86,6 +86,7 @@
 ## C-011 — Data minimization, storage and retention
 
 - Encrypt data in transit and at rest as applicable; require scoped object URLs and backup access.
+- Keep Cloudflare R2 buckets private, grant the API bucket-scoped S3 credentials, and issue short-lived signed URLs only after resource authorization. Do not log signed URL query strings.
 - Establish explicit retention periods for recordings, transcripts, derived chunks, job payloads, prompts, logs and backups before launch.
 - Enforce deletion of active and derived artifacts, and document what backup expiration or legal retention prevents immediate erasure.
 - Apply data export controls (audience check, limited lifetime, audit event, safe content type) and avoid logging exported payloads.

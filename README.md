@@ -97,6 +97,7 @@ The system is designed around human control, secure information access, and veri
 | Real-Time Communication | LiveKit, WebRTC |
 | Database | PostgreSQL, Prisma, pgvector |
 | Background Processing | Redis, BullMQ |
+| Object storage | Cloudflare R2 Standard (production target), MotoServer (local and CI), S3-compatible SDK |
 | Monorepo | Bun Workspaces, Turborepo |
 | Infrastructure | Docker, CI/CD |
 | Python Tooling | uv |
@@ -151,7 +152,7 @@ Gradle, emulator, CocoaPods, or Xcode requirement.
 - AI service: FastAPI and Python, managed independently with uv (foundation initialized in VRT-017; AI processing remains future work).
 - Shared TypeScript presets: `@vaartiva/typescript-config`.
 - Canonical cross-platform tokens: `@vaartiva/design-tokens`, backed by the existing
-  `design/tokens/tokens.json` source.
+  `packages/design-tokens/tokens.json` source.
 
 ### Repository structure
 
@@ -159,18 +160,19 @@ Gradle, emulator, CocoaPods, or Xcode requirement.
 apps/web/                Next.js App Router application (VRT-012)
 apps/api/                Express business API foundation (VRT-016)
 services/ai-worker/      Independent FastAPI/Python foundation (VRT-017)
-packages/                Shared TypeScript configuration and internal packages
+services/collaboration/  Independent Hocuspocus/Yjs development server
+packages/                Contracts, TypeScript presets, and design tokens
 packages/contracts/      Shared OpenAPI, event schemas, examples, and generated HTTP types
-design/tokens/           Canonical design tokens and their workspace manifest
-infra/                   Reserved infrastructure configuration
+packages/design-tokens/           Canonical design tokens and their workspace manifest
+infra/                   Local PostgreSQL/MotoServer Compose and Docker configuration
 docs/                    Product, architecture, security, privacy, and engineering docs
-.github/                 Web-only validation workflow and repository automation notes
+.github/                 CI and repository automation notes
 package.json             Bun workspace root and repository commands
 bun.lock                 Single JavaScript dependency lockfile
 turbo.json               Turborepo task graph and local cache configuration
 ```
 
-The web and Express API are Bun workspaces. The AI service is an initialized independent Python
+The web, Express API, and collaboration service are Bun workspaces. The AI service is an initialized independent Python
 project managed by uv, not a Bun workspace.
 
 ### Development prerequisites and setup
@@ -191,6 +193,10 @@ bun install --frozen-lockfile
 bun run check
 ```
 
+Object storage uses a private Cloudflare R2 bucket in the production design and local MotoServer
+for integration tests. The API has the storage client foundation but no file routes yet. See the
+[object storage setup guide](./docs/architecture/object-storage.md) for configuration and testing.
+
 ### Workspace commands and status
 
 Run a task for an initialized workspace using Turbo filters, for example:
@@ -198,7 +204,8 @@ Run a task for an initialized workspace using Turbo filters, for example:
 ```bash
 bun run dev
 bun run dev:web
-bun run dev --filter=@vaartiva/api
+bun run dev:api
+bun run dev:collaboration
 bun run lint --filter=@vaartiva/web
 bun run typecheck --filter=@vaartiva/web
 bun run build --filter=@vaartiva/web
@@ -217,14 +224,28 @@ API is an initialized workspace with a health endpoint and testable app/server s
 not yet implement business operations. The FastAPI AI worker is initialized with validated settings,
 a health endpoint, and development-only OpenAPI documentation; it does not yet process AI tasks.
 Python validation runs separately from the JavaScript monorepo commands. Root
-`dev` runs initialized workspace dev tasks through Turbo, and `dev:web` remains available for
-web-only development. Root lint, typecheck, test, and build commands delegate to Turborepo. `check`
-runs Prettier verification and implemented TypeScript checks. The private `@vaartiva/contracts`
+`dev` runs web and API development tasks through Turbo. Collaboration needs a development token,
+so it starts separately with `dev:collaboration`. Root lint, typecheck, test, and build commands
+delegate to Turborepo. `check` runs formatting, source boundaries, lint, typecheck, unit tests, and
+builds. Disposable PostgreSQL integration tests run separately through `db:test`. The private `@vaartiva/contracts`
 workspace owns the authored Express OpenAPI, generated FastAPI OpenAPI, draft event JSON Schemas,
 shared fixtures, and generated TypeScript HTTP types. See
 [`packages/contracts/README.md`](./packages/contracts/README.md) and
 [`docs/architecture/contracts-and-versioning.md`](./docs/architecture/contracts-and-versioning.md)
 for ownership, generation, compatibility, and security rules.
+
+### Database and infrastructure
+
+Prisma is owned by [`apps/api`](./apps/api/DATABASE.md). The existing migration SQL is unchanged.
+`bun run db:generate` and `bun run db:validate` need no database. Migration deployment is an
+explicit operation; inspect the target URL before running `bun run db:migrate:deploy`.
+`bun run db:test` creates and drops random databases only on a local PostgreSQL server and requires
+a `TEST_DATABASE_URL` ending in `_test`. See [local infrastructure](./infra/README.md) and
+[database architecture](./docs/architecture/database-architecture.md).
+
+The [repository architecture](./docs/architecture/README.md), [dependency rules](./docs/architecture/dependency-rules.md),
+[pre-refactor audit](./docs/architecture/repository-audit.md), and [ADR-0003](./docs/architecture/adr/ADR-0003-repository-ownership.md)
+explain ownership and planned boundaries. [`AGENTS.md`](./AGENTS.md) contains permanent coding rules.
 
 ### Python AI worker checks
 
@@ -292,6 +313,5 @@ OS temporary files. Bun and uv lockfiles are not ignored. `.env.example` and `.e
 remain trackable. Generated Android/iOS directories are ignored for future mobile reactivation.
 
 If frozen installation fails, first verify that `bun --version` is exactly `1.3.14`, then rerun
-`bun install` after an intentional manifest change and commit the resulting `bun.lock` update. A
-`bun run check` failure can refer to formatting or the real TypeScript smoke check; empty Turbo task
-sets for future applications are not evidence of those applications passing validation.
+`bun install` after an intentional manifest change and commit the resulting `bun.lock` update. A `bun run check` failure may come from any configured JavaScript validation task. It does not
+exercise PostgreSQL integration tests or the independent Python worker.

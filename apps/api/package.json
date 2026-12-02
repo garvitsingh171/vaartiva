@@ -8,15 +8,33 @@
   },
   "scripts": {
     "dev": "node --env-file-if-exists=.env ./node_modules/tsx/dist/cli.mjs watch src/server.ts",
-    "build": "tsc --project tsconfig.build.json",
+    "build": "bun run generate && tsc --project tsconfig.build.json",
     "start": "node --env-file-if-exists=.env dist/server.js",
     "lint": "eslint .",
-    "typecheck": "tsc --project tsconfig.json --noEmit",
-    "test": "node --import tsx --test tests/*.test.ts"
+    "typecheck": "bun run generate && tsc --project tsconfig.json --noEmit",
+    "test": "node --import tsx --test tests/*.test.ts",
+    "generate": "prisma generate",
+    "validate": "prisma validate",
+    "format": "prisma format",
+    "migrate:create": "prisma migrate dev --create-only",
+    "migrate:dev": "prisma migrate dev",
+    "migrate:deploy": "prisma migrate deploy",
+    "migrate:status": "prisma migrate status",
+    "diff:check": "prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code",
+    "studio": "prisma studio",
+    "db:test": "bun run build && node --env-file-if-exists=../../infra/.env --test tests/database/*.test.mjs",
+    "storage:bootstrap": "node --env-file-if-exists=.env --import tsx scripts/bootstrap-moto.ts",
+    "storage:test": "node --env-file-if-exists=.env --import tsx --test tests/storage/*.test.ts",
+    "storage:smoke:r2": "node --env-file-if-exists=.env --import tsx scripts/smoke-r2.ts"
   },
   "dependencies": {
-    "@vaartiva/database": "workspace:*",
-    "express": "5.1.0"
+    "@aws-sdk/client-s3": "3.1040.0",
+    "@aws-sdk/s3-request-presigner": "3.1040.0",
+    "@prisma/adapter-pg": "7.8.0",
+    "@prisma/client": "7.8.0",
+    "@smithy/node-http-handler": "4.6.1",
+    "express": "5.1.0",
+    "pg": "8.20.0"
   },
   "devDependencies": {
     "@types/express": "5.0.3",
@@ -30,6 +48,8 @@
     "tsx": "4.20.6",
     "typescript": "5.9.3",
     "yaml": "^2.8.1",
-    "typescript-eslint": "8.74.0"
+    "typescript-eslint": "8.74.0",
+    "@types/pg": "8.20.0",
+    "prisma": "7.8.0"
   }
 }

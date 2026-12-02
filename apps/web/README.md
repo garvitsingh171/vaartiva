@@ -35,7 +35,8 @@ bun run build --filter=@vaartiva/web
 
 To serve a completed production build, run `bun run start` from `apps/web/` after building. The
 development and production servers use Node.js through Next.js; Bun is the package manager and
-script runner.
+script runner. The production build selects Next.js's webpack compiler because Turbopack's CSS
+worker requires a local port bind that fails in the repository's restricted validation environment.
 
 ## Structure and conventions
 
@@ -61,7 +62,7 @@ credentials, private knowledge, or privileged records to the browser.
 
 The app extends `@vaartiva/typescript-config/nextjs.json`, declares that workspace dependency
 explicitly, and uses `@/*` for paths under `src/`. The Tailwind v4 theme maps utilities to the
-existing `@vaartiva/design-tokens/tokens.css` export. `design/tokens/tokens.json` remains the
+existing `@vaartiva/design-tokens/tokens.css` export. `packages/design-tokens/tokens.json` remains the
 canonical token source; the web app does not keep a duplicate palette. No official logo or bundled
 font asset exists in the repository, so the page uses the approved provisional text wordmark and
 the documented Inter/system font stack.

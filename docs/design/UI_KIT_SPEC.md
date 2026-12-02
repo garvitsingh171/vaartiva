@@ -84,7 +84,7 @@ Generic web hover, HTML portals and DOM focus behavior do not automatically appl
 
 ## 5. Preview coverage and limits
 
-The [static UI kit preview](../../design/UI_KIT_PREVIEW.html) uses the canonical CSS tokens and demonstrates both themes, primary/AI/destructive buttons, hover/focus/pressed/disabled/loading states, forms, meeting tiles and controls, explicit public/private labels, approval progression, and status feedback. It is a visual reference, not production React components or a Figma-created library.
+The [static UI kit preview](./UI_KIT_PREVIEW.html) uses the canonical CSS tokens and demonstrates both themes, primary/AI/destructive buttons, hover/focus/pressed/disabled/loading states, forms, meeting tiles and controls, explicit public/private labels, approval progression, and status feedback. It is a visual reference, not production React components or a Figma-created library.
 
 ## Related
 

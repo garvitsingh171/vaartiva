@@ -13,6 +13,10 @@ This directory documents the intended architecture, security boundaries, compone
 | [Trust Boundaries](./trust-boundaries.md) | Authentication, authorization, privacy, and security boundaries |
 | [Critical Flows](./critical-flows.md) | Meeting lifecycle and human-approved AI actions |
 | [Database Architecture](./database-architecture.md) | Core PostgreSQL schema, migration workflow, and database trust boundaries |
+| [Object Storage](./object-storage.md) | Cloudflare R2 and MotoServer configuration, security gates, testing, and migration |
+| [Dependency Rules](./dependency-rules.md) | Allowed runtime and shared package dependencies |
+| [Repository Audit](./repository-audit.md) | Evidence from the pre-refactor checkout and baseline validation |
+| [Implementation Report](./implementation-report.md) | Changes, validation results, and remaining limits |
 
 ## Technology Decisions
 
@@ -25,6 +29,7 @@ This directory documents the intended architecture, security boundaries, compone
 | Media | LiveKit |
 | Application database | PostgreSQL |
 | Semantic search | pgvector |
+| Object storage | Cloudflare R2 Standard (production target); MotoServer (local and CI) |
 | JavaScript package manager | Bun |
 | Python package manager | uv |
 
@@ -49,11 +54,12 @@ The web-first staging decision and native reactivation criteria are recorded in
 [ADR-0001](./adr/ADR-0001-web-first-native-deferral.md).
 
 The initial PostgreSQL schema and sole migration authority are recorded in
-[ADR-0002](./adr/ADR-0002-database-migration-authority.md). The implementation remains a database
-foundation; it does not imply that the current API has database access or that proposed product
-policies have final approval.
+[ADR-0002](./adr/ADR-0002-database-migration-authority.md). [ADR-0003](./adr/ADR-0003-repository-ownership.md)
+supersedes its package location and assigns Prisma to `apps/api`. The API has a lazy client but no
+database-backed business route. Product policies still need implementation and approval.
 
-Infrastructure choices such as durable job dispatch, recording storage, retention schedules, and external model providers must be finalized in their respective implementation PRs.
+The S3-compatible object storage foundation is recorded in [ADR-0004](./adr/ADR-0004-object-storage-r2.md).
+Durable job dispatch, recording integration, retention enforcement, and external model providers still require implementation decisions.
 
 ## Documentation Maintenance
 

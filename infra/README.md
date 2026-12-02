@@ -1,8 +1,14 @@
 # Local infrastructure
 
-`compose.yaml` starts the local PostgreSQL 17 service with pgvector 0.8.7. PostgreSQL is published
+`compose.yaml` starts the local PostgreSQL 17 service with pgvector 0.8.7 and optionally MotoServer
+for S3-compatible storage tests. PostgreSQL is published
 only on `127.0.0.1:55432`; container-to-container clients use `postgres:5432`. The named
 `postgres_data` volume persists across normal `docker compose down` and service recreation.
+
+The Node Dockerfile has separate `api` and `collaboration` build targets. The AI worker has its own
+Dockerfile. Compose runs PostgreSQL by default and MotoServer only with the `storage` profile; it
+does not run application images, LiveKit, or Redis. The collaboration image is
+development-only until API-issued scoped document authorization exists.
 
 ## Start and connect
 
@@ -33,3 +39,19 @@ Use `docker compose ... stop` or `docker compose ... down` to stop local service
 to `down`; deleting the named volume destroys local PostgreSQL data. This Compose file does not
 start Redis or application services. Redis remains a planned cache/ephemeral-state service and is
 not needed to migrate or test the current database foundation.
+
+Build a runtime image from the repository root when needed:
+
+```bash
+docker build -f infra/docker/node.Dockerfile --target api .
+docker build -f infra/docker/node.Dockerfile --target collaboration .
+docker build -f infra/docker/ai-worker.Dockerfile .
+```
+
+The API Docker build generates Prisma Client after copying the schema and migration history.
+Host tools use `127.0.0.1:55432`; containers on the Compose network would use `postgres:5432`.
+Migrations are an explicit deployment step, never an API startup action.
+
+## Object storage simulator
+
+Start MotoServer separately with `docker compose --env-file infra/.env -f infra/compose.yaml --profile storage up -d moto`. Its host endpoint is `http://127.0.0.1:55433`; containers on the same Compose network use `http://moto:5000`. Copy `apps/api/.env.example` to ignored `apps/api/.env`, then run `bun run storage:bootstrap` and `bun run storage:test`. Bucket bootstrap is idempotent. MotoServer has no persistent volume and must never hold durable production files. The [object storage guide](../docs/architecture/object-storage.md) explains R2 deployment and the explicitly gated cloud smoke test.
