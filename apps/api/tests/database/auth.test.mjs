@@ -123,6 +123,20 @@ test('verified registration, session, account settings and password recovery', a
       .set('Origin', config.publicOrigin)
       .send({ email: 'first@example.test', password: 'correct horse battery staple' });
     assert.equal(signin.status, 200, JSON.stringify(signin.body));
+    const signedInUser = await db.user.findUnique({ where: { email: 'first@example.test' } });
+    const activeSession = await db.session.findFirst({ where: { userId: signedInUser.id } });
+    const expiringAt = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000);
+    await db.session.update({ where: { id: activeSession.id }, data: { expiresAt: expiringAt } });
+    const refreshed = await browser.get('/me');
+    assert.equal(refreshed.status, 200);
+    assert.ok(
+      refreshed.headers['set-cookie']?.some((cookie) =>
+        cookie.startsWith('vaartiva.session_token='),
+      ),
+    );
+    assert.ok(
+      (await db.session.findUnique({ where: { id: activeSession.id } })).expiresAt > expiringAt,
+    );
     const profile = await browser.get('/me');
     assert.equal(profile.status, 200, JSON.stringify(profile.body));
     assert.equal(profile.body.displayName, 'First User');

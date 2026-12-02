@@ -13,6 +13,7 @@ export default function HomePage() {
         <nav className="flex gap-4 text-sm">
           <Link href="/sign-in">Sign in</Link>
           <Link href="/settings">Settings</Link>
+          <Link href="/workspaces">Workspaces</Link>
         </nav>
       </header>
 

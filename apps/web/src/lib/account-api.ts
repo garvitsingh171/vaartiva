@@ -3,13 +3,13 @@ import type { components } from '@vaartiva/contracts/business-api';
 export type Profile = components['schemas']['Profile'];
 export type Settings = components['schemas']['Settings'];
 
-export async function accountRequest<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`/me${path}`, {
+export async function businessRequest<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(path, {
     credentials: 'same-origin',
     cache: 'no-store',
     ...init,
   });
-  if (response.status === 401 || response.status === 403) {
+  if (response.status === 401) {
     window.location.assign('/sign-in');
     throw new Error('Your session has expired. Sign in again.');
   }
@@ -28,6 +28,10 @@ export async function accountRequest<T>(path: string, init?: RequestInit): Promi
     throw new Error(message);
   }
   return response.json() as Promise<T>;
+}
+
+export function accountRequest<T>(path: string, init?: RequestInit): Promise<T> {
+  return businessRequest<T>(`/me${path}`, init);
 }
 
 export function jsonRequest<T>(path: string, method: 'PATCH', body: unknown) {

@@ -9,7 +9,14 @@ export interface AuthPrincipal {
 export function requireAuth(auth: AuthInstance): RequestHandler {
   return async (request, response, next) => {
     try {
-      const session = await auth.api.getSession({ headers: fromNodeHeaders(request.headers) });
+      const result = await auth.api.getSession({
+        headers: fromNodeHeaders(request.headers),
+        returnHeaders: true,
+      });
+      // Better Auth refreshes the database expiry and session cookie together.
+      // Forward every cookie so activity on business routes extends the browser session too.
+      for (const cookie of result.headers.getSetCookie()) response.append('Set-Cookie', cookie);
+      const session = result.response;
       if (!session) {
         response
           .status(401)

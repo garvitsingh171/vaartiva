@@ -13,6 +13,7 @@ This directory documents the intended architecture, security boundaries, compone
 | [Trust Boundaries](./trust-boundaries.md) | Authentication, authorization, privacy, and security boundaries |
 | [Critical Flows](./critical-flows.md) | Meeting lifecycle and human-approved AI actions |
 | [Database Architecture](./database-architecture.md) | Core PostgreSQL schema, migration workflow, and database trust boundaries |
+| [Workspaces](./workspaces.md) | Personal and organization rules, API, selection, and authorization |
 | [Object Storage](./object-storage.md) | Cloudflare R2 and MotoServer configuration, security gates, testing, and migration |
 | [Dependency Rules](./dependency-rules.md) | Allowed runtime and shared package dependencies |
 | [Repository Audit](./repository-audit.md) | Evidence from the pre-refactor checkout and baseline validation |
@@ -55,8 +56,8 @@ The web-first staging decision and native reactivation criteria are recorded in
 
 The initial PostgreSQL schema and sole migration authority are recorded in
 [ADR-0002](./adr/ADR-0002-database-migration-authority.md). [ADR-0003](./adr/ADR-0003-repository-ownership.md)
-supersedes its package location and assigns Prisma to `apps/api`. The API has a lazy client but no
-database-backed business route. Product policies still need implementation and approval.
+supersedes its package location and assigns Prisma to `apps/api`. Account and workspace routes now
+use that client; meeting and other product policies still need implementation and approval.
 
 The S3-compatible object storage foundation is recorded in [ADR-0004](./adr/ADR-0004-object-storage-r2.md).
 Durable job dispatch, recording integration, retention enforcement, and external model providers still require implementation decisions.

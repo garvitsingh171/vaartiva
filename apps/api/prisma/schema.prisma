@@ -15,6 +15,13 @@ enum WorkspaceRole {
   @@map("workspace_role")
 }
 
+enum WorkspaceType {
+  PERSONAL
+  ORGANIZATION
+
+  @@map("workspace_type")
+}
+
 enum MeetingStatus {
   SCHEDULED
   IN_PROGRESS
@@ -118,6 +125,7 @@ model RateLimit {
 model Workspace {
   id        String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   name      String
+  type      WorkspaceType     @default(ORGANIZATION)
   createdAt DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime          @default(now()) @map("updated_at") @db.Timestamptz(6)
   members   WorkspaceMember[]
