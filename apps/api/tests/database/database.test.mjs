@@ -121,7 +121,7 @@ test('Prisma migrations and PostgreSQL constraints in an isolated database', asy
     const history = await db.query(
       'SELECT count(*)::int AS count FROM _prisma_migrations WHERE finished_at IS NOT NULL',
     );
-    assert.equal(history.rows[0].count, 6);
+    assert.equal(history.rows[0].count, 7);
     const appliedMigration = await db.query(
       'SELECT checksum FROM _prisma_migrations WHERE migration_name=$1 AND finished_at IS NOT NULL',
       ['20261201000000_init_core_schema'],
@@ -395,7 +395,7 @@ test('API-owned migration path recognizes history applied from the former packag
       const history = await db.query(
         'SELECT migration_name, checksum FROM _prisma_migrations ORDER BY migration_name',
       );
-      assert.equal(history.rowCount, 6);
+      assert.equal(history.rowCount, 7);
       assert.equal(history.rows[0].migration_name, migrationName);
       assert.equal(
         history.rows[0].checksum,

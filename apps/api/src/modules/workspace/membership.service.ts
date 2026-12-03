@@ -328,10 +328,9 @@ export async function createWorkspaceInvitation(
         new AppError(403, 'FORBIDDEN', 'Your role cannot issue this invitation.'),
       );
       const now = new Date();
-      await tx.workspaceInvitation.updateMany({
-        where: { workspaceId, email, status: 'PENDING', expiresAt: { lte: now } },
-        data: { status: 'EXPIRED' },
-      });
+      const [target] = await tx.$queryRaw<{ conflict: boolean }[]>`
+        SELECT public.vaartiva_prepare_workspace_invitation(${workspaceId}::uuid, ${email}::text) AS conflict
+      `;
       const existing = await tx.$queryRaw<
         { id: string }[]
       >`SELECT id FROM users WHERE lower(btrim(email)) = ${email} LIMIT 1`;
@@ -344,12 +343,7 @@ export async function createWorkspaceInvitation(
       ) {
         throw new AppError(409, 'CONFLICT', 'This account is already a member.');
       }
-      if (
-        await tx.workspaceInvitation.findFirst({
-          where: { workspaceId, email, status: 'PENDING' },
-          select: { id: true },
-        })
-      ) {
+      if (!target || target.conflict) {
         throw new AppError(
           409,
           'CONFLICT',

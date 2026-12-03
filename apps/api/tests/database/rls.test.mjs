@@ -104,6 +104,14 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
     authDb = createDatabaseClient(authUrl.toString());
     await assertRestrictedRuntime(appDb);
     await assertRestrictedAuth(authDb);
+    const [helperGrants] = await authDb.$queryRaw`
+      SELECT has_function_privilege(current_user,
+        'public.vaartiva_prepare_workspace_invitation(uuid,text)', 'EXECUTE') AS auth_can_execute,
+        has_function_privilege('vaartiva_app',
+          'public.vaartiva_prepare_workspace_invitation(uuid,text)', 'EXECUTE') AS app_can_execute
+    `;
+    assert.equal(helperGrants.auth_can_execute, false);
+    assert.equal(helperGrants.app_can_execute, true);
     await assert.rejects(
       withAuthorizationContext(
         appDb,
@@ -279,6 +287,61 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
       ).status,
       200,
     );
+    const aliceMember = await ownerDb.workspaceMember.findFirstOrThrow({
+      where: { workspaceId, userId: alice.principal.userId, removedAt: null },
+    });
+    const pendingAdmin = await alice.browser
+      .post(`/workspaces/${workspaceId}/invitations`)
+      .set('Origin', config.publicOrigin)
+      .send({ email: 'hidden-pending@example.test', role: 'ADMIN' });
+    assert.equal(pendingAdmin.status, 201, JSON.stringify(pendingAdmin.body));
+    assert.equal(
+      (
+        await bob.browser
+          .post(`/workspaces/${workspaceId}/invitations`)
+          .set('Origin', config.publicOrigin)
+          .send({ email: 'hidden-pending@example.test', role: 'MEMBER' })
+      ).status,
+      409,
+    );
+    const oldDate = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
+    const hiddenExpired = await ownerDb.workspaceInvitation.create({
+      data: {
+        workspaceId,
+        email: 'hidden-expired@example.test',
+        role: 'ADMIN',
+        tokenHash: randomBytes(32).toString('hex'),
+        invitedByMembershipId: aliceMember.id,
+        createdAt: oldDate,
+        lastIssuedAt: oldDate,
+        expiresAt: new Date(oldDate.getTime() + 24 * 60 * 60 * 1000),
+      },
+    });
+    assert.equal(
+      (
+        await withAuthorizationContext(
+          appDb,
+          { kind: 'registered', principal: bob.principal, workspaceId },
+          (tx) => tx.workspaceInvitation.findMany({ where: { email: hiddenExpired.email } }),
+        )
+      ).length,
+      0,
+    );
+    const replacement = await bob.browser
+      .post(`/workspaces/${workspaceId}/invitations`)
+      .set('Origin', config.publicOrigin)
+      .send({ email: hiddenExpired.email, role: 'MEMBER' });
+    assert.equal(replacement.status, 201, JSON.stringify(replacement.body));
+    assert.equal(
+      (await ownerDb.workspaceInvitation.findUniqueOrThrow({ where: { id: hiddenExpired.id } }))
+        .status,
+      'EXPIRED',
+    );
+    assert.equal(
+      (await ownerDb.workspaceInvitation.findUniqueOrThrow({ where: { id: replacement.body.id } }))
+        .role,
+      'MEMBER',
+    );
     const pendingInvite = Promise.resolve(
       bob.browser
         .post(`/workspaces/${workspaceId}/invitations`)
@@ -291,6 +354,20 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
       .set('Origin', config.publicOrigin)
       .send({ role: 'MEMBER' });
     assert.equal(demoted.status, 200, JSON.stringify(demoted.body));
+    await assert.rejects(
+      withAuthorizationContext(
+        appDb,
+        { kind: 'registered', principal: bob.principal, workspaceId },
+        (tx) => tx.$queryRaw`
+          SELECT public.vaartiva_prepare_workspace_invitation(${workspaceId}::uuid, ${'hidden-pending@example.test'}::text)
+        `,
+      ),
+    );
+    assert.equal(
+      (await ownerDb.workspaceInvitation.findUniqueOrThrow({ where: { id: pendingAdmin.body.id } }))
+        .status,
+      'PENDING',
+    );
     releaseRaceDelivery();
     const racedInvite = await pendingInvite;
     assert.equal(racedInvite.status, 201, JSON.stringify(racedInvite.body));
