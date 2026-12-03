@@ -3,7 +3,9 @@ import type { RequestHandler } from 'express';
 import type { AuthInstance } from './auth.js';
 
 export interface AuthPrincipal {
+  kind: 'registered';
   userId: string;
+  sessionId: string;
 }
 
 export function requireAuth(auth: AuthInstance): RequestHandler {
@@ -29,7 +31,11 @@ export function requireAuth(auth: AuthInstance): RequestHandler {
         });
         return;
       }
-      request.principal = { userId: session.user.id };
+      request.principal = {
+        kind: 'registered',
+        userId: session.user.id,
+        sessionId: session.session.id,
+      };
       next();
     } catch (error) {
       next(error);

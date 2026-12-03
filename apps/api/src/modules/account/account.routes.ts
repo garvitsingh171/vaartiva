@@ -9,7 +9,10 @@ import sharp from 'sharp';
 import type { AuthInstance } from '../../auth/auth.js';
 import { requireAuth, requireSameOrigin } from '../../auth/require-auth.js';
 import type { PrismaClient } from '../../database/client.js';
+import { withAuthorizationContext } from '../../database/authorization-context.js';
+import type { AuthPrincipal } from '../../auth/require-auth.js';
 import { AppError } from '../../middleware/app-error.js';
+import { authorize } from '../../authorization/policy.js';
 
 const maxUploadBytes = 5 * 1024 * 1024;
 const maxAvatarBytes = 1024 * 1024;
@@ -128,41 +131,77 @@ export function createAccountRouter(dependencies: {
   router.use(requireAuth(dependencies.auth));
   router.use(requireSameOrigin(dependencies.publicOrigin));
 
-  async function currentProfile(id: string) {
-    const user = await dependencies.database.user.findUnique({
-      where: { id },
-      select: profileSelect,
-    });
+  async function currentProfile(principal: AuthPrincipal) {
+    const id = principal.userId;
+    const user = await withAuthorizationContext(
+      dependencies.database,
+      { kind: 'registered', principal },
+      (tx) =>
+        tx.user.findUnique({
+          where: { id },
+          select: profileSelect,
+        }),
+    );
     if (!user) throw new AppError(404, 'NOT_FOUND', 'Account not found.');
     return user;
   }
 
   router.get('/', async (request, response) => {
-    response.json(profileResponse(await currentProfile(userId(request))));
+    authorize({
+      action: 'account.read',
+      principal: request.principal!,
+      accountId: userId(request),
+    });
+    response.json(profileResponse(await currentProfile(request.principal!)));
   });
 
   router.patch('/', async (request, response) => {
     const input = updateFields(request.body, ['displayName']);
     const displayName = validateDisplayName(input.displayName);
-    await currentProfile(userId(request));
-    const user = await dependencies.database.user.update({
-      where: { id: userId(request) },
-      data: { displayName },
-      select: profileSelect,
+    authorize({
+      action: 'account.update',
+      principal: request.principal!,
+      accountId: userId(request),
     });
+    await currentProfile(request.principal!);
+    const user = await withAuthorizationContext(
+      dependencies.database,
+      { kind: 'registered', principal: request.principal! },
+      (tx) =>
+        tx.user.update({
+          where: { id: userId(request) },
+          data: { displayName },
+          select: profileSelect,
+        }),
+    );
     response.json(profileResponse(user));
   });
 
   router.get('/settings', async (request, response) => {
-    const settings = await dependencies.database.user.findUnique({
-      where: { id: userId(request) },
-      select: { theme: true, timezone: true },
+    authorize({
+      action: 'account.settings.read',
+      principal: request.principal!,
+      accountId: userId(request),
     });
+    const settings = await withAuthorizationContext(
+      dependencies.database,
+      { kind: 'registered', principal: request.principal! },
+      (tx) =>
+        tx.user.findUnique({
+          where: { id: userId(request) },
+          select: { theme: true, timezone: true },
+        }),
+    );
     if (!settings) throw new AppError(404, 'NOT_FOUND', 'Account not found.');
     response.json(settings);
   });
 
   router.patch('/settings', async (request, response) => {
+    authorize({
+      action: 'account.settings.update',
+      principal: request.principal!,
+      accountId: userId(request),
+    });
     const input = updateFields(request.body, ['theme', 'timezone']);
     const theme = input.theme === undefined ? undefined : input.theme;
     if (
@@ -172,20 +211,30 @@ export function createAccountRouter(dependencies: {
       throw new AppError(400, 'BAD_REQUEST', 'Choose a supported theme.');
     }
     const timezone = input.timezone === undefined ? undefined : validateTimezone(input.timezone);
-    await currentProfile(userId(request));
-    const settings = await dependencies.database.user.update({
-      where: { id: userId(request) },
-      data: {
-        ...(theme === undefined ? {} : { theme: theme as 'LIGHT' | 'DARK' | 'SYSTEM' }),
-        ...(timezone === undefined ? {} : { timezone }),
-      },
-      select: { theme: true, timezone: true },
-    });
+    await currentProfile(request.principal!);
+    const settings = await withAuthorizationContext(
+      dependencies.database,
+      { kind: 'registered', principal: request.principal! },
+      (tx) =>
+        tx.user.update({
+          where: { id: userId(request) },
+          data: {
+            ...(theme === undefined ? {} : { theme: theme as 'LIGHT' | 'DARK' | 'SYSTEM' }),
+            ...(timezone === undefined ? {} : { timezone }),
+          },
+          select: { theme: true, timezone: true },
+        }),
+    );
     response.json(settings);
   });
 
   router.get('/avatar', async (request, response) => {
-    const user = await currentProfile(userId(request));
+    authorize({
+      action: 'account.avatar.read',
+      principal: request.principal!,
+      accountId: userId(request),
+    });
+    const user = await currentProfile(request.principal!);
     if (!user.avatarObjectKey) throw new AppError(404, 'NOT_FOUND', 'Avatar not found.');
     const { client, bucket } = dependencies.storage();
     let object;
@@ -214,6 +263,11 @@ export function createAccountRouter(dependencies: {
   });
 
   router.put('/avatar', upload.single('avatar'), async (request, response) => {
+    authorize({
+      action: 'account.avatar.update',
+      principal: request.principal!,
+      accountId: userId(request),
+    });
     const file = request.file;
     if (!file) throw new AppError(400, 'BAD_REQUEST', 'Choose one avatar image.');
     const expectedFormat = { 'image/jpeg': 'jpeg', 'image/png': 'png', 'image/webp': 'webp' }[
@@ -248,7 +302,7 @@ export function createAccountRouter(dependencies: {
       throw new AppError(400, 'BAD_REQUEST', 'Avatar image could not be processed.');
     }
     const id = userId(request);
-    const previous = await currentProfile(id);
+    const previous = await currentProfile(request.principal!);
     const { client, bucket } = dependencies.storage();
     const key = `avatars/${id}/${randomUUID()}.webp`;
     try {
@@ -266,10 +320,15 @@ export function createAccountRouter(dependencies: {
       throw new AppError(503, 'STORAGE_UNAVAILABLE', 'Avatar storage is unavailable.');
     }
     try {
-      const updated = await dependencies.database.user.updateMany({
-        where: { id, avatarObjectKey: previous.avatarObjectKey },
-        data: { avatarObjectKey: key },
-      });
+      const updated = await withAuthorizationContext(
+        dependencies.database,
+        { kind: 'registered', principal: request.principal! },
+        (tx) =>
+          tx.user.updateMany({
+            where: { id, avatarObjectKey: previous.avatarObjectKey },
+            data: { avatarObjectKey: key },
+          }),
+      );
       if (updated.count !== 1) {
         await cleanupOrphan(client, bucket, key);
         throw new AppError(409, 'CONFLICT', 'Avatar changed. Refresh and try again.');
@@ -279,25 +338,35 @@ export function createAccountRouter(dependencies: {
       throw error;
     }
     if (previous.avatarObjectKey) await cleanupOrphan(client, bucket, previous.avatarObjectKey);
-    response.json(profileResponse(await currentProfile(id)));
+    response.json(profileResponse(await currentProfile(request.principal!)));
   });
 
   router.delete('/avatar', async (request, response) => {
+    authorize({
+      action: 'account.avatar.remove',
+      principal: request.principal!,
+      accountId: userId(request),
+    });
     const id = userId(request);
-    const current = await currentProfile(id);
+    const current = await currentProfile(request.principal!);
     if (!current.avatarObjectKey) {
       response.json(profileResponse(current));
       return;
     }
-    const updated = await dependencies.database.user.updateMany({
-      where: { id, avatarObjectKey: current.avatarObjectKey },
-      data: { avatarObjectKey: null },
-    });
+    const updated = await withAuthorizationContext(
+      dependencies.database,
+      { kind: 'registered', principal: request.principal! },
+      (tx) =>
+        tx.user.updateMany({
+          where: { id, avatarObjectKey: current.avatarObjectKey },
+          data: { avatarObjectKey: null },
+        }),
+    );
     if (updated.count !== 1)
       throw new AppError(409, 'CONFLICT', 'Avatar changed. Refresh and try again.');
     const { client, bucket } = dependencies.storage();
     await cleanupOrphan(client, bucket, current.avatarObjectKey);
-    response.json(profileResponse(await currentProfile(id)));
+    response.json(profileResponse(await currentProfile(request.principal!)));
   });
 
   return router;

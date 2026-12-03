@@ -2,7 +2,7 @@ import { betterAuth } from 'better-auth';
 import { APIError, createAuthMiddleware } from 'better-auth/api';
 import { prismaAdapter } from 'better-auth/adapters/prisma';
 import type { PrismaClient } from '../database/client.js';
-import { getDatabaseClient } from '../database/client.js';
+import { getAuthDatabaseClient } from '../database/client.js';
 import { parseAuthConfig } from '../config/auth.js';
 import type { AuthConfig } from '../config/auth.js';
 import { parseEnvironment } from '../config/env.js';
@@ -151,7 +151,7 @@ let processAuth: AuthInstance | undefined;
 export function getAuth(): AuthInstance {
   if (!processAuth) {
     const config = parseAuthConfig(process.env, parseEnvironment().nodeEnv);
-    processAuth = createAuth(config, getDatabaseClient());
+    processAuth = createAuth(config, getAuthDatabaseClient());
   }
   return processAuth;
 }

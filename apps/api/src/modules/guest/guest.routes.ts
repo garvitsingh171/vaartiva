@@ -3,6 +3,7 @@ import type { AuthInstance } from '../../auth/auth.js';
 import { requireAuth, requireSameOrigin } from '../../auth/require-auth.js';
 import type { PrismaClient } from '../../database/client.js';
 import { AppError } from '../../middleware/app-error.js';
+import { authorize } from '../../authorization/policy.js';
 import { enforceRateLimit } from '../access/rate-limit.js';
 import {
   changeGuestAdmission,
@@ -20,10 +21,6 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function id(value: string) {
   if (!uuid.test(value)) throw new AppError(400, 'BAD_REQUEST', 'Invalid identifier.');
   return value;
-}
-function actor(request: { principal?: { userId: string } }) {
-  if (!request.principal) throw new AppError(401, 'UNAUTHENTICATED', 'Sign in to continue.');
-  return request.principal.userId;
 }
 function body(value: unknown, keys: string[]) {
   if (!value || typeof value !== 'object' || Array.isArray(value))
@@ -92,7 +89,7 @@ export function createGuestRouters(dependencies: {
         await issueGuestInvitation(
           dependencies.database,
           id(request.params.meetingId),
-          actor(request),
+          request.principal!,
           dependencies.publicOrigin,
         ),
       );
@@ -103,7 +100,7 @@ export function createGuestRouters(dependencies: {
       await listGuestInvitations(
         dependencies.database,
         id(request.params.meetingId),
-        actor(request),
+        request.principal!,
         pagination.cursor,
         pagination.limit,
       ),
@@ -114,7 +111,7 @@ export function createGuestRouters(dependencies: {
       await revokeGuestInvitation(
         dependencies.database,
         id(request.params.meetingId),
-        actor(request),
+        request.principal!,
         id(request.params.invitationId),
       ),
     );
@@ -125,7 +122,7 @@ export function createGuestRouters(dependencies: {
       await listMeetingGuests(
         dependencies.database,
         id(request.params.meetingId),
-        actor(request),
+        request.principal!,
         pagination.cursor,
         pagination.limit,
       ),
@@ -139,7 +136,7 @@ export function createGuestRouters(dependencies: {
         await changeGuestAdmission(
           dependencies.database,
           id(request.params.meetingId),
-          actor(request),
+          request.principal!,
           id(request.params.guestId),
           action,
         ),
@@ -181,9 +178,27 @@ export function createGuestRouters(dependencies: {
     response.status(201).json(result.guest);
   });
   guest.get('/session', requireGuestSession(dependencies.database), (request, response) => {
+    const principal = request.guestPrincipal!;
+    authorize({
+      action: 'guest.session.read',
+      principal,
+      guestId: principal.guestId,
+      sessionId: principal.sessionId,
+      workspaceId: principal.workspaceId,
+      meetingId: principal.meetingId,
+    });
     response.json(snapshot(request));
   });
   guest.get('/admission', requireGuestSession(dependencies.database), (request, response) => {
+    const principal = request.guestPrincipal!;
+    authorize({
+      action: 'guest.admission.read',
+      principal,
+      guestId: principal.guestId,
+      sessionId: principal.sessionId,
+      workspaceId: principal.workspaceId,
+      meetingId: principal.meetingId,
+    });
     response.json(snapshot(request));
   });
   guest.post('/sign-out', requireGuestSession(dependencies.database), async (request, response) => {

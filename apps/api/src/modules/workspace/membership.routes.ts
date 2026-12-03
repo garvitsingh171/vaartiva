@@ -96,7 +96,7 @@ export function createMembershipRouters(dependencies: {
       await listOrganizationMembers(
         dependencies.database,
         id(request.params.workspaceId),
-        actor(request),
+        request.principal!,
         pagination.cursor,
         pagination.limit,
       ),
@@ -110,7 +110,7 @@ export function createMembershipRouters(dependencies: {
       await changeOrganizationMemberRole(
         dependencies.database,
         id(request.params.workspaceId),
-        actor(request),
+        request.principal!,
         id(request.params.membershipId),
         body.role,
       ),
@@ -121,7 +121,7 @@ export function createMembershipRouters(dependencies: {
       await removeOrganizationMember(
         dependencies.database,
         id(request.params.workspaceId),
-        actor(request),
+        request.principal!,
         id(request.params.membershipId),
       ),
     );
@@ -132,7 +132,7 @@ export function createMembershipRouters(dependencies: {
       await listWorkspaceInvitations(
         dependencies.database,
         id(request.params.workspaceId),
-        actor(request),
+        request.principal!,
         pagination.cursor,
         pagination.limit,
       ),
@@ -151,7 +151,7 @@ export function createMembershipRouters(dependencies: {
         await createWorkspaceInvitation(
           dependencies.database,
           id(request.params.workspaceId),
-          actor(request),
+          request.principal!,
           email,
           body.role,
           dependencies.publicOrigin,
@@ -166,7 +166,7 @@ export function createMembershipRouters(dependencies: {
       await resendWorkspaceInvitation(
         dependencies.database,
         id(request.params.workspaceId),
-        actor(request),
+        request.principal!,
         id(request.params.invitationId),
         dependencies.publicOrigin,
         dependencies.sendMail,
@@ -178,7 +178,7 @@ export function createMembershipRouters(dependencies: {
       await revokeWorkspaceInvitation(
         dependencies.database,
         id(request.params.workspaceId),
-        actor(request),
+        request.principal!,
         id(request.params.invitationId),
       ),
     );
@@ -197,7 +197,7 @@ export function createMembershipRouters(dependencies: {
     await enforceRateLimit(dependencies.database, `workspace-accept:${actor(request)}`, 60_000, 15);
     const body = input(request.body, ['token']);
     response.json(
-      await acceptWorkspaceInvitation(dependencies.database, actor(request), token(body.token)),
+      await acceptWorkspaceInvitation(dependencies.database, request.principal!, token(body.token)),
     );
   });
   return { workspace, invitation };

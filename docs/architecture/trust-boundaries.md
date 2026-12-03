@@ -91,6 +91,8 @@ AI workers cannot grant new permissions to themselves.
 
 PostgreSQL and the planned private Cloudflare R2 bucket are protected resources. MotoServer is
 only a local/CI simulator. The API currently has a storage client but no user-facing file route.
+Business and Better Auth database traffic use separate restricted logins. The API supplies verified
+principal context only inside a transaction; PostgreSQL RLS checks rows on implemented business tables.
 
 Required controls:
 - Use narrowly scoped database credentials.
@@ -98,7 +100,7 @@ Required controls:
 - Use parameterized queries.
 - Isolate tenant-owned resources.
 - Maintain auditable permission changes.
-- Use database-level isolation where practical as defense in depth.
+- Apply transaction-local principal context and RLS to implemented business tables; reserve the table owner for migrations.
 - Keep R2 S3 credentials server-side and scoped to the application bucket.
 - Authorize owner, workspace, meeting, and visibility before object reads or signed URL issuance.
 - Treat object keys and signed URLs as references, never as proof of permission; do not persist signed URLs.
@@ -150,7 +152,7 @@ Every knowledge record and embedding must retain the ownership and visibility me
 6. Never let similarity scores override authorization.
 7. Revalidate permissions when previously generated knowledge is accessed.
 
-For an initial implementation, PostgreSQL query filters should combine authorized scope with vector similarity. Row-level security may be added as defense in depth.
+When knowledge retrieval is implemented, PostgreSQL query filters must combine authorized scope with vector similarity. Its new tables need reviewed RLS policies and runtime grants before access; the current RLS migration covers only implemented business tables.
 
 ## AI Action Approval Boundary
 

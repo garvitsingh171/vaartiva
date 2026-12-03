@@ -1,0 +1,564 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import pg from 'pg';
+import supertest from 'supertest';
+import { createApp } from '../../dist/app.js';
+import { createAuth } from '../../dist/auth/auth.js';
+import { withAuthorizationContext } from '../../dist/database/authorization-context.js';
+import {
+  assertRestrictedAuth,
+  assertRestrictedRuntime,
+  createDatabaseClient,
+} from '../../dist/database/client.js';
+
+const base = new URL(process.env.TEST_DATABASE_URL ?? '');
+if (
+  !['127.0.0.1', 'localhost', '::1'].includes(base.hostname) ||
+  !base.pathname.endsWith('_test')
+) {
+  throw new Error('RLS tests require a local _test database.');
+}
+
+test('restricted runtime enforces workspace RLS and preserves account bootstrap', async () => {
+  const suffix = randomBytes(8).toString('hex');
+  const name = `vrt032_rls_${suffix}`;
+  const appRole = `vrt032_app_${suffix}`;
+  const authRole = `vrt032_auth_${suffix}`;
+  const appPassword = randomBytes(24).toString('hex');
+  const authPassword = randomBytes(24).toString('hex');
+  const isolated = new URL(base);
+  isolated.pathname = `/${name}`;
+  const appUrl = new URL(isolated);
+  appUrl.username = appRole;
+  appUrl.password = appPassword;
+  const authUrl = new URL(isolated);
+  authUrl.username = authRole;
+  authUrl.password = authPassword;
+  const admin = new pg.Client({ connectionString: base.toString() });
+  let ownerDb;
+  let appDb;
+  let authDb;
+  let raw;
+  await admin.connect();
+  try {
+    await admin.query(`CREATE ROLE "${appRole}" LOGIN PASSWORD '${appPassword}'`);
+    await admin.query(`CREATE ROLE "${authRole}" LOGIN PASSWORD '${authPassword}'`);
+    await admin.query(`GRANT vaartiva_app TO "${appRole}"`);
+    await admin.query(`GRANT vaartiva_auth TO "${authRole}"`);
+    await admin.query(`CREATE DATABASE "${name}"`);
+    const migration = spawnSync('bun', ['run', 'db:migrate:deploy'], {
+      cwd: new URL('../../../..', import.meta.url),
+      env: {
+        ...process.env,
+        DATABASE_URL: isolated.toString(),
+        MIGRATION_DATABASE_URL: isolated.toString(),
+      },
+      encoding: 'utf8',
+      timeout: 60_000,
+    });
+    if (migration.status !== 0) {
+      const diagnostic = new pg.Client({ connectionString: isolated.toString() });
+      await diagnostic.connect();
+      const failures = await diagnostic.query(
+        'SELECT logs FROM _prisma_migrations WHERE finished_at IS NULL',
+      );
+      await diagnostic.end();
+      const sql = spawnSync(
+        'psql',
+        [
+          '-h',
+          isolated.hostname,
+          '-p',
+          isolated.port,
+          '-U',
+          decodeURIComponent(isolated.username),
+          '-d',
+          name,
+          '-v',
+          'ON_ERROR_STOP=1',
+          '-f',
+          fileURLToPath(
+            new URL(
+              '../../prisma/migrations/20261205000000_authorization_policy_engine_rls/migration.sql',
+              import.meta.url,
+            ),
+          ),
+        ],
+        {
+          env: { ...process.env, PGPASSWORD: decodeURIComponent(isolated.password) },
+          encoding: 'utf8',
+        },
+      );
+      assert.fail(
+        `${migration.stdout}${migration.stderr}\n${failures.rows.map((row) => row.logs).join('\n')}\n${sql.stdout}${sql.stderr}`.replaceAll(
+          isolated.toString(),
+          '[redacted]',
+        ),
+      );
+    }
+    ownerDb = createDatabaseClient(isolated.toString());
+    appDb = createDatabaseClient(appUrl.toString());
+    authDb = createDatabaseClient(authUrl.toString());
+    await assertRestrictedRuntime(appDb);
+    await assertRestrictedAuth(authDb);
+    await assert.rejects(
+      withAuthorizationContext(
+        appDb,
+        {
+          kind: 'registered',
+          principal: { kind: 'registered', userId: 'not-a-uuid', sessionId: 'not-a-uuid' },
+        },
+        (tx) => tx.workspace.findMany(),
+      ),
+      /Invalid registered database authorization context/,
+    );
+    await assert.rejects(
+      withAuthorizationContext(
+        appDb,
+        {
+          kind: 'registered',
+          principal: {
+            kind: 'registered',
+            userId: '00000000-0000-0000-0000-000000000001',
+            sessionId: '00000000-0000-0000-0000-000000000002',
+          },
+          purpose: 'workspace_create',
+        },
+        (tx) => tx.workspace.findMany(),
+      ),
+      /Invalid registered database authorization context/,
+    );
+    const config = {
+      publicOrigin: 'http://localhost:3000',
+      secret: 'vrt032-rls-test-secret-at-least-32-characters',
+      smtp: { host: 'localhost', port: 1025, secure: false, from: 'test@example.test' },
+      production: false,
+    };
+    const verification = new Map();
+    const deliveries = new Map();
+    let signalRaceDelivery;
+    let releaseRaceDelivery;
+    const raceDeliveryStarted = new Promise((resolve) => {
+      signalRaceDelivery = resolve;
+    });
+    const auth = createAuth(config, authDb, async (_kind, email, url) =>
+      verification.set(email, url),
+    );
+    const app = createApp({
+      auth,
+      database: appDb,
+      authConfig: config,
+      sendWorkspaceInvitation: async (to, input) => {
+        deliveries.set(to, input.url);
+        if (to === 'race@example.test') {
+          signalRaceDelivery();
+          await new Promise((resolve) => {
+            releaseRaceDelivery = resolve;
+          });
+        }
+      },
+      storage: () => {
+        throw new Error('Storage is not used by this test.');
+      },
+    });
+    async function account(email) {
+      const browser = supertest.agent(app);
+      const signup = await browser
+        .post('/api/auth/sign-up/email')
+        .set('Origin', config.publicOrigin)
+        .send({ name: email.split('@')[0], email, password: 'correct horse battery staple' });
+      assert.equal(signup.status, 200, JSON.stringify(signup.body));
+      const link = new URL(verification.get(email));
+      assert.ok([200, 302].includes((await browser.get(link.pathname + link.search)).status));
+      const signin = await browser
+        .post('/api/auth/sign-in/email')
+        .set('Origin', config.publicOrigin)
+        .send({ email, password: 'correct horse battery staple' });
+      assert.equal(signin.status, 200, JSON.stringify(signin.body));
+      const user = await authDb.user.findUniqueOrThrow({ where: { email } });
+      const session = await authDb.session.findFirstOrThrow({ where: { userId: user.id } });
+      return { browser, principal: { kind: 'registered', userId: user.id, sessionId: session.id } };
+    }
+    const alice = await account('alice@example.test');
+    const bob = await account('bob@example.test');
+    assert.equal((await alice.browser.get('/me')).status, 200);
+    assert.equal((await bob.browser.get('/me')).status, 200);
+    const created = await alice.browser
+      .post('/workspaces')
+      .set('Origin', config.publicOrigin)
+      .send({ name: 'Alice organization' });
+    assert.equal(created.status, 201, JSON.stringify(created.body));
+    const workspaceId = created.body.id;
+    assert.equal((await bob.browser.get(`/workspaces/${workspaceId}`)).status, 404);
+    assert.equal((await alice.browser.get(`/workspaces/${workspaceId}`)).status, 200);
+    assert.equal((await appDb.workspace.findMany()).length, 0);
+    assert.equal(
+      (
+        await withAuthorizationContext(
+          appDb,
+          { kind: 'registered', principal: alice.principal },
+          (tx) => tx.workspace.findMany(),
+        )
+      ).length,
+      1,
+    );
+    assert.equal(
+      (
+        await withAuthorizationContext(
+          appDb,
+          { kind: 'registered', principal: bob.principal },
+          (tx) => tx.workspace.findMany(),
+        )
+      ).length,
+      0,
+    );
+    assert.equal((await appDb.workspace.findMany()).length, 0);
+    await assert.rejects(
+      withAuthorizationContext(
+        appDb,
+        { kind: 'registered', principal: alice.principal },
+        async (tx) => {
+          assert.equal((await tx.workspace.findMany()).length, 1);
+          throw new Error('rollback');
+        },
+      ),
+      /rollback/,
+    );
+    assert.equal((await appDb.workspace.findMany()).length, 0);
+    const invited = await alice.browser
+      .post(`/workspaces/${workspaceId}/invitations`)
+      .set('Origin', config.publicOrigin)
+      .send({ email: 'bob@example.test', role: 'MEMBER' });
+    assert.equal(invited.status, 201, JSON.stringify(invited.body));
+    const invitationToken = new URLSearchParams(
+      new URL(deliveries.get('bob@example.test')).hash.slice(1),
+    ).get('token');
+    assert.equal(
+      (
+        await supertest(app)
+          .post('/workspace-invitations/inspect')
+          .set('Origin', config.publicOrigin)
+          .send({ token: invitationToken })
+      ).body.status,
+      'PENDING',
+    );
+    const accepted = await bob.browser
+      .post('/workspace-invitations/accept')
+      .set('Origin', config.publicOrigin)
+      .send({ token: invitationToken });
+    assert.equal(accepted.status, 200, JSON.stringify(accepted.body));
+    assert.equal((await bob.browser.get(`/workspaces/${workspaceId}`)).status, 200);
+    assert.equal((await bob.browser.get(`/workspaces/${workspaceId}/invitations`)).status, 403);
+    assert.equal((await bob.browser.get(`/workspaces/${workspaceId}/members`)).status, 200);
+    const bobMember = await ownerDb.workspaceMember.findFirstOrThrow({
+      where: { workspaceId, userId: bob.principal.userId, removedAt: null },
+    });
+    assert.equal(
+      (
+        await bob.browser
+          .patch(`/workspaces/${workspaceId}/members/${bobMember.id}`)
+          .set('Origin', config.publicOrigin)
+          .send({ role: 'ADMIN' })
+      ).status,
+      403,
+    );
+    const promoted = await alice.browser
+      .patch(`/workspaces/${workspaceId}/members/${bobMember.id}`)
+      .set('Origin', config.publicOrigin)
+      .send({ role: 'ADMIN' });
+    assert.equal(promoted.status, 200, JSON.stringify(promoted.body));
+    assert.equal(
+      (
+        await bob.browser
+          .patch(`/workspaces/${workspaceId}`)
+          .set('Origin', config.publicOrigin)
+          .send({ name: 'Renamed by admin' })
+      ).status,
+      200,
+    );
+    const pendingInvite = Promise.resolve(
+      bob.browser
+        .post(`/workspaces/${workspaceId}/invitations`)
+        .set('Origin', config.publicOrigin)
+        .send({ email: 'race@example.test', role: 'MEMBER' }),
+    );
+    await raceDeliveryStarted;
+    const demoted = await alice.browser
+      .patch(`/workspaces/${workspaceId}/members/${bobMember.id}`)
+      .set('Origin', config.publicOrigin)
+      .send({ role: 'MEMBER' });
+    assert.equal(demoted.status, 200, JSON.stringify(demoted.body));
+    releaseRaceDelivery();
+    const racedInvite = await pendingInvite;
+    assert.equal(racedInvite.status, 201, JSON.stringify(racedInvite.body));
+    assert.equal(
+      (await ownerDb.workspaceInvitation.findUniqueOrThrow({ where: { id: racedInvite.body.id } }))
+        .deliveryStatus,
+      'PENDING',
+    );
+    const ownerMember = await ownerDb.workspaceMember.findFirstOrThrow({
+      where: { workspaceId, userId: alice.principal.userId, removedAt: null },
+    });
+    const meeting = await ownerDb.meeting.create({
+      data: { workspaceId, createdByMembershipId: ownerMember.id, title: 'RLS meeting' },
+    });
+    assert.equal(
+      (
+        await bob.browser
+          .post(`/meetings/${meeting.id}/guest-invitations`)
+          .set('Origin', config.publicOrigin)
+          .send({})
+      ).status,
+      404,
+    );
+    const issued = await alice.browser
+      .post(`/meetings/${meeting.id}/guest-invitations`)
+      .set('Origin', config.publicOrigin)
+      .send({});
+    assert.equal(issued.status, 201, JSON.stringify(issued.body));
+    const guestToken = new URLSearchParams(new URL(issued.body.url).hash.slice(1)).get('token');
+    const inspected = await supertest(app)
+      .post('/guest/invitations/inspect')
+      .set('Origin', config.publicOrigin)
+      .send({ token: guestToken });
+    assert.equal(inspected.body.status, 'VALID', JSON.stringify(inspected.body));
+    const redeemed = await supertest(app)
+      .post('/guest/invitations/redeem')
+      .set('Origin', config.publicOrigin)
+      .send({ token: guestToken, displayName: 'Visitor' });
+    assert.equal(redeemed.status, 201, JSON.stringify(redeemed.body));
+    const guestCookie = redeemed.headers['set-cookie'][0].split(';')[0];
+    assert.equal(
+      (await supertest(app).get('/guest/session').set('Cookie', guestCookie)).body.status,
+      'PENDING',
+    );
+    assert.equal((await supertest(app).get('/me').set('Cookie', guestCookie)).status, 401);
+    const admitted = await alice.browser
+      .post(`/meetings/${meeting.id}/guests/${redeemed.body.id}/admit`)
+      .set('Origin', config.publicOrigin)
+      .send({});
+    assert.equal(admitted.status, 200, JSON.stringify(admitted.body));
+    assert.equal(
+      (await supertest(app).get('/guest/admission').set('Cookie', guestCookie)).body.status,
+      'ADMITTED',
+    );
+    const guestSession = await ownerDb.guestSession.findFirstOrThrow({
+      where: { guestId: redeemed.body.id },
+    });
+    const guestPrincipal = {
+      kind: 'guest',
+      guestId: redeemed.body.id,
+      sessionId: guestSession.id,
+      workspaceId,
+      meetingId: meeting.id,
+      displayName: 'Visitor',
+      status: 'ADMITTED',
+    };
+    const guestMutation = await withAuthorizationContext(
+      appDb,
+      { kind: 'guest', principal: guestPrincipal },
+      (tx) => tx.$executeRaw`UPDATE guest_identities SET status = 'REVOKED'
+        WHERE id = ${redeemed.body.id}::uuid`,
+    );
+    assert.equal(guestMutation, 0);
+    assert.equal(
+      (await ownerDb.guestIdentity.findUniqueOrThrow({ where: { id: redeemed.body.id } })).status,
+      'ADMITTED',
+    );
+    assert.equal(
+      (
+        await supertest(app)
+          .post('/guest/sign-out')
+          .set('Origin', config.publicOrigin)
+          .set('Cookie', guestCookie)
+          .send({})
+      ).status,
+      200,
+    );
+    assert.equal(
+      (await supertest(app).get('/guest/session').set('Cookie', guestCookie)).status,
+      401,
+    );
+    assert.equal(
+      (
+        await withAuthorizationContext(appDb, { kind: 'guest', principal: guestPrincipal }, (tx) =>
+          tx.guestIdentity.findMany(),
+        )
+      ).length,
+      0,
+    );
+    const repromoted = await alice.browser
+      .patch(`/workspaces/${workspaceId}/members/${bobMember.id}`)
+      .set('Origin', config.publicOrigin)
+      .send({ role: 'ADMIN' });
+    assert.equal(repromoted.status, 200, JSON.stringify(repromoted.body));
+    const [racedRename, removed] = await Promise.all([
+      bob.browser
+        .patch(`/workspaces/${workspaceId}`)
+        .set('Origin', config.publicOrigin)
+        .send({ name: 'Concurrent rename' }),
+      alice.browser
+        .delete(`/workspaces/${workspaceId}/members/${bobMember.id}`)
+        .set('Origin', config.publicOrigin),
+    ]);
+    assert.ok([200, 404].includes(racedRename.status), JSON.stringify(racedRename.body));
+    assert.equal(removed.status, 200, JSON.stringify(removed.body));
+    assert.equal((await bob.browser.get(`/workspaces/${workspaceId}`)).status, 404);
+    const bobOrganization = await bob.browser
+      .post('/workspaces')
+      .set('Origin', config.publicOrigin)
+      .send({ name: 'Bob organization' });
+    assert.equal(bobOrganization.status, 201, JSON.stringify(bobOrganization.body));
+    assert.equal(await ownerDb.workspace.count(), 2);
+    assert.equal((await alice.browser.get(`/workspaces/${bobOrganization.body.id}`)).status, 404);
+    assert.equal(
+      await withAuthorizationContext(
+        appDb,
+        { kind: 'registered', principal: alice.principal },
+        (tx) =>
+          tx.$executeRaw`UPDATE workspaces SET name = 'Stolen' WHERE id = ${bobOrganization.body.id}::uuid`,
+      ),
+      0,
+    );
+    assert.equal(
+      (await ownerDb.workspace.findUniqueOrThrow({ where: { id: bobOrganization.body.id } })).name,
+      'Bob organization',
+    );
+    await assert.rejects(
+      withAuthorizationContext(
+        appDb,
+        { kind: 'registered', principal: alice.principal },
+        (tx) => tx.$executeRaw`INSERT INTO workspace_members (workspace_id,user_id,role)
+        VALUES (${bobOrganization.body.id}::uuid,${alice.principal.userId}::uuid,'MEMBER')`,
+      ),
+    );
+    const auditCount = await ownerDb.accessAudit.count();
+    await assert.rejects(
+      withAuthorizationContext(
+        appDb,
+        { kind: 'registered', principal: alice.principal },
+        (tx) => tx.$executeRaw`DELETE FROM access_audits`,
+      ),
+    );
+    assert.equal(await ownerDb.accessAudit.count(), auditCount);
+    await assert.rejects(
+      withAuthorizationContext(
+        appDb,
+        { kind: 'registered', principal: alice.principal },
+        (tx) => tx.$executeRaw`DELETE FROM workspace_members`,
+      ),
+    );
+    await assert.rejects(
+      withAuthorizationContext(
+        appDb,
+        { kind: 'registered', principal: alice.principal },
+        (
+          tx,
+        ) => tx.$executeRaw`UPDATE workspace_members SET workspace_id = ${bobOrganization.body.id}::uuid
+        WHERE id = ${ownerMember.id}::uuid`,
+      ),
+    );
+    raw = new pg.Client({ connectionString: appUrl.toString() });
+    await raw.connect();
+    const role = (
+      await raw.query(`SELECT current_user, session_user,
+      (SELECT rolbypassrls OR rolsuper OR rolcreaterole OR rolcreatedb FROM pg_roles WHERE rolname = current_user) AS elevated,
+      has_table_privilege(current_user, 'public.workspaces', 'TRUNCATE') AS can_truncate`)
+    ).rows[0];
+    assert.equal(role.current_user, appRole);
+    assert.equal(role.session_user, appRole);
+    assert.equal(role.elevated, false);
+    assert.equal(role.can_truncate, false);
+    assert.equal(
+      (
+        await raw.query(`SELECT has_function_privilege(current_user,
+      'public.lock_workspace_membership_scope()', 'EXECUTE') AS can_call`)
+      ).rows[0].can_call,
+      false,
+    );
+    await assert.rejects(
+      raw.query('SELECT password FROM auth_accounts'),
+      (error) => error.code === '42501',
+    );
+    await assert.rejects(
+      raw.query('CREATE ROLE vrt032_forbidden'),
+      (error) => error.code === '42501',
+    );
+    await assert.rejects(
+      raw.query('ALTER TABLE workspaces DISABLE ROW LEVEL SECURITY'),
+      (error) => error.code === '42501',
+    );
+    await assert.rejects(raw.query('TRUNCATE workspaces'), (error) => error.code === '42501');
+    await assert.rejects(raw.query(`SET ROLE "${authRole}"`), (error) => error.code === '42501');
+    await raw.query('BEGIN');
+    await raw.query(
+      `SELECT set_config('vaartiva.principal_kind','registered',true),
+      set_config('vaartiva.user_id',$1,true), set_config('vaartiva.session_id',$2,true)`,
+      [alice.principal.userId, alice.principal.sessionId],
+    );
+    assert.equal((await raw.query('SELECT count(*)::int AS n FROM workspaces')).rows[0].n, 1);
+    await raw.query('COMMIT');
+    assert.equal((await raw.query('SELECT count(*)::int AS n FROM workspaces')).rows[0].n, 0);
+    await raw.query('BEGIN');
+    await raw.query(
+      `SELECT set_config('vaartiva.principal_kind','registered',true),
+      set_config('vaartiva.user_id',$1,true), set_config('vaartiva.session_id',$2,true)`,
+      [bob.principal.userId, bob.principal.sessionId],
+    );
+    assert.equal((await raw.query('SELECT count(*)::int AS n FROM workspaces')).rows[0].n, 1);
+    await raw.query('ROLLBACK');
+    assert.equal((await raw.query('SELECT count(*)::int AS n FROM workspaces')).rows[0].n, 0);
+    await raw.query('BEGIN');
+    await raw.query(
+      `SELECT set_config('vaartiva.principal_kind','registered',true),
+      set_config('vaartiva.user_id','not-a-uuid',true), set_config('vaartiva.session_id',$1,true)`,
+      [alice.principal.sessionId],
+    );
+    assert.equal((await raw.query('SELECT count(*)::int AS n FROM workspaces')).rows[0].n, 0);
+    await raw.query('ROLLBACK');
+    await raw.query('BEGIN');
+    await raw.query(
+      `SELECT set_config('vaartiva.principal_kind','registered',true),
+      set_config('vaartiva.user_id',$1,true), set_config('vaartiva.session_id',$2,true),
+      set_config('vaartiva.guest_id',$3,true)`,
+      [alice.principal.userId, alice.principal.sessionId, guestPrincipal.guestId],
+    );
+    assert.equal((await raw.query('SELECT count(*)::int AS n FROM workspaces')).rows[0].n, 0);
+    await raw.query('COMMIT');
+    assert.equal((await raw.query('SELECT count(*)::int AS n FROM workspaces')).rows[0].n, 0);
+    const [aliceRows, bobRows] = await Promise.all([
+      withAuthorizationContext(appDb, { kind: 'registered', principal: alice.principal }, (tx) =>
+        tx.workspace.findMany(),
+      ),
+      withAuthorizationContext(appDb, { kind: 'registered', principal: bob.principal }, (tx) =>
+        tx.workspace.findMany(),
+      ),
+    ]);
+    assert.deepEqual(
+      aliceRows.map((row) => row.id),
+      [workspaceId],
+    );
+    assert.deepEqual(
+      bobRows.map((row) => row.id),
+      [bobOrganization.body.id],
+    );
+    const personal = await alice.browser
+      .post('/me/workspaces/initialize')
+      .set('Origin', config.publicOrigin)
+      .send({});
+    assert.equal(personal.status, 200, JSON.stringify(personal.body));
+    assert.equal((await bob.browser.get(`/workspaces/${personal.body.id}`)).status, 404);
+  } finally {
+    if (raw) await raw.end();
+    if (appDb) await appDb.$disconnect();
+    if (authDb) await authDb.$disconnect();
+    if (ownerDb) await ownerDb.$disconnect();
+    await admin.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
+    await admin.query(`DROP ROLE IF EXISTS "${appRole}"`);
+    await admin.query(`DROP ROLE IF EXISTS "${authRole}"`);
+    await admin.end();
+  }
+});

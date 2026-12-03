@@ -6,7 +6,7 @@
 
 PostgreSQL 17 stores durable identity, workspace, and meeting metadata and enforces keys, roles, lifecycle checks, and scoped relationships. Prisma Client is the Express API's typed access layer. `@prisma/adapter-pg` connects it through `pg` to PostgreSQL. Prisma Migrate applies reviewed SQL and tracks history in `_prisma_migrations`. The FastAPI worker gets approved task context through the API, not a broad database login. Next.js browser code never imports the database package. Redis, when introduced, will hold cache and coordination state rather than authoritative business records.
 
-The API must authenticate callers, check current membership/meeting permissions, and filter every query by workspace. A foreign key establishes referential integrity, not authorization. RLS is not enabled; it needs a designed request identity and connection-pool strategy.
+The API authenticates callers, checks current membership and meeting permissions through explicit policies, and filters business queries by workspace. A foreign key establishes referential integrity, not authorization. VRT-032 adds transaction-local principal context and PostgreSQL RLS on the nine implemented business tables. Better Auth and business traffic use separate restricted login roles; the migration owner is reserved for DDL. See [authorization and RLS](./authorization-and-rls.md) for the route and table inventory.
 
 ## Schema
 
@@ -84,6 +84,7 @@ cp infra/.env.example infra/.env
 # Set matching local passwords and verify the database names/ports before proceeding.
 docker compose --env-file infra/.env -f infra/compose.yaml up -d postgres
 bun install --frozen-lockfile
+# Provision the non-login grant groups and restricted login roles; see infra/README.md.
 bun run db:generate
 bun run db:validate
 bun run db:migrate:deploy
@@ -92,7 +93,7 @@ bun run db:diff:check
 bun run db:test
 ```
 
-Compose exposes `127.0.0.1:55432` to host tools and `postgres:5432` inside its network. Main database: `vaartiva`; isolated test base: `vaartiva_test`. Verify the URL host, port, and database before applying a migration. `MIGRATION_DATABASE_URL` can select a separate direct DDL connection; runtime `DATABASE_URL` should use a narrower data-access role in deployed environments. Local Compose uses one owner role, a development limitation. Do not give the web app or AI worker unrestricted credentials.
+Compose exposes `127.0.0.1:55432` to host tools and `postgres:5432` inside its network. Main database: `vaartiva`; isolated test base: `vaartiva_test`. Verify the URL host, port, and database before applying a migration. `MIGRATION_DATABASE_URL` uses the DDL owner; runtime `DATABASE_URL` and `AUTH_DATABASE_URL` use separate restricted logins, including locally. Do not give the web app or AI worker database credentials.
 
 For a new migration, use `bun run db:migrate:create --name descriptive_change` against an isolated development database with a distinct shadow database, then inspect and extend its SQL. Apply the reviewed migration there with `bun run db:migrate:dev`. The committed migration can be applied with `bun run db:migrate:deploy`; check with `bun run db:migrate:status`. Open `bun run db:studio` only against the intended local database. Migration generation/deployment is not cached by Turborepo and never runs on API startup.
 
@@ -110,7 +111,7 @@ If deployment fails, inspect Prisma's error and migration status before acting. 
 | GuestInvitation, GuestIdentity, GuestSession | Meeting scope, one-use secret digest, admission transitions, session expiration and revocation. | LiveKit grants and immediate media disconnection. |
 | AccessAudit | Append-only actor/action/target/scope evidence in access-changing transactions. | Production retention, export, and operational review. |
 
-PostgreSQL integrity does not replace API authorization. Express checks current registered membership and meeting-host authority before privileged operations, while the guest middleware accepts only a meeting-scoped guest cookie. No table uses row-level security today. Future features must check their own resource audience, consent, and current admission state.
+PostgreSQL integrity and RLS do not replace API authorization. Express checks current registered membership and meeting-host authority before privileged operations, while the guest middleware accepts only a meeting-scoped guest cookie. The implemented business tables use RLS as a second check. Future tables and features must add their own policies for resource audience, consent, and current admission state before receiving runtime grants.
 
 ## Future data model roadmap
 
