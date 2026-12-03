@@ -2,6 +2,10 @@ import type { PrismaClient } from '../../database/client.js';
 import type { AuthPrincipal } from '../../auth/require-auth.js';
 import { authorize } from '../../authorization/policy.js';
 import { withAuthorizationContext } from '../../database/authorization-context.js';
+import {
+  findActiveWorkspaceMembership,
+  workspaceSelect,
+} from '../../database/repositories/workspace.repository.js';
 import { randomUUID } from 'node:crypto';
 import { AppError } from '../../middleware/app-error.js';
 
@@ -13,14 +17,6 @@ export interface WorkspaceView {
   createdAt: string;
   updatedAt: string;
 }
-
-const workspaceSelect = {
-  id: true,
-  name: true,
-  type: true,
-  createdAt: true,
-  updatedAt: true,
-} as const;
 
 type WorkspaceRecord = {
   id: string;
@@ -165,10 +161,7 @@ export async function requireActiveWorkspaceMembership(
   workspaceId: string,
 ) {
   const userId = principal.userId;
-  const member = await database.workspaceMember.findFirst({
-    where: { userId, workspaceId, removedAt: null },
-    select: { id: true, userId: true, role: true, workspace: { select: workspaceSelect } },
-  });
+  const member = await findActiveWorkspaceMembership(database, userId, workspaceId);
   if (!member || (member.workspace.type === 'PERSONAL' && member.role !== 'OWNER')) {
     throw new AppError(404, 'NOT_FOUND', 'Workspace not found.');
   }

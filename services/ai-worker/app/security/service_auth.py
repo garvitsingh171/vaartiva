@@ -1,0 +1,101 @@
+import time
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Annotated
+
+import jwt
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+from cryptography.hazmat.primitives.serialization import load_pem_public_key
+from fastapi import Depends, HTTPException, Request
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+
+service_bearer = HTTPBearer(auto_error=False, scheme_name="ServiceBearer")
+
+
+@dataclass(frozen=True)
+class ServicePrincipal:
+    service_id: str
+    token_id: str
+    capabilities: tuple[str, ...]
+
+
+def load_keys(paths: dict[str, str]) -> dict[str, Ed25519PublicKey]:
+    keys = {}
+    for kid, path in paths.items():
+        if (
+            not kid
+            or len(kid) > 64
+            or not all(c.isascii() and (c.isalnum() or c in "._-") for c in kid)
+        ):
+            raise ValueError("Invalid service key identifier")
+        key = load_pem_public_key(Path(path).read_bytes())
+        if not isinstance(key, Ed25519PublicKey):
+            raise ValueError("Service verification key must be Ed25519")
+        keys[kid] = key
+    return keys
+
+
+def authenticate(
+    request: Request,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(service_bearer)],
+) -> ServicePrincipal:
+    unauthorized = HTTPException(
+        status_code=401,
+        detail="Invalid service credentials",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+    if not credentials or len(credentials.credentials) > 8192:
+        raise unauthorized
+    token = credentials.credentials
+    try:
+        header = jwt.get_unverified_header(token)
+        if (
+            set(header) != {"alg", "typ", "kid"}
+            or header["alg"] != "EdDSA"
+            or header["typ"] != "vaartiva-service+jwt"
+            or not isinstance(header["kid"], str)
+        ):
+            raise ValueError("invalid header")
+        key = request.app.state.service_keys[header["kid"]]
+        claims = jwt.decode(
+            token,
+            key,
+            algorithms=["EdDSA"],
+            issuer="vaartiva-api",
+            audience="vaartiva-ai-worker",
+            leeway=5,
+            options={
+                "require": ["iss", "sub", "aud", "iat", "nbf", "exp", "jti", "purpose", "scope"],
+                "strict_aud": True,
+            },
+        )
+        if (
+            claims["sub"] != "vaartiva-api"
+            or claims["purpose"] != "service-auth"
+            or not isinstance(claims["jti"], str)
+            or not claims["jti"]
+            or len(claims["jti"]) > 128
+        ):
+            raise ValueError("invalid claims")
+        if (
+            any(type(claims[name]) is not int for name in ("iat", "nbf", "exp"))
+            or not (
+                claims["iat"] <= claims["nbf"] < claims["exp"]
+                and 0 < claims["exp"] - claims["iat"] <= 60
+            )
+            or claims["iat"] > time.time() + 5
+        ):
+            raise ValueError("invalid timestamps")
+        scope = claims["scope"]
+        if (
+            not isinstance(scope, list)
+            or any(not isinstance(item, str) for item in scope)
+            or len(scope) != len(set(scope))
+            or any(item != "internal:connectivity" for item in scope)
+        ):
+            raise ValueError("invalid scope")
+    except (jwt.PyJWTError, KeyError, ValueError, TypeError):
+        raise unauthorized from None
+    if "internal:connectivity" not in scope:
+        raise HTTPException(status_code=403, detail="Insufficient service capability")
+    return ServicePrincipal("vaartiva-api", claims["jti"], tuple(scope))

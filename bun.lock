@@ -21,6 +21,7 @@
         "@smithy/node-http-handler": "4.6.1",
         "better-auth": "1.7.29",
         "express": "5.1.0",
+        "jose": "^6.1.0",
         "multer": "2.0.2",
         "nodemailer": "7.0.11",
         "pg": "8.20.0",

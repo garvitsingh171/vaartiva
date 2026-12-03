@@ -2,10 +2,17 @@ from fastapi import FastAPI
 
 from app.config import Settings
 from app.routes.health import router as health_router
+from app.routes.internal import router as internal_router
+from app.security.service_auth import load_keys
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     application_settings = settings if settings is not None else Settings()
+    if (
+        application_settings.ai_worker_env == "production"
+        and not application_settings.service_auth_public_keys
+    ):
+        raise ValueError("Production requires service authentication public keys")
     documentation_enabled = application_settings.ai_worker_env != "production"
 
     app = FastAPI(
@@ -20,5 +27,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         openapi_url="/openapi.json" if documentation_enabled else None,
     )
     app.state.settings = application_settings
+    app.state.service_keys = load_keys(application_settings.service_auth_public_keys)
     app.include_router(health_router)
+    app.include_router(internal_router)
     return app

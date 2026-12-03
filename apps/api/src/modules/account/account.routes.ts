@@ -10,21 +10,19 @@ import type { AuthInstance } from '../../auth/auth.js';
 import { requireAuth, requireSameOrigin } from '../../auth/require-auth.js';
 import type { PrismaClient } from '../../database/client.js';
 import { withAuthorizationContext } from '../../database/authorization-context.js';
+import {
+  findAccountProfile,
+  updateAccountDisplayName,
+  findAccountSettings,
+  updateAccountSettings,
+  replaceAccountAvatar,
+} from '../../database/repositories/account.repository.js';
 import type { AuthPrincipal } from '../../auth/require-auth.js';
 import { AppError } from '../../middleware/app-error.js';
 import { authorize } from '../../authorization/policy.js';
 
 const maxUploadBytes = 5 * 1024 * 1024;
 const maxAvatarBytes = 1024 * 1024;
-const profileSelect = {
-  id: true,
-  email: true,
-  displayName: true,
-  emailVerified: true,
-  avatarObjectKey: true,
-  createdAt: true,
-} as const;
-
 function objectPayload(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     throw new AppError(400, 'BAD_REQUEST', 'Request body must be a JSON object.');
@@ -136,11 +134,7 @@ export function createAccountRouter(dependencies: {
     const user = await withAuthorizationContext(
       dependencies.database,
       { kind: 'registered', principal },
-      (tx) =>
-        tx.user.findUnique({
-          where: { id },
-          select: profileSelect,
-        }),
+      (tx) => findAccountProfile(tx, id),
     );
     if (!user) throw new AppError(404, 'NOT_FOUND', 'Account not found.');
     return user;
@@ -167,12 +161,7 @@ export function createAccountRouter(dependencies: {
     const user = await withAuthorizationContext(
       dependencies.database,
       { kind: 'registered', principal: request.principal! },
-      (tx) =>
-        tx.user.update({
-          where: { id: userId(request) },
-          data: { displayName },
-          select: profileSelect,
-        }),
+      (tx) => updateAccountDisplayName(tx, userId(request), displayName),
     );
     response.json(profileResponse(user));
   });
@@ -186,11 +175,7 @@ export function createAccountRouter(dependencies: {
     const settings = await withAuthorizationContext(
       dependencies.database,
       { kind: 'registered', principal: request.principal! },
-      (tx) =>
-        tx.user.findUnique({
-          where: { id: userId(request) },
-          select: { theme: true, timezone: true },
-        }),
+      (tx) => findAccountSettings(tx, userId(request)),
     );
     if (!settings) throw new AppError(404, 'NOT_FOUND', 'Account not found.');
     response.json(settings);
@@ -216,13 +201,9 @@ export function createAccountRouter(dependencies: {
       dependencies.database,
       { kind: 'registered', principal: request.principal! },
       (tx) =>
-        tx.user.update({
-          where: { id: userId(request) },
-          data: {
-            ...(theme === undefined ? {} : { theme: theme as 'LIGHT' | 'DARK' | 'SYSTEM' }),
-            ...(timezone === undefined ? {} : { timezone }),
-          },
-          select: { theme: true, timezone: true },
+        updateAccountSettings(tx, userId(request), {
+          ...(theme === undefined ? {} : { theme: theme as 'LIGHT' | 'DARK' | 'SYSTEM' }),
+          ...(timezone === undefined ? {} : { timezone }),
         }),
     );
     response.json(settings);
@@ -323,11 +304,7 @@ export function createAccountRouter(dependencies: {
       const updated = await withAuthorizationContext(
         dependencies.database,
         { kind: 'registered', principal: request.principal! },
-        (tx) =>
-          tx.user.updateMany({
-            where: { id, avatarObjectKey: previous.avatarObjectKey },
-            data: { avatarObjectKey: key },
-          }),
+        (tx) => replaceAccountAvatar(tx, id, previous.avatarObjectKey, key),
       );
       if (updated.count !== 1) {
         await cleanupOrphan(client, bucket, key);
@@ -356,11 +333,7 @@ export function createAccountRouter(dependencies: {
     const updated = await withAuthorizationContext(
       dependencies.database,
       { kind: 'registered', principal: request.principal! },
-      (tx) =>
-        tx.user.updateMany({
-          where: { id, avatarObjectKey: current.avatarObjectKey },
-          data: { avatarObjectKey: null },
-        }),
+      (tx) => replaceAccountAvatar(tx, id, current.avatarObjectKey, null),
     );
     if (updated.count !== 1)
       throw new AppError(409, 'CONFLICT', 'Avatar changed. Refresh and try again.');

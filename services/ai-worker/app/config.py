@@ -13,3 +13,4 @@ class Settings(BaseSettings):
     )
 
     ai_worker_env: Literal["development", "test", "production"] = "development"
+    service_auth_public_keys: dict[str, str] = {}
