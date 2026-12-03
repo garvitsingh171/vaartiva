@@ -4,14 +4,392 @@ info:
   version: 0.1.0
   description: >-
     Express business API. Better Auth owns /api/auth/* and publishes its own endpoint contract.
-    Account endpoints require a verified Better Auth session cookie; mutations also require
-    the configured web Origin.
+    Account and host endpoints require a verified Better Auth session cookie. Guest session
+    endpoints use an independent meeting-scoped HttpOnly cookie. Mutations require the web Origin.
 servers:
   - url: http://127.0.0.1:5000
     description: Local Express development server
 security:
   - sessionCookie: []
 paths:
+  /workspaces/{workspaceId}/members:
+    parameters:
+      - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listOrganizationMembers
+      tags: [Membership]
+      summary: List active members; MEMBER receives names and roles, OWNER and ADMIN also receive email addresses
+      parameters: &pagination
+        - { name: cursor, in: query, schema: { type: string, format: uuid } }
+        - {
+            name: limit,
+            in: query,
+            schema: { type: integer, minimum: 1, maximum: 100, default: 25 },
+          }
+      responses:
+        '200':
+          {
+            description: Active members,
+            content: { application/json: { schema: { $ref: '#/components/schemas/MemberList' } } },
+          }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
+  /workspaces/{workspaceId}/members/{membershipId}:
+    parameters:
+      - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: membershipId, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      operationId: changeOrganizationMemberRole
+      tags: [Membership]
+      summary: OWNER changes another MEMBER or ADMIN role
+      requestBody:
+        {
+          required: true,
+          content:
+            { application/json: { schema: { $ref: '#/components/schemas/RoleChangeInput' } } },
+        }
+      responses:
+        '200':
+          {
+            description: Updated role,
+            content:
+              { application/json: { schema: { $ref: '#/components/schemas/RoleChangeResult' } } },
+          }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      operationId: removeOrganizationMember
+      tags: [Membership]
+      summary: OWNER removes MEMBER or ADMIN; ADMIN removes MEMBER; historical membership is retained
+      responses:
+        '200':
+          {
+            description: Removed membership,
+            content:
+              { application/json: { schema: { $ref: '#/components/schemas/RemovalResult' } } },
+          }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /workspaces/{workspaceId}/invitations:
+    parameters:
+      - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listWorkspaceInvitations
+      tags: [Membership]
+      summary: OWNER sees all invitations; ADMIN sees MEMBER invitations
+      parameters: *pagination
+      responses:
+        '200':
+          {
+            description: Invitation history,
+            content:
+              {
+                application/json:
+                  { schema: { $ref: '#/components/schemas/WorkspaceInvitationList' } },
+              },
+          }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      operationId: createWorkspaceInvitation
+      tags: [Membership]
+      summary: Invite a verified account by email; email delivery status is returned
+      requestBody:
+        {
+          required: true,
+          content:
+            {
+              application/json:
+                { schema: { $ref: '#/components/schemas/WorkspaceInvitationInput' } },
+            },
+        }
+      responses:
+        '201':
+          {
+            description: Invitation persisted and delivery attempted,
+            content:
+              {
+                application/json: { schema: { $ref: '#/components/schemas/WorkspaceInvitation' } },
+              },
+          }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /workspaces/{workspaceId}/invitations/{invitationId}:
+    parameters:
+      - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: invitationId, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      operationId: revokeWorkspaceInvitation
+      summary: Revoke an unused organization invitation
+      tags: [Membership]
+      responses:
+        '200':
+          {
+            description: Revoked invitation,
+            content:
+              {
+                application/json: { schema: { $ref: '#/components/schemas/WorkspaceInvitation' } },
+              },
+          }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /workspaces/{workspaceId}/invitations/{invitationId}/resend:
+    parameters:
+      - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: invitationId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: resendWorkspaceInvitation
+      summary: Rotate and resend an organization invitation
+      tags: [Membership]
+      responses:
+        '200':
+          {
+            description: Rotated token and attempted delivery,
+            content:
+              {
+                application/json: { schema: { $ref: '#/components/schemas/WorkspaceInvitation' } },
+              },
+          }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /workspace-invitations/inspect:
+    post:
+      operationId: inspectWorkspaceInvitation
+      security: []
+      tags: [Membership]
+      summary: Inspect an opaque invitation token without consuming it
+      requestBody:
+        {
+          required: true,
+          content:
+            { application/json: { schema: { $ref: '#/components/schemas/OpaqueTokenInput' } } },
+        }
+      responses:
+        '200':
+          {
+            description: Invitation status and limited display information,
+            content:
+              {
+                application/json:
+                  { schema: { $ref: '#/components/schemas/WorkspaceInvitationInspection' } },
+              },
+          }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /workspace-invitations/accept:
+    post:
+      operationId: acceptWorkspaceInvitation
+      tags: [Membership]
+      summary: Accept using the exact verified invited account
+      requestBody:
+        {
+          required: true,
+          content:
+            { application/json: { schema: { $ref: '#/components/schemas/OpaqueTokenInput' } } },
+        }
+      responses:
+        '200':
+          {
+            description: New active membership,
+            content:
+              {
+                application/json: { schema: { $ref: '#/components/schemas/InvitationAcceptance' } },
+              },
+          }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /meetings/{meetingId}/guest-invitations:
+    parameters:
+      - { name: meetingId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listGuestInvitations
+      tags: [Guest Host]
+      summary: List guest links as an active meeting creator, HOST, or CO_HOST
+      parameters: *pagination
+      responses:
+        '200':
+          {
+            description: Guest links without raw tokens,
+            content:
+              {
+                application/json: { schema: { $ref: '#/components/schemas/GuestInvitationList' } },
+              },
+          }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
+    post:
+      operationId: createGuestInvitation
+      tags: [Guest Host]
+      summary: Create a one-use guest link; the raw link appears only in this response
+      responses:
+        '201':
+          {
+            description: Guest link,
+            content:
+              {
+                application/json:
+                  { schema: { $ref: '#/components/schemas/CreatedGuestInvitation' } },
+              },
+          }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /meetings/{meetingId}/guest-invitations/{invitationId}:
+    parameters:
+      - { name: meetingId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: invitationId, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      operationId: revokeGuestInvitation
+      summary: Revoke an unused guest link
+      tags: [Guest Host]
+      responses:
+        '200':
+          {
+            description: Revoked link,
+            content:
+              { application/json: { schema: { $ref: '#/components/schemas/GuestInvitation' } } },
+          }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /meetings/{meetingId}/guests:
+    parameters:
+      - { name: meetingId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listMeetingGuests
+      summary: List requests for one meeting as an authorized host
+      tags: [Guest Host]
+      parameters: *pagination
+      responses:
+        '200':
+          {
+            description: Guest requests and decisions,
+            content: { application/json: { schema: { $ref: '#/components/schemas/GuestList' } } },
+          }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
+  /meetings/{meetingId}/guests/{guestId}/admit:
+    parameters: &guestActionParameters
+      - { name: meetingId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: guestId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: admitGuest
+      summary: Admit a pending guest into the meeting roster
+      tags: [Guest Host]
+      responses:
+        '200':
+          {
+            description: Admitted guest and durable participant,
+            content:
+              { application/json: { schema: { $ref: '#/components/schemas/GuestIdentity' } } },
+          }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /meetings/{meetingId}/guests/{guestId}/deny:
+    parameters: *guestActionParameters
+    post:
+      operationId: denyGuest
+      summary: Deny a pending guest request
+      tags: [Guest Host]
+      responses:
+        '200':
+          {
+            description: Denied guest,
+            content:
+              { application/json: { schema: { $ref: '#/components/schemas/GuestIdentity' } } },
+          }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /meetings/{meetingId}/guests/{guestId}/revoke:
+    parameters: *guestActionParameters
+    post:
+      operationId: revokeGuest
+      summary: Revoke pending or admitted guest access
+      tags: [Guest Host]
+      responses:
+        '200':
+          {
+            description: Revoked guest,
+            content:
+              { application/json: { schema: { $ref: '#/components/schemas/GuestIdentity' } } },
+          }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /guest/invitations/inspect:
+    post:
+      operationId: inspectGuestInvitation
+      summary: Inspect a guest link without consuming it
+      security: []
+      tags: [Guest]
+      requestBody:
+        {
+          required: true,
+          content:
+            { application/json: { schema: { $ref: '#/components/schemas/OpaqueTokenInput' } } },
+        }
+      responses:
+        '200':
+          {
+            description: Guest invitation status,
+            content:
+              {
+                application/json:
+                  { schema: { $ref: '#/components/schemas/GuestInvitationInspection' } },
+              },
+          }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /guest/invitations/redeem:
+    post:
+      operationId: redeemGuestInvitation
+      summary: Redeem a guest link and request admission
+      security: []
+      tags: [Guest]
+      requestBody:
+        {
+          required: true,
+          content:
+            { application/json: { schema: { $ref: '#/components/schemas/GuestRedeemInput' } } },
+        }
+      responses:
+        '201':
+          {
+            description: Pending guest; sets restricted guest cookie,
+            content:
+              { application/json: { schema: { $ref: '#/components/schemas/GuestIdentity' } } },
+          }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /guest/session:
+    get:
+      operationId: getGuestSession
+      summary: Read the restricted guest session
+      security: [{ guestCookie: [] }]
+      tags: [Guest]
+      responses:
+        '200':
+          {
+            description: Meeting-scoped guest session,
+            content:
+              { application/json: { schema: { $ref: '#/components/schemas/GuestSession' } } },
+          }
+        '401': { $ref: '#/components/responses/GuestUnauthenticated' }
+  /guest/admission:
+    get:
+      operationId: getGuestAdmission
+      summary: Read the current meeting admission state
+      security: [{ guestCookie: [] }]
+      tags: [Guest]
+      responses:
+        '200':
+          {
+            description: Current admission state,
+            content:
+              { application/json: { schema: { $ref: '#/components/schemas/GuestSession' } } },
+          }
+        '401': { $ref: '#/components/responses/GuestUnauthenticated' }
+  /guest/sign-out:
+    post:
+      operationId: signOutGuest
+      summary: Revoke the current restricted guest session
+      security: [{ guestCookie: [] }]
+      tags: [Guest]
+      responses:
+        '200':
+          {
+            description: Guest session revoked,
+            content:
+              { application/json: { schema: { $ref: '#/components/schemas/GuestSignOut' } } },
+          }
+        '401': { $ref: '#/components/responses/GuestUnauthenticated' }
   /me/workspaces/initialize:
     post:
       operationId: initializePersonalWorkspace
@@ -260,7 +638,172 @@ components:
       type: apiKey
       in: cookie
       name: vaartiva.session_token
+    guestCookie:
+      type: apiKey
+      in: cookie
+      name: vaartiva_guest_session
   schemas:
+    OpaqueTokenInput:
+      type: object
+      required: [token]
+      properties: { token: { type: string, minLength: 46, maxLength: 46 } }
+      additionalProperties: false
+    Member:
+      type: object
+      required: [membershipId, userId, displayName, role, joinedAt]
+      properties:
+        membershipId: { type: string, format: uuid }
+        userId: { type: string, format: uuid }
+        displayName: { type: string }
+        email: { type: string, format: email }
+        role: { $ref: '#/components/schemas/WorkspaceRole' }
+        joinedAt: { type: string, format: date-time }
+      additionalProperties: false
+    MemberList:
+      type: object
+      required: [members, nextCursor]
+      properties:
+        members: { type: array, items: { $ref: '#/components/schemas/Member' } }
+        nextCursor: { type: [string, 'null'], format: uuid }
+      additionalProperties: false
+    RoleChangeInput:
+      type: object
+      required: [role]
+      properties: { role: { type: string, enum: [ADMIN, MEMBER] } }
+      additionalProperties: false
+    RoleChangeResult:
+      type: object
+      required: [membershipId, role]
+      properties:
+        membershipId: { type: string, format: uuid }
+        role: { type: string, enum: [ADMIN, MEMBER] }
+      additionalProperties: false
+    RemovalResult:
+      type: object
+      required: [membershipId, removed]
+      properties:
+        membershipId: { type: string, format: uuid }
+        removed: { type: boolean, const: true }
+      additionalProperties: false
+    WorkspaceInvitationInput:
+      type: object
+      required: [email, role]
+      properties:
+        email: { type: string, format: email }
+        role: { type: string, enum: [ADMIN, MEMBER] }
+      additionalProperties: false
+    WorkspaceInvitation:
+      type: object
+      required: [id, email, role, status, deliveryStatus, expiresAt, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        role: { type: string, enum: [ADMIN, MEMBER] }
+        status: { type: string, enum: [PENDING, ACCEPTED, REVOKED, EXPIRED] }
+        deliveryStatus: { type: string, enum: [PENDING, SENT, FAILED] }
+        expiresAt: { type: string, format: date-time }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+      additionalProperties: false
+    WorkspaceInvitationList:
+      type: object
+      required: [invitations, nextCursor]
+      properties:
+        invitations: { type: array, items: { $ref: '#/components/schemas/WorkspaceInvitation' } }
+        nextCursor: { type: [string, 'null'], format: uuid }
+      additionalProperties: false
+    WorkspaceInvitationInspection:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [PENDING, ACCEPTED, REVOKED, EXPIRED, INVALID] }
+        workspaceName: { type: string }
+        role: { type: string, enum: [ADMIN, MEMBER] }
+        expiresAt: { type: string, format: date-time }
+      additionalProperties: false
+    InvitationAcceptance:
+      type: object
+      required: [workspaceId, membershipId, role]
+      properties:
+        workspaceId: { type: string, format: uuid }
+        membershipId: { type: string, format: uuid }
+        role: { type: string, enum: [ADMIN, MEMBER] }
+      additionalProperties: false
+    GuestInvitation:
+      type: object
+      required: [id, status, expiresAt, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string, enum: [PENDING, REDEEMED, REVOKED, EXPIRED] }
+        expiresAt: { type: string, format: date-time }
+        createdAt: { type: string, format: date-time }
+      additionalProperties: false
+    CreatedGuestInvitation:
+      type: object
+      required: [id, status, expiresAt, createdAt, url]
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string, enum: [PENDING, REDEEMED, REVOKED, EXPIRED] }
+        expiresAt: { type: string, format: date-time }
+        createdAt: { type: string, format: date-time }
+        url: { type: string, format: uri }
+      additionalProperties: false
+    GuestInvitationList:
+      type: object
+      required: [invitations, nextCursor]
+      properties:
+        invitations: { type: array, items: { $ref: '#/components/schemas/GuestInvitation' } }
+        nextCursor: { type: [string, 'null'], format: uuid }
+      additionalProperties: false
+    GuestInvitationInspection:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [VALID, INVALID, REDEEMED, REVOKED, EXPIRED] }
+        meetingTitle: { type: string }
+        expiresAt: { type: string, format: date-time }
+      additionalProperties: false
+    GuestRedeemInput:
+      type: object
+      required: [token, displayName]
+      properties:
+        token: { type: string, minLength: 46, maxLength: 46 }
+        displayName: { type: string, minLength: 1, maxLength: 100 }
+      additionalProperties: false
+    GuestIdentity:
+      type: object
+      required: [id, displayName, status, createdAt, expiresAt, admittedAt, deniedAt, revokedAt]
+      properties:
+        id: { type: string, format: uuid }
+        displayName: { type: string }
+        status: { type: string, enum: [PENDING, ADMITTED, DENIED, REVOKED, EXPIRED] }
+        createdAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+        admittedAt: { type: [string, 'null'], format: date-time }
+        deniedAt: { type: [string, 'null'], format: date-time }
+        revokedAt: { type: [string, 'null'], format: date-time }
+      additionalProperties: false
+    GuestList:
+      type: object
+      required: [guests, nextCursor]
+      properties:
+        guests: { type: array, items: { $ref: '#/components/schemas/GuestIdentity' } }
+        nextCursor: { type: [string, 'null'], format: uuid }
+      additionalProperties: false
+    GuestSession:
+      type: object
+      required: [guestId, meetingId, displayName, status]
+      properties:
+        guestId: { type: string, format: uuid }
+        meetingId: { type: string, format: uuid }
+        displayName: { type: string }
+        status: { type: string, enum: [PENDING, ADMITTED, DENIED, REVOKED, EXPIRED] }
+      additionalProperties: false
+    GuestSignOut:
+      type: object
+      required: [signedOut]
+      properties: { signedOut: { type: boolean, const: true } }
+      additionalProperties: false
     WorkspaceType:
       type: string
       enum: [PERSONAL, ORGANIZATION]
@@ -356,6 +899,9 @@ components:
             - FORBIDDEN
             - CONFLICT
             - STORAGE_UNAVAILABLE
+            - RATE_LIMITED
+            - GUEST_UNAUTHENTICATED
+            - GUEST_NOT_ADMITTED
         message:
           type: string
           minLength: 1
@@ -437,6 +983,15 @@ components:
           additionalProperties: false
       additionalProperties: false
   responses:
+    Conflict:
+      description: Access state no longer permits the request.
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }
+    RateLimited:
+      description: Rate limit reached.
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }
+    GuestUnauthenticated:
+      description: Restricted guest session is absent, revoked, or expired.
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }
     AccountConflict:
       description: Concurrent avatar update or removal.
       content:

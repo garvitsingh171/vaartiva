@@ -1,7 +1,7 @@
 import { createTransport } from 'nodemailer';
 import type { AuthConfig } from '../config/auth.js';
 
-function escapeHtml(value: string): string {
+export function escapeHtml(value: string): string {
   return value.replace(
     /[&<>"']/g,
     (character) =>
@@ -15,8 +15,8 @@ function escapeHtml(value: string): string {
   );
 }
 
-export function createAuthEmailSender(config: AuthConfig) {
-  const transport = createTransport({
+export function createSmtpTransport(config: AuthConfig) {
+  return createTransport({
     host: config.smtp.host,
     port: config.smtp.port,
     secure: config.smtp.secure,
@@ -28,6 +28,10 @@ export function createAuthEmailSender(config: AuthConfig) {
     greetingTimeout: 5_000,
     socketTimeout: 10_000,
   });
+}
+
+export function createAuthEmailSender(config: AuthConfig) {
+  const transport = createSmtpTransport(config);
   return async (kind: 'verification' | 'reset', to: string, url: string): Promise<void> => {
     const title =
       kind === 'verification' ? 'Verify your Vaartiva email' : 'Reset your Vaartiva password';

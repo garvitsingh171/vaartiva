@@ -14,7 +14,7 @@ dependencies. It is not published to npm.
 | Events                    | `events/*.schema.json`, JSON Schema Draft 2020-12           | No duplicate language-specific schemas                      |
 | Examples                  | `fixtures/**/*.json` plus `fixtures/manifest.json`          | Consumed directly by JS and Python tests                    |
 
-`GET /health` and the verified-account `/me` operations are implemented in the authored OpenAPI document. The
+`GET /health`, verified-account `/me` and workspace operations, organization membership, and restricted guest operations are implemented in the authored OpenAPI document. Registered routes use `sessionCookie`; guest session/admission routes use the independent `guestCookie`. The
 worker document is exported from the running application's `app.openapi()` method without starting
 Uvicorn. Both health endpoints are intentionally public, process-only checks with no protected data;
 their OpenAPI operations explicitly declare an empty security requirement. They do not report

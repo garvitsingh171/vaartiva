@@ -258,6 +258,14 @@ export function WorkspaceExperience({ mode, workspaceId }: { mode: Mode; workspa
               </p>
               <h1 className="break-words text-4xl font-semibold tracking-tight">{current.name}</h1>
               <p className="mt-3 text-muted-foreground">Your role: {current.role.toLowerCase()}</p>
+              {current.type === 'ORGANIZATION' && (
+                <Link
+                  className="mt-5 inline-block font-semibold text-primary"
+                  href={`/workspaces/${current.id}/members`}
+                >
+                  Members and invitations
+                </Link>
+              )}
               <div className="settings-card mt-8">
                 <h2 className="mb-2 text-xl font-semibold">Workspace</h2>
                 <p className="text-muted-foreground">

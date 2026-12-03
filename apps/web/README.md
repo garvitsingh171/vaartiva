@@ -1,7 +1,7 @@
 # Vaartiva web
 
 The Vaartiva web client uses Next.js App Router and TypeScript. It provides branded Better Auth
-pages, account settings, personal and organization workspaces, and same-origin forwarding to Express. Meetings remain future work.
+pages, account settings, personal and organization workspaces, member management, invitation acceptance, restricted guest joining and admission controls, and same-origin forwarding to Express. Meeting media remains future work.
 
 The repository is following a web-first delivery stage. Responsive mobile-browser layouts remain
 supported. Native Android and iOS development resumes after the web MVP acceptance gate; see the
@@ -80,5 +80,5 @@ directly to PostgreSQL or call private AI workers.
 Implemented: home, authentication and settings pages, workspace selection, creation, and rename,
 account API client, token-backed styling, theme controls, error and not-found pages. Workspace
 selection uses account-scoped browser storage and is checked against the API's active-membership list;
-the Express API remains authoritative. See [workspace architecture](../../docs/architecture/workspaces.md).
-Deferred: meetings, invitations and member management, analytics, and production deployment.
+the Express API remains authoritative. Organization management is at `/workspaces/:id/members`, invitation acceptance at `/invitations/accept`, guest joining at `/join`, and host admission at `/meetings/:id/guests`. See [workspace architecture](../../docs/architecture/workspaces.md) and [guest access](../../docs/architecture/guest-access.md).
+Deferred: meeting creation and media, analytics, and production deployment.
