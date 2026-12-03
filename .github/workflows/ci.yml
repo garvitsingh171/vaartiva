@@ -56,6 +56,8 @@ jobs:
           bun-version: 1.3.14
       - name: Install locked JavaScript dependencies
         run: bun install --frozen-lockfile
+      - name: Provision PostgreSQL test grant groups
+        run: node apps/api/scripts/provision-test-roles.mjs
       - name: Validate Prisma schema and PostgreSQL migrations
         run: |
           bun run db:generate

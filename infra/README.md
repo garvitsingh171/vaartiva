@@ -16,7 +16,7 @@ From the repository root, create the ignored local environment file and start Po
 
 ```bash
 cp infra/.env.example infra/.env
-# Replace the example password in POSTGRES_PASSWORD, DATABASE_URL, and TEST_DATABASE_URL.
+# Set the owner, app, and auth passwords in all matching URLs.
 docker compose --env-file infra/.env -f infra/compose.yaml up -d postgres
 docker compose --env-file infra/.env -f infra/compose.yaml ps
 ```
@@ -29,6 +29,46 @@ volume was initialized before that script existed, create the test database once
 docker compose --env-file infra/.env -f infra/compose.yaml exec postgres \
   createdb -U vaartiva_local -O vaartiva_local vaartiva_test
 ```
+
+## Restricted API database roles
+
+VRT-032 requires separate business and Better Auth connections. `MIGRATION_DATABASE_URL` uses
+the local table owner only for reviewed migrations. `DATABASE_URL` and `AUTH_DATABASE_URL` must
+use different, non-owner login roles. On both new and existing local volumes, provision the
+non-login grant groups before applying the VRT-032 migration:
+
+```bash
+docker compose --env-file infra/.env -f infra/compose.yaml exec -T postgres \
+  psql -v ON_ERROR_STOP=1 -U vaartiva_local -d vaartiva \
+  < infra/postgres/provision-roles.sql
+docker compose --env-file infra/.env -f infra/compose.yaml exec postgres \
+  psql -U vaartiva_local -d vaartiva
+```
+
+At the interactive `psql` prompt, create the two local logins and set their passwords without
+putting credentials in shell history or committed SQL:
+
+```sql
+CREATE ROLE vaartiva_app_local LOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+CREATE ROLE vaartiva_auth_local LOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+GRANT vaartiva_app TO vaartiva_app_local;
+GRANT vaartiva_auth TO vaartiva_auth_local;
+\password vaartiva_app_local
+\password vaartiva_auth_local
+\q
+```
+
+Use the same app and auth passwords in the ignored `infra/.env` URLs. Existing local logins need
+only the missing group grants; do not recreate them. Apply reviewed migrations with
+`MIGRATION_DATABASE_URL`, then start the API with the two restricted URLs. API startup verifies
+role membership, privilege limits, and RLS on all nine protected tables. `bun run db:test` uses
+`TEST_DATABASE_URL` to provision the non-login groups on a disposable local `_test` server and
+creates separate temporary login roles; it does not use these main-database logins.
+
+For managed PostgreSQL, a role administrator must provision the groups and login credentials,
+and the migration connection must own the protected tables. Use a maintenance window to stop old
+API instances before RLS activation, then verify restricted-role behavior and new API routes
+before reopening traffic. See [authorization and RLS](../docs/architecture/authorization-and-rls.md).
 
 The migration and test commands require explicit URLs. Verify the target in `DATABASE_URL` or `MIGRATION_DATABASE_URL`;
 host commands use `127.0.0.1:55432`, while applications running inside this Compose network use the

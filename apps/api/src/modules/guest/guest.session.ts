@@ -1,5 +1,6 @@
 import type { RequestHandler, Response } from 'express';
 import type { PrismaClient } from '../../database/client.js';
+import { withAuthorizationContext } from '../../database/authorization-context.js';
 import { AppError } from '../../middleware/app-error.js';
 import { digestToken } from '../access/opaque-token.js';
 
@@ -7,6 +8,7 @@ const cookieName = 'vaartiva_guest_session';
 const browserPath = '/api/business/guest';
 
 export interface GuestPrincipal {
+  kind: 'guest';
   guestId: string;
   sessionId: string;
   workspaceId: string;
@@ -58,10 +60,15 @@ export function requireGuestSession(database: PrismaClient): RequestHandler {
       } catch {
         throw new AppError(401, 'GUEST_UNAUTHENTICATED', 'Guest session required.');
       }
-      const session = await database.guestSession.findUnique({
-        where: { tokenHash: digest },
-        include: { guest: { include: { meeting: { select: { status: true } } } } },
-      });
+      const session = await withAuthorizationContext(
+        database,
+        { kind: 'token', purpose: 'guest_verify', tokenHash: digest },
+        (tx) =>
+          tx.guestSession.findUnique({
+            where: { tokenHash: digest },
+            include: { guest: { include: { meeting: { select: { status: true } } } } },
+          }),
+      );
       if (!session || session.revokedAt || session.expiresAt <= new Date()) {
         throw new AppError(401, 'GUEST_UNAUTHENTICATED', 'Guest session expired.');
       }
@@ -73,6 +80,7 @@ export function requireGuestSession(database: PrismaClient): RequestHandler {
           ? ('EXPIRED' as const)
           : guest.status;
       request.guestPrincipal = {
+        kind: 'guest',
         guestId: guest.id,
         sessionId: session.id,
         workspaceId: guest.workspaceId,

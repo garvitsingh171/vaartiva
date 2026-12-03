@@ -2,6 +2,7 @@ import { Router } from 'express';
 import type { AuthInstance } from '../../auth/auth.js';
 import { requireAuth, requireSameOrigin } from '../../auth/require-auth.js';
 import type { PrismaClient } from '../../database/client.js';
+import { withAuthorizationContext } from '../../database/authorization-context.js';
 import { AppError } from '../../middleware/app-error.js';
 import {
   createOrganizationWorkspace,
@@ -12,11 +13,6 @@ import {
 } from './workspace.service.js';
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-function userId(request: { principal?: { userId: string } }): string {
-  if (!request.principal) throw new AppError(401, 'UNAUTHENTICATED', 'Sign in to continue.');
-  return request.principal.userId;
-}
 
 function workspaceId(value: string): string {
   if (!uuid.test(value)) throw new AppError(400, 'BAD_REQUEST', 'Workspace ID must be a UUID.');
@@ -78,7 +74,7 @@ export function createWorkspaceRouters(dependencies: {
     if (request.body !== undefined && Object.keys(objectPayload(request.body)).length !== 0) {
       throw new AppError(400, 'BAD_REQUEST', 'Workspace initialization accepts no fields.');
     }
-    response.json(await initializePersonalWorkspace(dependencies.database, userId(request)));
+    response.json(await initializePersonalWorkspace(dependencies.database, request.principal!));
   });
 
   workspace.get('/', async (request, response) => {
@@ -91,22 +87,26 @@ export function createWorkspaceRouters(dependencies: {
       throw new AppError(400, 'BAD_REQUEST', 'Invalid workspace cursor.');
     }
     response.json(
-      await listWorkspaces(dependencies.database, userId(request), cursor ?? null, limit),
+      await listWorkspaces(dependencies.database, request.principal!, cursor ?? null, limit),
     );
   });
 
   workspace.post('/', async (request, response) => {
     const name = namePayload(request.body);
-    const result = await createOrganizationWorkspace(dependencies.database, userId(request), name);
+    const result = await createOrganizationWorkspace(
+      dependencies.database,
+      request.principal!,
+      name,
+    );
     response.status(201).json(result);
   });
 
   workspace.get('/:workspaceId', async (request, response) => {
     const id = workspaceId(request.params.workspaceId);
-    const result = await requireActiveWorkspaceMembership(
+    const result = await withAuthorizationContext(
       dependencies.database,
-      userId(request),
-      id,
+      { kind: 'registered', principal: request.principal!, workspaceId: id },
+      (tx) => requireActiveWorkspaceMembership(tx, request.principal!, id),
     );
     response.json(result.workspace);
   });
@@ -114,7 +114,7 @@ export function createWorkspaceRouters(dependencies: {
   workspace.patch('/:workspaceId', async (request, response) => {
     const id = workspaceId(request.params.workspaceId);
     const name = namePayload(request.body);
-    response.json(await renameWorkspace(dependencies.database, userId(request), id, name));
+    response.json(await renameWorkspace(dependencies.database, request.principal!, id, name));
   });
 
   return { personal, workspace };

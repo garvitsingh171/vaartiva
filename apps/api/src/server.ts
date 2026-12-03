@@ -6,7 +6,12 @@ import { createApp } from './app.js';
 import { parseEnvironment } from './config/env.js';
 import { getAuth } from './auth/auth.js';
 import { parseAuthConfig } from './config/auth.js';
-import { getDatabaseClient } from './database/client.js';
+import {
+  assertRestrictedAuth,
+  assertRestrictedRuntime,
+  getAuthDatabaseClient,
+  getDatabaseClient,
+} from './database/client.js';
 
 const shutdownTimeoutMs = 10_000;
 
@@ -41,6 +46,8 @@ function closeServer(server: Server, signal: string): void {
 }
 
 async function startServer(): Promise<void> {
+  await assertRestrictedRuntime(getDatabaseClient());
+  await assertRestrictedAuth(getAuthDatabaseClient());
   const environment = parseEnvironment();
   const authConfig = parseAuthConfig(process.env, environment.nodeEnv);
   const server = createServer(
