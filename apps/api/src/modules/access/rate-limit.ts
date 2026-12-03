@@ -7,14 +7,18 @@ export async function enforceRateLimit(
   windowMs: number,
   maximum: number,
 ) {
-  const now = Date.now();
+  // Keys in this namespace use last_request as the start of a fixed window.
+  // Keeping that timestamp unchanged for every attempt lets a window end even
+  // when callers continue to send requests after reaching the limit.
   const rows = await database.$queryRaw<{ count: number }[]>`
     INSERT INTO auth_rate_limits (id, key, count, last_request)
-    VALUES (gen_random_uuid(), ${`access:${key}`}, 1, ${BigInt(now)})
+    VALUES (gen_random_uuid(), ${`access:${key}`}, 1,
+      (EXTRACT(EPOCH FROM clock_timestamp()) * 1000)::bigint)
     ON CONFLICT (key) DO UPDATE SET
-      count = CASE WHEN auth_rate_limits.last_request < ${BigInt(now - windowMs)}
-        THEN 1 ELSE auth_rate_limits.count + 1 END,
-      last_request = ${BigInt(now)}
+      count = CASE WHEN auth_rate_limits.last_request <= EXCLUDED.last_request - ${BigInt(windowMs)}
+        THEN 1 ELSE LEAST(auth_rate_limits.count, ${maximum}) + 1 END,
+      last_request = CASE WHEN auth_rate_limits.last_request <= EXCLUDED.last_request - ${BigInt(windowMs)}
+        THEN EXCLUDED.last_request ELSE auth_rate_limits.last_request END
     RETURNING count
   `;
   if (rows[0].count > maximum)

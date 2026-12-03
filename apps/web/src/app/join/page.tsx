@@ -9,6 +9,10 @@ import {
   signOutGuest,
   type Guest,
 } from '../../lib/access-api';
+import {
+  clearGuestInvitationToken,
+  readGuestInvitationToken,
+} from '../../lib/guest-invitation-token';
 
 type Session = { guestId: string; meetingId: string; displayName: string; status: Guest['status'] };
 export default function GuestJoinPage() {
@@ -21,7 +25,7 @@ export default function GuestJoinPage() {
   const [error, setError] = useState('');
   useEffect(() => {
     let active = true;
-    const found = new URLSearchParams(window.location.hash.slice(1)).get('token');
+    const found = readGuestInvitationToken(window.location.hash, sessionStorage);
     window.history.replaceState(null, '', '/join');
     if (found) {
       queueMicrotask(() => {
@@ -32,6 +36,7 @@ export default function GuestJoinPage() {
           if (!active) return;
           setInvitationStatus(result.status);
           setMeetingTitle(result.meetingTitle ?? '');
+          if (result.status !== 'VALID') clearGuestInvitationToken(sessionStorage);
         })
         .catch((cause: unknown) => {
           if (active)
@@ -83,6 +88,7 @@ export default function GuestJoinPage() {
     setError('');
     try {
       const result = await redeemGuestInvitation(token, name.trim());
+      clearGuestInvitationToken(sessionStorage);
       setToken('');
       setSession({
         guestId: result.id,
