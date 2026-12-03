@@ -25,11 +25,11 @@ def test_unsupported_method_returns_method_not_allowed() -> None:
 
 def test_factory_creates_independent_applications() -> None:
     development_app = create_app(Settings(_env_file=None, ai_worker_env="development"))
-    production_app = create_app(Settings(_env_file=None, ai_worker_env="production"))
+    production_app = create_app(Settings(_env_file=None, ai_worker_env="test"))
 
     assert development_app is not production_app
     assert development_app.state.settings.ai_worker_env == "development"
-    assert production_app.state.settings.ai_worker_env == "production"
+    assert production_app.state.settings.ai_worker_env == "test"
 
 
 def test_development_exposes_openapi_and_interactive_docs() -> None:
@@ -46,8 +46,22 @@ def test_development_exposes_openapi_and_interactive_docs() -> None:
     assert redoc_response.status_code == 200
 
 
-def test_production_disables_documentation_endpoints() -> None:
-    app = create_app(Settings(_env_file=None, ai_worker_env="production"))
+def test_production_disables_documentation_endpoints(tmp_path) -> None:
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    key = Ed25519PrivateKey.generate().public_key()
+    path = tmp_path / "public.pem"
+    path.write_bytes(
+        key.public_bytes(
+            serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
+        )
+    )
+    app = create_app(
+        Settings(
+            _env_file=None, ai_worker_env="production", service_auth_public_keys={"test": str(path)}
+        )
+    )
 
     with TestClient(app) as client:
         responses = [client.get(path) for path in ("/docs", "/redoc", "/openapi.json")]

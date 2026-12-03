@@ -21,6 +21,12 @@
         "title": "HealthResponse",
         "type": "object"
       }
+    },
+    "securitySchemes": {
+      "ServiceBearer": {
+        "scheme": "bearer",
+        "type": "http"
+      }
     }
   },
   "info": {
@@ -51,6 +57,29 @@
         },
         "security": [],
         "summary": "Check AI worker process liveness"
+      }
+    },
+    "/internal/connectivity": {
+      "get": {
+        "operationId": "getAiWorkerConnectivity",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "ServiceBearer": []
+          }
+        ],
+        "summary": "Check authenticated service connectivity"
       }
     }
   },

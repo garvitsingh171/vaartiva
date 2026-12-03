@@ -2,6 +2,7 @@ import type { PrismaClient } from '../../database/client.js';
 import type { AuthPrincipal } from '../../auth/require-auth.js';
 import { authorize } from '../../authorization/policy.js';
 import { withAuthorizationContext } from '../../database/authorization-context.js';
+import { findActiveMemberInWorkspace } from '../../database/repositories/membership.repository.js';
 import type { Prisma } from '../../database/generated/prisma/client.js';
 import { AppError } from '../../middleware/app-error.js';
 import { recordAccessChange } from '../access/audit.js';
@@ -135,10 +136,7 @@ export async function changeOrganizationMemberRole(
       const { actor } = await lockedOrganization(tx, workspaceId, principal);
       if (actor.role !== 'OWNER')
         throw new AppError(403, 'FORBIDDEN', 'Only an owner can change member roles.');
-      const target = await tx.workspaceMember.findFirst({
-        where: { id: membershipId, workspaceId, removedAt: null },
-        select: { id: true, userId: true, role: true },
-      });
+      const target = await findActiveMemberInWorkspace(tx, workspaceId, membershipId);
       if (!target) throw new AppError(404, 'NOT_FOUND', 'Member not found.');
       if (target.userId === userId || target.role === 'OWNER' || target.role === role)
         throw new AppError(409, 'CONFLICT', 'This role change is unavailable.');
@@ -188,10 +186,7 @@ export async function removeOrganizationMember(
       const { actor } = await lockedOrganization(tx, workspaceId, principal);
       if (actor.role !== 'OWNER' && actor.role !== 'ADMIN')
         throw new AppError(403, 'FORBIDDEN', 'Membership management is unavailable.');
-      const target = await tx.workspaceMember.findFirst({
-        where: { id: membershipId, workspaceId, removedAt: null },
-        select: { id: true, userId: true, role: true },
-      });
+      const target = await findActiveMemberInWorkspace(tx, workspaceId, membershipId);
       if (!target) throw new AppError(404, 'NOT_FOUND', 'Member not found.');
       if (
         target.userId === userId ||

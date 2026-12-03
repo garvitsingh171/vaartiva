@@ -14,6 +14,7 @@ This directory documents the intended architecture, security boundaries, compone
 | [Critical Flows](./critical-flows.md) | Meeting lifecycle and human-approved AI actions |
 | [Database Architecture](./database-architecture.md) | Core PostgreSQL schema, migration workflow, and database trust boundaries |
 | [Authorization and RLS](./authorization-and-rls.md) | Policy actions, restricted roles, RLS table coverage, and rollout |
+| [Service authentication](./service-authentication.md) | API-to-worker credentials, configuration, and key rotation |
 | [Workspaces](./workspaces.md) | Personal and organization rules, API, selection, and authorization |
 | [Guest Access](./guest-access.md) | Meeting-scoped guest identity, sessions, admission, and isolation |
 | [Object Storage](./object-storage.md) | Cloudflare R2 and MotoServer configuration, security gates, testing, and migration |

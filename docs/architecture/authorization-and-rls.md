@@ -55,3 +55,14 @@ All nine protected business tables have command-specific policies. The runtime l
 Use a maintenance window so old API instances cannot issue context-free queries after RLS activates. Back up and inspect the target database. Provision non-login groups and separate login credentials through the role administrator, ensure the migration connection owns existing tables, and review grants/function ownership. Stop old API instances. Apply the forward Prisma migration with `MIGRATION_DATABASE_URL`, set the restricted `DATABASE_URL` and `AUTH_DATABASE_URL`, then start the new API. Its startup role/RLS check fails closed. Run restricted-role catalog and business smoke tests before reopening traffic. No migration runs on API startup.
 
 For an existing local volume, run the role provisioning file explicitly; Docker initialization scripts do not rerun. `bun run db:test` provisions the groups only on a validated local `_test` server, creates random disposable databases and login roles, and checks actual restricted credentials. Never reset a populated volume to add roles. If rollout fails, keep the API stopped, inspect Prisma migration status and database logs, then use a reviewed forward fix or verified backup recovery. Do not switch ordinary traffic to the migration credential or disable RLS as a runtime workaround.
+
+## API-owned repositories
+
+The API's account repository selects the caller's profile and settings, updates only permitted
+fields, and conditionally replaces avatar references. Its workspace repository looks up active
+memberships by canonical user and workspace; the membership repository scopes target members to
+the requested workspace. The callers still evaluate policy and coordinate transactions and locks.
+Call these functions only with the transaction passed by `withAuthorizationContext`; neither an ID
+nor a row returned by a repository proves permission. Never obtain the global Prisma client from a
+protected repository. Invitation and guest flows retain their existing specialized persistence and
+lock order.
