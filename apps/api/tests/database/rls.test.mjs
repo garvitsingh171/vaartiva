@@ -884,6 +884,483 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
       (await retrying.browser.get('/me/privacy/deletion/impact')).body.impact.activeExports,
       1,
     );
+    const host = await account('meeting-host@example.test');
+    const personalRoom = await host.browser
+      .post('/me/workspaces/initialize')
+      .set('Origin', config.publicOrigin)
+      .send({});
+    assert.equal(personalRoom.status, 200, JSON.stringify(personalRoom.body));
+    const createdMeeting = await host.browser
+      .post(`/workspaces/${personalRoom.body.id}/meetings`)
+      .set('Origin', config.publicOrigin)
+      .send({ title: '  Planning room  ', description: 'Agenda\nReview' });
+    assert.equal(createdMeeting.status, 201, JSON.stringify(createdMeeting.body));
+    assert.equal(createdMeeting.body.title, 'Planning room');
+    assert.equal(createdMeeting.body.status, 'SCHEDULED');
+    assert.equal(createdMeeting.body.version, 1);
+    assert.equal(createdMeeting.body.myRole, 'HOST');
+    assert.equal(createdMeeting.headers.location, `/meetings/${createdMeeting.body.id}`);
+    assert.equal(
+      await ownerDb.meetingParticipant.count({
+        where: { meetingId: createdMeeting.body.id, role: 'HOST' },
+      }),
+      1,
+    );
+    assert.equal(
+      await ownerDb.accessAudit.count({
+        where: { meetingId: createdMeeting.body.id, action: 'meeting.created' },
+      }),
+      1,
+    );
+    assert.equal(
+      (await host.browser.get(`/meetings/${createdMeeting.body.id}`)).body.myRole,
+      'HOST',
+    );
+    assert.equal((await bob.browser.get(`/meetings/${createdMeeting.body.id}`)).status, 404);
+    assert.equal((await supertest(app).get(`/meetings/${createdMeeting.body.id}`)).status, 401);
+    const firstPage = await host.browser.get(
+      `/workspaces/${personalRoom.body.id}/meetings?limit=1`,
+    );
+    assert.equal(firstPage.status, 200, JSON.stringify(firstPage.body));
+    assert.equal(firstPage.body.meetings[0].id, createdMeeting.body.id);
+    const editedMeeting = await host.browser
+      .patch(`/meetings/${createdMeeting.body.id}`)
+      .set('Origin', config.publicOrigin)
+      .send({ expectedVersion: 1, title: 'Updated room' });
+    assert.equal(editedMeeting.status, 200, JSON.stringify(editedMeeting.body));
+    assert.equal(editedMeeting.body.version, 2);
+    assert.equal(editedMeeting.body.title, 'Updated room');
+    assert.equal(
+      (
+        await host.browser
+          .patch(`/meetings/${createdMeeting.body.id}`)
+          .set('Origin', config.publicOrigin)
+          .send({ expectedVersion: 1, title: 'Stale edit' })
+      ).status,
+      409,
+    );
+    assert.equal(
+      (
+        await bob.browser
+          .patch(`/meetings/${createdMeeting.body.id}`)
+          .set('Origin', config.publicOrigin)
+          .send({ expectedVersion: 2, title: 'Stolen' })
+      ).status,
+      404,
+    );
+    assert.equal(
+      (
+        await host.browser
+          .patch(`/meetings/${createdMeeting.body.id}`)
+          .send({ expectedVersion: 2, title: 'No origin' })
+      ).status,
+      403,
+    );
+    assert.equal(
+      (
+        await host.browser
+          .patch(`/meetings/${createdMeeting.body.id}`)
+          .set('Origin', config.publicOrigin)
+          .send({ expectedVersion: 2, status: 'ENDED' })
+      ).status,
+      400,
+    );
+    assert.equal(
+      (await host.browser.get(`/workspaces/${personalRoom.body.id}/meetings?status=IN_PROGRESS`))
+        .body.meetings.length,
+      0,
+    );
+    const invite = await host.browser
+      .post(`/meetings/${createdMeeting.body.id}/guest-invitations`)
+      .set('Origin', config.publicOrigin)
+      .send({});
+    assert.equal(invite.status, 201, JSON.stringify(invite.body));
+    const token = new URLSearchParams(new URL(invite.body.url).hash.slice(1)).get('token');
+    const guest = await supertest(app)
+      .post('/guest/invitations/redeem')
+      .set('Origin', config.publicOrigin)
+      .send({ token, displayName: 'Visitor' });
+    assert.equal(guest.status, 201, JSON.stringify(guest.body));
+    assert.equal(
+      (
+        await supertest(app)
+          .get(`/meetings/${createdMeeting.body.id}`)
+          .set('Cookie', guest.headers['set-cookie'][0].split(';')[0])
+      ).status,
+      401,
+    );
+    assert.equal(guest.body.status, 'PENDING');
+    const admittedCreatedGuest = await host.browser
+      .post(`/meetings/${createdMeeting.body.id}/guests/${guest.body.id}/admit`)
+      .set('Origin', config.publicOrigin)
+      .send({});
+    assert.equal(admittedCreatedGuest.status, 200, JSON.stringify(admittedCreatedGuest.body));
+    assert.equal(
+      await ownerDb.meetingParticipant.count({
+        where: {
+          meetingId: createdMeeting.body.id,
+          guestIdentityId: guest.body.id,
+          role: 'PARTICIPANT',
+        },
+      }),
+      1,
+    );
+    const secondMeeting = await host.browser
+      .post(`/workspaces/${personalRoom.body.id}/meetings`)
+      .set('Origin', config.publicOrigin)
+      .send({ title: 'Second room', scheduledAt: '2099-01-01T10:00:00+05:30' });
+    assert.equal(secondMeeting.status, 201, JSON.stringify(secondMeeting.body));
+    assert.equal(secondMeeting.body.scheduledAt, '2099-01-01T04:30:00.000Z');
+    const paged = await host.browser.get(`/workspaces/${personalRoom.body.id}/meetings?limit=1`);
+    assert.equal(paged.body.meetings.length, 1);
+    assert.ok(paged.body.nextCursor);
+    const nextPage = await host.browser.get(
+      `/workspaces/${personalRoom.body.id}/meetings?limit=1&cursor=${paged.body.nextCursor}`,
+    );
+    assert.equal(nextPage.status, 200, JSON.stringify(nextPage.body));
+    assert.equal(nextPage.body.meetings.length, 1);
+    assert.notEqual(nextPage.body.meetings[0].id, paged.body.meetings[0].id);
+    assert.equal(nextPage.body.nextCursor, null);
+    assert.equal(
+      (await host.browser.get(`/workspaces/${personalRoom.body.id}/meetings?cursor=${meeting.id}`))
+        .status,
+      400,
+    );
+    assert.equal(
+      (await host.browser.get(`/workspaces/${personalRoom.body.id}/meetings?limit=101`)).status,
+      400,
+    );
+    assert.equal(
+      (await host.browser.get(`/workspaces/${personalRoom.body.id}/meetings?status=UNKNOWN`))
+        .status,
+      400,
+    );
+    const noOp = await host.browser
+      .patch(`/meetings/${createdMeeting.body.id}`)
+      .set('Origin', config.publicOrigin)
+      .send({ expectedVersion: 2, title: 'Updated room' });
+    assert.equal(noOp.status, 200, JSON.stringify(noOp.body));
+    assert.equal(noOp.body.version, 2);
+    assert.equal(
+      await ownerDb.accessAudit.count({
+        where: { meetingId: createdMeeting.body.id, action: 'meeting.updated' },
+      }),
+      1,
+    );
+    const competing = await Promise.all([
+      host.browser
+        .patch(`/meetings/${createdMeeting.body.id}`)
+        .set('Origin', config.publicOrigin)
+        .send({ expectedVersion: 2, title: 'Race A' }),
+      host.browser
+        .patch(`/meetings/${createdMeeting.body.id}`)
+        .set('Origin', config.publicOrigin)
+        .send({ expectedVersion: 2, title: 'Race B' }),
+    ]);
+    assert.deepEqual(competing.map((item) => item.status).sort(), [200, 409]);
+    assert.equal(
+      (await ownerDb.meeting.findUniqueOrThrow({ where: { id: createdMeeting.body.id } })).version,
+      3,
+    );
+    const manager = alice;
+    const memberAccount = bob;
+    const observer = host;
+    const organization = await manager.browser
+      .post('/workspaces')
+      .set('Origin', config.publicOrigin)
+      .send({ name: 'Meeting group' });
+    assert.equal(organization.status, 201, JSON.stringify(organization.body));
+    const adminMember = await ownerDb.workspaceMember.create({
+      data: {
+        workspaceId: organization.body.id,
+        userId: memberAccount.principal.userId,
+        role: 'ADMIN',
+      },
+    });
+    const participantMember = await ownerDb.workspaceMember.create({
+      data: {
+        workspaceId: organization.body.id,
+        userId: observer.principal.userId,
+        role: 'MEMBER',
+      },
+    });
+    const ownerMeeting = await manager.browser
+      .post(`/workspaces/${organization.body.id}/meetings`)
+      .set('Origin', config.publicOrigin)
+      .send({ title: 'Owner room' });
+    const adminMeeting = await memberAccount.browser
+      .post(`/workspaces/${organization.body.id}/meetings`)
+      .set('Origin', config.publicOrigin)
+      .send({ title: 'Admin room' });
+    assert.equal(ownerMeeting.status, 201, JSON.stringify(ownerMeeting.body));
+    assert.equal(adminMeeting.status, 201, JSON.stringify(adminMeeting.body));
+    assert.equal(
+      (
+        await observer.browser
+          .post(`/workspaces/${organization.body.id}/meetings`)
+          .set('Origin', config.publicOrigin)
+          .send({ title: 'Member room' })
+      ).status,
+      403,
+    );
+    assert.equal((await observer.browser.get(`/meetings/${ownerMeeting.body.id}`)).status, 404);
+    assert.equal(
+      (await observer.browser.get(`/workspaces/${organization.body.id}/meetings`)).body.meetings
+        .length,
+      0,
+    );
+    await ownerDb.meetingParticipant.create({
+      data: {
+        workspaceId: organization.body.id,
+        meetingId: ownerMeeting.body.id,
+        workspaceMemberId: participantMember.id,
+        role: 'PARTICIPANT',
+      },
+    });
+    await ownerDb.meetingParticipant.create({
+      data: {
+        workspaceId: organization.body.id,
+        meetingId: ownerMeeting.body.id,
+        workspaceMemberId: adminMember.id,
+        role: 'CO_HOST',
+      },
+    });
+    assert.equal(
+      (await observer.browser.get(`/meetings/${ownerMeeting.body.id}`)).body.myRole,
+      'PARTICIPANT',
+    );
+    assert.equal(
+      (await memberAccount.browser.get(`/meetings/${ownerMeeting.body.id}`)).body.myRole,
+      'CO_HOST',
+    );
+    assert.equal(
+      (
+        await observer.browser
+          .patch(`/meetings/${ownerMeeting.body.id}`)
+          .set('Origin', config.publicOrigin)
+          .send({ expectedVersion: 1, title: 'No' })
+      ).status,
+      404,
+    );
+    const cohostEdit = await memberAccount.browser
+      .patch(`/meetings/${ownerMeeting.body.id}`)
+      .set('Origin', config.publicOrigin)
+      .send({ expectedVersion: 1, description: 'Agenda' });
+    assert.equal(cohostEdit.status, 200, JSON.stringify(cohostEdit.body));
+    assert.equal(cohostEdit.body.version, 2);
+    assert.equal(
+      (await observer.browser.get(`/workspaces/${organization.body.id}/meetings`)).body.meetings
+        .length,
+      1,
+    );
+    const removalTx = new pg.Client({ connectionString: isolated.toString() });
+    await removalTx.connect();
+    try {
+      await removalTx.query('BEGIN');
+      await removalTx.query(
+        'UPDATE workspace_members SET removed_at = CURRENT_TIMESTAMP WHERE id = $1',
+        [adminMember.id],
+      );
+      const pendingCreate = memberAccount.browser
+        .post(`/workspaces/${organization.body.id}/meetings`)
+        .set('Origin', config.publicOrigin)
+        .send({ title: 'Removed during create' })
+        .then((result) => result);
+      const pendingEdit = memberAccount.browser
+        .patch(`/meetings/${ownerMeeting.body.id}`)
+        .set('Origin', config.publicOrigin)
+        .send({ expectedVersion: 2, title: 'Removed during edit' })
+        .then((result) => result);
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      await removalTx.query('COMMIT');
+      const [deniedCreate, deniedEdit] = await Promise.all([pendingCreate, pendingEdit]);
+      assert.equal(deniedCreate.status, 404, JSON.stringify(deniedCreate.body));
+      assert.equal(deniedEdit.status, 404, JSON.stringify(deniedEdit.body));
+    } finally {
+      await removalTx.query('ROLLBACK').catch(() => {});
+      await removalTx.end();
+    }
+    assert.equal(
+      (await memberAccount.browser.get(`/meetings/${ownerMeeting.body.id}`)).status,
+      404,
+    );
+    assert.equal(
+      (
+        await memberAccount.browser
+          .patch(`/meetings/${ownerMeeting.body.id}`)
+          .set('Origin', config.publicOrigin)
+          .send({ expectedVersion: 2, title: 'Removed' })
+      ).status,
+      404,
+    );
+    assert.equal(
+      (
+        await memberAccount.browser
+          .post(`/workspaces/${organization.body.id}/meetings`)
+          .set('Origin', config.publicOrigin)
+          .send({ title: 'Removed' })
+      ).status,
+      404,
+    );
+    const lifecycleTx = new pg.Client({ connectionString: isolated.toString() });
+    await lifecycleTx.connect();
+    try {
+      await lifecycleTx.query('BEGIN');
+      await lifecycleTx.query("UPDATE meetings SET status = 'CANCELLED' WHERE id = $1", [
+        ownerMeeting.body.id,
+      ]);
+      const pendingMetadata = manager.browser
+        .patch(`/meetings/${ownerMeeting.body.id}`)
+        .set('Origin', config.publicOrigin)
+        .send({ expectedVersion: 2, title: 'Competing state edit' })
+        .then((result) => result);
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      await lifecycleTx.query('COMMIT');
+      const deniedMetadata = await pendingMetadata;
+      assert.equal(deniedMetadata.status, 409, JSON.stringify(deniedMetadata.body));
+    } finally {
+      await lifecycleTx.query('ROLLBACK').catch(() => {});
+      await lifecycleTx.end();
+    }
+    assert.equal(
+      (
+        await manager.browser
+          .patch(`/meetings/${ownerMeeting.body.id}`)
+          .set('Origin', config.publicOrigin)
+          .send({ expectedVersion: 3, title: 'Too late' })
+      ).status,
+      409,
+    );
+    assert.equal(
+      (await ownerDb.meeting.findUniqueOrThrow({ where: { id: ownerMeeting.body.id } })).version,
+      3,
+    );
+    assert.equal((await appDb.meeting.findMany()).length, 0);
+    assert.equal(
+      (
+        await authDb.$queryRaw`SELECT has_table_privilege(current_user,'public.meetings','INSERT') AS allowed`
+      )[0].allowed,
+      false,
+    );
+    await assert.rejects(
+      withAuthorizationContext(
+        appDb,
+        { kind: 'registered', principal: manager.principal },
+        (tx) =>
+          tx.$executeRaw`UPDATE meetings SET status = 'ENDED' WHERE id = ${adminMeeting.body.id}::uuid`,
+      ),
+    );
+    await assert.rejects(
+      withAuthorizationContext(
+        appDb,
+        { kind: 'registered', principal: manager.principal },
+        (tx) => tx.$executeRaw`DELETE FROM meetings WHERE id = ${adminMeeting.body.id}::uuid`,
+      ),
+    );
+    await assert.rejects(
+      withAuthorizationContext(
+        appDb,
+        { kind: 'registered', principal: manager.principal },
+        (tx) =>
+          tx.$executeRaw`UPDATE meetings SET workspace_id = ${personalRoom.body.id}::uuid WHERE id = ${adminMeeting.body.id}::uuid`,
+      ),
+    );
+    await ownerDb.$executeRawUnsafe(
+      `ALTER TABLE meeting_participants ADD CONSTRAINT meeting_test_reject_host CHECK (role <> 'HOST') NOT VALID`,
+    );
+    try {
+      const failedHost = await manager.browser
+        .post(`/workspaces/${organization.body.id}/meetings`)
+        .set('Origin', config.publicOrigin)
+        .send({ title: 'Rollback host' });
+      assert.equal(failedHost.status, 500);
+      assert.equal(await ownerDb.meeting.count({ where: { title: 'Rollback host' } }), 0);
+    } finally {
+      await ownerDb.$executeRawUnsafe(
+        'ALTER TABLE meeting_participants DROP CONSTRAINT meeting_test_reject_host',
+      );
+    }
+    const auditTarget = await manager.browser
+      .post(`/workspaces/${organization.body.id}/meetings`)
+      .set('Origin', config.publicOrigin)
+      .send({ title: 'Audit room' });
+    assert.equal(auditTarget.status, 201, JSON.stringify(auditTarget.body));
+    await ownerDb.$executeRawUnsafe(
+      `ALTER TABLE access_audits ADD CONSTRAINT meeting_test_reject_audit CHECK (action NOT IN ('meeting.created','meeting.updated')) NOT VALID`,
+    );
+    try {
+      const failedCreationAudit = await manager.browser
+        .post(`/workspaces/${organization.body.id}/meetings`)
+        .set('Origin', config.publicOrigin)
+        .send({ title: 'Rollback creation audit' });
+      assert.equal(failedCreationAudit.status, 500);
+      assert.equal(await ownerDb.meeting.count({ where: { title: 'Rollback creation audit' } }), 0);
+      const failedAudit = await manager.browser
+        .patch(`/meetings/${auditTarget.body.id}`)
+        .set('Origin', config.publicOrigin)
+        .send({ expectedVersion: 1, title: 'Rollback audit' });
+      assert.equal(failedAudit.status, 500);
+      const unchanged = await ownerDb.meeting.findUniqueOrThrow({
+        where: { id: auditTarget.body.id },
+      });
+      assert.equal(unchanged.title, 'Audit room');
+      assert.equal(unchanged.version, 1);
+    } finally {
+      await ownerDb.$executeRawUnsafe(
+        'ALTER TABLE access_audits DROP CONSTRAINT meeting_test_reject_audit',
+      );
+    }
+    const creatorMembershipId = (
+      await ownerDb.meeting.findUniqueOrThrow({ where: { id: createdMeeting.body.id } })
+    ).createdByMembershipId;
+    const historicalMeeting = await alice.browser.get(`/meetings/${meeting.id}`);
+    assert.equal(historicalMeeting.status, 200, JSON.stringify(historicalMeeting.body));
+    assert.equal(historicalMeeting.body.myRole, 'HOST');
+    assert.equal(historicalMeeting.body.version, 1);
+    const forgedMeetingId = randomUUID();
+    await assert.rejects(
+      withAuthorizationContext(
+        appDb,
+        {
+          kind: 'registered',
+          principal: bob.principal,
+          workspaceId: personalRoom.body.id,
+          meetingId: forgedMeetingId,
+          purpose: 'meeting_create',
+        },
+        (tx) => tx.$executeRaw`
+          INSERT INTO meetings(id,workspace_id,created_by_membership_id,title)
+          VALUES (${forgedMeetingId}::uuid,${personalRoom.body.id}::uuid,${creatorMembershipId}::uuid,'Forged creator')`,
+      ),
+    );
+    assert.equal(
+      await withAuthorizationContext(
+        appDb,
+        { kind: 'registered', principal: observer.principal },
+        (tx) => tx.$executeRaw`UPDATE meetings SET title = 'Unauthorized'
+          WHERE id = ${ownerMeeting.body.id}::uuid`,
+      ),
+      0,
+    );
+    await assert.rejects(
+      withAuthorizationContext(
+        appDb,
+        { kind: 'registered', principal: manager.principal },
+        (tx) => tx.$executeRaw`UPDATE meeting_participants SET role = 'HOST'
+          WHERE workspace_member_id = ${participantMember.id}::uuid`,
+      ),
+    );
+    await assert.rejects(
+      withAuthorizationContext(appDb, { kind: 'registered', principal: bob.principal }, (tx) =>
+        tx.meeting.create({
+          data: {
+            workspaceId: personalRoom.body.id,
+            createdByMembershipId: creatorMembershipId,
+            title: 'Cross tenant',
+          },
+        }),
+      ),
+    );
   } finally {
     if (raw) await raw.end();
     if (appDb) await appDb.$disconnect();

@@ -12,6 +12,88 @@ servers:
 security:
   - sessionCookie: []
 paths:
+  /workspaces/{workspaceId}/meetings:
+    parameters:
+      - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listWorkspaceMeetings
+      tags: [Meeting]
+      summary: List only meeting records visible through the caller's current meeting relationships
+      parameters:
+        - { name: cursor, in: query, schema: { type: string, format: uuid } }
+        - {
+            name: limit,
+            in: query,
+            schema: { type: integer, minimum: 1, maximum: 100, default: 25 },
+          }
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/MeetingStatus' } }
+      responses:
+        '200':
+          description: Bounded workspace meeting page.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WorkspaceMeetingListResponse' }
+        '400': { $ref: '#/components/responses/AccountBadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
+    post:
+      operationId: createMeeting
+      tags: [Meeting]
+      summary: Create a SCHEDULED meeting and its initial registered HOST in one transaction
+      description: Requires same-origin request and active PERSONAL OWNER or ORGANIZATION OWNER/ADMIN membership. Creation is not idempotent.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateMeetingRequest' }
+      responses:
+        '201':
+          description: Created meeting; Location identifies the meeting resource.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Meeting' }
+        '400': { $ref: '#/components/responses/AccountBadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /meetings/{meetingId}:
+    parameters:
+      - { name: meetingId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getMeeting
+      tags: [Meeting]
+      summary: Read meeting metadata through an active creator or registered roster relationship
+      responses:
+        '200':
+          description: Meeting metadata visible to the caller.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Meeting' }
+        '400': { $ref: '#/components/responses/AccountBadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
+    patch:
+      operationId: updateMeeting
+      tags: [Meeting]
+      summary: Update SCHEDULED metadata as active creator, HOST, or CO_HOST
+      description: Requires same-origin request and expectedVersion; material changes advance the server-owned version.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateMeetingRequest' }
+      responses:
+        '200':
+          description: Updated meeting or unchanged meeting for a no-op patch.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Meeting' }
+        '400': { $ref: '#/components/responses/AccountBadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /workspaces/{workspaceId}/members:
     parameters:
       - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
@@ -831,6 +913,70 @@ components:
       in: cookie
       name: vaartiva_guest_session
   schemas:
+    MeetingStatus:
+      type: string
+      enum: [SCHEDULED, IN_PROGRESS, ENDED, CANCELLED]
+    MeetingParticipantRole:
+      type: string
+      enum: [HOST, CO_HOST, PARTICIPANT]
+    Meeting:
+      type: object
+      required:
+        [
+          id,
+          workspaceId,
+          title,
+          description,
+          status,
+          scheduledAt,
+          startedAt,
+          endedAt,
+          createdAt,
+          updatedAt,
+          version,
+          myRole,
+        ]
+      properties:
+        id: { type: string, format: uuid, readOnly: true }
+        workspaceId: { type: string, format: uuid, readOnly: true }
+        title: { type: string, minLength: 1, maxLength: 200 }
+        description: { type: [string, 'null'], maxLength: 5000 }
+        status: { $ref: '#/components/schemas/MeetingStatus' }
+        scheduledAt: { type: [string, 'null'], format: date-time }
+        startedAt: { type: [string, 'null'], format: date-time, readOnly: true }
+        endedAt: { type: [string, 'null'], format: date-time, readOnly: true }
+        createdAt: { type: string, format: date-time, readOnly: true }
+        updatedAt: { type: string, format: date-time, readOnly: true }
+        version: { type: integer, minimum: 1, readOnly: true }
+        myRole: { $ref: '#/components/schemas/MeetingParticipantRole' }
+      additionalProperties: false
+    CreateMeetingRequest:
+      type: object
+      required: [title]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        description: { type: [string, 'null'], maxLength: 5000 }
+        scheduledAt: { type: [string, 'null'], format: date-time }
+      additionalProperties: false
+    UpdateMeetingRequest:
+      type: object
+      required: [expectedVersion]
+      properties:
+        expectedVersion: { type: integer, minimum: 1, maximum: 2147483647 }
+        title: { type: string, minLength: 1, maxLength: 200 }
+        description: { type: [string, 'null'], maxLength: 5000 }
+        scheduledAt: { type: [string, 'null'], format: date-time }
+      additionalProperties: false
+      description: At least one metadata field is required in addition to expectedVersion.
+    WorkspaceMeetingListResponse:
+      type: object
+      required: [meetings, nextCursor]
+      properties:
+        meetings:
+          type: array
+          items: { $ref: '#/components/schemas/Meeting' }
+        nextCursor: { type: [string, 'null'], format: uuid }
+      additionalProperties: false
     OpaqueTokenInput:
       type: object
       required: [token]

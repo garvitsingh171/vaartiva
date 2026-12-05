@@ -34,6 +34,22 @@ export type PolicyInput =
     }
   | { action: 'workspace.initialize' | 'workspace.create' | 'workspace.list'; principal: Principal }
   | {
+      action: 'meeting.create' | 'meeting.list';
+      principal: Principal;
+      workspaceId: string;
+      type: 'PERSONAL' | 'ORGANIZATION';
+      membership: { userId: string; role: Role; active: boolean } | null;
+    }
+  | {
+      action: 'meeting.read' | 'meeting.update';
+      principal: Principal;
+      workspaceId: string;
+      meetingId: string;
+      membership: { userId: string; active: boolean } | null;
+      meetingRole: 'HOST' | 'CO_HOST' | 'PARTICIPANT' | null;
+      status: 'SCHEDULED' | 'IN_PROGRESS' | 'ENDED' | 'CANCELLED';
+    }
+  | {
       action: 'workspace.read' | 'workspace.rename';
       principal: Principal;
       workspaceId: string;
@@ -143,6 +159,37 @@ export function evaluatePolicy(input: PolicyInput): PolicyDecision {
     case 'workspace.create':
     case 'workspace.list':
       return principal.kind === 'registered' ? allow : deny;
+    case 'meeting.create':
+    case 'meeting.list': {
+      if (
+        principal.kind !== 'registered' ||
+        !input.workspaceId ||
+        !input.membership?.active ||
+        input.membership.userId !== principal.userId ||
+        !roles.includes(input.membership.role)
+      )
+        return deny;
+      if (input.type === 'PERSONAL') return input.membership.role === 'OWNER' ? allow : deny;
+      if (input.type !== 'ORGANIZATION') return deny;
+      if (input.action === 'meeting.list') return allow;
+      return input.membership.role === 'OWNER' || input.membership.role === 'ADMIN' ? allow : deny;
+    }
+    case 'meeting.read':
+    case 'meeting.update':
+      if (
+        principal.kind !== 'registered' ||
+        !input.workspaceId ||
+        !input.meetingId ||
+        !input.membership?.active ||
+        input.membership.userId !== principal.userId ||
+        !['HOST', 'CO_HOST', 'PARTICIPANT'].includes(input.meetingRole ?? '')
+      )
+        return deny;
+      if (input.action === 'meeting.read') return allow;
+      return input.status === 'SCHEDULED' &&
+        (input.meetingRole === 'HOST' || input.meetingRole === 'CO_HOST')
+        ? allow
+        : deny;
     case 'workspace.read':
     case 'workspace.rename': {
       if (

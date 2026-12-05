@@ -19,6 +19,7 @@ import { createDeletionReceiptRouter } from './modules/privacy/deletion-receipt.
 import { createMembershipRouters } from './modules/workspace/membership.routes.js';
 import { createWorkspaceInvitationSender } from './modules/workspace/invitation.email.js';
 import { createGuestRouters } from './modules/guest/guest.routes.js';
+import { createMeetingRouters } from './modules/meeting/meeting.routes.js';
 import { createWorkspaceRouters } from './modules/workspace/workspace.routes.js';
 import { healthRouter } from './routes/health.routes.js';
 
@@ -90,6 +91,31 @@ export function createApp(dependencies?: AppDependencies) {
   app.use('/guest', (request, response, next) => {
     try {
       guestRoutes().guest(request, response, next);
+    } catch (error) {
+      next(error);
+    }
+  });
+  let meetingRouters: ReturnType<typeof createMeetingRouters> | undefined;
+  function meetingRoutes() {
+    const authConfig =
+      dependencies?.authConfig ?? parseAuthConfig(process.env, parseEnvironment().nodeEnv);
+    meetingRouters ??= createMeetingRouters({
+      auth: dependencies?.auth ?? getAuth(),
+      database: dependencies?.database ?? getDatabaseClient(),
+      publicOrigin: authConfig.publicOrigin,
+    });
+    return meetingRouters;
+  }
+  app.use('/meetings', (request, response, next) => {
+    try {
+      meetingRoutes().meeting(request, response, next);
+    } catch (error) {
+      next(error);
+    }
+  });
+  app.use('/workspaces', (request, response, next) => {
+    try {
+      meetingRoutes().workspace(request, response, next);
     } catch (error) {
       next(error);
     }

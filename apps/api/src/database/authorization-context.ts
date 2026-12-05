@@ -12,7 +12,7 @@ export type DatabaseContext =
       principal: AuthPrincipal;
       workspaceId?: string;
       meetingId?: string;
-      purpose?: 'workspace_create' | 'invitation_accept';
+      purpose?: 'workspace_create' | 'meeting_create' | 'invitation_accept';
       tokenHash?: string;
     }
   | { kind: 'guest'; principal: GuestPrincipal }
@@ -38,9 +38,11 @@ function validateContext(context: DatabaseContext): void {
       (context.tokenHash !== undefined && !digest.test(context.tokenHash)) ||
       (context.purpose === 'invitation_accept' && !context.tokenHash) ||
       (context.purpose === 'workspace_create' && !context.workspaceId) ||
+      (context.purpose === 'meeting_create' && (!context.workspaceId || !context.meetingId)) ||
       (context.tokenHash !== undefined && context.purpose !== 'invitation_accept') ||
       (context.purpose !== undefined &&
         context.purpose !== 'workspace_create' &&
+        context.purpose !== 'meeting_create' &&
         context.purpose !== 'invitation_accept')
     ) {
       throw new Error('Invalid registered database authorization context.');

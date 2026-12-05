@@ -48,6 +48,7 @@ erDiagram
         text title
         text description
         meeting_status status
+        int version
         timestamptz scheduled_at
         timestamptz started_at
         timestamptz ended_at
@@ -72,6 +73,8 @@ Workspace ownership is the active `OWNER` membership, not a second owner column.
 The VRT-028 forward migration adds immutable `workspace_type`: `PERSONAL` or `ORGANIZATION`. Existing workspaces become `ORGANIZATION`; no previous migration is edited. Personal provisioning locks the verified registered user's row and atomically creates the workspace and owner membership. A PostgreSQL trigger takes the same user lock for direct personal-membership writes, enforcing one personal workspace per owner and one active OWNER per personal workspace. See [workspaces](./workspaces.md) for API and web selection behavior.
 
 Workspace roles are `OWNER`, `ADMIN`, `MEMBER`. Meeting statuses are `SCHEDULED`, `IN_PROGRESS`, `ENDED`, `CANCELLED`; timestamp checks require the appropriate start/end pair and end after start. Roster roles are `HOST`, `CO_HOST`, `PARTICIPANT`. Composite foreign keys require meeting, creator membership, and registered participant membership to share a workspace. Insert/update triggers require active creator/registered roster membership; later revocation preserves history. VRT-030 adds meeting-scoped guest identities and participants. AI identity remains a future design decision.
+
+VRT-038 keeps `Meeting` as the durable room record. A forward migration adds positive `version` (historical rows begin at 1) and a workspace page index. A trigger increments the version for material metadata or lifecycle changes. The API creates a `SCHEDULED` meeting, initial registered HOST row, and creation audit in one transaction. It exposes only title, description, and scheduled time for metadata edits; lifecycle columns and ownership have no ordinary runtime write grant. See [meeting management](./meeting-management.md).
 
 The VRT-030 forward migrations add `workspace_invitations`, `access_audits`, `guest_invitations`, `guest_identities`, and `guest_sessions`, and add nullable `guest_identity_id` to `meeting_participants`. A check requires exactly one of `workspace_member_id` and `guest_identity_id`. Composite foreign keys keep guest identity, invitation, and roster rows in the same workspace and meeting; a guest participant can only be `PARTICIPANT`. A deferred constraint requires every admitted guest to have a durable roster row at commit. Guest status transitions are SQL guarded. Existing registered participant rows retain their member references and unique roster key. Invitation token digests are unique; a partial unique index permits one pending organization invitation per normalized address. Audit rows are append-only. See [guest access](./guest-access.md) and [workspaces](./workspaces.md).
 
@@ -106,7 +109,7 @@ If deployment fails, inspect Prisma's error and migration status before acting. 
 | User and Session | Better Auth verified registered account and session; normalized unique email. | Retention and account deletion workflow. |
 | Workspace and WorkspaceMember | Immutable personal/organization classification, active owner, partial active membership uniqueness, history-preserving removal. | Ownership transfer and retention workflow. |
 | WorkspaceInvitation | Organization-only role, scope, token digest, lifecycle, recipient and pending uniqueness. | Production email delivery and retention policy. |
-| Meeting | Scoped creator and status/timestamp checks. | Complete creation, visibility, host transfer, and lifecycle APIs. |
+| Meeting | Scoped creator, status/timestamp checks, versioned metadata, creation/retrieval/list/update API, and restricted RLS grants. | Host transfer and lifecycle APIs. |
 | MeetingParticipant | Exactly one scoped member or guest identity; registered and guest uniqueness; guest role restricted to PARTICIPANT. | Media/presence connection lifecycle. |
 | GuestInvitation, GuestIdentity, GuestSession | Meeting scope, one-use secret digest, admission transitions, session expiration and revocation. | LiveKit grants and immediate media disconnection. |
 | AccessAudit | Append-only actor/action/target/scope evidence in access-changing transactions. | Production retention, export, and operational review. |

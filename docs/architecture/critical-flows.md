@@ -1,5 +1,7 @@
 # Critical System Flows
 
+Meeting creation now commits a `SCHEDULED` record, initial HOST roster row, and access audit atomically. The registered creator can retrieve the record, and current meeting participants can retrieve it through the management API. HOST and CO_HOST metadata edits require the current version; a stale version returns 409. The start operation and LiveKit steps below remain future work. See [meeting management](./meeting-management.md).
+
 ## 1. Meeting Start and Participant Connection
 
 This sequence distinguishes application state from LiveKit media state.

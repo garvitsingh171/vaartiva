@@ -303,6 +303,29 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/meetings/{meetingId}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    /** Read meeting metadata through an active creator or registered roster relationship */
+    get: operations['getMeeting'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Update SCHEDULED metadata as active creator, HOST, or CO_HOST
+     * @description Requires same-origin request and expectedVersion; material changes advance the server-owned version.
+     */
+    patch: operations['updateMeeting'];
+    trace?: never;
+  };
   '/meetings/{meetingId}/guest-invitations': {
     parameters: {
       query?: never;
@@ -571,6 +594,29 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/workspaces/{workspaceId}/meetings': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    /** List only meeting records visible through the caller's current meeting relationships */
+    get: operations['listWorkspaceMeetings'];
+    put?: never;
+    /**
+     * Create a SCHEDULED meeting and its initial registered HOST in one transaction
+     * @description Requires same-origin request and active PERSONAL OWNER or ORGANIZATION OWNER/ADMIN membership. Creation is not idempotent.
+     */
+    post: operations['createMeeting'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/workspaces/{workspaceId}/members': {
     parameters: {
       query?: never;
@@ -634,6 +680,12 @@ export interface components {
       status: 'PENDING' | 'REDEEMED' | 'REVOKED' | 'EXPIRED';
       /** Format: uri */
       url: string;
+    };
+    CreateMeetingRequest: {
+      description?: string | null;
+      /** Format: date-time */
+      scheduledAt?: string | null;
+      title: string;
     };
     DataExportRequest: {
       /** Format: date-time */
@@ -788,6 +840,31 @@ export interface components {
       /** Format: uuid */
       workspaceId: string;
     };
+    Meeting: {
+      /** Format: date-time */
+      readonly createdAt: string;
+      description: string | null;
+      /** Format: date-time */
+      readonly endedAt: string | null;
+      /** Format: uuid */
+      readonly id: string;
+      myRole: components['schemas']['MeetingParticipantRole'];
+      /** Format: date-time */
+      scheduledAt: string | null;
+      /** Format: date-time */
+      readonly startedAt: string | null;
+      status: components['schemas']['MeetingStatus'];
+      title: string;
+      /** Format: date-time */
+      readonly updatedAt: string;
+      readonly version: number;
+      /** Format: uuid */
+      readonly workspaceId: string;
+    };
+    /** @enum {string} */
+    MeetingParticipantRole: 'HOST' | 'CO_HOST' | 'PARTICIPANT';
+    /** @enum {string} */
+    MeetingStatus: 'SCHEDULED' | 'IN_PROGRESS' | 'ENDED' | 'CANCELLED';
     Member: {
       displayName: string;
       /** Format: email */
@@ -856,6 +933,14 @@ export interface components {
       theme: 'LIGHT' | 'DARK' | 'SYSTEM';
       timezone: string;
     };
+    /** @description At least one metadata field is required in addition to expectedVersion. */
+    UpdateMeetingRequest: {
+      description?: string | null;
+      expectedVersion: number;
+      /** Format: date-time */
+      scheduledAt?: string | null;
+      title?: string;
+    };
     Workspace: {
       /** Format: date-time */
       createdAt: string;
@@ -909,6 +994,11 @@ export interface components {
       /** Format: uuid */
       nextCursor: string | null;
       workspaces: components['schemas']['Workspace'][];
+    };
+    WorkspaceMeetingListResponse: {
+      meetings: components['schemas']['Meeting'][];
+      /** Format: uuid */
+      nextCursor: string | null;
     };
     WorkspaceNameInput: {
       /** @description Leading and trailing whitespace is trimmed; blank names and control characters are rejected. */
@@ -1642,6 +1732,62 @@ export interface operations {
       403: components['responses']['Forbidden'];
     };
   };
+  getMeeting: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Meeting metadata visible to the caller. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Meeting'];
+        };
+      };
+      400: components['responses']['AccountBadRequest'];
+      401: components['responses']['Unauthenticated'];
+      404: components['responses']['AccountNotFound'];
+    };
+  };
+  updateMeeting: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateMeetingRequest'];
+      };
+    };
+    responses: {
+      /** @description Updated meeting or unchanged meeting for a no-op patch. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Meeting'];
+        };
+      };
+      400: components['responses']['AccountBadRequest'];
+      401: components['responses']['Unauthenticated'];
+      403: components['responses']['Forbidden'];
+      404: components['responses']['AccountNotFound'];
+      409: components['responses']['Conflict'];
+    };
+  };
   listGuestInvitations: {
     parameters: {
       query?: {
@@ -2106,6 +2252,66 @@ export interface operations {
         };
       };
       409: components['responses']['Conflict'];
+      429: components['responses']['RateLimited'];
+    };
+  };
+  listWorkspaceMeetings: {
+    parameters: {
+      query?: {
+        cursor?: string;
+        limit?: number;
+        status?: components['schemas']['MeetingStatus'];
+      };
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Bounded workspace meeting page. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['WorkspaceMeetingListResponse'];
+        };
+      };
+      400: components['responses']['AccountBadRequest'];
+      401: components['responses']['Unauthenticated'];
+      404: components['responses']['AccountNotFound'];
+    };
+  };
+  createMeeting: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreateMeetingRequest'];
+      };
+    };
+    responses: {
+      /** @description Created meeting; Location identifies the meeting resource. */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Meeting'];
+        };
+      };
+      400: components['responses']['AccountBadRequest'];
+      401: components['responses']['Unauthenticated'];
+      403: components['responses']['Forbidden'];
+      404: components['responses']['AccountNotFound'];
       429: components['responses']['RateLimited'];
     };
   };

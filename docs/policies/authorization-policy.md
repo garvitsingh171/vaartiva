@@ -40,7 +40,7 @@ authorize(principal, action, resource):
 
 | Action | Org OWNER/ADMIN | Org MEMBER | Meeting HOST/CO_HOST | Meeting PARTICIPANT | AI WORKER |
 | --- | --- | --- | --- | --- | --- |
-| Create organization meeting | Y | C | — | — | — |
+| Create organization meeting | Y | — | — | — | — |
 | View meeting metadata | C | C | Y | Y | C (task-only) |
 | Edit meeting configuration | C | — | Y | — | — |
 | Join LiveKit room | C | C | C | C | C (approved bot only) |
@@ -64,7 +64,8 @@ authorize(principal, action, resource):
 ## 4. Resource operation rules
 
 ### Meetings
-- Creating or changing a meeting requires a membership and capability check.
+- A personal OWNER or organization OWNER/ADMIN may create a meeting; its initial status is `SCHEDULED` and the creator receives HOST authority in the same transaction.
+- A current creator or registered HOST/CO_HOST may edit title, description, or scheduled time while the meeting is `SCHEDULED`, using its expected version. Current registered participants may read metadata but cannot edit it. Organization role alone does not grant meeting visibility.
 - Joining a media room requires backend-issued, short-lived, room-bound credentials; an invite link is not permission by itself.
 - Host changes to membership and room policy must be audited.
 - LiveKit join/leave events can update **derived presence** only, not business membership or meeting status.

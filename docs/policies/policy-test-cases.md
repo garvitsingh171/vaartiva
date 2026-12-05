@@ -44,6 +44,11 @@ Assume all users are authenticated unless the test explicitly says otherwise. Re
 | P24 | AI output asks the worker to ignore tenant checks | DENY | Prompt injection cannot grant access |
 | P25 | Unauthorized provider requested for confidential transcript | DENY or explicit approved alternative | Provider boundary is enforced |
 | P26 | Meeting member is removed and accesses stored AI answer | DENY unless independent valid grant | Recheck permissions on stored outputs |
+| P27 | Organization MEMBER sends a meeting creation request | DENY | Only current OWNER/ADMIN can create organization meetings |
+| P28 | Current meeting PARTICIPANT reads meeting metadata | ALLOW | Current roster relationship grants meeting-specific read |
+| P29 | Current meeting PARTICIPANT edits the title | DENY | Metadata editing requires HOST/CO_HOST authority |
+| P30 | HOST submits a stale expected version | CONFLICT | Concurrent changes cannot be silently overwritten |
+| P31 | Removed creator reads or edits the old meeting | DENY | Historical creator identity does not restore current membership |
 
 ## Essential system invariants
 
