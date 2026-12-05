@@ -17,6 +17,7 @@ This directory documents the intended architecture, security boundaries, compone
 | [Service authentication](./service-authentication.md) | API-to-worker credentials, configuration, and key rotation |
 | [Workspaces](./workspaces.md) | Personal and organization rules, API, selection, and authorization |
 | [Guest Access](./guest-access.md) | Meeting-scoped guest identity, sessions, admission, and isolation |
+| [Meeting Management](./meeting-management.md) | Meeting creation, visibility, metadata edits, versioning, and restricted grants |
 | [Object Storage](./object-storage.md) | Cloudflare R2 and MotoServer configuration, security gates, testing, and migration |
 | [Dependency Rules](./dependency-rules.md) | Allowed runtime and shared package dependencies |
 | [Repository Audit](./repository-audit.md) | Evidence from the pre-refactor checkout and baseline validation |
@@ -60,7 +61,7 @@ The web-first staging decision and native reactivation criteria are recorded in
 The initial PostgreSQL schema and sole migration authority are recorded in
 [ADR-0002](./adr/ADR-0002-database-migration-authority.md). [ADR-0003](./adr/ADR-0003-repository-ownership.md)
 supersedes its package location and assigns Prisma to `apps/api`. Account, workspace, membership, and
-guest admission routes now use that client. General meeting creation, media, and other product policies still need implementation and approval.
+guest admission and meeting management routes now use that client. Meeting lifecycle, media, and other product policies still need implementation and approval.
 
 The S3-compatible object storage foundation is recorded in [ADR-0004](./adr/ADR-0004-object-storage-r2.md).
 Durable job dispatch, recording integration, retention enforcement, and external model providers still require implementation decisions.

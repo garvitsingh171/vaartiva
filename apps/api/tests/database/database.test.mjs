@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
@@ -52,6 +52,136 @@ function invokePrisma(args, databaseUrl) {
 async function rejectsCode(promise, code) {
   await assert.rejects(promise, (error) => error.code === code);
 }
+
+test('meeting migration upgrades historical roster and guest relationships in place', async () => {
+  const testUrl = safeTestUrl(process.env.TEST_DATABASE_URL);
+  const name = `vrt038_upgrade_${randomBytes(8).toString('hex')}`;
+  const isolatedUrl = new URL(testUrl);
+  isolatedUrl.pathname = `/${name}`;
+  const admin = new Client({ connectionString: testUrl.toString() });
+  const db = new Client({ connectionString: isolatedUrl.toString() });
+  const migrations = join(packageDirectory, 'prisma/migrations');
+  const current = '20261218000000_meeting_management';
+  const userId = randomUUID();
+  const sessionId = randomUUID();
+  const workspaceId = randomUUID();
+  const memberId = randomUUID();
+  const meetingId = randomUUID();
+  const guestInvitationId = randomUUID();
+  const guestId = randomUUID();
+  let created = false;
+  await admin.connect();
+  try {
+    await admin.query(`CREATE DATABASE "${name}"`);
+    created = true;
+    await db.connect();
+    for (const directory of readdirSync(migrations)
+      .filter((item) => /^\d{14}_/.test(item))
+      .sort()) {
+      if (directory === current) break;
+      await db.query(readFileSync(join(migrations, directory, 'migration.sql'), 'utf8'));
+    }
+    await db.query('BEGIN');
+    await db.query('INSERT INTO users(id,email,display_name) VALUES ($1,$2,$3)', [
+      userId,
+      'historical-meeting@example.test',
+      'Historical host',
+    ]);
+    await db.query(
+      "INSERT INTO workspaces(id,name,type) VALUES ($1,'Historical organization','ORGANIZATION')",
+      [workspaceId],
+    );
+    await db.query(
+      "INSERT INTO workspace_members(id,workspace_id,user_id,role) VALUES ($1,$2,$3,'OWNER')",
+      [memberId, workspaceId, userId],
+    );
+    await db.query(
+      "INSERT INTO meetings(id,workspace_id,created_by_membership_id,title) VALUES ($1,$2,$3,'Historical room')",
+      [meetingId, workspaceId, memberId],
+    );
+    await db.query(
+      "INSERT INTO meeting_participants(workspace_id,meeting_id,workspace_member_id,role) VALUES ($1,$2,$3,'HOST')",
+      [workspaceId, meetingId, memberId],
+    );
+    await db.query(
+      "INSERT INTO guest_invitations(id,workspace_id,meeting_id,issued_by_membership_id,token_hash,expires_at) VALUES ($1,$2,$3,$4,$5,CURRENT_TIMESTAMP + interval '1 day')",
+      [guestInvitationId, workspaceId, meetingId, memberId, 'a'.repeat(64)],
+    );
+    await db.query(
+      "INSERT INTO guest_identities(id,workspace_id,meeting_id,invitation_id,display_name,status,expires_at,admitted_at,admitted_by_membership_id) VALUES ($1,$2,$3,$4,'Historical guest','ADMITTED',CURRENT_TIMESTAMP + interval '1 day',CURRENT_TIMESTAMP,$5)",
+      [guestId, workspaceId, meetingId, guestInvitationId, memberId],
+    );
+    await db.query(
+      "INSERT INTO meeting_participants(workspace_id,meeting_id,guest_identity_id,role) VALUES ($1,$2,$3,'PARTICIPANT')",
+      [workspaceId, meetingId, guestId],
+    );
+    await db.query('COMMIT');
+    await db.query(readFileSync(join(migrations, current, 'migration.sql'), 'utf8'));
+    await db.query(
+      "INSERT INTO auth_sessions(id,user_id,token,expires_at) VALUES ($1,$2,$3,CURRENT_TIMESTAMP + interval '1 day')",
+      [sessionId, userId, randomBytes(24).toString('hex')],
+    );
+    const meeting = (
+      await db.query(
+        'SELECT id,workspace_id,created_by_membership_id,version FROM meetings WHERE id = $1',
+        [meetingId],
+      )
+    ).rows[0];
+    assert.equal(meeting.id, meetingId);
+    assert.equal(meeting.workspace_id, workspaceId);
+    assert.equal(meeting.created_by_membership_id, memberId);
+    assert.equal(meeting.version, 1);
+    assert.equal(
+      (
+        await db.query(
+          'SELECT count(*)::int AS n FROM meeting_participants WHERE meeting_id = $1',
+          [meetingId],
+        )
+      ).rows[0].n,
+      2,
+    );
+    assert.equal(
+      (await db.query('SELECT status FROM guest_identities WHERE id = $1', [guestId])).rows[0]
+        .status,
+      'ADMITTED',
+    );
+    await db.query('BEGIN');
+    await db.query('SET LOCAL ROLE vaartiva_app');
+    assert.equal(
+      (await db.query('SELECT count(*)::int AS n FROM meetings WHERE id = $1', [meetingId])).rows[0]
+        .n,
+      0,
+    );
+    await db.query(
+      "SELECT set_config('vaartiva.principal_kind','registered',true),set_config('vaartiva.user_id',$1,true),set_config('vaartiva.session_id',$2,true),set_config('vaartiva.guest_id','',true)",
+      [userId, sessionId],
+    );
+    assert.equal(
+      (await db.query('SELECT version FROM meetings WHERE id = $1', [meetingId])).rows[0].version,
+      1,
+    );
+    assert.equal(
+      (await db.query('SELECT vaartiva_meeting_role($1) AS role', [meetingId])).rows[0].role,
+      'HOST',
+    );
+    await db.query('ROLLBACK');
+    await db.query("UPDATE meetings SET title = 'Historical room edited' WHERE id = $1", [
+      meetingId,
+    ]);
+    assert.equal(
+      (await db.query('SELECT version FROM meetings WHERE id = $1', [meetingId])).rows[0].version,
+      2,
+    );
+    await rejectsCode(
+      db.query("UPDATE meetings SET status = 'ENDED' WHERE id = $1", [meetingId]),
+      '23514',
+    );
+  } finally {
+    await db.end().catch(() => {});
+    if (created) await admin.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
+    await admin.end();
+  }
+});
 
 test('Prisma migrations and PostgreSQL constraints in an isolated database', async () => {
   const testUrl = safeTestUrl(process.env.TEST_DATABASE_URL);
@@ -592,7 +722,7 @@ test('Prisma migrations and PostgreSQL constraints in an isolated database', asy
     const history = await db.query(
       'SELECT count(*)::int AS count FROM _prisma_migrations WHERE finished_at IS NOT NULL',
     );
-    assert.equal(history.rows[0].count, 18);
+    assert.equal(history.rows[0].count, 19);
     const appliedMigration = await db.query(
       'SELECT checksum FROM _prisma_migrations WHERE migration_name=$1 AND finished_at IS NOT NULL',
       ['20261201000000_init_core_schema'],
@@ -951,7 +1081,7 @@ test('API-owned migration path recognizes history applied from the former packag
       const history = await db.query(
         'SELECT migration_name, checksum FROM _prisma_migrations ORDER BY migration_name',
       );
-      assert.equal(history.rowCount, 18);
+      assert.equal(history.rowCount, 19);
       assert.equal(history.rows[0].migration_name, migrationName);
       assert.equal(
         history.rows[0].checksum,

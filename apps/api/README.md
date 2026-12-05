@@ -2,7 +2,7 @@
 
 The business API is the server-side authority for authentication, account authorization, protected
 data access, meeting lifecycle operations, LiveKit token issuance, and approved communication with
-AI services. VRT-027 implements Better Auth and account operations; meeting lifecycle and AI features remain future work.
+AI services. VRT-027 implements Better Auth and account operations; VRT-038 implements meeting management. Meeting lifecycle, media, and AI features remain future work.
 
 ## Structure
 
@@ -11,6 +11,7 @@ src/config/       Runtime environment parsing and validation
 src/routes/       Process liveness route
 src/auth/         Better Auth and verified-session middleware
 src/modules/account/  Profile, preferences, and avatar routes
+src/modules/meeting/ Meeting creation, retrieval, listing, and metadata edits
 src/database/     Lazy Prisma client and generated code (generated code ignored)
 src/integrations/object-storage/  Lazy S3-compatible client for MotoServer or R2
 prisma/          Schema and forward-only migration history
@@ -115,10 +116,10 @@ bun run check
 
 ## Current limitations
 
-This is an application foundation, not a complete production-hardened API. Meeting authorization,
+This is an application foundation, not a complete production-hardened API. Meeting lifecycle,
 LiveKit integration, AI service calls, deployment configuration, and production observability are deferred. The
 API must remain the authoritative boundary for future protected business operations; clients must
 not be treated as trusted sources of identity or permissions.
 
 Prisma and migrations are owned here; see [DATABASE.md](./DATABASE.md). The API still has no
-database-backed business routes. The client is lazy and is disconnected on server shutdown.
+media or AI business routes. Meeting management endpoints and restricted database requirements are documented in [meeting management](../../docs/architecture/meeting-management.md). The client is lazy and is disconnected on server shutdown.

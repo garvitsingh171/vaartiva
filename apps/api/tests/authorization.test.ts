@@ -22,6 +22,131 @@ const workspace = {
 };
 
 const cases: [string, PolicyInput, boolean][] = [
+  [
+    'personal owner creates meeting',
+    { action: 'meeting.create', ...workspace, type: 'PERSONAL' },
+    true,
+  ],
+  ['organization owner creates meeting', { action: 'meeting.create', ...workspace }, true],
+  [
+    'organization admin creates meeting',
+    { action: 'meeting.create', ...workspace, membership: { ...membership, role: 'ADMIN' } },
+    true,
+  ],
+  [
+    'organization member cannot create meeting',
+    { action: 'meeting.create', ...workspace, membership: { ...membership, role: 'MEMBER' } },
+    false,
+  ],
+  [
+    'organization member lists meeting grants',
+    { action: 'meeting.list', ...workspace, membership: { ...membership, role: 'MEMBER' } },
+    true,
+  ],
+  [
+    'removed member cannot create meeting',
+    { action: 'meeting.create', ...workspace, membership: { ...membership, active: false } },
+    false,
+  ],
+  [
+    'other user cannot list meetings',
+    { action: 'meeting.list', ...workspace, principal: other },
+    false,
+  ],
+  [
+    'guest cannot create meeting',
+    { action: 'meeting.create', ...workspace, principal: guest },
+    false,
+  ],
+  [
+    'host reads meeting',
+    {
+      action: 'meeting.read',
+      ...workspace,
+      meetingId: 'meeting-a',
+      meetingRole: 'HOST',
+      status: 'SCHEDULED',
+    },
+    true,
+  ],
+  [
+    'participant reads meeting',
+    {
+      action: 'meeting.read',
+      ...workspace,
+      meetingId: 'meeting-a',
+      meetingRole: 'PARTICIPANT',
+      status: 'SCHEDULED',
+    },
+    true,
+  ],
+  [
+    'missing roster grant denies read',
+    {
+      action: 'meeting.read',
+      ...workspace,
+      meetingId: 'meeting-a',
+      meetingRole: null,
+      status: 'SCHEDULED',
+    },
+    false,
+  ],
+  [
+    'host edits scheduled meeting',
+    {
+      action: 'meeting.update',
+      ...workspace,
+      meetingId: 'meeting-a',
+      meetingRole: 'HOST',
+      status: 'SCHEDULED',
+    },
+    true,
+  ],
+  [
+    'cohost edits scheduled meeting',
+    {
+      action: 'meeting.update',
+      ...workspace,
+      meetingId: 'meeting-a',
+      meetingRole: 'CO_HOST',
+      status: 'SCHEDULED',
+    },
+    true,
+  ],
+  [
+    'participant cannot edit meeting',
+    {
+      action: 'meeting.update',
+      ...workspace,
+      meetingId: 'meeting-a',
+      meetingRole: 'PARTICIPANT',
+      status: 'SCHEDULED',
+    },
+    false,
+  ],
+  [
+    'ended meeting cannot be edited',
+    {
+      action: 'meeting.update',
+      ...workspace,
+      meetingId: 'meeting-a',
+      meetingRole: 'HOST',
+      status: 'ENDED',
+    },
+    false,
+  ],
+  [
+    'removed host cannot edit meeting',
+    {
+      action: 'meeting.update',
+      ...workspace,
+      meetingId: 'meeting-a',
+      meetingRole: 'HOST',
+      status: 'SCHEDULED',
+      membership: { ...membership, active: false },
+    },
+    false,
+  ],
   ['own account', { action: 'account.read', principal: owner, accountId: 'user-a' }, true],
   ['other account', { action: 'account.update', principal: owner, accountId: 'user-b' }, false],
   [

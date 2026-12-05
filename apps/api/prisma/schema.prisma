@@ -367,6 +367,7 @@ model Meeting {
   title                 String
   description           String?
   status                MeetingStatus        @default(SCHEDULED)
+  version               Int                  @default(1)
   scheduledAt           DateTime?            @map("scheduled_at") @db.Timestamptz(6)
   startedAt             DateTime?            @map("started_at") @db.Timestamptz(6)
   endedAt               DateTime?            @map("ended_at") @db.Timestamptz(6)
@@ -381,6 +382,7 @@ model Meeting {
   @@unique([workspaceId, id], map: "meetings_workspace_id_id_uq")
   @@index([workspaceId, createdByMembershipId], map: "meetings_creator_membership_fk_idx")
   @@index([workspaceId, status, createdAt(sort: Desc)], map: "meetings_workspace_status_created_idx")
+  @@index([workspaceId, createdAt(sort: Desc), id(sort: Desc)], map: "meetings_workspace_page_idx")
   @@map("meetings")
 }
 

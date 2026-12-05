@@ -108,7 +108,7 @@ The technology stack may evolve as architecture decisions and feasibility testin
 
 Vaartiva follows a modular monorepo architecture designed to support independent application development and shared contracts.
 
-The platform separates user-facing applications, business APIs, real-time media, AI intelligence, and background processing into clear service boundaries. The Express API owns Better Auth, verified account access, profile settings, private avatars, a health endpoint, and sanitized business HTTP errors. Meeting authorization and additional domain operations remain future work.
+The platform separates user-facing applications, business APIs, real-time media, AI intelligence, and background processing into clear service boundaries. The Express API owns Better Auth, verified account access, profile settings, private avatars, meeting management, a health endpoint, and sanitized business HTTP errors. Meeting lifecycle and media integration remain future work.
 
 This approach supports maintainability, independent testing, and future scalability.
 
