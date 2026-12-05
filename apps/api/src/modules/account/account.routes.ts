@@ -217,7 +217,10 @@ export function createAccountRouter(dependencies: {
           tx.dataExportRequest.count({
             where: {
               userId: principal.userId,
-              status: { in: ['REQUESTED', 'PROCESSING', 'READY'] },
+              OR: [
+                { status: { in: ['REQUESTED', 'PROCESSING', 'READY'] } },
+                { status: 'FAILED', nextAttemptAt: { not: null } },
+              ],
             },
           }),
           tx.user.findUnique({

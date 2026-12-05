@@ -44,6 +44,12 @@ expired and terminally failed requests, deletes each stored key and verifies
 absence before recording cleanup. The processor must be run or scheduled by an
 operator; the API starts no background worker.
 
+A failed request with a scheduled retry still occupies the one-active-export
+slot. The processor retries it after backoff; a second request cannot displace
+it. If the final processing lease expires after a worker crash, the cleanup
+claim marks that request expired and verifies removal of every recorded object
+key before a replacement export can be requested.
+
 ## Implemented account closure
 
 Eligible closure requests atomically write a durable request, cancel exports,

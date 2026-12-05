@@ -17,6 +17,11 @@ IDs; holds remain effective until explicitly released, even when review is due.
 remain append-only for ordinary roles; only the approved maintenance function can
 delete eligible events. See [API database operations](../../apps/api/DATABASE.md).
 
+Session retention skips any session that still has a privacy challenge, even if
+the session itself has expired. The challenge must first pass its independently
+approved retention rule and any hold. This prevents the session foreign key's
+cascade from removing a held challenge.
+
 Authentication and confirmation records become logically unusable at expiration
 regardless of physical cleanup. Export artifact cleanup is handled by the export
 processor, not by the generic retention command. Account profiles, workspaces,

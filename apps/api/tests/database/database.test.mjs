@@ -189,6 +189,69 @@ test('Prisma migrations and PostgreSQL constraints in an isolated database', asy
       true,
     );
     await db.query('COMMIT');
+    const retryId = randomUUID();
+    const retryKey = `privacy-exports/${member.id}/${retryId}/${randomUUID()}.zip`;
+    await db.query(
+      "INSERT INTO data_export_requests(id,user_id,status,attempt_count,next_attempt_at,object_key,object_keys) VALUES ($1,$2,'FAILED',1,CURRENT_TIMESTAMP - interval '1 second',$3,$4)",
+      [retryId, member.id, retryKey, [retryKey]],
+    );
+    const conflictingId = randomUUID();
+    const conflictingKey = `privacy-exports/${member.id}/${conflictingId}/${randomUUID()}.zip`;
+    await rejectsCode(
+      db.query(
+        'INSERT INTO data_export_requests(id,user_id,object_key,object_keys) VALUES ($1,$2,$3,$4)',
+        [conflictingId, member.id, conflictingKey, [conflictingKey]],
+      ),
+      '23505',
+    );
+    await db.query('BEGIN');
+    await db.query('SET LOCAL ROLE vaartiva_privacy');
+    const retried = (await db.query('SELECT * FROM vaartiva_claim_export()')).rows[0];
+    assert.equal(retried.id, retryId);
+    assert.equal(retried.status, 'PROCESSING');
+    assert.equal(
+      (
+        await db.query("SELECT vaartiva_fail_export($1,$2,'EXPORT_PROCESSING_FAILED') AS failed", [
+          retryId,
+          retried.lease_token,
+        ])
+      ).rows[0].failed,
+      true,
+    );
+    await db.query('COMMIT');
+    const exhaustedUser = await prisma.user.create({
+      data: { email: 'exhausted@example.test', displayName: 'Exhausted' },
+    });
+    const exhaustedId = randomUUID();
+    const exhaustedKey = `privacy-exports/${exhaustedUser.id}/${exhaustedId}/${randomUUID()}.zip`;
+    await db.query(
+      "INSERT INTO data_export_requests(id,user_id,status,attempt_count,lease_token,lease_until,object_key,object_keys) VALUES ($1,$2,'PROCESSING',3,$3,CURRENT_TIMESTAMP - interval '1 second',$4,$5)",
+      [exhaustedId, exhaustedUser.id, randomUUID(), exhaustedKey, [exhaustedKey]],
+    );
+    await db.query('BEGIN');
+    await db.query('SET LOCAL ROLE vaartiva_privacy');
+    const exhaustedCleanup = (await db.query('SELECT * FROM vaartiva_claim_expired_export()'))
+      .rows[0];
+    assert.equal(exhaustedCleanup.id, exhaustedId);
+    assert.equal(exhaustedCleanup.status, 'EXPIRED');
+    assert.equal(exhaustedCleanup.failure_code, 'EXPORT_LEASE_EXHAUSTED');
+    assert.deepEqual(exhaustedCleanup.object_keys, [exhaustedKey]);
+    assert.equal(
+      (
+        await db.query('SELECT vaartiva_finish_export_cleanup($1,$2) AS finished', [
+          exhaustedId,
+          exhaustedCleanup.lease_token,
+        ])
+      ).rows[0].finished,
+      true,
+    );
+    await db.query('COMMIT');
+    const replacementId = randomUUID();
+    const replacementKey = `privacy-exports/${exhaustedUser.id}/${replacementId}/${randomUUID()}.zip`;
+    await db.query(
+      'INSERT INTO data_export_requests(id,user_id,object_key,object_keys) VALUES ($1,$2,$3,$4)',
+      [replacementId, exhaustedUser.id, replacementKey, [replacementKey]],
+    );
     const closingUser = await prisma.user.create({
       data: {
         email: 'closing@example.test',
@@ -222,6 +285,97 @@ test('Prisma migrations and PostgreSQL constraints in an isolated database', asy
     await db.query(
       "INSERT INTO workspace_members(workspace_id,user_id,role) VALUES ($1,$2,'OWNER')",
       [personalId, closingUser.id],
+    );
+    await db.query('COMMIT');
+    const retentionUser = await prisma.user.create({
+      data: { email: 'retention@example.test', displayName: 'Retention' },
+    });
+    const expiredSession = await prisma.session.create({
+      data: {
+        userId: retentionUser.id,
+        token: randomBytes(24).toString('hex'),
+        expiresAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000),
+      },
+    });
+    const heldChallengeId = randomUUID();
+    await db.query(
+      "INSERT INTO privacy_challenges(id,user_id,session_id,purpose,token_hash,expires_at) VALUES ($1,$2,$3,'EXPORT',$4,CURRENT_TIMESTAMP - interval '1 day')",
+      [heldChallengeId, retentionUser.id, expiredSession.id, 'f'.repeat(64)],
+    );
+    await db.query(
+      "UPDATE retention_policies SET status='APPROVED',approved_at=CURRENT_TIMESTAMP WHERE category IN ('AUTH_SESSION','PRIVACY_CHALLENGE')",
+    );
+    const challengeHold = (
+      await db.query(
+        "INSERT INTO retention_holds(category,resource_id,reason_code,approved_by,review_at,policy_version) VALUES ('PRIVACY_CHALLENGE',$1,'TEST_HOLD','disposable test',CURRENT_TIMESTAMP + interval '1 day','VRT-036-DRAFT-1') RETURNING id",
+        [heldChallengeId],
+      )
+    ).rows[0].id;
+    await db.query('BEGIN');
+    await db.query('SET LOCAL ROLE vaartiva_privacy');
+    assert.equal(
+      Number(
+        (
+          await db.query(
+            "SELECT vaartiva_retention_preview('AUTH_SESSION','VRT-036-DRAFT-1') AS eligible",
+          )
+        ).rows[0].eligible,
+      ),
+      0,
+    );
+    assert.equal(
+      (
+        await db.query(
+          "SELECT vaartiva_retention_execute('AUTH_SESSION','VRT-036-DRAFT-1',10) AS deleted",
+        )
+      ).rows[0].deleted,
+      0,
+    );
+    assert.equal(
+      (
+        await db.query(
+          "SELECT vaartiva_retention_execute('PRIVACY_CHALLENGE','VRT-036-DRAFT-1',10) AS deleted",
+        )
+      ).rows[0].deleted,
+      0,
+    );
+    await db.query('COMMIT');
+    assert.equal(
+      (
+        await db.query('SELECT count(*)::int AS count FROM privacy_challenges WHERE id=$1', [
+          heldChallengeId,
+        ])
+      ).rows[0].count,
+      1,
+    );
+    assert.equal(
+      (
+        await db.query('SELECT count(*)::int AS count FROM auth_sessions WHERE id=$1', [
+          expiredSession.id,
+        ])
+      ).rows[0].count,
+      1,
+    );
+    await db.query('UPDATE retention_holds SET released_at=CURRENT_TIMESTAMP WHERE id=$1', [
+      challengeHold,
+    ]);
+    await db.query('BEGIN');
+    await db.query('SET LOCAL ROLE vaartiva_privacy');
+    assert.equal(
+      (
+        await db.query(
+          "SELECT vaartiva_retention_execute('PRIVACY_CHALLENGE','VRT-036-DRAFT-1',10) AS deleted",
+        )
+      ).rows[0].deleted,
+      1,
+    );
+    assert.equal(
+      (
+        await db.query(
+          "SELECT vaartiva_retention_execute('AUTH_SESSION','VRT-036-DRAFT-1',10) AS deleted",
+        )
+      ).rows[0].deleted,
+      1,
     );
     await db.query('COMMIT');
     const deletionId = randomUUID();
@@ -438,7 +592,7 @@ test('Prisma migrations and PostgreSQL constraints in an isolated database', asy
     const history = await db.query(
       'SELECT count(*)::int AS count FROM _prisma_migrations WHERE finished_at IS NOT NULL',
     );
-    assert.equal(history.rows[0].count, 17);
+    assert.equal(history.rows[0].count, 18);
     const appliedMigration = await db.query(
       'SELECT checksum FROM _prisma_migrations WHERE migration_name=$1 AND finished_at IS NOT NULL',
       ['20261201000000_init_core_schema'],
@@ -660,6 +814,47 @@ test('Prisma migrations and PostgreSQL constraints in an isolated database', asy
     const after = (await db.query('SELECT updated_at FROM users WHERE id=$1', [owner.id])).rows[0]
       .updated_at;
     assert.ok(after > before);
+    // Recreate the predecessor index to exercise the forward migration's
+    // reconciliation of failures accepted beside a newer request.
+    await db.query('DROP INDEX data_export_requests_one_active_user_uq');
+    await db.query(`CREATE UNIQUE INDEX data_export_requests_one_active_user_uq
+      ON data_export_requests(user_id) WHERE status IN ('REQUESTED','PROCESSING','READY')`);
+    const legacyExportUser = await prisma.user.create({
+      data: { email: 'legacy-export@example.test', displayName: 'Legacy Export' },
+    });
+    const olderId = randomUUID();
+    const newerId = randomUUID();
+    const olderKey = `privacy-exports/${legacyExportUser.id}/${olderId}/${randomUUID()}.zip`;
+    const newerKey = `privacy-exports/${legacyExportUser.id}/${newerId}/${randomUUID()}.zip`;
+    await db.query(
+      "INSERT INTO data_export_requests(id,user_id,status,attempt_count,next_attempt_at,object_key,object_keys,requested_at) VALUES ($1,$2,'FAILED',1,CURRENT_TIMESTAMP + interval '1 minute',$3,$4,CURRENT_TIMESTAMP - interval '1 minute')",
+      [olderId, legacyExportUser.id, olderKey, [olderKey]],
+    );
+    await db.query(
+      'INSERT INTO data_export_requests(id,user_id,object_key,object_keys) VALUES ($1,$2,$3,$4)',
+      [newerId, legacyExportUser.id, newerKey, [newerKey]],
+    );
+    await db.query(
+      readFileSync(
+        join(
+          packageDirectory,
+          'prisma/migrations/20261217000000_export_retry_and_retention_dependencies/migration.sql',
+        ),
+        'utf8',
+      ),
+    );
+    assert.deepEqual(
+      (
+        await db.query(
+          'SELECT id,status,next_attempt_at,cleanup_verified_at FROM data_export_requests WHERE user_id=$1 ORDER BY requested_at,id',
+          [legacyExportUser.id],
+        )
+      ).rows.map((row) => [row.id, row.status, row.next_attempt_at, row.cleanup_verified_at]),
+      [
+        [olderId, 'CANCELLED', null, null],
+        [newerId, 'REQUESTED', null, null],
+      ],
+    );
   } finally {
     if (prisma) await prisma.$disconnect();
     if (db) await db.end();
@@ -756,7 +951,7 @@ test('API-owned migration path recognizes history applied from the former packag
       const history = await db.query(
         'SELECT migration_name, checksum FROM _prisma_migrations ORDER BY migration_name',
       );
-      assert.equal(history.rowCount, 17);
+      assert.equal(history.rowCount, 18);
       assert.equal(history.rows[0].migration_name, migrationName);
       assert.equal(
         history.rows[0].checksum,

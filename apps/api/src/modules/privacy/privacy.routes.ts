@@ -147,7 +147,13 @@ export function registerPrivacyRoutes(
       { kind: 'registered', principal },
       async (tx) => {
         const existing = await tx.dataExportRequest.findFirst({
-          where: { userId: principal.userId, status: { in: ['REQUESTED', 'PROCESSING', 'READY'] } },
+          where: {
+            userId: principal.userId,
+            OR: [
+              { status: { in: ['REQUESTED', 'PROCESSING', 'READY'] } },
+              { status: 'FAILED', nextAttemptAt: { not: null } },
+            ],
+          },
           select: { id: true },
         });
         if (existing)

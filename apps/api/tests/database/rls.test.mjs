@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
@@ -838,6 +838,51 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
       (await ownerDb.user.findUniqueOrThrow({ where: { id: closing.principal.userId } }))
         .lifecycleState,
       'DELETION_PENDING',
+    );
+    const retrying = await account('retrying@example.test');
+    const retryId = randomUUID();
+    const retryKey = `privacy-exports/${retrying.principal.userId}/${retryId}/${randomUUID()}.zip`;
+    await ownerDb.dataExportRequest.create({
+      data: {
+        id: retryId,
+        userId: retrying.principal.userId,
+        status: 'FAILED',
+        attemptCount: 1,
+        nextAttemptAt: new Date(Date.now() + 60_000),
+        objectKey: retryKey,
+        objectKeys: [retryKey],
+      },
+    });
+    assert.equal(
+      (
+        await retrying.browser
+          .post('/me/privacy/verification')
+          .set('Origin', config.publicOrigin)
+          .send({ purpose: 'EXPORT' })
+      ).status,
+      202,
+    );
+    assert.equal(
+      (
+        await retrying.browser
+          .post('/me/privacy/verification/confirm')
+          .set('Origin', config.publicOrigin)
+          .send({ purpose: 'EXPORT', code: privacyCodes.get('retrying@example.test:EXPORT') })
+      ).status,
+      200,
+    );
+    assert.equal(
+      (
+        await retrying.browser
+          .post('/me/privacy/exports')
+          .set('Origin', config.publicOrigin)
+          .send({})
+      ).status,
+      409,
+    );
+    assert.equal(
+      (await retrying.browser.get('/me/privacy/deletion/impact')).body.impact.activeExports,
+      1,
     );
   } finally {
     if (raw) await raw.end();
