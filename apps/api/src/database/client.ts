@@ -63,20 +63,23 @@ export async function assertRestrictedRuntime(database: PrismaClient): Promise<v
             OR EXISTS (SELECT 1 FROM pg_class owned JOIN pg_namespace ns ON ns.oid = owned.relnamespace
               WHERE ns.nspname = 'public' AND owned.relname IN (
                 'workspaces','workspace_members','workspace_invitations','meetings',
-                'meeting_participants','guest_invitations','guest_identities','guest_sessions','access_audits')
+                'meeting_participants','guest_invitations','guest_identities','guest_sessions','access_audits','security_events','data_export_requests','privacy_challenges','account_deletion_requests','retention_policies','retention_holds','retention_runs')
                 AND owned.relowner = privileged.oid))) AS owner_access,
       EXISTS (SELECT 1 FROM unnest(ARRAY[
         'public.workspaces'::regclass,'public.workspace_members'::regclass,
         'public.workspace_invitations'::regclass,'public.meetings'::regclass,
         'public.meeting_participants'::regclass,'public.guest_invitations'::regclass,
         'public.guest_identities'::regclass,'public.guest_sessions'::regclass,
-        'public.access_audits'::regclass]) AS protected(table_id)
+        'public.access_audits'::regclass,'public.security_events'::regclass,
+        'public.data_export_requests'::regclass,'public.privacy_challenges'::regclass,
+        'public.account_deletion_requests'::regclass,'public.retention_policies'::regclass,
+        'public.retention_holds'::regclass,'public.retention_runs'::regclass]) AS protected(table_id)
         WHERE has_table_privilege(current_user, protected.table_id, 'TRUNCATE')) AS truncate,
       has_table_privilege(current_user, 'public.workspaces', 'SELECT') AS business_read,
       (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
         WHERE n.nspname = 'public' AND c.relname IN (
           'workspaces','workspace_members','workspace_invitations','meetings',
-          'meeting_participants','guest_invitations','guest_identities','guest_sessions','access_audits'
+          'meeting_participants','guest_invitations','guest_identities','guest_sessions','access_audits','security_events','data_export_requests','privacy_challenges','account_deletion_requests','retention_policies','retention_holds','retention_runs'
         ) AND c.relrowsecurity) AS protected_count
     FROM pg_roles r WHERE r.rolname = current_user
   `;
@@ -90,7 +93,7 @@ export async function assertRestrictedRuntime(database: PrismaClient): Promise<v
     role.owner_access ||
     role.truncate ||
     !role.business_read ||
-    role.protected_count !== 9n
+    role.protected_count !== 16n
   ) {
     throw new Error(
       'DATABASE_URL must use the restricted business runtime role with reviewed RLS policies.',
@@ -107,6 +110,8 @@ export async function assertRestrictedAuth(database: PrismaClient): Promise<void
       schema_create: boolean;
       business_read: boolean;
       owner_access: boolean;
+      auth_event_insert: boolean;
+      auth_event_read: boolean;
     }[]
   >`
     SELECT pg_has_role(current_user, 'vaartiva_auth', 'member') AS auth_role,
@@ -120,18 +125,23 @@ export async function assertRestrictedAuth(database: PrismaClient): Promise<void
             OR EXISTS (SELECT 1 FROM pg_class owned JOIN pg_namespace ns ON ns.oid = owned.relnamespace
               WHERE ns.nspname = 'public' AND owned.relname IN (
                 'workspaces','workspace_members','workspace_invitations','meetings',
-                'meeting_participants','guest_invitations','guest_identities','guest_sessions','access_audits')
+                'meeting_participants','guest_invitations','guest_identities','guest_sessions','access_audits','security_events','data_export_requests','privacy_challenges','account_deletion_requests','retention_policies','retention_holds','retention_runs')
                 AND owned.relowner = privileged.oid))) AS owner_access,
       EXISTS (SELECT 1 FROM unnest(ARRAY[
         'public.workspaces'::regclass,'public.workspace_members'::regclass,
         'public.workspace_invitations'::regclass,'public.meetings'::regclass,
         'public.meeting_participants'::regclass,'public.guest_invitations'::regclass,
         'public.guest_identities'::regclass,'public.guest_sessions'::regclass,
-        'public.access_audits'::regclass]) AS protected(table_id)
+        'public.access_audits'::regclass,'public.data_export_requests'::regclass,
+        'public.privacy_challenges'::regclass,'public.account_deletion_requests'::regclass,
+        'public.retention_policies'::regclass,'public.retention_holds'::regclass,
+        'public.retention_runs'::regclass]) AS protected(table_id)
         WHERE has_table_privilege(current_user, protected.table_id, 'SELECT')
           OR has_table_privilege(current_user, protected.table_id, 'INSERT')
           OR has_table_privilege(current_user, protected.table_id, 'UPDATE')
-          OR has_table_privilege(current_user, protected.table_id, 'DELETE')) AS business_read
+          OR has_table_privilege(current_user, protected.table_id, 'DELETE')) AS business_read,
+      has_table_privilege(current_user, 'public.security_events', 'INSERT') AS auth_event_insert,
+      has_table_privilege(current_user, 'public.security_events', 'SELECT') AS auth_event_read
     FROM pg_roles r WHERE r.rolname = current_user
   `;
   const role = rows[0];
@@ -142,6 +152,8 @@ export async function assertRestrictedAuth(database: PrismaClient): Promise<void
     role.elevated ||
     role.schema_create ||
     role.business_read ||
+    !role.auth_event_insert ||
+    role.auth_event_read ||
     role.owner_access
   ) {
     throw new Error('AUTH_DATABASE_URL must use the restricted authentication role.');

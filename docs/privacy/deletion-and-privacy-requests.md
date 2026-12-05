@@ -1,6 +1,89 @@
 # Data Deletion, Export, and Privacy Requests
 
-**Status:** Proposed service contract; user-facing legal deadlines require jurisdiction review.
+**Status:** Current-account export and closure implemented for the current data model; production privacy policy and operations still require approval. User-facing legal deadlines require jurisdiction review.
+
+`GET /me/privacy/deletion/impact` shows the current verified account's workspace
+impact. Active organization OWNER memberships block closure. The acceptance
+transaction rechecks ownership under locks. `POST /me/privacy/deletion` requires
+an email confirmation bound to the account, session and DELETE purpose plus the
+typed phrase. Acceptance disables the account and revokes sessions immediately;
+the restricted processor later removes account credentials, minimizes the retained
+user row, closes the personal workspace, removes non-owner organization
+memberships, and deletes and verifies private avatar and export objects. A
+receipt permits minimal status checks after access ends. Completion is reported
+only after the processor verifies its current online-store scope.
+
+## Implemented account export
+
+Verified registered accounts request a code at `POST /me/privacy/verification`,
+confirm it at `/me/privacy/verification/confirm`, then call
+`POST /me/privacy/exports`. Download requires a new EXPORT confirmation and a
+same-origin API request with the download header. Codes are random, stored only
+as hashes, expire after ten minutes, are bound to one session and purpose, and
+can authorize one action within five minutes. Email/password and Google accounts
+use the same verified-email step. Challenge issuance is limited per account and
+purpose across sessions. A session refresh alone is not proof.
+
+The API stores one active export request per account. An explicitly invoked
+`privacy:exports:process` command claims requests with leases, rechecks active
+account state, writes a bounded ZIP to the private bucket, verifies upload size,
+and publishes metadata. The ZIP contains account and preference fields, provider
+types without tokens, own memberships, personal-workspace meeting metadata,
+accepted invitation metadata, own privacy request status, selected own security
+activity, and the avatar when present. Organization-wide directories, mutable
+organization meeting content, passwords, OAuth tokens, sessions, invitation
+secrets, and future media/AI resources are omitted. The manifest lists categories
+and checksums. Snapshot fields are selected explicitly. Organization names are
+omitted from export because access can change after generation.
+
+The authenticated download endpoint checks owner, READY state, account lifecycle,
+expiration, code consumption, object size and SHA-256. Archives have no public
+URL. Development availability defaults to 24 hours after generation; production
+requires an explicit reviewed setting. `privacy:exports:process` also claims
+expired and terminally failed requests, deletes each stored key and verifies
+absence before recording cleanup. The processor must be run or scheduled by an
+operator; the API starts no background worker.
+
+A failed request with a scheduled retry still occupies the one-active-export
+slot. The processor retries it after backoff; a second request cannot displace
+it. If the final processing lease expires after a worker crash, the cleanup
+claim marks that request expired and verifies removal of every recorded object
+key before a replacement export can be requested.
+
+## Implemented account closure
+
+Eligible closure requests atomically write a durable request, cancel exports,
+close the personal workspace, set `DELETION_PENDING`, revoke sessions, and append
+security evidence. The retained personal OWNER membership is structural only:
+ordinary RLS authority excludes closed workspaces and disabled accounts. Active
+organization OWNER memberships block acceptance. No ownership transfer is
+automatic. The `privacy:deletions:process` command uses the privacy role's narrow
+functions, retries partial cleanup with backoff, and verifies private object
+absence before setting `DELETED`. It keeps historical memberships, meeting
+relationships, and audit IDs intact. Non-owner organization memberships are
+marked removed. Pending invitations issued by the account are revoked; redeemed
+guest identities and other participants' data remain.
+
+Closing a personal workspace also invalidates its outstanding guest invitation
+tokens and existing guest sessions at the RLS authority boundary. Receipt status
+lookups require a same-origin request and are limited per connecting address.
+
+The account email becomes a non-deliverable unique tombstone address, display name
+is minimized, OAuth/password credential rows and sessions are removed, and
+preferences reset. Password-reset verification rows are removed only when their
+stored value matches the deleted user ID and the known Better Auth reset prefix.
+Other Better Auth verification and rate-limit records are not broadly deleted
+because their identifier/key formats can involve other accounts or IPs. They
+are covered only by separately approved retention rules.
+The receipt is a 256-bit opaque value stored by digest; its status endpoint returns
+only IN_PROGRESS, PARTIAL or COMPLETED until the configured expiry. Preserve the
+receipt outside the browser if later status checks are needed.
+
+Production acceptance is disabled until explicit approved deletion and receipt
+policy versions, a receipt lifetime, and the execution flag are configured.
+An approved shared-resource and ownership-resolution process is still needed for
+organization owners. Backup erasure, provider-side token revocation and already
+downloaded copies are not claimed by the online cleanup result.
 
 ## 1. Supported request types
 

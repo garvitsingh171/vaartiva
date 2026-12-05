@@ -278,6 +278,7 @@ test('every implemented policy action has an explicit registered or guest bounda
         'account.avatar.read',
         'account.avatar.update',
         'account.avatar.remove',
+        'account.deletion.assess',
       ] as const
     ).map((action) => ({ action, principal: owner, accountId: owner.userId })),
     ...(['workspace.initialize', 'workspace.create', 'workspace.list'] as const).map((action) => ({

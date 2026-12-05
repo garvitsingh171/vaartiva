@@ -45,23 +45,26 @@ docker compose --env-file infra/.env -f infra/compose.yaml exec postgres \
   psql -U vaartiva_local -d vaartiva
 ```
 
-At the interactive `psql` prompt, create the two local logins and set their passwords without
+At the interactive `psql` prompt, create the three local logins and set their passwords without
 putting credentials in shell history or committed SQL:
 
 ```sql
 CREATE ROLE vaartiva_app_local LOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
 CREATE ROLE vaartiva_auth_local LOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+CREATE ROLE vaartiva_privacy_local LOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
 GRANT vaartiva_app TO vaartiva_app_local;
 GRANT vaartiva_auth TO vaartiva_auth_local;
+GRANT vaartiva_privacy TO vaartiva_privacy_local;
 \password vaartiva_app_local
 \password vaartiva_auth_local
+\password vaartiva_privacy_local
 \q
 ```
 
-Use the same app and auth passwords in the ignored `infra/.env` URLs. Existing local logins need
+Use the same app, auth and privacy passwords in the ignored `infra/.env` URLs. Existing local logins need
 only the missing group grants; do not recreate them. Apply reviewed migrations with
 `MIGRATION_DATABASE_URL`, then start the API with the two restricted URLs. API startup verifies
-role membership, privilege limits, and RLS on all nine protected tables. `bun run db:test` uses
+role membership, privilege limits, and RLS on all current protected tables. `bun run db:test` uses
 `TEST_DATABASE_URL` to provision the non-login groups on a disposable local `_test` server and
 creates separate temporary login roles; it does not use these main-database logins.
 

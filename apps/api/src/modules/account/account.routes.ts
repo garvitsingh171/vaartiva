@@ -20,6 +20,9 @@ import {
 import type { AuthPrincipal } from '../../auth/require-auth.js';
 import { AppError } from '../../middleware/app-error.js';
 import { authorize } from '../../authorization/policy.js';
+import { recordSecurityEvent } from '../access/security-event.js';
+import { registerPrivacyRoutes } from '../privacy/privacy.routes.js';
+import type { createPrivacyConfirmationSender } from '../privacy/confirmation.email.js';
 
 const maxUploadBytes = 5 * 1024 * 1024;
 const maxAvatarBytes = 1024 * 1024;
@@ -115,6 +118,7 @@ export function createAccountRouter(dependencies: {
   database: PrismaClient;
   publicOrigin: string;
   storage: () => { client: S3Client; bucket: string };
+  sendPrivacyConfirmation: ReturnType<typeof createPrivacyConfirmationSender>;
 }) {
   const router = Router();
   const upload = multer({
@@ -126,8 +130,9 @@ export function createAccountRouter(dependencies: {
     response.set('Cache-Control', 'private, no-store');
     next();
   });
-  router.use(requireAuth(dependencies.auth));
+  router.use(requireAuth(dependencies.auth, dependencies.database));
   router.use(requireSameOrigin(dependencies.publicOrigin));
+  registerPrivacyRoutes(router, dependencies);
 
   async function currentProfile(principal: AuthPrincipal) {
     const id = principal.userId;
@@ -161,7 +166,14 @@ export function createAccountRouter(dependencies: {
     const user = await withAuthorizationContext(
       dependencies.database,
       { kind: 'registered', principal: request.principal! },
-      (tx) => updateAccountDisplayName(tx, userId(request), displayName),
+      async (tx) => {
+        const updated = await updateAccountDisplayName(tx, userId(request), displayName);
+        await recordSecurityEvent(tx, {
+          eventType: 'account.profile.updated',
+          actorUserId: userId(request),
+        });
+        return updated;
+      },
     );
     response.json(profileResponse(user));
   });
@@ -179,6 +191,78 @@ export function createAccountRouter(dependencies: {
     );
     if (!settings) throw new AppError(404, 'NOT_FOUND', 'Account not found.');
     response.json(settings);
+  });
+
+  router.get('/privacy/deletion/impact', async (request, response) => {
+    const principal = request.principal!;
+    authorize({
+      action: 'account.deletion.assess',
+      principal,
+      accountId: principal.userId,
+    });
+    const impact = await withAuthorizationContext(
+      dependencies.database,
+      { kind: 'registered', principal },
+      async (tx) => {
+        const memberships = await tx.workspaceMember.findMany({
+          where: { userId: principal.userId, removedAt: null },
+          select: {
+            id: true,
+            role: true,
+            workspace: { select: { id: true, name: true, type: true } },
+          },
+          orderBy: { createdAt: 'asc' },
+        });
+        const [activeExports, avatar] = await Promise.all([
+          tx.dataExportRequest.count({
+            where: {
+              userId: principal.userId,
+              OR: [
+                { status: { in: ['REQUESTED', 'PROCESSING', 'READY'] } },
+                { status: 'FAILED', nextAttemptAt: { not: null } },
+              ],
+            },
+          }),
+          tx.user.findUnique({
+            where: { id: principal.userId },
+            select: { avatarObjectKey: true },
+          }),
+        ]);
+        return { memberships, activeExports, avatarExists: !!avatar?.avatarObjectKey };
+      },
+    );
+    const memberships = impact.memberships;
+    const blockers = memberships
+      .filter(
+        (membership) => membership.workspace.type === 'ORGANIZATION' && membership.role === 'OWNER',
+      )
+      .map((membership) => ({
+        code: 'ORGANIZATION_OWNERSHIP',
+        workspaceId: membership.workspace.id,
+        workspaceName: membership.workspace.name,
+      }));
+    response.json({
+      personalWorkspaces: memberships
+        .filter((membership) => membership.workspace.type === 'PERSONAL')
+        .map((membership) => ({ id: membership.workspace.id, name: membership.workspace.name })),
+      activeOrganizationMemberships: memberships
+        .filter((membership) => membership.workspace.type === 'ORGANIZATION')
+        .map((membership) => ({
+          workspaceId: membership.workspace.id,
+          workspaceName: membership.workspace.name,
+          role: membership.role,
+        })),
+      blockers,
+      canProceed: blockers.length === 0,
+      impact: {
+        personalWorkspace: memberships.some(
+          (membership) => membership.workspace.type === 'PERSONAL',
+        ),
+        activeMemberships: memberships.length,
+        activeExports: impact.activeExports,
+        avatarExists: impact.avatarExists,
+      },
+    });
   });
 
   router.patch('/settings', async (request, response) => {
@@ -200,11 +284,17 @@ export function createAccountRouter(dependencies: {
     const settings = await withAuthorizationContext(
       dependencies.database,
       { kind: 'registered', principal: request.principal! },
-      (tx) =>
-        updateAccountSettings(tx, userId(request), {
+      async (tx) => {
+        const updated = await updateAccountSettings(tx, userId(request), {
           ...(theme === undefined ? {} : { theme: theme as 'LIGHT' | 'DARK' | 'SYSTEM' }),
           ...(timezone === undefined ? {} : { timezone }),
-        }),
+        });
+        await recordSecurityEvent(tx, {
+          eventType: 'account.preferences.updated',
+          actorUserId: userId(request),
+        });
+        return updated;
+      },
     );
     response.json(settings);
   });
@@ -304,7 +394,13 @@ export function createAccountRouter(dependencies: {
       const updated = await withAuthorizationContext(
         dependencies.database,
         { kind: 'registered', principal: request.principal! },
-        (tx) => replaceAccountAvatar(tx, id, previous.avatarObjectKey, key),
+        async (tx) => {
+          const changed = await replaceAccountAvatar(tx, id, previous.avatarObjectKey, key);
+          if (changed.count === 1) {
+            await recordSecurityEvent(tx, { eventType: 'account.avatar.updated', actorUserId: id });
+          }
+          return changed;
+        },
       );
       if (updated.count !== 1) {
         await cleanupOrphan(client, bucket, key);
@@ -333,7 +429,13 @@ export function createAccountRouter(dependencies: {
     const updated = await withAuthorizationContext(
       dependencies.database,
       { kind: 'registered', principal: request.principal! },
-      (tx) => replaceAccountAvatar(tx, id, current.avatarObjectKey, null),
+      async (tx) => {
+        const changed = await replaceAccountAvatar(tx, id, current.avatarObjectKey, null);
+        if (changed.count === 1) {
+          await recordSecurityEvent(tx, { eventType: 'account.avatar.removed', actorUserId: id });
+        }
+        return changed;
+      },
     );
     if (updated.count !== 1)
       throw new AppError(409, 'CONFLICT', 'Avatar changed. Refresh and try again.');

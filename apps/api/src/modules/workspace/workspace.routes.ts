@@ -66,7 +66,7 @@ export function createWorkspaceRouters(dependencies: {
       response.set('Cache-Control', 'private, no-store');
       next();
     });
-    router.use(requireAuth(dependencies.auth));
+    router.use(requireAuth(dependencies.auth, dependencies.database));
     router.use(requireSameOrigin(dependencies.publicOrigin));
   }
 

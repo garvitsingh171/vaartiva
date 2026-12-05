@@ -88,7 +88,7 @@ export function createMembershipRouters(dependencies: {
     });
     router.use(requireSameOrigin(dependencies.publicOrigin));
   }
-  workspace.use(requireAuth(dependencies.auth));
+  workspace.use(requireAuth(dependencies.auth, dependencies.database));
 
   workspace.get('/:workspaceId/members', async (request, response) => {
     const pagination = page(request.query);
@@ -193,12 +193,25 @@ export function createMembershipRouters(dependencies: {
     const body = input(request.body, ['token']);
     response.json(await inspectWorkspaceInvitation(dependencies.database, token(body.token)));
   });
-  invitation.post('/accept', requireAuth(dependencies.auth), async (request, response) => {
-    await enforceRateLimit(dependencies.database, `workspace-accept:${actor(request)}`, 60_000, 15);
-    const body = input(request.body, ['token']);
-    response.json(
-      await acceptWorkspaceInvitation(dependencies.database, request.principal!, token(body.token)),
-    );
-  });
+  invitation.post(
+    '/accept',
+    requireAuth(dependencies.auth, dependencies.database),
+    async (request, response) => {
+      await enforceRateLimit(
+        dependencies.database,
+        `workspace-accept:${actor(request)}`,
+        60_000,
+        15,
+      );
+      const body = input(request.body, ['token']);
+      response.json(
+        await acceptWorkspaceInvitation(
+          dependencies.database,
+          request.principal!,
+          token(body.token),
+        ),
+      );
+    },
+  );
   return { workspace, invitation };
 }

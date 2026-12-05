@@ -6,7 +6,7 @@
 
 PostgreSQL 17 stores durable identity, workspace, and meeting metadata and enforces keys, roles, lifecycle checks, and scoped relationships. Prisma Client is the Express API's typed access layer. `@prisma/adapter-pg` connects it through `pg` to PostgreSQL. Prisma Migrate applies reviewed SQL and tracks history in `_prisma_migrations`. The FastAPI worker gets approved task context through the API, not a broad database login. Next.js browser code never imports the database package. Redis, when introduced, will hold cache and coordination state rather than authoritative business records.
 
-The API authenticates callers, checks current membership and meeting permissions through explicit policies, and filters business queries by workspace. A foreign key establishes referential integrity, not authorization. VRT-032 adds transaction-local principal context and PostgreSQL RLS on the nine implemented business tables. Better Auth and business traffic use separate restricted login roles; the migration owner is reserved for DDL. See [authorization and RLS](./authorization-and-rls.md) for the route and table inventory.
+The API authenticates callers, checks current membership and meeting permissions through explicit policies, and filters business queries by workspace. A foreign key establishes referential integrity, not authorization. VRT-032 adds transaction-local principal context and PostgreSQL RLS on the nine implemented business tables; VRT-036 adds security-event RLS. Better Auth and business traffic use separate restricted login roles; the migration owner is reserved for DDL. See [authorization and RLS](./authorization-and-rls.md) for the route and table inventory.
 
 ## Schema
 

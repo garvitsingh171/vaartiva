@@ -3,6 +3,33 @@
 **Status:** Draft retention proposals for controlled beta; not configured or legally approved.  
 **Related:** [VRT-006 lifecycle policy](../policies/retention-and-deletion.md), [deletion workflow](./deletion-and-privacy-requests.md).
 
+## Implemented retention controls
+
+VRT-036 stores versioned `retention_policies` for expired authentication sessions,
+verification records, privacy confirmation challenges, and security events. All
+installed entries are DRAFT. No proposed schedule below is automatically
+approved. An administrator must record a reviewed APPROVED policy version before
+destructive execution. The restricted privacy role can preview an eligible count
+and run only fixed, bounded database cleanup functions. An execution also needs a
+matching operator environment setting. `retention_holds` can exclude exact record
+IDs; holds remain effective until explicitly released, even when review is due.
+`retention_runs` stores policy version, category, count and time. Security events
+remain append-only for ordinary roles; only the approved maintenance function can
+delete eligible events. See [API database operations](../../apps/api/DATABASE.md).
+
+Session retention skips any session that still has a privacy challenge, even if
+the session itself has expired. The challenge must first pass its independently
+approved retention rule and any hold. This prevents the session foreign key's
+cascade from removing a held challenge.
+
+Authentication and confirmation records become logically unusable at expiration
+regardless of physical cleanup. Export artifact cleanup is handled by the export
+processor, not by the generic retention command. Account profiles, workspaces,
+membership history, meetings, guest data, invitations, and deletion receipts have
+no approved blanket purge policy. Their required relationships and policy scope
+remain under review. A backup restore must reapply deletion tombstones and
+revocations before serving restored data; this has not been automated.
+
 ## 1. Principles
 
 - Collect the minimum necessary data, bind every artifact to its owner/tenant/meeting, purpose and source provenance, and define the deletion trigger at creation.

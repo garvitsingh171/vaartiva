@@ -1,7 +1,10 @@
+import json
+import logging
 import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated
+from uuid import uuid4
 
 import jwt
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
@@ -10,6 +13,16 @@ from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 service_bearer = HTTPBearer(auto_error=False, scheme_name="ServiceBearer")
+logger = logging.getLogger("vaartiva.security")
+
+
+def log_denial(event: str, actor_service_id: str | None = None) -> None:
+    # The event is deliberately limited to constants and a verified service ID.
+    # Never include the token, unverified JWT claims, headers, or request body.
+    record: dict[str, str] = {"event": event, "requestId": str(uuid4())}
+    if actor_service_id is not None:
+        record["actorServiceId"] = actor_service_id
+    logger.warning(json.dumps(record, separators=(",", ":")))
 
 
 @dataclass(frozen=True)
@@ -45,6 +58,7 @@ def authenticate(
         headers={"WWW-Authenticate": "Bearer"},
     )
     if not credentials or len(credentials.credentials) > 8192:
+        log_denial("service.authentication.failed")
         raise unauthorized
     token = credentials.credentials
     try:
@@ -95,7 +109,9 @@ def authenticate(
         ):
             raise ValueError("invalid scope")
     except (jwt.PyJWTError, KeyError, ValueError, TypeError):
+        log_denial("service.authentication.failed")
         raise unauthorized from None
     if "internal:connectivity" not in scope:
+        log_denial("service.authorization.denied", "vaartiva-api")
         raise HTTPException(status_code=403, detail="Insufficient service capability")
     return ServicePrincipal("vaartiva-api", claims["jti"], tuple(scope))

@@ -82,12 +82,17 @@ model User {
   avatarObjectKey     String?               @map("avatar_object_key")
   theme               ThemePreference       @default(SYSTEM)
   timezone            String                @default("UTC")
+  lifecycleState      String                @default("ACTIVE") @map("lifecycle_state")
+  deletionRequestedAt DateTime?             @map("deletion_requested_at") @db.Timestamptz(6)
   createdAt           DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt           DateTime              @default(now()) @map("updated_at") @db.Timestamptz(6)
   memberships         WorkspaceMember[]
   sessions            Session[]
   accounts            Account[]
   acceptedInvitations WorkspaceInvitation[] @relation("InvitationRecipient")
+  exportRequests      DataExportRequest[]
+  privacyChallenges   PrivacyChallenge[]
+  deletionRequest     AccountDeletionRequest?
 
   @@map("users")
 }
@@ -102,6 +107,7 @@ model Session {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade, map: "auth_sessions_user_fk")
+  privacyChallenges PrivacyChallenge[]
 
   @@index([userId], map: "auth_sessions_user_id_idx")
   @@map("auth_sessions")
@@ -159,6 +165,7 @@ model Workspace {
   meetings         Meeting[]
   invitations      WorkspaceInvitation[]
   accessAudits     AccessAudit[]
+  closedAt         DateTime?             @map("closed_at") @db.Timestamptz(6)
   guestInvitations GuestInvitation[]
   guestIdentities  GuestIdentity[]
 
@@ -231,6 +238,126 @@ model AccessAudit {
 
   @@index([workspaceId, occurredAt(sort: Desc)], map: "access_audits_workspace_time_idx")
   @@map("access_audits")
+}
+
+model SecurityEvent {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  eventType   String   @map("event_type")
+  actorType   String   @map("actor_type")
+  actorUserId String?  @map("actor_user_id") @db.Uuid
+  targetType  String?  @map("target_type")
+  targetId    String?  @map("target_id") @db.Uuid
+  outcome     String
+  reasonCode  String?  @map("reason_code")
+  requestId   String   @map("request_id") @db.Uuid
+  occurredAt  DateTime @default(now()) @map("occurred_at") @db.Timestamptz(6)
+
+  @@index([actorUserId, occurredAt(sort: Desc)], map: "security_events_actor_time_idx")
+  @@index([eventType, occurredAt(sort: Desc)], map: "security_events_type_time_idx")
+  @@map("security_events")
+}
+
+model DataExportRequest {
+  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId            String    @map("user_id") @db.Uuid
+  status            String    @default("REQUESTED")
+  requestedAt       DateTime  @default(now()) @map("requested_at") @db.Timestamptz(6)
+  startedAt         DateTime? @map("started_at") @db.Timestamptz(6)
+  completedAt       DateTime? @map("completed_at") @db.Timestamptz(6)
+  expiresAt         DateTime? @map("expires_at") @db.Timestamptz(6)
+  objectKey         String    @map("object_key")
+  objectKeys        String[]  @map("object_keys")
+  artifactSize      Int?      @map("artifact_size")
+  checksum          String?
+  attemptCount      Int       @default(0) @map("attempt_count")
+  leaseToken        String?   @map("lease_token") @db.Uuid
+  leaseUntil        DateTime? @map("lease_until") @db.Timestamptz(6)
+  nextAttemptAt     DateTime? @map("next_attempt_at") @db.Timestamptz(6)
+  cleanupVerifiedAt DateTime? @map("cleanup_verified_at") @db.Timestamptz(6)
+  failureCode       String?   @map("failure_code")
+  updatedAt         DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+  user              User      @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "data_export_requests_user_fk")
+
+  @@index([userId, requestedAt(sort: Desc)], map: "data_export_requests_user_time_idx")
+  @@index([status, leaseUntil], map: "data_export_requests_claim_idx")
+  @@map("data_export_requests")
+}
+
+model PrivacyChallenge {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  sessionId  String    @map("session_id") @db.Uuid
+  purpose    String
+  tokenHash  String    @map("token_hash")
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  expiresAt  DateTime  @default(dbgenerated("(CURRENT_TIMESTAMP + '00:10:00'::interval)")) @map("expires_at") @db.Timestamptz(6)
+  verifiedAt DateTime? @map("verified_at") @db.Timestamptz(6)
+  consumedAt DateTime? @map("consumed_at") @db.Timestamptz(6)
+  user       User      @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  session    Session   @relation(fields: [sessionId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([sessionId, purpose, createdAt(sort: Desc)], map: "privacy_challenges_session_idx")
+  @@index([userId, purpose, createdAt(sort: Desc)], map: "privacy_challenges_user_rate_idx")
+  @@index([expiresAt], map: "privacy_challenges_expiry_idx")
+  @@map("privacy_challenges")
+}
+
+model AccountDeletionRequest {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId           String    @unique @map("user_id") @db.Uuid
+  status           String    @default("IN_PROGRESS")
+  requestedAt      DateTime  @default(now()) @map("requested_at") @db.Timestamptz(6)
+  accessRevokedAt  DateTime  @default(now()) @map("access_revoked_at") @db.Timestamptz(6)
+  completedAt      DateTime? @map("completed_at") @db.Timestamptz(6)
+  avatarObjectKey  String?   @map("avatar_object_key")
+  attemptCount     Int       @default(0) @map("attempt_count")
+  nextAttemptAt    DateTime  @default(now()) @map("next_attempt_at") @db.Timestamptz(6)
+  leaseToken       String?   @map("lease_token") @db.Uuid
+  leaseUntil       DateTime? @map("lease_until") @db.Timestamptz(6)
+  failureCode      String?   @map("failure_code")
+  receiptHash      String    @unique @map("receipt_hash")
+  receiptExpiresAt DateTime  @map("receipt_expires_at") @db.Timestamptz(6)
+  updatedAt        DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+  user             User      @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@index([status, nextAttemptAt, leaseUntil], map: "account_deletion_requests_claim_idx")
+  @@map("account_deletion_requests")
+}
+
+model RetentionPolicy {
+  category      String
+  policyVersion String    @map("policy_version")
+  status        String
+  retentionDays Int       @map("retention_days")
+  triggerName   String    @map("trigger_name")
+  approvedAt    DateTime? @map("approved_at") @db.Timestamptz(6)
+
+  @@id([category, policyVersion])
+  @@map("retention_policies")
+}
+
+model RetentionHold {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  category      String
+  resourceId    String    @map("resource_id") @db.Uuid
+  reasonCode    String    @map("reason_code")
+  approvedBy    String    @map("approved_by")
+  reviewAt      DateTime  @map("review_at") @db.Timestamptz(6)
+  releasedAt    DateTime? @map("released_at") @db.Timestamptz(6)
+  policyVersion String    @map("policy_version")
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("retention_holds")
+}
+
+model RetentionRun {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  category      String
+  policyVersion String   @map("policy_version")
+  deletedCount  Int      @map("deleted_count")
+  ranAt         DateTime @default(now()) @map("ran_at") @db.Timestamptz(6)
+
+  @@map("retention_runs")
 }
 
 model Meeting {

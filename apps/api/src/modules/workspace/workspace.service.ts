@@ -1,5 +1,6 @@
 import type { PrismaClient } from '../../database/client.js';
 import type { AuthPrincipal } from '../../auth/require-auth.js';
+import { currentRequestId } from '../../middleware/request-context.js';
 import { authorize } from '../../authorization/policy.js';
 import { withAuthorizationContext } from '../../database/authorization-context.js';
 import {
@@ -45,6 +46,7 @@ function audit(action: string, userId: string, workspace: WorkspaceView) {
       workspaceId: workspace.id,
       workspaceType: workspace.type,
       role: workspace.role,
+      requestId: currentRequestId() ?? null,
       at: new Date().toISOString(),
     }),
   );

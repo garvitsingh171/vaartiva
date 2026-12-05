@@ -9,6 +9,8 @@ import supertest from 'supertest';
 import { createApp } from '../../dist/app.js';
 import { createAuth } from '../../dist/auth/auth.js';
 import { createDatabaseClient } from '../../dist/database/client.js';
+import { processOneExport } from '../../dist/modules/privacy/export-processor.js';
+import { processOneDeletion } from '../../dist/modules/privacy/deletion-processor.js';
 
 const base = process.env.TEST_DATABASE_URL;
 if (!base) throw new Error('TEST_DATABASE_URL is required.');
@@ -43,6 +45,7 @@ test('verified registration, session, account settings and password recovery', a
     );
     db = createDatabaseClient(isolated.toString());
     const sent = [];
+    const privacySent = [];
     const objects = new Map();
     const config = {
       publicOrigin: 'http://localhost:3000',
@@ -70,6 +73,11 @@ test('verified registration, session, account settings and password recovery', a
           objects.delete(key);
           return {};
         }
+        if (kind === 'HeadObjectCommand') {
+          if (!objects.has(key))
+            throw Object.assign(new Error('Not found'), { $metadata: { httpStatusCode: 404 } });
+          return { ContentLength: objects.get(key).length };
+        }
         throw new Error(`Unexpected storage command: ${kind}`);
       },
     };
@@ -78,6 +86,8 @@ test('verified registration, session, account settings and password recovery', a
       database: db,
       authConfig: config,
       storage: () => ({ client: storage, bucket: 'test' }),
+      sendPrivacyConfirmation: async (email, purpose, code) =>
+        privacySent.push({ email, purpose, code }),
     });
     const browser = supertest.agent(app);
     const forged = await browser
@@ -140,6 +150,20 @@ test('verified registration, session, account settings and password recovery', a
     const profile = await browser.get('/me');
     assert.equal(profile.status, 200, JSON.stringify(profile.body));
     assert.equal(profile.body.displayName, 'First User');
+    const emptyImpact = await browser.get('/me/privacy/deletion/impact');
+    assert.equal(emptyImpact.status, 200);
+    assert.deepEqual(emptyImpact.body, {
+      personalWorkspaces: [],
+      activeOrganizationMemberships: [],
+      blockers: [],
+      canProceed: true,
+      impact: {
+        personalWorkspace: false,
+        activeMemberships: 0,
+        activeExports: 0,
+        avatarExists: false,
+      },
+    });
     const forbidden = await browser
       .patch('/me')
       .set('Origin', config.publicOrigin)
@@ -244,6 +268,157 @@ test('verified registration, session, account settings and password recovery', a
     assert.equal(removed.status, 200);
     assert.equal(removed.body.avatarUrl, null);
     assert.equal(objects.size, 0);
+    const codeRequest = await other
+      .post('/me/privacy/verification')
+      .set('Origin', config.publicOrigin)
+      .send({ purpose: 'EXPORT' });
+    assert.equal(codeRequest.status, 202, JSON.stringify(codeRequest.body));
+    const exportCode = privacySent.at(-1).code;
+    assert.equal(
+      (
+        await other
+          .post('/me/privacy/verification/confirm')
+          .set('Origin', config.publicOrigin)
+          .send({ purpose: 'EXPORT', code: exportCode })
+      ).status,
+      200,
+    );
+    const exportResponse = await other
+      .post('/me/privacy/exports')
+      .set('Origin', config.publicOrigin)
+      .send({});
+    assert.equal(exportResponse.status, 202, JSON.stringify(exportResponse.body));
+    const exportRequestId = exportResponse.body.id;
+    assert.equal((await browser.get(`/me/privacy/exports/${exportRequestId}`)).status, 404);
+    assert.equal(
+      (await other.post('/me/privacy/exports').set('Origin', config.publicOrigin).send({})).status,
+      409,
+    );
+    const processor = new pg.Client({ connectionString: isolated.toString() });
+    await processor.connect();
+    try {
+      await processor.query('SET ROLE vaartiva_privacy');
+      assert.equal(await processOneExport(processor, storage, 'test', 3600), 'processed');
+      assert.equal(
+        (await other.get(`/me/privacy/exports/${exportRequestId}`)).body.status,
+        'READY',
+      );
+      const archive = [...objects.values()][0];
+      assert.ok(archive.includes(Buffer.from('manifest.json')));
+      assert.equal(archive.includes(Buffer.from('second@example.test')), true);
+      assert.equal(archive.includes(Buffer.from('first@example.test')), false);
+      assert.equal(
+        (
+          await other
+            .get(`/me/privacy/exports/${exportRequestId}/download`)
+            .set('X-Vaartiva-Download', '1')
+        ).status,
+        403,
+      );
+      const downloadCodeRequest = await other
+        .post('/me/privacy/verification')
+        .set('Origin', config.publicOrigin)
+        .send({ purpose: 'EXPORT' });
+      assert.equal(downloadCodeRequest.status, 429);
+      await db.$executeRaw`UPDATE privacy_challenges SET created_at = CURRENT_TIMESTAMP - interval '2 minutes'`;
+      assert.equal(
+        (
+          await other
+            .post('/me/privacy/verification')
+            .set('Origin', config.publicOrigin)
+            .send({ purpose: 'EXPORT' })
+        ).status,
+        202,
+      );
+      assert.equal(
+        (
+          await other
+            .post('/me/privacy/verification/confirm')
+            .set('Origin', config.publicOrigin)
+            .send({ purpose: 'EXPORT', code: privacySent.at(-1).code })
+        ).status,
+        200,
+      );
+      const download = await other
+        .get(`/me/privacy/exports/${exportRequestId}/download`)
+        .set('X-Vaartiva-Download', '1');
+      assert.equal(download.status, 200, JSON.stringify(download.body));
+      assert.equal(download.headers['content-type'], 'application/zip');
+      assert.equal(
+        (
+          await browser
+            .get(`/me/privacy/exports/${exportRequestId}/download`)
+            .set('X-Vaartiva-Download', '1')
+        ).status,
+        404,
+      );
+      assert.equal(
+        (
+          await other
+            .post('/me/privacy/verification')
+            .set('Origin', config.publicOrigin)
+            .send({ purpose: 'DELETE' })
+        ).status,
+        202,
+      );
+      assert.equal(
+        (
+          await other
+            .post('/me/privacy/verification/confirm')
+            .set('Origin', config.publicOrigin)
+            .send({ purpose: 'DELETE', code: privacySent.at(-1).code })
+        ).status,
+        200,
+      );
+      const deletion = await other
+        .post('/me/privacy/deletion')
+        .set('Origin', config.publicOrigin)
+        .send({ confirmation: 'DELETE MY ACCOUNT' });
+      assert.equal(deletion.status, 202, JSON.stringify(deletion.body));
+      assert.equal((await other.get('/me')).status, 401);
+      assert.equal(
+        (
+          await supertest(app)
+            .post('/privacy/deletion/receipt')
+            .set('Origin', config.publicOrigin)
+            .send({ receipt: deletion.body.receipt })
+        ).body.status,
+        'IN_PROGRESS',
+      );
+      assert.equal(await processOneDeletion(processor, storage, 'test'), 'processed');
+      assert.equal(
+        (
+          await supertest(app)
+            .post('/privacy/deletion/receipt')
+            .set('Origin', config.publicOrigin)
+            .send({ receipt: deletion.body.receipt })
+        ).body.status,
+        'COMPLETED',
+      );
+      assert.equal(objects.size, 0);
+    } finally {
+      await processor.end();
+    }
+    const securityEvents = await db.securityEvent.findMany({
+      where: { actorUserId: signedInUser.id },
+      orderBy: { occurredAt: 'asc' },
+    });
+    assert.deepEqual(
+      securityEvents
+        .filter((event) => event.eventType.startsWith('account.'))
+        .map((event) => event.eventType),
+      [
+        'account.preferences.updated',
+        'account.avatar.updated',
+        'account.avatar.updated',
+        'account.avatar.removed',
+      ],
+    );
+    assert.ok(securityEvents.every((event) => event.actorType === 'REGISTERED'));
+    assert.ok(securityEvents.every((event) => event.targetId === signedInUser.id));
+    assert.ok(securityEvents.every((event) => event.requestId));
+    assert.ok(securityEvents.some((event) => event.eventType === 'auth.registration.succeeded'));
+    assert.ok(securityEvents.some((event) => event.eventType === 'auth.login.succeeded'));
     const signout = await browser
       .post('/api/auth/sign-out')
       .set('Origin', config.publicOrigin)
@@ -278,6 +453,12 @@ test('verified registration, session, account settings and password recovery', a
       ).status,
       200,
     );
+    const failedLogins = await db.securityEvent.findMany({
+      where: { eventType: 'auth.login.failed' },
+    });
+    assert.ok(failedLogins.length >= 1);
+    assert.ok(failedLogins.every((event) => event.actorType === 'ANONYMOUS'));
+    assert.ok(failedLogins.every((event) => event.actorUserId === null));
     assert.equal(
       (
         await browser
@@ -286,6 +467,20 @@ test('verified registration, session, account settings and password recovery', a
           .send({ email: 'first@example.test', password: 'another correct horse battery' })
       ).status,
       200,
+    );
+    await db.user.update({
+      where: { id: signedInUser.id },
+      data: { lifecycleState: 'DELETION_PENDING', deletionRequestedAt: new Date() },
+    });
+    assert.equal((await browser.get('/me')).status, 401);
+    assert.equal(
+      (
+        await supertest(app)
+          .post('/api/auth/sign-in/email')
+          .set('Origin', config.publicOrigin)
+          .send({ email: 'first@example.test', password: 'another correct horse battery' })
+      ).status,
+      401,
     );
   } finally {
     if (db) await db.$disconnect();
