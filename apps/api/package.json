@@ -25,7 +25,10 @@
     "db:test": "bun run build && node --env-file-if-exists=../../infra/.env scripts/provision-test-roles.mjs && node --env-file-if-exists=../../infra/.env --test tests/database/*.test.mjs",
     "storage:bootstrap": "node --env-file-if-exists=.env --import tsx scripts/bootstrap-moto.ts",
     "storage:test": "node --env-file-if-exists=.env --import tsx --test tests/storage/*.test.ts",
-    "storage:smoke:r2": "node --env-file-if-exists=.env --import tsx scripts/smoke-r2.ts"
+    "storage:smoke:r2": "node --env-file-if-exists=.env --import tsx scripts/smoke-r2.ts",
+    "privacy:exports:process": "node --env-file-if-exists=.env --import tsx scripts/process-privacy-exports.ts",
+    "privacy:deletions:process": "node --env-file-if-exists=.env --import tsx scripts/process-privacy-deletions.ts",
+    "privacy:retention": "node --env-file-if-exists=.env --import tsx scripts/run-retention.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1040.0",

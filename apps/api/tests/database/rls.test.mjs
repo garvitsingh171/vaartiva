@@ -146,6 +146,7 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
       production: false,
     };
     const verification = new Map();
+    const privacyCodes = new Map();
     const deliveries = new Map();
     let signalRaceDelivery;
     let releaseRaceDelivery;
@@ -171,6 +172,9 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
       storage: () => {
         throw new Error('Storage is not used by this test.');
       },
+      sendPrivacyConfirmation: async (email, purpose, code) => {
+        privacyCodes.set(`${email}:${purpose}`, code);
+      },
     });
     async function account(email) {
       const browser = supertest.agent(app);
@@ -192,14 +196,133 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
     }
     const alice = await account('alice@example.test');
     const bob = await account('bob@example.test');
+    const failedLogin = await supertest(app)
+      .post('/api/auth/sign-in/email')
+      .set('Origin', config.publicOrigin)
+      .send({ email: 'alice@example.test', password: 'incorrect password' });
+    assert.notEqual(failedLogin.status, 200);
+    const failureEvidence = await ownerDb.securityEvent.findFirstOrThrow({
+      where: { eventType: 'auth.login.failed', requestId: failedLogin.headers['x-request-id'] },
+    });
+    assert.equal(failureEvidence.actorType, 'ANONYMOUS');
+    assert.equal(failureEvidence.actorUserId, null);
     assert.equal((await alice.browser.get('/me')).status, 200);
     assert.equal((await bob.browser.get('/me')).status, 200);
+    const exportChallenge = await alice.browser
+      .post('/me/privacy/verification')
+      .set('Origin', config.publicOrigin)
+      .send({ purpose: 'EXPORT' });
+    assert.equal(exportChallenge.status, 202, JSON.stringify(exportChallenge.body));
+    assert.equal(
+      (
+        await alice.browser
+          .post('/me/privacy/verification/confirm')
+          .set('Origin', config.publicOrigin)
+          .send({ purpose: 'EXPORT', code: privacyCodes.get('alice@example.test:EXPORT') })
+      ).status,
+      200,
+    );
+    const racedExports = await Promise.all([
+      alice.browser.post('/me/privacy/exports').set('Origin', config.publicOrigin).send({}),
+      alice.browser.post('/me/privacy/exports').set('Origin', config.publicOrigin).send({}),
+    ]);
+    assert.equal(racedExports.filter((result) => result.status === 202).length, 1);
+    assert.equal(racedExports.filter((result) => [403, 409].includes(result.status)).length, 1);
+    assert.equal(await ownerDb.dataExportRequest.count(), 1);
+    const aliceExport = racedExports.find((result) => result.status === 202);
+    assert.equal(aliceExport.status, 202, JSON.stringify(aliceExport.body));
+    assert.equal((await bob.browser.get(`/me/privacy/exports/${aliceExport.body.id}`)).status, 404);
+    assert.equal((await bob.browser.get('/me/privacy/exports')).body.items.length, 0);
+    assert.equal((await appDb.dataExportRequest.findMany()).length, 0);
+    const profileUpdate = await alice.browser
+      .patch('/me')
+      .set('Origin', config.publicOrigin)
+      .send({ displayName: 'Alice Updated' });
+    assert.equal(profileUpdate.status, 200, JSON.stringify(profileUpdate.body));
+    assert.equal((await appDb.securityEvent.findMany()).length, 0);
+    const aliceEvents = await withAuthorizationContext(
+      appDb,
+      { kind: 'registered', principal: alice.principal },
+      (tx) => tx.securityEvent.findMany({ where: { eventType: 'account.profile.updated' } }),
+    );
+    const bobEvents = await withAuthorizationContext(
+      appDb,
+      { kind: 'registered', principal: bob.principal },
+      (tx) => tx.securityEvent.findMany(),
+    );
+    assert.equal(aliceEvents.length, 1);
+    assert.equal(bobEvents.length, 2);
+    assert.ok(bobEvents.every((event) => event.actorUserId === bob.principal.userId));
+    await assert.rejects(
+      withAuthorizationContext(appDb, { kind: 'registered', principal: alice.principal }, (tx) =>
+        tx.securityEvent.delete({ where: { id: aliceEvents[0].id } }),
+      ),
+    );
+    await assert.rejects(
+      ownerDb.securityEvent.update({
+        where: { id: aliceEvents[0].id },
+        data: { outcome: 'FAILURE' },
+      }),
+    );
+    await assert.rejects(
+      withAuthorizationContext(appDb, { kind: 'registered', principal: bob.principal }, (tx) =>
+        tx.securityEvent.create({
+          data: {
+            eventType: 'account.profile.updated',
+            actorType: 'REGISTERED',
+            actorUserId: alice.principal.userId,
+            targetType: 'ACCOUNT',
+            targetId: alice.principal.userId,
+            outcome: 'SUCCESS',
+            requestId: '00000000-0000-4000-8000-000000000001',
+          },
+        }),
+      ),
+    );
     const created = await alice.browser
       .post('/workspaces')
       .set('Origin', config.publicOrigin)
       .send({ name: 'Alice organization' });
     assert.equal(created.status, 201, JSON.stringify(created.body));
     const workspaceId = created.body.id;
+    const impact = await alice.browser.get('/me/privacy/deletion/impact');
+    assert.equal(impact.status, 200, JSON.stringify(impact.body));
+    assert.deepEqual(impact.body.blockers, [
+      {
+        code: 'ORGANIZATION_OWNERSHIP',
+        workspaceId,
+        workspaceName: 'Alice organization',
+      },
+    ]);
+    assert.equal(
+      (
+        await alice.browser
+          .post('/me/privacy/verification')
+          .set('Origin', config.publicOrigin)
+          .send({ purpose: 'DELETE' })
+      ).status,
+      202,
+    );
+    assert.equal(
+      (
+        await alice.browser
+          .post('/me/privacy/verification/confirm')
+          .set('Origin', config.publicOrigin)
+          .send({ purpose: 'DELETE', code: privacyCodes.get('alice@example.test:DELETE') })
+      ).status,
+      200,
+    );
+    const blockedDeletion = await alice.browser
+      .post('/me/privacy/deletion')
+      .set('Origin', config.publicOrigin)
+      .send({ confirmation: 'DELETE MY ACCOUNT' });
+    assert.equal(blockedDeletion.status, 409, JSON.stringify(blockedDeletion.body));
+    assert.equal(
+      (await ownerDb.user.findUniqueOrThrow({ where: { id: alice.principal.userId } }))
+        .lifecycleState,
+      'ACTIVE',
+    );
+    assert.deepEqual((await bob.browser.get('/me/privacy/deletion/impact')).body.blockers, []);
     assert.equal((await bob.browser.get(`/workspaces/${workspaceId}`)).status, 404);
     assert.equal((await alice.browser.get(`/workspaces/${workspaceId}`)).status, 200);
     assert.equal((await appDb.workspace.findMany()).length, 0);
@@ -628,6 +751,94 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
       .send({});
     assert.equal(personal.status, 200, JSON.stringify(personal.body));
     assert.equal((await bob.browser.get(`/workspaces/${personal.body.id}`)).status, 404);
+    const personalOwner = await ownerDb.workspaceMember.findFirstOrThrow({
+      where: { workspaceId: personal.body.id, userId: alice.principal.userId, removedAt: null },
+    });
+    const personalMeeting = await ownerDb.meeting.create({
+      data: {
+        workspaceId: personal.body.id,
+        createdByMembershipId: personalOwner.id,
+        title: 'Private meeting',
+      },
+    });
+    const personalGuestInvite = await alice.browser
+      .post(`/meetings/${personalMeeting.id}/guest-invitations`)
+      .set('Origin', config.publicOrigin)
+      .send({});
+    assert.equal(personalGuestInvite.status, 201, JSON.stringify(personalGuestInvite.body));
+    const personalToken = new URLSearchParams(
+      new URL(personalGuestInvite.body.url).hash.slice(1),
+    ).get('token');
+    const personalGuest = await supertest(app)
+      .post('/guest/invitations/redeem')
+      .set('Origin', config.publicOrigin)
+      .send({ token: personalToken, displayName: 'Private visitor' });
+    assert.equal(personalGuest.status, 201, JSON.stringify(personalGuest.body));
+    const personalGuestCookie = personalGuest.headers['set-cookie'][0].split(';')[0];
+    await ownerDb.workspace.update({
+      where: { id: personal.body.id },
+      data: { closedAt: new Date() },
+    });
+    assert.equal(
+      (await supertest(app).get('/guest/session').set('Cookie', personalGuestCookie)).status,
+      401,
+    );
+    assert.equal(
+      (
+        await supertest(app)
+          .post('/guest/invitations/inspect')
+          .set('Origin', config.publicOrigin)
+          .send({ token: personalToken })
+      ).body.status,
+      'INVALID',
+    );
+    const closing = await account('closing@example.test');
+    assert.equal(
+      (
+        await closing.browser
+          .post('/me/privacy/verification')
+          .set('Origin', config.publicOrigin)
+          .send({ purpose: 'DELETE' })
+      ).status,
+      202,
+    );
+    assert.equal(
+      (
+        await closing.browser
+          .post('/me/privacy/verification/confirm')
+          .set('Origin', config.publicOrigin)
+          .send({ purpose: 'DELETE', code: privacyCodes.get('closing@example.test:DELETE') })
+      ).status,
+      200,
+    );
+    const acceptedDeletion = await closing.browser
+      .post('/me/privacy/deletion')
+      .set('Origin', config.publicOrigin)
+      .send({ confirmation: 'DELETE MY ACCOUNT' });
+    assert.equal(acceptedDeletion.status, 202, JSON.stringify(acceptedDeletion.body));
+    assert.equal((await closing.browser.get('/me')).status, 401);
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const receiptStatus = await supertest(app)
+        .post('/privacy/deletion/receipt')
+        .set('Origin', config.publicOrigin)
+        .send({ receipt: acceptedDeletion.body.receipt });
+      assert.equal(receiptStatus.status, 200, JSON.stringify(receiptStatus.body));
+      assert.equal(receiptStatus.body.status, 'IN_PROGRESS');
+    }
+    assert.equal(
+      (
+        await supertest(app)
+          .post('/privacy/deletion/receipt')
+          .set('Origin', config.publicOrigin)
+          .send({ receipt: acceptedDeletion.body.receipt })
+      ).status,
+      429,
+    );
+    assert.equal(
+      (await ownerDb.user.findUniqueOrThrow({ where: { id: closing.principal.userId } }))
+        .lifecycleState,
+      'DELETION_PENDING',
+    );
   } finally {
     if (raw) await raw.end();
     if (appDb) await appDb.$disconnect();

@@ -23,7 +23,12 @@ export type PolicyInput =
         | 'account.settings.update'
         | 'account.avatar.read'
         | 'account.avatar.update'
-        | 'account.avatar.remove';
+        | 'account.avatar.remove'
+        | 'account.deletion.assess'
+        | 'account.export.request'
+        | 'account.export.read'
+        | 'account.export.download'
+        | 'account.deletion.request';
       principal: Principal;
       accountId: string;
     }
@@ -128,6 +133,11 @@ export function evaluatePolicy(input: PolicyInput): PolicyDecision {
     case 'account.avatar.read':
     case 'account.avatar.update':
     case 'account.avatar.remove':
+    case 'account.deletion.assess':
+    case 'account.export.request':
+    case 'account.export.read':
+    case 'account.export.download':
+    case 'account.deletion.request':
       return principal.kind === 'registered' && principal.userId === input.accountId ? allow : deny;
     case 'workspace.initialize':
     case 'workspace.create':

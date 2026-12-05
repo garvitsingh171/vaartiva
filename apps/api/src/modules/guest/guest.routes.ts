@@ -79,7 +79,7 @@ export function createGuestRouters(dependencies: {
     });
     router.use(requireSameOrigin(dependencies.publicOrigin));
   }
-  host.use(requireAuth(dependencies.auth));
+  host.use(requireAuth(dependencies.auth, dependencies.database));
   host.post('/:meetingId/guest-invitations', async (request, response) => {
     if (request.body !== undefined && Object.keys(body(request.body, [])).length)
       throw new AppError(400, 'BAD_REQUEST', 'No fields are accepted.');

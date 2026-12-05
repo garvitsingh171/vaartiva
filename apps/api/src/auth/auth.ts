@@ -1,4 +1,5 @@
 import { betterAuth } from 'better-auth';
+import { randomUUID } from 'node:crypto';
 import { APIError, createAuthMiddleware } from 'better-auth/api';
 import { prismaAdapter } from 'better-auth/adapters/prisma';
 import type { PrismaClient } from '../database/client.js';
@@ -7,6 +8,7 @@ import { parseAuthConfig } from '../config/auth.js';
 import type { AuthConfig } from '../config/auth.js';
 import { parseEnvironment } from '../config/env.js';
 import { createAuthEmailSender } from './email.js';
+import { currentRequestId } from '../middleware/request-context.js';
 
 const permittedSignupFields = new Set(['name', 'email', 'password', 'callbackURL']);
 
@@ -133,11 +135,33 @@ export function createAuth(
           return { context: { ...ctx, body: normalizeSignup(ctx.body) } };
         }
       }),
+      after: createAuthMiddleware(async (ctx) => {
+        if (ctx.path === '/sign-in/email' && ctx.context.returned instanceof APIError) {
+          const requestId = currentRequestId() ?? randomUUID();
+          await database.$executeRaw`
+            INSERT INTO security_events (event_type, actor_type, outcome, reason_code, request_id)
+            VALUES ('auth.login.failed', 'ANONYMOUS', 'FAILURE', 'AUTHENTICATION_REJECTED', ${requestId}::uuid)
+          `;
+        }
+      }),
     },
     databaseHooks: {
       user: {
         create: {
           before: async (user) => ({ data: { ...user, image: null } }),
+        },
+      },
+      session: {
+        create: {
+          before: async (session) => {
+            const user = await database.user.findUnique({
+              where: { id: session.userId },
+              select: { lifecycleState: true },
+            });
+            if (user?.lifecycleState !== 'ACTIVE') {
+              throw new APIError('UNAUTHORIZED', { message: 'Sign in to continue.' });
+            }
+          },
         },
       },
     },

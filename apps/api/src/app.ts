@@ -12,7 +12,10 @@ import { getObjectStorageClient } from './integrations/object-storage/client.js'
 import { AppError } from './middleware/app-error.js';
 import { errorHandler } from './middleware/error-handler.js';
 import { notFoundHandler } from './middleware/not-found.js';
+import { correlateRequest } from './middleware/request-context.js';
 import { createAccountRouter } from './modules/account/account.routes.js';
+import { createPrivacyConfirmationSender } from './modules/privacy/confirmation.email.js';
+import { createDeletionReceiptRouter } from './modules/privacy/deletion-receipt.routes.js';
 import { createMembershipRouters } from './modules/workspace/membership.routes.js';
 import { createWorkspaceInvitationSender } from './modules/workspace/invitation.email.js';
 import { createGuestRouters } from './modules/guest/guest.routes.js';
@@ -25,6 +28,7 @@ interface AppDependencies {
   authConfig: AuthConfig;
   storage?: () => { client: S3Client; bucket: string };
   sendWorkspaceInvitation?: ReturnType<typeof createWorkspaceInvitationSender>;
+  sendPrivacyConfirmation?: ReturnType<typeof createPrivacyConfirmationSender>;
 }
 
 function defaultStorage() {
@@ -37,6 +41,7 @@ export function createApp(dependencies?: AppDependencies) {
   const app = express();
 
   app.disable('x-powered-by');
+  app.use(correlateRequest);
   const authHandler = dependencies ? toNodeHandler(dependencies.auth) : undefined;
   app.all('/api/auth/*splat', async (request, response, next) => {
     try {
@@ -49,6 +54,20 @@ export function createApp(dependencies?: AppDependencies) {
   });
   app.use(express.json({ limit: '1mb' }));
   app.use(healthRouter);
+  let receiptRouter: ReturnType<typeof createDeletionReceiptRouter> | undefined;
+  app.use('/privacy/deletion', (request, response, next) => {
+    try {
+      const authConfig =
+        dependencies?.authConfig ?? parseAuthConfig(process.env, parseEnvironment().nodeEnv);
+      receiptRouter ??= createDeletionReceiptRouter(
+        dependencies?.database ?? getDatabaseClient(),
+        authConfig.publicOrigin,
+      );
+      receiptRouter(request, response, next);
+    } catch (error) {
+      next(error);
+    }
+  });
   let guestRouters: ReturnType<typeof createGuestRouters> | undefined;
   function guestRoutes() {
     const authConfig =
@@ -137,6 +156,11 @@ export function createApp(dependencies?: AppDependencies) {
           dependencies?.authConfig.publicOrigin ??
           parseAuthConfig(process.env, parseEnvironment().nodeEnv).publicOrigin,
         storage: dependencies?.storage ?? defaultStorage,
+        sendPrivacyConfirmation:
+          dependencies?.sendPrivacyConfirmation ??
+          createPrivacyConfirmationSender(
+            dependencies?.authConfig ?? parseAuthConfig(process.env, parseEnvironment().nodeEnv),
+          ),
       });
       accountRouter(request, response, next);
     } catch (error) {

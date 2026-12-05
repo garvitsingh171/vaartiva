@@ -7,6 +7,7 @@ import { authClient } from '../../lib/auth-client';
 import { accountRequest, jsonRequest } from '../../lib/account-api';
 import type { Profile, Settings } from '../../lib/account-api';
 import { applyTheme } from '../../components/theme-controller';
+import { PrivacyDataSection } from '../../components/privacy-data-section';
 
 export default function SettingsPage() {
   const router = useRouter();
@@ -255,6 +256,7 @@ export default function SettingsPage() {
                 </button>
               </form>
             </section>
+            <PrivacyDataSection />
           </>
         )}
       </div>

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -100,6 +100,323 @@ test('Prisma migrations and PostgreSQL constraints in an isolated database', asy
     const member = await prisma.user.create({
       data: { email: 'member@example.test', displayName: 'Member' },
     });
+    const ownerSession = await prisma.session.create({
+      data: {
+        userId: owner.id,
+        token: randomBytes(24).toString('hex'),
+        expiresAt: new Date(Date.now() + 60_000),
+      },
+    });
+    const exportId = randomUUID();
+    const exportKey = `privacy-exports/${owner.id}/${exportId}/${randomUUID()}.zip`;
+    await db.query('BEGIN');
+    await db.query('SET LOCAL ROLE vaartiva_app');
+    await db.query(
+      "SELECT set_config('vaartiva.principal_kind','registered',true), set_config('vaartiva.user_id',$1,true), set_config('vaartiva.session_id',$2,true), set_config('vaartiva.guest_id','',true)",
+      [owner.id, ownerSession.id],
+    );
+    assert.equal(
+      (
+        await db.query("SELECT vaartiva_issue_privacy_challenge('EXPORT',$1) AS issued", [
+          'a'.repeat(64),
+        ])
+      ).rows[0].issued,
+      true,
+    );
+    assert.equal(
+      (
+        await db.query("SELECT vaartiva_verify_privacy_challenge('EXPORT',$1) AS verified", [
+          'a'.repeat(64),
+        ])
+      ).rows[0].verified,
+      true,
+    );
+    assert.equal(
+      (await db.query("SELECT vaartiva_consume_privacy_challenge('EXPORT') AS accepted")).rows[0]
+        .accepted,
+      true,
+    );
+    assert.equal(
+      (await db.query("SELECT vaartiva_consume_privacy_challenge('EXPORT') AS accepted")).rows[0]
+        .accepted,
+      false,
+    );
+    await db.query(
+      'INSERT INTO data_export_requests(id,user_id,object_key,object_keys) VALUES ($1,$2,$3,$4)',
+      [exportId, owner.id, exportKey, [exportKey]],
+    );
+    assert.equal(
+      (await db.query('SELECT count(*)::int AS count FROM data_export_requests')).rows[0].count,
+      1,
+    );
+    assert.equal(
+      (
+        await db.query(
+          "SELECT has_table_privilege(current_user,'privacy_challenges','SELECT') AS allowed",
+        )
+      ).rows[0].allowed,
+      false,
+    );
+    await db.query('COMMIT');
+    await db.query('BEGIN');
+    await db.query('SET LOCAL ROLE vaartiva_privacy');
+    assert.equal(
+      (await db.query("SELECT has_table_privilege(current_user,'users','SELECT') AS allowed"))
+        .rows[0].allowed,
+      false,
+    );
+    const claimed = (await db.query('SELECT * FROM vaartiva_claim_export()')).rows[0];
+    assert.equal(claimed.id, exportId);
+    assert.equal(
+      (
+        await db.query('SELECT vaartiva_export_snapshot($1,$2) AS snapshot', [
+          exportId,
+          claimed.lease_token,
+        ])
+      ).rows[0].snapshot.account.email,
+      owner.email,
+    );
+    assert.equal(
+      (
+        await db.query('SELECT vaartiva_finish_export($1,$2,$3,$4,$5) AS accepted', [
+          exportId,
+          claimed.lease_token,
+          100,
+          'b'.repeat(64),
+          60,
+        ])
+      ).rows[0].accepted,
+      true,
+    );
+    await db.query('COMMIT');
+    const closingUser = await prisma.user.create({
+      data: {
+        email: 'closing@example.test',
+        displayName: 'Closing',
+        emailVerified: true,
+      },
+    });
+    await prisma.account.create({
+      data: {
+        userId: closingUser.id,
+        accountId: closingUser.id,
+        providerId: 'credential',
+        password: 'synthetic-test-only',
+      },
+    });
+    const closingSession = await prisma.session.create({
+      data: {
+        userId: closingUser.id,
+        token: randomBytes(24).toString('hex'),
+        expiresAt: new Date(Date.now() + 60_000),
+      },
+    });
+    await db.query(
+      "INSERT INTO auth_verifications(identifier,value,expires_at) VALUES ('reset-password:synthetic',$1,CURRENT_TIMESTAMP + interval '1 hour')",
+      [closingUser.id],
+    );
+    await db.query('BEGIN');
+    const personalId = (
+      await db.query("INSERT INTO workspaces(name,type) VALUES ('Private','PERSONAL') RETURNING id")
+    ).rows[0].id;
+    await db.query(
+      "INSERT INTO workspace_members(workspace_id,user_id,role) VALUES ($1,$2,'OWNER')",
+      [personalId, closingUser.id],
+    );
+    await db.query('COMMIT');
+    const deletionId = randomUUID();
+    await db.query('BEGIN');
+    await db.query('SET LOCAL ROLE vaartiva_app');
+    await db.query(
+      "SELECT set_config('vaartiva.principal_kind','registered',true), set_config('vaartiva.user_id',$1,true), set_config('vaartiva.session_id',$2,true), set_config('vaartiva.guest_id','',true)",
+      [closingUser.id, closingSession.id],
+    );
+    assert.equal(
+      (
+        await db.query("SELECT vaartiva_issue_privacy_challenge('DELETE',$1) AS issued", [
+          'c'.repeat(64),
+        ])
+      ).rows[0].issued,
+      true,
+    );
+    assert.equal(
+      (
+        await db.query("SELECT vaartiva_verify_privacy_challenge('DELETE',$1) AS verified", [
+          'c'.repeat(64),
+        ])
+      ).rows[0].verified,
+      true,
+    );
+    assert.equal(
+      (await db.query("SELECT vaartiva_consume_privacy_challenge('DELETE') AS accepted")).rows[0]
+        .accepted,
+      true,
+    );
+    assert.equal(
+      (
+        await db.query('SELECT vaartiva_accept_account_deletion($1,$2,$3,$4) AS result', [
+          deletionId,
+          'd'.repeat(64),
+          3600,
+          randomUUID(),
+        ])
+      ).rows[0].result,
+      'ACCEPTED',
+    );
+    await db.query('COMMIT');
+    assert.equal(
+      (await db.query('SELECT lifecycle_state FROM users WHERE id=$1', [closingUser.id])).rows[0]
+        .lifecycle_state,
+      'DELETION_PENDING',
+    );
+    assert.equal(
+      (
+        await db.query('SELECT closed_at IS NOT NULL AS closed FROM workspaces WHERE id=$1', [
+          personalId,
+        ])
+      ).rows[0].closed,
+      true,
+    );
+    assert.equal(
+      (
+        await db.query('SELECT count(*)::int AS count FROM auth_sessions WHERE user_id=$1', [
+          closingUser.id,
+        ])
+      ).rows[0].count,
+      0,
+    );
+    await db.query('BEGIN');
+    await db.query('SET LOCAL ROLE vaartiva_privacy');
+    const deletionClaim = (await db.query('SELECT * FROM vaartiva_claim_account_deletion()'))
+      .rows[0];
+    assert.equal(deletionClaim.id, deletionId);
+    assert.deepEqual(
+      (
+        await db.query('SELECT vaartiva_deletion_cleanup($1,$2) AS snapshot', [
+          deletionId,
+          deletionClaim.lease_token,
+        ])
+      ).rows[0].snapshot.exports,
+      [],
+    );
+    assert.equal(
+      (
+        await db.query('SELECT vaartiva_prepare_account_deletion($1,$2) AS done', [
+          deletionId,
+          deletionClaim.lease_token,
+        ])
+      ).rows[0].done,
+      true,
+    );
+    assert.equal(
+      (
+        await db.query('SELECT vaartiva_finish_account_deletion($1,$2,$3) AS done', [
+          deletionId,
+          deletionClaim.lease_token,
+          randomUUID(),
+        ])
+      ).rows[0].done,
+      true,
+    );
+    await db.query('COMMIT');
+    assert.equal(
+      (await db.query('SELECT lifecycle_state FROM users WHERE id=$1', [closingUser.id])).rows[0]
+        .lifecycle_state,
+      'DELETED',
+    );
+    assert.equal(
+      (
+        await db.query(
+          "SELECT count(*)::int AS count FROM auth_verifications WHERE value=$1 AND identifier LIKE 'reset-password:%'",
+          [closingUser.id],
+        )
+      ).rows[0].count,
+      0,
+    );
+    const verificationId = randomUUID();
+    await db.query(
+      "INSERT INTO auth_verifications(id,identifier,value,expires_at) VALUES ($1,'synthetic-retention','synthetic',CURRENT_TIMESTAMP - interval '2 days')",
+      [verificationId],
+    );
+    await db.query('BEGIN');
+    await db.query('SET LOCAL ROLE vaartiva_privacy');
+    assert.equal(
+      Number(
+        (
+          await db.query(
+            "SELECT vaartiva_retention_preview('AUTH_VERIFICATION','VRT-036-DRAFT-1') AS eligible",
+          )
+        ).rows[0].eligible,
+      ),
+      1,
+    );
+    await rejectsCode(
+      db.query("SELECT vaartiva_retention_execute('AUTH_VERIFICATION','VRT-036-DRAFT-1',10)"),
+      '42501',
+    );
+    await db.query('ROLLBACK');
+    await db.query(
+      "UPDATE retention_policies SET status='APPROVED',approved_at=CURRENT_TIMESTAMP WHERE category='AUTH_VERIFICATION'",
+    );
+    const holdId = (
+      await db.query(
+        "INSERT INTO retention_holds(category,resource_id,reason_code,approved_by,review_at,policy_version) VALUES ('AUTH_VERIFICATION',$1,'TEST_HOLD','disposable test',CURRENT_TIMESTAMP + interval '1 day','VRT-036-DRAFT-1') RETURNING id",
+        [verificationId],
+      )
+    ).rows[0].id;
+    await db.query('BEGIN');
+    await db.query('SET LOCAL ROLE vaartiva_privacy');
+    assert.equal(
+      (
+        await db.query(
+          "SELECT vaartiva_retention_execute('AUTH_VERIFICATION','VRT-036-DRAFT-1',10) AS deleted",
+        )
+      ).rows[0].deleted,
+      0,
+    );
+    await db.query('COMMIT');
+    const oldEventId = randomUUID();
+    await db.query(
+      "INSERT INTO security_events(id,event_type,actor_type,outcome,request_id,occurred_at) VALUES ($1,'privacy.retention.started','SYSTEM','SUCCESS',$2,CURRENT_TIMESTAMP - interval '2 days')",
+      [oldEventId, randomUUID()],
+    );
+    await rejectsCode(db.query('DELETE FROM security_events WHERE id=$1', [oldEventId]), '55000');
+    await db.query(
+      "UPDATE retention_policies SET status='APPROVED',approved_at=CURRENT_TIMESTAMP WHERE category='SECURITY_EVENT'",
+    );
+    await db.query('BEGIN');
+    await db.query('SET LOCAL ROLE vaartiva_privacy');
+    assert.equal(
+      (
+        await db.query(
+          "SELECT vaartiva_retention_execute('SECURITY_EVENT','VRT-036-DRAFT-1',10) AS deleted",
+        )
+      ).rows[0].deleted,
+      1,
+    );
+    await db.query('COMMIT');
+    await db.query('UPDATE retention_holds SET released_at=CURRENT_TIMESTAMP WHERE id=$1', [
+      holdId,
+    ]);
+    await db.query('BEGIN');
+    await db.query('SET LOCAL ROLE vaartiva_privacy');
+    assert.equal(
+      (
+        await db.query(
+          "SELECT vaartiva_retention_execute('AUTH_VERIFICATION','VRT-036-DRAFT-1',10) AS deleted",
+        )
+      ).rows[0].deleted,
+      1,
+    );
+    assert.equal(
+      (
+        await db.query(
+          "SELECT vaartiva_retention_execute('AUTH_VERIFICATION','VRT-036-DRAFT-1',10) AS deleted",
+        )
+      ).rows[0].deleted,
+      0,
+    );
+    await db.query('COMMIT');
     await rejectsCode(
       db.query(
         "INSERT INTO users (email, display_name) VALUES (' OWNER@EXAMPLE.TEST ', 'Duplicate')",
@@ -121,7 +438,7 @@ test('Prisma migrations and PostgreSQL constraints in an isolated database', asy
     const history = await db.query(
       'SELECT count(*)::int AS count FROM _prisma_migrations WHERE finished_at IS NOT NULL',
     );
-    assert.equal(history.rows[0].count, 7);
+    assert.equal(history.rows[0].count, 17);
     const appliedMigration = await db.query(
       'SELECT checksum FROM _prisma_migrations WHERE migration_name=$1 AND finished_at IS NOT NULL',
       ['20261201000000_init_core_schema'],
@@ -158,6 +475,50 @@ test('Prisma migrations and PostgreSQL constraints in an isolated database', asy
         [workspaceId, member.id],
       )
     ).rows[0].id;
+    await db.query('BEGIN');
+    await db.query('SET LOCAL ROLE vaartiva_app');
+    await db.query(
+      "SELECT set_config('vaartiva.principal_kind','registered',true), set_config('vaartiva.user_id',$1,true), set_config('vaartiva.session_id',$2,true), set_config('vaartiva.guest_id','',true)",
+      [owner.id, ownerSession.id],
+    );
+    assert.equal(
+      (
+        await db.query("SELECT vaartiva_issue_privacy_challenge('DELETE',$1) AS issued", [
+          'e'.repeat(64),
+        ])
+      ).rows[0].issued,
+      true,
+    );
+    assert.equal(
+      (
+        await db.query("SELECT vaartiva_verify_privacy_challenge('DELETE',$1) AS verified", [
+          'e'.repeat(64),
+        ])
+      ).rows[0].verified,
+      true,
+    );
+    assert.equal(
+      (await db.query("SELECT vaartiva_consume_privacy_challenge('DELETE') AS accepted")).rows[0]
+        .accepted,
+      true,
+    );
+    assert.equal(
+      (
+        await db.query('SELECT vaartiva_accept_account_deletion($1,$2,$3,$4) AS result', [
+          randomUUID(),
+          'f'.repeat(64),
+          3600,
+          randomUUID(),
+        ])
+      ).rows[0].result,
+      'BLOCKED',
+    );
+    await db.query('COMMIT');
+    assert.equal(
+      (await db.query('SELECT lifecycle_state FROM users WHERE id=$1', [owner.id])).rows[0]
+        .lifecycle_state,
+      'ACTIVE',
+    );
     await db.query('BEGIN');
     const secondWorkspaceId = (
       await db.query("INSERT INTO workspaces (name) VALUES ('B') RETURNING id")
@@ -395,7 +756,7 @@ test('API-owned migration path recognizes history applied from the former packag
       const history = await db.query(
         'SELECT migration_name, checksum FROM _prisma_migrations ORDER BY migration_name',
       );
-      assert.equal(history.rowCount, 7);
+      assert.equal(history.rowCount, 17);
       assert.equal(history.rows[0].migration_name, migrationName);
       assert.equal(
         history.rows[0].checksum,

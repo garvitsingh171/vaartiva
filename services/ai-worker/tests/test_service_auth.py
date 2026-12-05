@@ -1,3 +1,4 @@
+import json
 import time
 
 import jwt
@@ -98,6 +99,38 @@ def test_wrong_key_and_malformed(service):
                 ).status_code
                 == 401
             )
+
+
+def test_security_failures_emit_sanitized_structured_logs(service, caplog):
+    key, app = service
+    invalid_token = token(Ed25519PrivateKey.generate())
+    with TestClient(app) as client:
+        assert (
+            client.get(
+                "/internal/connectivity", headers={"Authorization": "Bearer " + invalid_token}
+            ).status_code
+            == 401
+        )
+        assert (
+            client.get(
+                "/internal/connectivity",
+                headers={"Authorization": "Bearer " + token(key, scope=[])},
+            ).status_code
+            == 403
+        )
+    records = [
+        json.loads(record.message)
+        for record in caplog.records
+        if record.name == "vaartiva.security"
+    ]
+    assert [record["event"] for record in records] == [
+        "service.authentication.failed",
+        "service.authorization.denied",
+    ]
+    assert "actorServiceId" not in records[0]
+    assert records[1]["actorServiceId"] == "vaartiva-api"
+    assert all("requestId" in record for record in records)
+    assert all(invalid_token not in record.message for record in caplog.records)
 
 
 def test_production_requires_keys():

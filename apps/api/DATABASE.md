@@ -17,7 +17,7 @@ bun run db:studio            # Inspect the selected database
 bun run db:test              # Disposable local PostgreSQL integration database
 ```
 
-Set `DATABASE_URL` to a login granted only `vaartiva_app`, `AUTH_DATABASE_URL` to a different login granted only `vaartiva_auth`, and `MIGRATION_DATABASE_URL` to the table owner used only for CLI migration commands. The Prisma CLI also loads ignored `infra/.env` when present. Generation and validation do not require a URL. Never print complete connection URLs. The API checks restricted privileges and RLS at startup and fails closed if either runtime connection is an owner or elevated role.
+Set `DATABASE_URL` to a login granted only `vaartiva_app`, `AUTH_DATABASE_URL` to a different login granted only `vaartiva_auth`, `PRIVACY_DATABASE_URL` to a third login granted only `vaartiva_privacy` for explicit privacy commands, and `MIGRATION_DATABASE_URL` to the table owner used only for CLI migration commands. The Prisma CLI also loads ignored `infra/.env` when present. Generation and validation do not require a URL. Never print complete connection URLs. The API checks restricted privileges and RLS at startup and fails closed if either runtime connection is an owner or elevated role.
 
 For a new migration, use a separate development database and a distinct shadow database. Run `bun run db:migrate:create --name descriptive_change`, review the SQL in `prisma/migrations/`, add PostgreSQL constraints the schema cannot express, then run `bun run db:migrate:dev` to apply the reviewed file in development. Never use the application database as its own shadow database. Do not edit an already applied migration, use `db push` as normal evolution, or reset a shared database. Prisma Migrate uses advisory locking and `_prisma_migrations` history; leave both intact.
 
@@ -27,6 +27,26 @@ The `20261203000000_workspace_types_and_personal_provisioning` migration adds th
 
 The VRT-030 forward migrations add organization invitation and append-only access audit tables, meeting-scoped guest invitation/identity/session tables, and a checked guest alternative on meeting participants. They leave earlier migrations and historical memberships/registered participants intact. The schema's custom SQL checks, composite foreign keys, transition triggers, and deferred admission-roster check require the reviewed migration files; Prisma schema validation alone does not cover them. See [guest access](../../docs/architecture/guest-access.md).
 
-The VRT-032 forward migration applies command-specific RLS to the nine implemented business tables. Business operations set verified principal context within a single transaction. Token inspection and redemption use narrow digest-scoped bootstrap contexts. Provision the non-login grant groups before applying this migration and move all ordinary traffic to separate restricted logins before reopening the API. See [authorization and RLS](../../docs/architecture/authorization-and-rls.md) for the route and table matrices, deployment order, and recovery steps.
+The VRT-032 forward migration applies command-specific RLS to the nine implemented business tables. The VRT-036 forward migration adds RLS to the security-event table. Business operations set verified principal context within a single transaction. Token inspection and redemption use narrow digest-scoped bootstrap contexts. Provision the non-login grant groups before applying this migration and move all ordinary traffic to separate restricted logins before reopening the API. See [authorization and RLS](../../docs/architecture/authorization-and-rls.md) for the route and table matrices, deployment order, and recovery steps.
 
 The subsequent invitation expiration migration adds a narrowly scoped owner function for replacing an expired invitation across roles hidden by RLS. It verifies the caller's active manager role, locks the organization, expires only pending invitations for the exact email, and returns only whether a pending conflict remains. It preserves the manager's normal invitation-list visibility.
+
+## Privacy operations
+
+Apply reviewed VRT-036 migrations with `MIGRATION_DATABASE_URL` after provisioning `vaartiva_privacy`. The privacy login receives fixed-purpose function grants and no direct reads of `users` or protected business tables. Run these commands explicitly; the API does not start a background scheduler:
+
+```bash
+bun run --cwd apps/api privacy:exports:process --batch=10
+bun run --cwd apps/api privacy:deletions:process --batch=10
+bun run --cwd apps/api privacy:retention --dry-run --category=AUTH_SESSION --version=VRT-036-DRAFT-1 --batch=100
+```
+
+The export processor needs private object storage and `PRIVACY_DATABASE_URL`. Development defaults to 24-hour archive availability. Production requires `EXPORT_ARTIFACT_TTL_SECONDS` and `EXPORT_RETENTION_POLICY_VERSION=APPROVED-...`. The deletion processor needs the same private storage and database login. Production account-deletion acceptance requires `ACCOUNT_DELETION_EXECUTION_ENABLED=true`, an approved account-deletion policy version, and an approved receipt policy version with explicit `DELETION_RECEIPT_TTL_SECONDS`.
+
+Retention policies are stored as DRAFT by default. A role administrator records reviewed approval in `retention_policies`; the ordinary runtime and processor cannot approve a policy. Execution requires an APPROVED row and `PRIVACY_RETENTION_EXECUTION_VERSION` matching the requested version:
+
+```bash
+bun run --cwd apps/api privacy:retention --execute --category=AUTH_SESSION --version=YOUR_APPROVED_VERSION --batch=100
+```
+
+Each call processes at most one bounded batch. Holds in `retention_holds` remain effective until explicitly released, even past review date. A signed production schedule, object-storage credentials, operational invocations, backup reconciliation, and privacy review remain deployment tasks.

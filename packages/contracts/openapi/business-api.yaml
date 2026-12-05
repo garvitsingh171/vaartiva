@@ -484,6 +484,194 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/AccountNotFound' }
+  /me/privacy/deletion/impact:
+    get:
+      operationId: assessAccountDeletionImpact
+      tags: [Account]
+      summary: Show the current account's workspace impact and organization ownership blockers
+      responses:
+        '200':
+          description: Current assessment; eligibility must be checked again before acceptance.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeletionImpact' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /me/privacy/verification:
+    post:
+      operationId: requestPrivacyVerification
+      tags: [Account]
+      summary: Email a purpose-bound one-time confirmation code to the current account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [purpose]
+              properties:
+                purpose: { type: string, enum: [EXPORT, DELETE] }
+              additionalProperties: false
+      responses:
+        '202':
+          description: Confirmation sent
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, expiresInSeconds]
+                properties:
+                  status: { type: string, const: SENT }
+                  expiresInSeconds: { type: integer }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /me/privacy/verification/confirm:
+    post:
+      operationId: confirmPrivacyVerification
+      tags: [Account]
+      summary: Verify a code for this account, session and operation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [purpose, code]
+              properties:
+                purpose: { type: string, enum: [EXPORT, DELETE] }
+                code: { type: string, pattern: '^[a-f0-9]{32}$' }
+              additionalProperties: false
+      responses:
+        '200':
+          description: Verification valid for one sensitive action within five minutes
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [verified, validForSeconds]
+                properties:
+                  verified: { type: boolean, const: true }
+                  validForSeconds: { type: integer }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /me/privacy/exports:
+    get:
+      operationId: listMyExports
+      tags: [Account]
+      summary: List account-owned export request metadata
+      parameters:
+        - { name: cursor, in: query, schema: { type: string, format: uuid } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 25 } }
+      responses:
+        '200':
+          description: Export history
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/DataExportRequest' } }
+                  nextCursor: { type: [string, 'null'], format: uuid }
+    post:
+      operationId: requestMyExport
+      tags: [Account]
+      summary: Create an export after email confirmation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false }
+      responses:
+        '202':
+          description: Export accepted for processing
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DataExportRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /me/privacy/exports/{requestId}:
+    parameters:
+      - { name: requestId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getMyExport
+      tags: [Account]
+      summary: Get account-owned export status
+      responses:
+        '200':
+          description: Export status
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DataExportRequest' }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
+  /me/privacy/exports/{requestId}/download:
+    parameters:
+      - { name: requestId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: downloadMyExport
+      tags: [Account]
+      summary: Download a ready unexpired private archive after email confirmation
+      parameters:
+        - {
+            name: X-Vaartiva-Download,
+            in: header,
+            required: true,
+            schema: { type: string, const: '1' },
+          }
+      responses:
+        '200':
+          description: ZIP archive
+          content:
+            application/zip:
+              schema: { type: string, format: binary }
+        '410': { $ref: '#/components/responses/Conflict' }
+  /me/privacy/deletion:
+    post:
+      operationId: deleteMyAccount
+      tags: [Account]
+      summary: Accept account closure after email and phrase confirmation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [confirmation]
+              properties:
+                confirmation: { type: string, const: DELETE MY ACCOUNT }
+              additionalProperties: false
+      responses:
+        '202':
+          description: Account disabled; cleanup pending
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DeletionAcceptance' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /privacy/deletion/receipt:
+    post:
+      operationId: getDeletionReceiptStatus
+      tags: [Account]
+      security: []
+      summary: Read minimal deletion status using the opaque receipt
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [receipt]
+              properties:
+                receipt: { type: string, pattern: '^[a-f0-9]{64}$' }
+              additionalProperties: false
+      responses:
+        '200':
+          description: Minimal status
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { type: string, enum: [IN_PROGRESS, PARTIAL, COMPLETED] }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
   /me:
     get:
       operationId: getMyProfile
@@ -841,6 +1029,71 @@ components:
             maxLength: 100,
             description: Leading and trailing whitespace is trimmed; blank names and control characters are rejected.,
           }
+      additionalProperties: false
+    DeletionImpact:
+      type: object
+      required: [personalWorkspaces, activeOrganizationMemberships, blockers, canProceed, impact]
+      properties:
+        canProceed: { type: boolean }
+        impact:
+          type: object
+          required: [personalWorkspace, activeMemberships, activeExports, avatarExists]
+          properties:
+            personalWorkspace: { type: boolean }
+            activeMemberships: { type: integer }
+            activeExports: { type: integer }
+            avatarExists: { type: boolean }
+          additionalProperties: false
+        personalWorkspaces:
+          type: array
+          items:
+            type: object
+            required: [id, name]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+            additionalProperties: false
+        activeOrganizationMemberships:
+          type: array
+          items:
+            type: object
+            required: [workspaceId, workspaceName, role]
+            properties:
+              workspaceId: { type: string, format: uuid }
+              workspaceName: { type: string }
+              role: { $ref: '#/components/schemas/WorkspaceRole' }
+            additionalProperties: false
+        blockers:
+          type: array
+          items:
+            type: object
+            required: [code, workspaceId, workspaceName]
+            properties:
+              code: { type: string, const: ORGANIZATION_OWNERSHIP }
+              workspaceId: { type: string, format: uuid }
+              workspaceName: { type: string }
+            additionalProperties: false
+      additionalProperties: false
+    DataExportRequest:
+      type: object
+      required: [id, status, requestedAt, completedAt, expiresAt, downloadAvailable, failureCode]
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string, enum: [REQUESTED, PROCESSING, READY, FAILED, EXPIRED, CANCELLED] }
+        requestedAt: { type: string, format: date-time }
+        completedAt: { type: [string, 'null'], format: date-time }
+        expiresAt: { type: [string, 'null'], format: date-time }
+        downloadAvailable: { type: boolean }
+        failureCode: { type: [string, 'null'] }
+      additionalProperties: false
+    DeletionAcceptance:
+      type: object
+      required: [id, status, receipt, receiptExpiresAt]
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string, const: IN_PROGRESS }
+        receipt: { type: string, pattern: '^[a-f0-9]{64}$' }
+        receiptExpiresAt: { type: string, format: date-time }
       additionalProperties: false
     Profile:
       type: object

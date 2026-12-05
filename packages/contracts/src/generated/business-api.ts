@@ -141,6 +141,130 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/me/privacy/deletion': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Accept account closure after email and phrase confirmation */
+    post: operations['deleteMyAccount'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/me/privacy/deletion/impact': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Show the current account's workspace impact and organization ownership blockers */
+    get: operations['assessAccountDeletionImpact'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/me/privacy/exports': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List account-owned export request metadata */
+    get: operations['listMyExports'];
+    put?: never;
+    /** Create an export after email confirmation */
+    post: operations['requestMyExport'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/me/privacy/exports/{requestId}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        requestId: string;
+      };
+      cookie?: never;
+    };
+    /** Get account-owned export status */
+    get: operations['getMyExport'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/me/privacy/exports/{requestId}/download': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        requestId: string;
+      };
+      cookie?: never;
+    };
+    /** Download a ready unexpired private archive after email confirmation */
+    get: operations['downloadMyExport'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/me/privacy/verification': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Email a purpose-bound one-time confirmation code to the current account */
+    post: operations['requestPrivacyVerification'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/me/privacy/verification/confirm': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Verify a code for this account, session and operation */
+    post: operations['confirmPrivacyVerification'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/me/settings': {
     parameters: {
       query?: never;
@@ -292,6 +416,23 @@ export interface paths {
     put?: never;
     /** Revoke pending or admitted guest access */
     post: operations['revokeGuest'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/privacy/deletion/receipt': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Read minimal deletion status using the opaque receipt */
+    post: operations['getDeletionReceiptStatus'];
     delete?: never;
     options?: never;
     head?: never;
@@ -493,6 +634,56 @@ export interface components {
       status: 'PENDING' | 'REDEEMED' | 'REVOKED' | 'EXPIRED';
       /** Format: uri */
       url: string;
+    };
+    DataExportRequest: {
+      /** Format: date-time */
+      completedAt: string | null;
+      downloadAvailable: boolean;
+      /** Format: date-time */
+      expiresAt: string | null;
+      failureCode: string | null;
+      /** Format: uuid */
+      id: string;
+      /** Format: date-time */
+      requestedAt: string;
+      /** @enum {string} */
+      status: 'REQUESTED' | 'PROCESSING' | 'READY' | 'FAILED' | 'EXPIRED' | 'CANCELLED';
+    };
+    DeletionAcceptance: {
+      /** Format: uuid */
+      id: string;
+      receipt: string;
+      /** Format: date-time */
+      receiptExpiresAt: string;
+      /** @constant */
+      status: 'IN_PROGRESS';
+    };
+    DeletionImpact: {
+      activeOrganizationMemberships: {
+        role: components['schemas']['WorkspaceRole'];
+        /** Format: uuid */
+        workspaceId: string;
+        workspaceName: string;
+      }[];
+      blockers: {
+        /** @constant */
+        code: 'ORGANIZATION_OWNERSHIP';
+        /** Format: uuid */
+        workspaceId: string;
+        workspaceName: string;
+      }[];
+      canProceed: boolean;
+      impact: {
+        activeExports: number;
+        activeMemberships: number;
+        avatarExists: boolean;
+        personalWorkspace: boolean;
+      };
+      personalWorkspaces: {
+        /** Format: uuid */
+        id: string;
+        name: string;
+      }[];
     };
     ErrorDetail: {
       /** @enum {string} */
@@ -1159,6 +1350,222 @@ export interface operations {
       409: components['responses']['AccountConflict'];
     };
   };
+  deleteMyAccount: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @constant */
+          confirmation: 'DELETE MY ACCOUNT';
+        };
+      };
+    };
+    responses: {
+      /** @description Account disabled; cleanup pending */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DeletionAcceptance'];
+        };
+      };
+      409: components['responses']['Conflict'];
+    };
+  };
+  assessAccountDeletionImpact: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Current assessment; eligibility must be checked again before acceptance. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DeletionImpact'];
+        };
+      };
+      401: components['responses']['Unauthenticated'];
+      403: components['responses']['Forbidden'];
+    };
+  };
+  listMyExports: {
+    parameters: {
+      query?: {
+        cursor?: string;
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Export history */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            items: components['schemas']['DataExportRequest'][];
+            /** Format: uuid */
+            nextCursor: string | null;
+          };
+        };
+      };
+    };
+  };
+  requestMyExport: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': Record<string, never>;
+      };
+    };
+    responses: {
+      /** @description Export accepted for processing */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DataExportRequest'];
+        };
+      };
+      403: components['responses']['Forbidden'];
+      409: components['responses']['Conflict'];
+    };
+  };
+  getMyExport: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        requestId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Export status */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DataExportRequest'];
+        };
+      };
+      404: components['responses']['AccountNotFound'];
+    };
+  };
+  downloadMyExport: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-Vaartiva-Download': '1';
+      };
+      path: {
+        requestId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description ZIP archive */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/zip': string;
+        };
+      };
+      410: components['responses']['Conflict'];
+    };
+  };
+  requestPrivacyVerification: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @enum {string} */
+          purpose: 'EXPORT' | 'DELETE';
+        };
+      };
+    };
+    responses: {
+      /** @description Confirmation sent */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            expiresInSeconds: number;
+            /** @constant */
+            status: 'SENT';
+          };
+        };
+      };
+      429: components['responses']['RateLimited'];
+    };
+  };
+  confirmPrivacyVerification: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          code: string;
+          /** @enum {string} */
+          purpose: 'EXPORT' | 'DELETE';
+        };
+      };
+    };
+    responses: {
+      /** @description Verification valid for one sensitive action within five minutes */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            validForSeconds: number;
+            /** @constant */
+            verified: true;
+          };
+        };
+      };
+      403: components['responses']['Forbidden'];
+    };
+  };
   getMySettings: {
     parameters: {
       query?: never;
@@ -1405,6 +1812,36 @@ export interface operations {
         };
       };
       409: components['responses']['Conflict'];
+    };
+  };
+  getDeletionReceiptStatus: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          receipt: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Minimal status */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @enum {string} */
+            status: 'IN_PROGRESS' | 'PARTIAL' | 'COMPLETED';
+          };
+        };
+      };
+      404: components['responses']['AccountNotFound'];
     };
   };
   acceptWorkspaceInvitation: {

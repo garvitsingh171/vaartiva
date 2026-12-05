@@ -1,6 +1,7 @@
 import { fromNodeHeaders } from 'better-auth/node';
 import type { RequestHandler } from 'express';
 import type { AuthInstance } from './auth.js';
+import type { PrismaClient } from '../database/client.js';
 
 export interface AuthPrincipal {
   kind: 'registered';
@@ -8,7 +9,7 @@ export interface AuthPrincipal {
   sessionId: string;
 }
 
-export function requireAuth(auth: AuthInstance): RequestHandler {
+export function requireAuth(auth: AuthInstance, database: PrismaClient): RequestHandler {
   return async (request, response, next) => {
     try {
       const result = await auth.api.getSession({
@@ -23,6 +24,16 @@ export function requireAuth(auth: AuthInstance): RequestHandler {
         response
           .status(401)
           .json({ error: { code: 'UNAUTHENTICATED', message: 'Sign in to continue.' } });
+        return;
+      }
+      const active = await database.user.findUnique({
+        where: { id: session.user.id },
+        select: { lifecycleState: true },
+      });
+      if (active?.lifecycleState !== 'ACTIVE') {
+        response.status(401).json({
+          error: { code: 'UNAUTHENTICATED', message: 'Sign in to continue.' },
+        });
         return;
       }
       if (!session.user.emailVerified) {
