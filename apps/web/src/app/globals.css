@@ -117,6 +117,17 @@ body {
 .form-stack input[readonly] {
   opacity: 0.7;
 }
+.form-stack .meeting-passcode-option {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.form-stack .meeting-passcode-option input {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex: none;
+  padding: 0;
+}
 .primary-button,
 .secondary-button,
 .upload-button {

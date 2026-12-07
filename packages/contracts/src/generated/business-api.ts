@@ -608,7 +608,7 @@ export interface paths {
     put?: never;
     /**
      * Create a SCHEDULED meeting and its initial registered HOST in one transaction
-     * @description Requires same-origin request and active PERSONAL OWNER or ORGANIZATION OWNER/ADMIN membership. Creation is not idempotent.
+     * @description Requires same-origin request and active PERSONAL OWNER or ORGANIZATION OWNER/ADMIN membership. Creation is not idempotent. The invitation URL and generated passcode are sensitive credentials returned only once; their plaintext cannot be retrieved later.
      */
     post: operations['createMeeting'];
     delete?: never;
@@ -681,8 +681,44 @@ export interface components {
       /** Format: uri */
       url: string;
     };
+    CreatedMeeting: {
+      /** Format: date-time */
+      createdAt: string;
+      description: string | null;
+      /** Format: date-time */
+      endedAt: string | null;
+      /** Format: uuid */
+      id: string;
+      invitation: {
+        /**
+         * Format: uri
+         * @description Opaque invitation reference; admission is separately authorized.
+         */
+        joinUrl: string;
+        passcode: string | null;
+      };
+      meetingId: string;
+      myRole: components['schemas']['MeetingParticipantRole'];
+      requiresPasscode: boolean;
+      /** Format: date-time */
+      scheduledAt: string | null;
+      /** Format: date-time */
+      startedAt: string | null;
+      status: components['schemas']['MeetingStatus'];
+      title: string;
+      /** Format: date-time */
+      updatedAt: string;
+      version: number;
+      /** Format: uuid */
+      workspaceId: string;
+    };
     CreateMeetingRequest: {
       description?: string | null;
+      /**
+       * @description Server generates a six-digit passcode when true.
+       * @default true
+       */
+      requirePasscode: boolean;
       /** Format: date-time */
       scheduledAt?: string | null;
       title: string;
@@ -848,7 +884,10 @@ export interface components {
       readonly endedAt: string | null;
       /** Format: uuid */
       readonly id: string;
+      /** @description Null for historical rooms without issued credentials. */
+      readonly meetingId: string | null;
       myRole: components['schemas']['MeetingParticipantRole'];
+      readonly requiresPasscode: boolean;
       /** Format: date-time */
       scheduledAt: string | null;
       /** Format: date-time */
@@ -1105,6 +1144,15 @@ export interface components {
          *     }
          */
         'application/json': components['schemas']['InternalServerErrorEnvelope'];
+      };
+    };
+    /** @description Unique meeting credentials could not be issued after bounded retries. */
+    MeetingCredentialUnavailable: {
+      headers: {
+        [name: string]: unknown;
+      };
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope'];
       };
     };
     /** @description No Express route matched the request. This is generic route behavior, not an API operation. */
@@ -2299,13 +2347,35 @@ export interface operations {
       };
     };
     responses: {
-      /** @description Created meeting; Location identifies the meeting resource. */
+      /** @description Created meeting and one-time invitation credentials; Location identifies the meeting resource. Cache-Control is private, no-store. */
       201: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Meeting'];
+          /**
+           * @example {
+           *       "id": "11111111-1111-4111-8111-111111111111",
+           *       "workspaceId": "22222222-2222-4222-8222-222222222222",
+           *       "title": "Planning",
+           *       "description": null,
+           *       "status": "SCHEDULED",
+           *       "scheduledAt": null,
+           *       "startedAt": null,
+           *       "endedAt": null,
+           *       "createdAt": "2026-12-07T10:00:00.000Z",
+           *       "updatedAt": "2026-12-07T10:00:00.000Z",
+           *       "version": 1,
+           *       "myRole": "HOST",
+           *       "meetingId": "482719305641",
+           *       "requiresPasscode": true,
+           *       "invitation": {
+           *         "joinUrl": "https://example.test/join#meeting=mi_example-fictional-token",
+           *         "passcode": "738291"
+           *       }
+           *     }
+           */
+          'application/json': components['schemas']['CreatedMeeting'];
         };
       };
       400: components['responses']['AccountBadRequest'];
@@ -2313,6 +2383,7 @@ export interface operations {
       403: components['responses']['Forbidden'];
       404: components['responses']['AccountNotFound'];
       429: components['responses']['RateLimited'];
+      503: components['responses']['MeetingCredentialUnavailable'];
     };
   };
   listOrganizationMembers: {

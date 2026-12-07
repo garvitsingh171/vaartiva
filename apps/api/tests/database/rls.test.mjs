@@ -8,6 +8,8 @@ import supertest from 'supertest';
 import { createApp } from '../../dist/app.js';
 import { createAuth } from '../../dist/auth/auth.js';
 import { withAuthorizationContext } from '../../dist/database/authorization-context.js';
+import { digestToken } from '../../dist/modules/access/opaque-token.js';
+import { verifyPasscode } from '../../dist/modules/meeting/meeting-credentials.js';
 import {
   assertRestrictedAuth,
   assertRestrictedRuntime,
@@ -899,6 +901,56 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
     assert.equal(createdMeeting.body.status, 'SCHEDULED');
     assert.equal(createdMeeting.body.version, 1);
     assert.equal(createdMeeting.body.myRole, 'HOST');
+    assert.match(createdMeeting.body.meetingId, /^\d{12}$/);
+    assert.equal(createdMeeting.body.requiresPasscode, true);
+    assert.match(
+      createdMeeting.body.invitation.joinUrl,
+      /^http:\/\/localhost:3000\/join#meeting=mi_[A-Za-z0-9_-]{43}$/,
+    );
+    assert.match(createdMeeting.body.invitation.passcode, /^\d{6}$/);
+    assert.equal(createdMeeting.headers['cache-control'], 'private, no-store');
+    const issuedToken = new URLSearchParams(
+      new URL(createdMeeting.body.invitation.joinUrl).hash.slice(1),
+    ).get('meeting');
+    const persistedCredentials = await ownerDb.meeting.findUniqueOrThrow({
+      where: { id: createdMeeting.body.id },
+    });
+    assert.equal(persistedCredentials.publicMeetingId, createdMeeting.body.meetingId);
+    assert.equal(persistedCredentials.invitationTokenDigest, digestToken('mi', issuedToken));
+    assert.equal(
+      await verifyPasscode(
+        createdMeeting.body.invitation.passcode,
+        persistedCredentials.passcodeHash,
+      ),
+      true,
+    );
+    assert.equal(JSON.stringify(persistedCredentials).includes(issuedToken), false);
+    assert.equal(
+      JSON.stringify(persistedCredentials).includes(createdMeeting.body.invitation.passcode),
+      false,
+    );
+    await assert.rejects(ownerDb.$executeRaw`
+      INSERT INTO meetings(id,workspace_id,created_by_membership_id,title,public_meeting_id,invitation_token_digest)
+      VALUES (${randomUUID()}::uuid,${personalRoom.body.id}::uuid,${persistedCredentials.createdByMembershipId}::uuid,
+        'Duplicate ID',${createdMeeting.body.meetingId},${'f'.repeat(64)})`);
+    await assert.rejects(ownerDb.$executeRaw`
+      INSERT INTO meetings(id,workspace_id,created_by_membership_id,title,public_meeting_id,invitation_token_digest)
+      VALUES (${randomUUID()}::uuid,${personalRoom.body.id}::uuid,${persistedCredentials.createdByMembershipId}::uuid,
+        'Duplicate digest','111111111111',${persistedCredentials.invitationTokenDigest})`);
+    const auditPayload = JSON.stringify(
+      await ownerDb.accessAudit.findMany({ where: { meetingId: createdMeeting.body.id } }),
+    );
+    assert.equal(auditPayload.includes(issuedToken), false);
+    assert.equal(auditPayload.includes(createdMeeting.body.invitation.passcode), false);
+    assert.equal(auditPayload.includes(persistedCredentials.invitationTokenDigest), false);
+    assert.equal(
+      (await host.browser.get(`/meetings/${createdMeeting.body.id}`)).body.invitation,
+      undefined,
+    );
+    assert.equal(
+      (await host.browser.get(`/meetings/${createdMeeting.body.id}`)).body.passcodeHash,
+      undefined,
+    );
     assert.equal(createdMeeting.headers.location, `/meetings/${createdMeeting.body.id}`);
     assert.equal(
       await ownerDb.meetingParticipant.count({
@@ -1091,9 +1143,16 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
     const adminMeeting = await memberAccount.browser
       .post(`/workspaces/${organization.body.id}/meetings`)
       .set('Origin', config.publicOrigin)
-      .send({ title: 'Admin room' });
+      .send({ title: 'Admin room', requirePasscode: false });
     assert.equal(ownerMeeting.status, 201, JSON.stringify(ownerMeeting.body));
     assert.equal(adminMeeting.status, 201, JSON.stringify(adminMeeting.body));
+    assert.equal(adminMeeting.body.requiresPasscode, false);
+    assert.equal(adminMeeting.body.invitation.passcode, null);
+    assert.equal(
+      (await ownerDb.meeting.findUniqueOrThrow({ where: { id: adminMeeting.body.id } }))
+        .passcodeHash,
+      null,
+    );
     assert.equal(
       (
         await observer.browser
@@ -1235,7 +1294,7 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
       (await ownerDb.meeting.findUniqueOrThrow({ where: { id: ownerMeeting.body.id } })).version,
       3,
     );
-    assert.equal((await appDb.meeting.findMany()).length, 0);
+    assert.equal((await appDb.meeting.findMany({ select: { id: true } })).length, 0);
     assert.equal(
       (
         await authDb.$queryRaw`SELECT has_table_privilege(current_user,'public.meetings','INSERT') AS allowed`

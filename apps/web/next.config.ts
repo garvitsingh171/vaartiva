@@ -2,6 +2,17 @@ import type { NextConfig } from 'next';
 
 const apiOrigin = process.env.API_INTERNAL_URL ?? 'http://127.0.0.1:5000';
 const nextConfig: NextConfig = {
+  async headers() {
+    return [
+      {
+        source: '/join',
+        headers: [
+          { key: 'Referrer-Policy', value: 'no-referrer' },
+          { key: 'Cache-Control', value: 'private, no-store' },
+        ],
+      },
+    ];
+  },
   async rewrites() {
     return [
       { source: '/api/auth/:path*', destination: `${apiOrigin}/api/auth/:path*` },

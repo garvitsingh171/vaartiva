@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   getGuestAdmission,
   inspectGuestInvitation,
@@ -23,8 +23,29 @@ export default function GuestJoinPage() {
   const [session, setSession] = useState<Session | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [meetingUnavailable, setMeetingUnavailable] = useState(false);
+  const meetingLinkSeen = useRef(false);
   useEffect(() => {
     let active = true;
+    const meetingToken = new URLSearchParams(window.location.hash.slice(1)).get('meeting');
+    if (meetingToken && /^mi_[A-Za-z0-9_-]{43}$/.test(meetingToken)) {
+      meetingLinkSeen.current = true;
+      window.history.replaceState(null, '', '/join');
+      queueMicrotask(() => {
+        if (active) setMeetingUnavailable(true);
+      });
+      return () => {
+        active = false;
+      };
+    }
+    if (meetingLinkSeen.current) {
+      queueMicrotask(() => {
+        if (active) setMeetingUnavailable(true);
+      });
+      return () => {
+        active = false;
+      };
+    }
     const found = readGuestInvitationToken(window.location.hash, sessionStorage);
     window.history.replaceState(null, '', '/join');
     if (found) {
@@ -107,7 +128,15 @@ export default function GuestJoinPage() {
       <Link href="/" className="brand">
         vaarti<span>va</span>
       </Link>
-      <h1 className="mt-10 text-3xl font-semibold">Join as a guest</h1>
+      <h1 className="mt-10 text-3xl font-semibold">
+        {meetingUnavailable ? 'Meeting invitation' : 'Join as a guest'}
+      </h1>
+      {meetingUnavailable && (
+        <p className="mt-4" role="status">
+          Meeting joining is not available yet. Keep your invitation details and ask the host for an
+          update.
+        </p>
+      )}
       {meetingTitle && <p className="mt-3 text-muted-foreground">Meeting: {meetingTitle}</p>}
       {!session && invitationStatus === 'VALID' && (
         <form

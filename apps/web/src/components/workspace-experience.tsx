@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { authClient } from '../lib/auth-client';
+import { MeetingExperience } from './meeting-experience';
 import { accountRequest, type Profile } from '../lib/account-api';
 import {
   createOrganization,
@@ -269,7 +270,7 @@ export function WorkspaceExperience({ mode, workspaceId }: { mode: Mode; workspa
               <div className="settings-card mt-8">
                 <h2 className="mb-2 text-xl font-semibold">Workspace</h2>
                 <p className="text-muted-foreground">
-                  Meetings and collaboration tools will appear here when available.
+                  Your workspace settings and meeting tools are available here.
                 </p>
                 <Link
                   className="mt-5 inline-block font-semibold text-primary"
@@ -278,6 +279,12 @@ export function WorkspaceExperience({ mode, workspaceId }: { mode: Mode; workspa
                   Workspace settings
                 </Link>
               </div>
+              <MeetingExperience
+                key={current.id}
+                workspaceId={current.id}
+                workspaceName={current.name}
+                canCreate={canRename}
+              />
             </>
           )}
           {data && current && mode === 'settings' && (

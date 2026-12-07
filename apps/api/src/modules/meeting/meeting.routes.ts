@@ -78,11 +78,16 @@ function scheduledAt(value: unknown): Date | null {
 }
 
 export function parseCreateMeeting(value: unknown): MeetingInput {
-  const body = objectBody(value, ['title', 'description', 'scheduledAt']);
+  const body = objectBody(value, ['title', 'description', 'scheduledAt', 'requirePasscode']);
+  if (body.requirePasscode !== undefined && typeof body.requirePasscode !== 'boolean')
+    throw new AppError(400, 'BAD_REQUEST', 'Passcode setting must be true or false.');
   return {
     title: title(body.title),
     ...(Object.hasOwn(body, 'description') ? { description: description(body.description) } : {}),
     ...(Object.hasOwn(body, 'scheduledAt') ? { scheduledAt: scheduledAt(body.scheduledAt) } : {}),
+    ...(Object.hasOwn(body, 'requirePasscode')
+      ? { requirePasscode: body.requirePasscode as boolean }
+      : {}),
   };
 }
 
@@ -156,6 +161,7 @@ export function createMeetingRouters(dependencies: {
       request.principal!,
       workspaceId,
       input,
+      dependencies.publicOrigin,
     );
     response.location(`/meetings/${result.id}`).status(201).json(result);
   });

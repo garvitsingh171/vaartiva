@@ -40,7 +40,10 @@ paths:
       operationId: createMeeting
       tags: [Meeting]
       summary: Create a SCHEDULED meeting and its initial registered HOST in one transaction
-      description: Requires same-origin request and active PERSONAL OWNER or ORGANIZATION OWNER/ADMIN membership. Creation is not idempotent.
+      description: >-
+        Requires same-origin request and active PERSONAL OWNER or ORGANIZATION OWNER/ADMIN
+        membership. Creation is not idempotent. The invitation URL and generated passcode are
+        sensitive credentials returned only once; their plaintext cannot be retrieved later.
       requestBody:
         required: true
         content:
@@ -48,15 +51,34 @@ paths:
             schema: { $ref: '#/components/schemas/CreateMeetingRequest' }
       responses:
         '201':
-          description: Created meeting; Location identifies the meeting resource.
+          description: Created meeting and one-time invitation credentials; Location identifies the meeting resource. Cache-Control is private, no-store.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/Meeting' }
+              schema: { $ref: '#/components/schemas/CreatedMeeting' }
+              example:
+                id: 11111111-1111-4111-8111-111111111111
+                workspaceId: 22222222-2222-4222-8222-222222222222
+                title: Planning
+                description: null
+                status: SCHEDULED
+                scheduledAt: null
+                startedAt: null
+                endedAt: null
+                createdAt: '2026-12-07T10:00:00.000Z'
+                updatedAt: '2026-12-07T10:00:00.000Z'
+                version: 1
+                myRole: HOST
+                meetingId: '482719305641'
+                requiresPasscode: true
+                invitation:
+                  joinUrl: https://example.test/join#meeting=mi_example-fictional-token
+                  passcode: '738291'
         '400': { $ref: '#/components/responses/AccountBadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/AccountNotFound' }
         '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/MeetingCredentialUnavailable' }
   /meetings/{meetingId}:
     parameters:
       - { name: meetingId, in: path, required: true, schema: { type: string, format: uuid } }
@@ -924,6 +946,8 @@ components:
       required:
         [
           id,
+          meetingId,
+          requiresPasscode,
           workspaceId,
           title,
           description,
@@ -938,6 +962,14 @@ components:
         ]
       properties:
         id: { type: string, format: uuid, readOnly: true }
+        meetingId:
+          {
+            type: [string, 'null'],
+            pattern: '^[0-9]{12}$',
+            readOnly: true,
+            description: Null for historical rooms without issued credentials.,
+          }
+        requiresPasscode: { type: boolean, readOnly: true }
         workspaceId: { type: string, format: uuid, readOnly: true }
         title: { type: string, minLength: 1, maxLength: 200 }
         description: { type: [string, 'null'], maxLength: 5000 }
@@ -957,6 +989,60 @@ components:
         title: { type: string, minLength: 1, maxLength: 200 }
         description: { type: [string, 'null'], maxLength: 5000 }
         scheduledAt: { type: [string, 'null'], format: date-time }
+        requirePasscode:
+          {
+            type: boolean,
+            default: true,
+            description: Server generates a six-digit passcode when true.,
+          }
+      additionalProperties: false
+    CreatedMeeting:
+      type: object
+      required:
+        [
+          id,
+          meetingId,
+          requiresPasscode,
+          workspaceId,
+          title,
+          description,
+          status,
+          scheduledAt,
+          startedAt,
+          endedAt,
+          createdAt,
+          updatedAt,
+          version,
+          myRole,
+          invitation,
+        ]
+      properties:
+        id: { type: string, format: uuid }
+        meetingId: { type: string, pattern: '^[0-9]{12}$' }
+        requiresPasscode: { type: boolean }
+        workspaceId: { type: string, format: uuid }
+        title: { type: string, minLength: 1, maxLength: 200 }
+        description: { type: [string, 'null'], maxLength: 5000 }
+        status: { $ref: '#/components/schemas/MeetingStatus' }
+        scheduledAt: { type: [string, 'null'], format: date-time }
+        startedAt: { type: [string, 'null'], format: date-time }
+        endedAt: { type: [string, 'null'], format: date-time }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        version: { type: integer, minimum: 1 }
+        myRole: { $ref: '#/components/schemas/MeetingParticipantRole' }
+        invitation:
+          type: object
+          required: [joinUrl, passcode]
+          properties:
+            joinUrl:
+              {
+                type: string,
+                format: uri,
+                description: Opaque invitation reference; admission is separately authorized.,
+              }
+            passcode: { type: [string, 'null'], pattern: '^[0-9]{6}$' }
+          additionalProperties: false
       additionalProperties: false
     UpdateMeetingRequest:
       type: object
@@ -1382,6 +1468,9 @@ components:
           additionalProperties: false
       additionalProperties: false
   responses:
+    MeetingCredentialUnavailable:
+      description: Unique meeting credentials could not be issued after bounded retries.
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }
     Conflict:
       description: Access state no longer permits the request.
       content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }

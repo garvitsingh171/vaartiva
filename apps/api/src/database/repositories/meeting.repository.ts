@@ -2,6 +2,8 @@ import type { Prisma } from '../generated/prisma/client.js';
 
 export const meetingSelect = {
   id: true,
+  publicMeetingId: true,
+  requiresPasscode: true,
   workspaceId: true,
   createdByMembershipId: true,
   title: true,

@@ -64,6 +64,8 @@ function schemaValidator(schemaReference: Record<string, unknown>) {
 test('meeting management responses match the published contract', () => {
   const meeting = {
     id: '879bf0b7-9a42-453e-a29d-57c61f1f6b17',
+    meetingId: '482719305641',
+    requiresPasscode: true,
     workspaceId: '663dd890-182d-4c63-a713-d4f41e90ce35',
     title: 'Planning',
     description: null,
@@ -87,11 +89,15 @@ test('meeting management responses match the published contract', () => {
     openApiDocument.paths['/workspaces/{workspaceId}/meetings'].get.responses['200'].content[
       'application/json'
     ].schema;
-  for (const schema of [createSchema, readSchema])
-    assert.equal(schemaValidator(schema)(meeting), true);
+  assert.equal(schemaValidator(readSchema)(meeting), true);
+  const created = {
+    ...meeting,
+    invitation: { joinUrl: 'https://example.test/join/mi_example-token', passcode: '738291' },
+  };
+  assert.equal(schemaValidator(createSchema)(created), true);
   assert.equal(schemaValidator(listSchema)({ meetings: [meeting], nextCursor: null }), true);
-  assert.equal(schemaValidator(createSchema)({ ...meeting, myRole: 'ADMIN' }), false);
-  assert.equal(schemaValidator(createSchema)({ ...meeting, version: 0 }), false);
+  assert.equal(schemaValidator(createSchema)({ ...created, myRole: 'ADMIN' }), false);
+  assert.equal(schemaValidator(createSchema)({ ...created, version: 0 }), false);
 });
 
 test('GET /health conforms to its OpenAPI 200 response', async () => {
