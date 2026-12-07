@@ -69,6 +69,8 @@ enum GuestAdmissionStatus {
   ADMITTED
   DENIED
   REVOKED
+  CANCELLED
+  EXPIRED
 
   @@map("guest_admission_status")
 }
@@ -93,6 +95,7 @@ model User {
   exportRequests      DataExportRequest[]
   privacyChallenges   PrivacyChallenge[]
   deletionRequest     AccountDeletionRequest?
+  admissionRequests   AdmissionRequest[]
 
   @@map("users")
 }
@@ -168,6 +171,7 @@ model Workspace {
   closedAt         DateTime?             @map("closed_at") @db.Timestamptz(6)
   guestInvitations GuestInvitation[]
   guestIdentities  GuestIdentity[]
+  admissionRequests AdmissionRequest[]
 
   @@map("workspaces")
 }
@@ -188,6 +192,7 @@ model WorkspaceMember {
   revokedWorkspaceInvitations WorkspaceInvitation[] @relation("WorkspaceInvitationRevoker")
   issuedGuestInvitations      GuestInvitation[]     @relation("GuestInvitationIssuer")
   admittedGuests              GuestIdentity[]       @relation("GuestAdmitter")
+  decidedAdmissions           AdmissionRequest[]    @relation("AdmissionDecisionMaker")
 
   @@unique([workspaceId, id], map: "workspace_members_workspace_id_id_uq")
   @@index([userId], map: "workspace_members_user_fk_idx")
@@ -382,12 +387,36 @@ model Meeting {
   participants          MeetingParticipant[]
   guestInvitations      GuestInvitation[]
   guests                GuestIdentity[]
+  admissionRequests     AdmissionRequest[]
 
   @@unique([workspaceId, id], map: "meetings_workspace_id_id_uq")
   @@index([workspaceId, createdByMembershipId], map: "meetings_creator_membership_fk_idx")
   @@index([workspaceId, status, createdAt(sort: Desc)], map: "meetings_workspace_status_created_idx")
   @@index([workspaceId, createdAt(sort: Desc), id(sort: Desc)], map: "meetings_workspace_page_idx")
   @@map("meetings")
+}
+
+// Registered invitees wait here. Restricted guests retain GuestIdentity as their admission record.
+model AdmissionRequest {
+  id                    String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId           String               @map("workspace_id") @db.Uuid
+  meetingId             String               @map("meeting_id") @db.Uuid
+  userId                String               @map("user_id") @db.Uuid
+  status                GuestAdmissionStatus @default(PENDING)
+  version               Int                  @default(1)
+  expiresAt             DateTime             @map("expires_at") @db.Timestamptz(6)
+  decidedAt             DateTime?            @map("decided_at") @db.Timestamptz(6)
+  decidedByMembershipId String?              @map("decided_by_membership_id") @db.Uuid
+  createdAt             DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime             @default(now()) @map("updated_at") @db.Timestamptz(6)
+  workspace             Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "admission_requests_workspace_fk")
+  meeting               Meeting              @relation(fields: [workspaceId, meetingId], references: [workspaceId, id], onDelete: Restrict, onUpdate: NoAction, map: "admission_requests_meeting_fk")
+  user                  User                 @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "admission_requests_user_fk")
+  decidedBy             WorkspaceMember?     @relation("AdmissionDecisionMaker", fields: [workspaceId, decidedByMembershipId], references: [workspaceId, id], onDelete: Restrict, onUpdate: NoAction, map: "admission_requests_decider_fk")
+
+  @@index([meetingId, status, createdAt, id], map: "admission_requests_pending_idx")
+  @@index([userId, meetingId, createdAt(sort: Desc)], map: "admission_requests_user_idx")
+  @@map("admission_requests")
 }
 
 model MeetingParticipant {

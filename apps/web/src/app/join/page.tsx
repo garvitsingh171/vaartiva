@@ -2,6 +2,8 @@
 
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
+import LocalDevicePreview from '../../components/local-device-preview';
+import RegisteredMeetingJoin from '../../components/registered-meeting-join';
 import {
   getGuestAdmission,
   inspectGuestInvitation,
@@ -24,12 +26,13 @@ export default function GuestJoinPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [meetingUnavailable, setMeetingUnavailable] = useState(false);
-  const meetingLinkSeen = useRef(false);
+  const [registeredToken, setRegisteredToken] = useState('');
+  const [recovery, setRecovery] = useState<{ meetingId: string; admissionId: string } | null>(null);
+  const meetingLinkSeen = useRef('');
   useEffect(() => {
     let active = true;
     const meetingToken = new URLSearchParams(window.location.hash.slice(1)).get('meeting');
-    if (meetingToken && /^mi_[A-Za-z0-9_-]{43}$/.test(meetingToken)) {
-      meetingLinkSeen.current = true;
+    if (meetingToken && !/^mi_[A-Za-z0-9_-]{43}$/.test(meetingToken)) {
       window.history.replaceState(null, '', '/join');
       queueMicrotask(() => {
         if (active) setMeetingUnavailable(true);
@@ -38,9 +41,31 @@ export default function GuestJoinPage() {
         active = false;
       };
     }
+    if (meetingToken && /^mi_[A-Za-z0-9_-]{43}$/.test(meetingToken)) {
+      meetingLinkSeen.current = meetingToken;
+      window.history.replaceState(null, '', '/join');
+      queueMicrotask(() => {
+        if (active) setRegisteredToken(meetingToken);
+      });
+      return () => {
+        active = false;
+      };
+    }
     if (meetingLinkSeen.current) {
       queueMicrotask(() => {
-        if (active) setMeetingUnavailable(true);
+        if (active) setRegisteredToken(meetingLinkSeen.current);
+      });
+      return () => {
+        active = false;
+      };
+    }
+    const params = new URLSearchParams(window.location.search);
+    const recoveredMeetingId = params.get('meetingId');
+    const recoveredAdmissionId = params.get('admissionId');
+    if (recoveredMeetingId && recoveredAdmissionId) {
+      queueMicrotask(() => {
+        if (active)
+          setRecovery({ meetingId: recoveredMeetingId, admissionId: recoveredAdmissionId });
       });
       return () => {
         active = false;
@@ -84,6 +109,7 @@ export default function GuestJoinPage() {
     let timer: ReturnType<typeof setTimeout>;
     let interval = 3000;
     async function poll() {
+      clearTimeout(timer);
       try {
         const current = await getGuestAdmission();
         if (!active) return;
@@ -98,9 +124,17 @@ export default function GuestJoinPage() {
       }
     }
     timer = setTimeout(poll, interval);
+    const events = new EventSource('/api/business/guest/admission/events');
+    events.onmessage = () => {
+      void poll();
+    };
+    events.onopen = () => {
+      void poll();
+    };
     return () => {
       active = false;
       clearTimeout(timer);
+      events.close();
     };
   }, [guestId, guestStatus]);
   async function requestAdmission(event: React.FormEvent<HTMLFormElement>) {
@@ -129,64 +163,76 @@ export default function GuestJoinPage() {
         vaarti<span>va</span>
       </Link>
       <h1 className="mt-10 text-3xl font-semibold">
-        {meetingUnavailable ? 'Meeting invitation' : 'Join as a guest'}
+        {registeredToken || recovery
+          ? 'Join meeting'
+          : meetingUnavailable
+            ? 'Meeting invitation'
+            : 'Join as a guest'}
       </h1>
+      {(registeredToken || recovery) && (
+        <RegisteredMeetingJoin token={registeredToken} recovery={recovery ?? undefined} />
+      )}
       {meetingUnavailable && (
         <p className="mt-4" role="status">
-          Meeting joining is not available yet. Keep your invitation details and ask the host for an
-          update.
+          This meeting invitation is invalid. Ask the host for a new link.
         </p>
       )}
       {meetingTitle && <p className="mt-3 text-muted-foreground">Meeting: {meetingTitle}</p>}
       {!session && invitationStatus === 'VALID' && (
-        <form
-          className="form-stack settings-card mt-6"
-          onSubmit={(event) => void requestAdmission(event)}
-        >
-          <label htmlFor="guest-name">Your display name</label>
-          <input
-            id="guest-name"
-            autoComplete="name"
-            required
-            maxLength={100}
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-          />
-          <button className="primary-button" disabled={busy}>
-            {busy ? 'Requesting…' : 'Request admission'}
-          </button>
-        </form>
+        <>
+          <LocalDevicePreview />
+          <form
+            className="form-stack settings-card mt-6"
+            onSubmit={(event) => void requestAdmission(event)}
+          >
+            <label htmlFor="guest-name">Your display name</label>
+            <input
+              id="guest-name"
+              autoComplete="name"
+              required
+              maxLength={100}
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+            />
+            <button className="primary-button" disabled={busy}>
+              {busy ? 'Requesting…' : 'Request admission'}
+            </button>
+          </form>
+        </>
       )}
       {session && (
-        <div className="settings-card mt-6" role="status" aria-live="polite">
-          <p className="font-semibold">{session.displayName}</p>
-          {session.status === 'PENDING' && (
-            <p className="mt-3">Waiting for a meeting host to admit you…</p>
-          )}
-          {session.status === 'ADMITTED' && (
-            <p className="mt-3">You have been admitted. Meeting media is not available yet.</p>
-          )}
-          {session.status === 'DENIED' && <p className="mt-3">The host declined your request.</p>}
-          {session.status === 'REVOKED' && <p className="mt-3">Your guest access was revoked.</p>}
-          {session.status === 'EXPIRED' && (
-            <p className="mt-3">Your guest access has expired or the meeting has ended.</p>
-          )}
-          <button
-            className="text-button mt-5"
-            onClick={() =>
-              void signOutGuest()
-                .then(() => {
-                  setSession(null);
-                  setError('Signed out. Open a new invitation to request access again.');
-                })
-                .catch((cause: unknown) =>
-                  setError(cause instanceof Error ? cause.message : 'Could not sign out.'),
-                )
-            }
-          >
-            Sign out
-          </button>
-        </div>
+        <>
+          <div className="settings-card mt-6" role="status" aria-live="polite">
+            <p className="font-semibold">{session.displayName}</p>
+            {session.status === 'PENDING' && (
+              <p className="mt-3">Waiting for a meeting host to admit you…</p>
+            )}
+            {session.status === 'ADMITTED' && (
+              <p className="mt-3">You have been admitted. Meeting media is not available yet.</p>
+            )}
+            {session.status === 'DENIED' && <p className="mt-3">The host declined your request.</p>}
+            {session.status === 'REVOKED' && <p className="mt-3">Your guest access was revoked.</p>}
+            {session.status === 'EXPIRED' && (
+              <p className="mt-3">Your guest access has expired or the meeting has ended.</p>
+            )}
+            <button
+              className="text-button mt-5"
+              onClick={() =>
+                void signOutGuest()
+                  .then(() => {
+                    setSession(null);
+                    setError('Signed out. Open a new invitation to request access again.');
+                  })
+                  .catch((cause: unknown) =>
+                    setError(cause instanceof Error ? cause.message : 'Could not sign out.'),
+                  )
+              }
+            >
+              Sign out
+            </button>
+          </div>
+          {session.status === 'PENDING' && <LocalDevicePreview />}
+        </>
       )}
       {!session && invitationStatus && invitationStatus !== 'VALID' && (
         <p className="mt-6">This guest invitation is {invitationStatus.toLowerCase()}.</p>

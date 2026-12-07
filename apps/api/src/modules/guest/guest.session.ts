@@ -14,7 +14,7 @@ export interface GuestPrincipal {
   workspaceId: string;
   meetingId: string;
   displayName: string;
-  status: 'PENDING' | 'ADMITTED' | 'DENIED' | 'REVOKED' | 'EXPIRED';
+  status: 'PENDING' | 'ADMITTED' | 'DENIED' | 'REVOKED' | 'CANCELLED' | 'EXPIRED';
 }
 
 function cookieValue(header: string | undefined): string | undefined {

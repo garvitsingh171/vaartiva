@@ -8,6 +8,7 @@ import { AppError } from '../../middleware/app-error.js';
 import { recordAccessChange } from '../access/audit.js';
 import { digestToken, issueToken } from '../access/opaque-token.js';
 import type { GuestPrincipal } from './guest.session.js';
+import { publishAdmissionEvent } from '../meeting/admission.events.js';
 
 const invitationLifetimeMs = 24 * 60 * 60 * 1000;
 const sessionLifetimeMs = 12 * 60 * 60 * 1000;
@@ -338,7 +339,7 @@ export async function redeemGuestInvitation(
   if (!anchor) throw new AppError(400, 'BAD_REQUEST', 'Invalid guest invitation.');
   const sessionToken = issueToken('gs');
   const guestId = randomUUID();
-  return withAuthorizationContext(
+  const result = await withAuthorizationContext(
     database,
     { kind: 'token', purpose: 'guest_redeem', tokenHash, bootstrapGuestId: guestId },
     async (tx) => {
@@ -401,6 +402,15 @@ export async function redeemGuestInvitation(
       };
     },
   );
+  publishAdmissionEvent({
+    type: 'admission.requested',
+    meetingId: anchor.meetingId,
+    admissionId: guestId,
+    status: 'PENDING',
+    version: 1,
+    participantGuestId: guestId,
+  });
+  return result;
 }
 
 export async function listMeetingGuests(
@@ -446,7 +456,7 @@ export async function changeGuestAdmission(
   action: 'admit' | 'deny' | 'revoke',
 ) {
   const userId = principal.userId;
-  return withAuthorizationContext(
+  const result = await withAuthorizationContext(
     database,
     { kind: 'registered', principal, meetingId },
     async (tx) => {
@@ -500,6 +510,15 @@ export async function changeGuestAdmission(
       return guestView(updated);
     },
   );
+  publishAdmissionEvent({
+    type: `admission.${result.status.toLowerCase()}`,
+    meetingId,
+    admissionId: guestId,
+    status: result.status,
+    version: 1,
+    participantGuestId: guestId,
+  });
+  return result;
 }
 
 export async function signOutGuest(database: PrismaClient, principal: GuestPrincipal) {

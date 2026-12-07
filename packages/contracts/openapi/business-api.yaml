@@ -12,6 +12,155 @@ servers:
 security:
   - sessionCookie: []
 paths:
+  /meeting-invitations/resolve:
+    post:
+      operationId: resolveMeetingInvitation
+      tags: [Meeting]
+      summary: Resolve an active meeting invitation for a verified account
+      description: Requires same Origin, an opaque invitation token, and the correct passcode when configured. The token and passcode are never returned.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MeetingInvitationCredentials' }
+      responses:
+        '200':
+          description: Minimal authorized meeting details.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ResolvedMeetingInvitation' }
+        '400': { $ref: '#/components/responses/AccountBadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /meeting-invitations/admissions:
+    post:
+      operationId: requestMeetingAdmission
+      tags: [Meeting]
+      summary: Request admission using verified meeting credentials
+      description: Repeated requests return the active attempt. Approval does not establish a media connection.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MeetingInvitationCredentials' }
+      responses:
+        '202':
+          description: Authoritative admission attempt.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Admission' }
+        '400': { $ref: '#/components/responses/AccountBadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /meetings/{meetingId}/admissions:
+    parameters:
+      - { name: meetingId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listPendingMeetingAdmissions
+      tags: [Meeting]
+      summary: Host list of pending registered admission attempts
+      responses:
+        '200':
+          description: At most 100 pending attempts.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HostAdmissions' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
+  /meetings/{meetingId}/admissions/events:
+    parameters:
+      - { name: meetingId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: streamHostAdmissionEvents
+      tags: [Meeting]
+      summary: Host-only SSE hints for admission changes; refresh the authoritative list on each event
+      responses:
+        '200':
+          {
+            description: 'Private, no-store text/event-stream. Connections renew after one minute.',
+          }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
+  /meetings/{meetingId}/admissions/{admissionId}:
+    parameters:
+      - { name: meetingId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: admissionId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getOwnMeetingAdmission
+      tags: [Meeting]
+      summary: Read the registered caller's own admission attempt
+      responses:
+        '200':
+          description: Current admission state.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Admission' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
+  /meetings/{meetingId}/admissions/{admissionId}/events:
+    parameters:
+      - { name: meetingId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: admissionId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: streamOwnMeetingAdmissionEvents
+      tags: [Meeting]
+      summary: Participant-only SSE hints for this admission attempt
+      responses:
+        '200':
+          {
+            description: 'Private, no-store text/event-stream. Connections renew after one minute.',
+          }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
+  /meetings/{meetingId}/admissions/{admissionId}/cancel:
+    parameters:
+      - { name: meetingId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: admissionId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: cancelOwnMeetingAdmission
+      tags: [Meeting]
+      summary: Withdraw a pending admission attempt
+      responses:
+        '200':
+          description: Cancelled attempt.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Admission' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /meetings/{meetingId}/admissions/{admissionId}/admit:
+    parameters:
+      - { name: meetingId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: admissionId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: admitRegisteredParticipant
+      tags: [Meeting]
+      summary: Host approval of a pending registered admission attempt
+      responses:
+        '200':
+          description: Admitted attempt.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Admission' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /meetings/{meetingId}/admissions/{admissionId}/deny:
+    parameters:
+      - { name: meetingId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: admissionId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: denyRegisteredParticipant
+      tags: [Meeting]
+      summary: Host denial of a pending registered admission attempt
+      responses:
+        '200':
+          description: Denied attempt.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Admission' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /workspaces/{workspaceId}/meetings:
     parameters:
       - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
@@ -480,6 +629,18 @@ paths:
               { application/json: { schema: { $ref: '#/components/schemas/GuestSession' } } },
           }
         '401': { $ref: '#/components/responses/GuestUnauthenticated' }
+  /guest/admission/events:
+    get:
+      operationId: streamGuestAdmissionEvents
+      summary: Guest-only SSE hints for the current meeting admission
+      security: [{ guestCookie: [] }]
+      tags: [Guest]
+      responses:
+        '200':
+          {
+            description: 'Private, no-store text/event-stream. Refresh /guest/admission on each event.',
+          }
+        '401': { $ref: '#/components/responses/GuestUnauthenticated' }
   /guest/sign-out:
     post:
       operationId: signOutGuest
@@ -935,6 +1096,50 @@ components:
       in: cookie
       name: vaartiva_guest_session
   schemas:
+    MeetingInvitationCredentials:
+      type: object
+      additionalProperties: false
+      required: [token]
+      properties:
+        token: { type: string, pattern: '^mi_[A-Za-z0-9_-]{43}$' }
+        passcode: { type: string, pattern: '^\\d{6}$' }
+    ResolvedMeetingInvitation:
+      type: object
+      additionalProperties: false
+      required: [meetingId, title, publicMeetingId, requiresPasscode]
+      properties:
+        meetingId: { type: string, format: uuid }
+        title: { type: string }
+        publicMeetingId: { type: [string, 'null'] }
+        requiresPasscode: { type: boolean }
+    Admission:
+      type: object
+      additionalProperties: false
+      required: [id, meetingId, status, version, requestedAt, expiresAt, decidedAt]
+      properties:
+        id: { type: string, format: uuid }
+        meetingId: { type: string, format: uuid }
+        status: { type: string, enum: [PENDING, ADMITTED, DENIED, REVOKED, CANCELLED, EXPIRED] }
+        version: { type: integer, minimum: 1 }
+        requestedAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+        decidedAt: { type: [string, 'null'], format: date-time }
+    HostAdmission:
+      allOf:
+        - { $ref: '#/components/schemas/Admission' }
+        - type: object
+          required: [displayName, identity]
+          properties:
+            displayName: { type: string }
+            identity: { type: string, const: REGISTERED }
+    HostAdmissions:
+      type: object
+      required: [admissions]
+      properties:
+        admissions:
+          type: array
+          maxItems: 100
+          items: { $ref: '#/components/schemas/HostAdmission' }
     MeetingStatus:
       type: string
       enum: [SCHEDULED, IN_PROGRESS, ENDED, CANCELLED]

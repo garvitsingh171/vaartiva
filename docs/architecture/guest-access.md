@@ -18,7 +18,7 @@ Access-changing transactions write `access_audits` rows with actor, target, scop
 
 Host API: `GET/POST /meetings/:id/guest-invitations`, `DELETE /meetings/:id/guest-invitations/:invitationId`, `GET /meetings/:id/guests`, and `POST /meetings/:id/guests/:guestId/{admit,deny,revoke}`. All require a verified Better Auth session and current meeting host authority. The host page is `/meetings/:id/guests`.
 
-Guest API: `POST /guest/invitations/{inspect,redeem}`, `GET /guest/{session,admission}`, and `POST /guest/sign-out`. The browser join page is `/join`. It removes the secret from the address bar after loading, requires an explicit name submission, and polls while pending with cleanup and backoff. An admitted page currently confirms admission; no media credential is issued.
+Guest API: `POST /guest/invitations/{inspect,redeem}`, `GET /guest/{session,admission}`, `GET /guest/admission/events`, and `POST /guest/sign-out`. The browser join page is `/join`. It removes the secret from the address bar after loading, offers a browser-local device check, and requires an explicit name submission. Redemption creates the pending request. While waiting, an authorized SSE stream signals changes and the page refreshes the authoritative state on a bounded timer. A stream is session-scoped, rechecked, and closes after one minute. An admitted page currently confirms admission; no media credential is issued. The host page also shows registered pending requests from the separate meeting-admission API.
 
 ## Local verification
 
