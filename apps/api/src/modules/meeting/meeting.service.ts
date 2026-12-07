@@ -11,6 +11,14 @@ import {
 } from '../../database/repositories/meeting.repository.js';
 import { AppError } from '../../middleware/app-error.js';
 import { recordAccessChange } from '../access/audit.js';
+import {
+  hashPasscode,
+  generatedPasscode,
+  invitationUrl,
+  isGeneratedCredentialCollision,
+  issueMeetingCredentials,
+  maxCredentialAttempts,
+} from './meeting-credentials.js';
 
 type MeetingRole = 'HOST' | 'CO_HOST' | 'PARTICIPANT';
 type Status = 'SCHEDULED' | 'IN_PROGRESS' | 'ENDED' | 'CANCELLED';
@@ -20,6 +28,7 @@ export type MeetingInput = {
   title: string;
   description?: string | null;
   scheduledAt?: Date | null;
+  requirePasscode?: boolean;
 };
 export type MeetingPatch = Partial<MeetingInput> & { expectedVersion: number };
 
@@ -30,6 +39,8 @@ function unavailable(): AppError {
 function view(row: MeetingRecord, role: MeetingRole) {
   return {
     id: row.id,
+    meetingId: row.publicMeetingId,
+    requiresPasscode: row.requiresPasscode,
     workspaceId: row.workspaceId,
     title: row.title,
     description: row.description,
@@ -55,49 +66,71 @@ export async function createMeeting(
   principal: AuthPrincipal,
   workspaceId: string,
   input: MeetingInput,
+  publicOrigin: string,
 ) {
-  const id = randomUUID();
-  return withAuthorizationContext(
-    database,
-    { kind: 'registered', principal, workspaceId, meetingId: id, purpose: 'meeting_create' },
-    async (tx) => {
-      const locked = await tx.$queryRaw<{ id: string; type: 'PERSONAL' | 'ORGANIZATION' }[]>`
+  const requirePasscode = input.requirePasscode !== false;
+  const passcode = requirePasscode ? generatedPasscode() : null;
+  const passcodeHash = passcode ? await hashPasscode(passcode) : null;
+  for (let attempt = 0; attempt < maxCredentialAttempts; attempt++) {
+    const id = randomUUID();
+    const credentials = issueMeetingCredentials();
+    try {
+      const meeting = await withAuthorizationContext(
+        database,
+        { kind: 'registered', principal, workspaceId, meetingId: id, purpose: 'meeting_create' },
+        async (tx) => {
+          const locked = await tx.$queryRaw<{ id: string; type: 'PERSONAL' | 'ORGANIZATION' }[]>`
         SELECT id,type FROM vaartiva_lock_workspace(${workspaceId}::uuid)`;
-      if (!locked[0]) throw new AppError(404, 'NOT_FOUND', 'Workspace not found.');
-      const member = await findActiveWorkspaceMembership(tx, principal.userId, workspaceId);
-      if (!member) throw new AppError(404, 'NOT_FOUND', 'Workspace not found.');
-      authorize(
-        {
-          action: 'meeting.create',
-          principal,
-          workspaceId,
-          type: locked[0].type,
-          membership: { userId: member.userId, role: member.role, active: true },
-        },
-        new AppError(403, 'FORBIDDEN', 'Meeting creation is unavailable.'),
-      );
-      await tx.$executeRaw`
-        INSERT INTO meetings(id,workspace_id,created_by_membership_id,title,description,scheduled_at)
+          if (!locked[0]) throw new AppError(404, 'NOT_FOUND', 'Workspace not found.');
+          const member = await findActiveWorkspaceMembership(tx, principal.userId, workspaceId);
+          if (!member) throw new AppError(404, 'NOT_FOUND', 'Workspace not found.');
+          authorize(
+            {
+              action: 'meeting.create',
+              principal,
+              workspaceId,
+              type: locked[0].type,
+              membership: { userId: member.userId, role: member.role, active: true },
+            },
+            new AppError(403, 'FORBIDDEN', 'Meeting creation is unavailable.'),
+          );
+          await tx.$executeRaw`
+        INSERT INTO meetings(id,workspace_id,created_by_membership_id,title,description,scheduled_at,
+          public_meeting_id,invitation_token_digest,requires_passcode,passcode_hash)
         VALUES (${id}::uuid,${workspaceId}::uuid,${member.id}::uuid,
-          ${input.title},${input.description ?? null},${input.scheduledAt ?? null}::timestamptz)`;
-      const meeting = await findMeeting(tx, id);
-      if (!meeting) throw unavailable();
-      await tx.meetingParticipant.create({
-        data: { workspaceId, meetingId: id, workspaceMemberId: member.id, role: 'HOST' },
-        select: { id: true },
-      });
-      await recordAccessChange(tx, {
-        workspaceId,
-        meetingId: id,
-        actorUserId: principal.userId,
-        actorMembershipId: member.id,
-        action: 'meeting.created',
-        targetType: 'meeting',
-        targetId: id,
-        resultingValue: 'version:1',
-      });
-      return view(meeting, 'HOST');
-    },
+          ${input.title},${input.description ?? null},${input.scheduledAt ?? null}::timestamptz,
+          ${credentials.meetingId},${credentials.tokenDigest},${requirePasscode},${passcodeHash})`;
+          const meeting = await findMeeting(tx, id);
+          if (!meeting) throw unavailable();
+          await tx.meetingParticipant.create({
+            data: { workspaceId, meetingId: id, workspaceMemberId: member.id, role: 'HOST' },
+            select: { id: true },
+          });
+          await recordAccessChange(tx, {
+            workspaceId,
+            meetingId: id,
+            actorUserId: principal.userId,
+            actorMembershipId: member.id,
+            action: 'meeting.created',
+            targetType: 'meeting',
+            targetId: id,
+            resultingValue: 'version:1',
+          });
+          return view(meeting, 'HOST');
+        },
+      );
+      return {
+        ...meeting,
+        invitation: { joinUrl: invitationUrl(publicOrigin, credentials.token), passcode },
+      };
+    } catch (error) {
+      if (!isGeneratedCredentialCollision(error)) throw error;
+    }
+  }
+  throw new AppError(
+    503,
+    'MEETING_CREDENTIAL_UNAVAILABLE',
+    'Could not issue meeting credentials. Try again.',
   );
 }
 

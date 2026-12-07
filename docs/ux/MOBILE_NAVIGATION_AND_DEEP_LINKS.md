@@ -41,6 +41,11 @@ Use a first-party **verified HTTPS domain**, such as the following schematic pat
 https://<verified-vaartiva-domain>/join/<opaque-invite-id>
 ```
 
+The implemented VRT-039/VRT-040 web meeting-creation link currently uses
+`/join#meeting=<opaque-token>` so the bearer reference is absent from HTTP access logs.
+The web page currently reports that joining is unavailable. The path above remains a
+future native-link proposal and does not describe the current web meeting join flow.
+
 Avoid shipping a custom-scheme-only invitation as the canonical message link. Domain ownership, association files, signing certificates, bundle identifiers and URL policy must be confirmed during implementation.
 
 ```mermaid

@@ -4,6 +4,10 @@ import { parseCreateMeeting, parseMeetingPatch } from '../src/modules/meeting/me
 
 test('meeting create validation accepts the two scheduling modes and rejects unsafe fields', () => {
   assert.deepEqual(parseCreateMeeting({ title: '  Planning  ' }), { title: 'Planning' });
+  assert.deepEqual(parseCreateMeeting({ title: 'Room', requirePasscode: false }), {
+    title: 'Room',
+    requirePasscode: false,
+  });
   assert.deepEqual(parseCreateMeeting({ title: 'Room', description: null, scheduledAt: null }), {
     title: 'Room',
     description: null,
@@ -25,6 +29,7 @@ test('meeting create validation accepts the two scheduling modes and rejects uns
     { title: 'x'.repeat(201) },
     { title: 'a\u0000b' },
     { title: 'Room', status: 'ENDED' },
+    { title: 'Room', requirePasscode: 'false' },
     { title: 'Room', workspaceId: 'forged' },
     { title: 'Room', description: 1 },
     { title: 'Room', description: 'x'.repeat(5001) },

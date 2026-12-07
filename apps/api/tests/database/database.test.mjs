@@ -16,6 +16,9 @@ import {
 const { Client } = pg;
 const packageDirectory = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const prismaBinary = resolve(packageDirectory, 'node_modules/.bin/prisma');
+const migrationCount = readdirSync(join(packageDirectory, 'prisma/migrations')).filter((name) =>
+  /^\d{14}_/.test(name),
+).length;
 
 function safeTestUrl(value) {
   if (!value) throw new Error('TEST_DATABASE_URL is required; tests never use DATABASE_URL.');
@@ -118,6 +121,9 @@ test('meeting migration upgrades historical roster and guest relationships in pl
     await db.query('COMMIT');
     await db.query(readFileSync(join(migrations, current, 'migration.sql'), 'utf8'));
     await db.query(
+      readFileSync(join(migrations, '20261219000000_meeting_credentials', 'migration.sql'), 'utf8'),
+    );
+    await db.query(
       "INSERT INTO auth_sessions(id,user_id,token,expires_at) VALUES ($1,$2,$3,CURRENT_TIMESTAMP + interval '1 day')",
       [sessionId, userId, randomBytes(24).toString('hex')],
     );
@@ -131,6 +137,18 @@ test('meeting migration upgrades historical roster and guest relationships in pl
     assert.equal(meeting.workspace_id, workspaceId);
     assert.equal(meeting.created_by_membership_id, memberId);
     assert.equal(meeting.version, 1);
+    const legacyCredentials = (
+      await db.query(
+        'SELECT public_meeting_id,invitation_token_digest,requires_passcode,passcode_hash FROM meetings WHERE id=$1',
+        [meetingId],
+      )
+    ).rows[0];
+    assert.deepEqual(legacyCredentials, {
+      public_meeting_id: null,
+      invitation_token_digest: null,
+      requires_passcode: false,
+      passcode_hash: null,
+    });
     assert.equal(
       (
         await db.query(
@@ -722,7 +740,7 @@ test('Prisma migrations and PostgreSQL constraints in an isolated database', asy
     const history = await db.query(
       'SELECT count(*)::int AS count FROM _prisma_migrations WHERE finished_at IS NOT NULL',
     );
-    assert.equal(history.rows[0].count, 19);
+    assert.equal(history.rows[0].count, migrationCount);
     const appliedMigration = await db.query(
       'SELECT checksum FROM _prisma_migrations WHERE migration_name=$1 AND finished_at IS NOT NULL',
       ['20261201000000_init_core_schema'],
@@ -1081,7 +1099,7 @@ test('API-owned migration path recognizes history applied from the former packag
       const history = await db.query(
         'SELECT migration_name, checksum FROM _prisma_migrations ORDER BY migration_name',
       );
-      assert.equal(history.rowCount, 19);
+      assert.equal(history.rowCount, migrationCount);
       assert.equal(history.rows[0].migration_name, migrationName);
       assert.equal(
         history.rows[0].checksum,

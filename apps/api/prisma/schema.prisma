@@ -362,6 +362,10 @@ model RetentionRun {
 
 model Meeting {
   id                    String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  publicMeetingId       String?              @unique(map: "meetings_public_meeting_id_uq") @map("public_meeting_id") @db.VarChar(12)
+  invitationTokenDigest String?              @unique(map: "meetings_invitation_token_digest_uq") @map("invitation_token_digest") @db.VarChar(64)
+  requiresPasscode      Boolean              @default(false) @map("requires_passcode")
+  passcodeHash          String?              @map("passcode_hash")
   workspaceId           String               @map("workspace_id") @db.Uuid
   createdByMembershipId String               @map("created_by_membership_id") @db.Uuid
   title                 String

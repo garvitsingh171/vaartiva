@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 
-export type TokenPurpose = 'wi' | 'gi' | 'gs';
+export type TokenPurpose = 'wi' | 'gi' | 'gs' | 'mi';
 
 export function issueToken(purpose: TokenPurpose) {
   const token = `${purpose}_${randomBytes(32).toString('base64url')}`;
