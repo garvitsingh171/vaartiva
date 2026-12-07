@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import LocalDevicePreview from '../../components/local-device-preview';
 import MeetingMediaConnection from '../../components/meeting-media-connection';
+import { admissionNeedsRefresh } from '../../lib/admission-api';
 import RegisteredMeetingJoin from '../../components/registered-meeting-join';
 import {
   getGuestAdmission,
@@ -105,23 +106,28 @@ export default function GuestJoinPage() {
   const guestId = session?.guestId;
   const guestStatus = session?.status;
   useEffect(() => {
-    if (!guestId || guestStatus !== 'PENDING') return;
+    if (!guestId || !admissionNeedsRefresh(guestStatus)) return;
     let active = true;
     let timer: ReturnType<typeof setTimeout>;
     let interval = 3000;
+    let inFlight = false;
     async function poll() {
       clearTimeout(timer);
+      if (inFlight) return;
+      inFlight = true;
       try {
         const current = await getGuestAdmission();
         if (!active) return;
         setSession(current);
         interval = 3000;
-        if (current.status === 'PENDING') timer = setTimeout(poll, interval);
+        if (admissionNeedsRefresh(current.status)) timer = setTimeout(poll, interval);
       } catch (cause) {
         if (!active) return;
         setError(cause instanceof Error ? cause.message : 'Could not check admission.');
         interval = Math.min(interval * 2, 30000);
         timer = setTimeout(poll, interval);
+      } finally {
+        inFlight = false;
       }
     }
     timer = setTimeout(poll, interval);

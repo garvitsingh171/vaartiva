@@ -1,12 +1,42 @@
 'use client';
 
-import { Room, RoomEvent } from 'livekit-client';
-import { useEffect, useRef, useState } from 'react';
+import {
+  Room,
+  RoomEvent,
+  Track,
+  type RemoteParticipant,
+  type RemoteTrack,
+  type RemoteTrackPublication,
+} from 'livekit-client';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 type Credential = {
   media: { serverUrl: string; token: string };
   participant: { permissions: { canPublishMicrophone: boolean; canPublishCamera: boolean } };
 };
+type RemoteMedia = { key: string; participant: string; track: RemoteTrack };
+
+function RemoteMediaElement({ media }: { media: RemoteMedia }) {
+  const container = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const element = media.track.attach();
+    element.autoplay = true;
+    if (element instanceof HTMLVideoElement) element.playsInline = true;
+    container.current?.appendChild(element);
+    return () => {
+      media.track.detach(element);
+      element.remove();
+    };
+  }, [media.track]);
+  return (
+    <div className="overflow-hidden rounded-lg bg-black p-2 text-white">
+      <p className="mb-2 text-sm">
+        {media.participant} · {media.track.kind === Track.Kind.Audio ? 'Audio' : 'Video'}
+      </p>
+      <div ref={container} />
+    </div>
+  );
+}
 
 export default function MeetingMediaConnection({
   credentialPath,
@@ -16,6 +46,11 @@ export default function MeetingMediaConnection({
   active: boolean;
 }) {
   const room = useRef<Room | null>(null);
+  const mounted = useRef(false);
+  const activeRef = useRef(active);
+  const attempt = useRef(0);
+  const pending = useRef<AbortController | null>(null);
+  const [remoteMedia, setRemoteMedia] = useState<RemoteMedia[]>([]);
   const [state, setState] = useState<
     'idle' | 'requesting' | 'connecting' | 'connected' | 'disconnected'
   >('idle');
@@ -27,21 +62,56 @@ export default function MeetingMediaConnection({
     canPublishCamera: false,
   });
   useEffect(() => {
+    const attemptRef = attempt;
+    mounted.current = true;
     return () => {
+      mounted.current = false;
+      attemptRef.current++;
+      pending.current?.abort();
+      pending.current = null;
       const current = room.current;
       room.current = null;
       if (current) void current.disconnect();
     };
   }, []);
-  useEffect(() => {
-    if (!active && room.current) {
-      void room.current.disconnect();
+  useLayoutEffect(() => {
+    activeRef.current = active;
+    if (!active) {
+      attempt.current++;
+      pending.current?.abort();
+      pending.current = null;
+      const current = room.current;
       room.current = null;
-      setState('disconnected');
+      if (current) void current.disconnect();
+      queueMicrotask(() => {
+        if (mounted.current && !activeRef.current) {
+          setRemoteMedia([]);
+          setState('disconnected');
+        }
+      });
     }
   }, [active]);
+  useLayoutEffect(() => {
+    const attemptRef = attempt;
+    return () => {
+      attemptRef.current++;
+      pending.current?.abort();
+      pending.current = null;
+      const current = room.current;
+      room.current = null;
+      if (current) void current.disconnect();
+    };
+  }, [credentialPath]);
   async function connect() {
-    if (!active || room.current || state === 'requesting' || state === 'connecting') return;
+    if (!activeRef.current || room.current || pending.current) return;
+    const generation = ++attempt.current;
+    const controller = new AbortController();
+    pending.current = controller;
+    const isCurrent = () =>
+      mounted.current &&
+      activeRef.current &&
+      attempt.current === generation &&
+      !controller.signal.aborted;
     setError('');
     setState('requesting');
     try {
@@ -51,8 +121,10 @@ export default function MeetingMediaConnection({
         cache: 'no-store',
         headers: { 'Content-Type': 'application/json' },
         body: '{}',
+        signal: controller.signal,
       });
       const payload: unknown = await response.json().catch(() => null);
+      if (!isCurrent()) return;
       if (!response.ok)
         throw new Error(
           response.status === 404
@@ -62,6 +134,33 @@ export default function MeetingMediaConnection({
       const credential = payload as Credential;
       const next = new Room();
       room.current = next;
+      const addRemote = (
+        track: RemoteTrack,
+        publication: RemoteTrackPublication,
+        participant: RemoteParticipant,
+      ) => {
+        if (!isCurrent()) return;
+        const key = `${participant.identity}:${publication.trackSid}`;
+        setRemoteMedia((items) => [
+          ...items.filter((item) => item.key !== key),
+          { key, participant: participant.name || participant.identity, track },
+        ]);
+      };
+      const removeRemote = (
+        _track: RemoteTrack,
+        publication: RemoteTrackPublication,
+        participant: RemoteParticipant,
+      ) => {
+        const key = `${participant.identity}:${publication.trackSid}`;
+        setRemoteMedia((items) => items.filter((item) => item.key !== key));
+      };
+      next.on(RoomEvent.TrackSubscribed, addRemote);
+      next.on(RoomEvent.TrackUnsubscribed, removeRemote);
+      next.on(RoomEvent.ParticipantDisconnected, (participant) =>
+        setRemoteMedia((items) =>
+          items.filter((item) => !item.key.startsWith(`${participant.identity}:`)),
+        ),
+      );
       setPermissions(credential.participant.permissions);
       setState('connecting');
       next.on(RoomEvent.Disconnected, () => {
@@ -70,21 +169,36 @@ export default function MeetingMediaConnection({
           setState('disconnected');
           setMicrophone(false);
           setCamera(false);
+          setRemoteMedia([]);
         }
       });
       await next.connect(credential.media.serverUrl, credential.media.token);
-      if (room.current !== next) {
+      if (!isCurrent() || room.current !== next) {
         await next.disconnect();
         return;
       }
+      for (const participant of next.remoteParticipants.values()) {
+        for (const publication of participant.trackPublications.values()) {
+          if (publication.track)
+            addRemote(
+              publication.track as RemoteTrack,
+              publication as RemoteTrackPublication,
+              participant,
+            );
+        }
+      }
       setState('connected');
     } catch (cause) {
+      if (!isCurrent()) return;
       if (room.current) {
         void room.current.disconnect();
         room.current = null;
       }
       setState('disconnected');
+      setRemoteMedia([]);
       setError(cause instanceof Error ? cause.message : 'Could not connect.');
+    } finally {
+      if (pending.current === controller) pending.current = null;
     }
   }
   async function setDevice(kind: 'microphone' | 'camera', value: boolean) {
@@ -153,10 +267,18 @@ export default function MeetingMediaConnection({
               room.current = null;
               if (current) void current.disconnect();
               setState('disconnected');
+              setRemoteMedia([]);
             }}
           >
             Leave media
           </button>
+        </div>
+      )}
+      {remoteMedia.length > 0 && (
+        <div className="mt-4 grid gap-3 sm:grid-cols-2" aria-label="Remote participant media">
+          {remoteMedia.map((media) => (
+            <RemoteMediaElement key={media.key} media={media} />
+          ))}
         </div>
       )}
       {error && (
