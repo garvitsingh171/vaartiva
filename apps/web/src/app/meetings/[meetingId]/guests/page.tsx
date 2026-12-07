@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import MeetingMediaConnection from '../../../../components/meeting-media-connection';
 import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import {
@@ -14,8 +15,10 @@ import {
 } from '../../../../lib/access-api';
 import {
   decideRegisteredAdmission,
+  endMediaSession,
   hostAdmissionEventsUrl,
   listRegisteredAdmissions,
+  startMediaSession,
   type HostAdmission,
 } from '../../../../lib/admission-api';
 
@@ -105,6 +108,36 @@ function MeetingGuestsExperience({ meetingId }: { meetingId: string }) {
         vaarti<span>va</span>
       </Link>
       <h1 className="mt-10 text-3xl font-semibold">Meeting guest access</h1>
+      <div className="mt-5 flex flex-wrap gap-3">
+        <button
+          className="text-button"
+          disabled={busy}
+          onClick={() =>
+            void run(async () => {
+              const result = await startMediaSession(meetingId);
+              setNotice(`Media session ${result.status.toLowerCase()}.`);
+            })
+          }
+        >
+          Start meeting media
+        </button>
+        <button
+          className="text-button"
+          disabled={busy}
+          onClick={() =>
+            void run(async () => {
+              const result = await endMediaSession(meetingId);
+              setNotice(`Media session ${result.status.toLowerCase()}.`);
+            })
+          }
+        >
+          End meeting media
+        </button>
+      </div>
+      <MeetingMediaConnection
+        credentialPath={`/api/business/meetings/${encodeURIComponent(meetingId)}/media-token`}
+        active
+      />
       <p className="mt-2 text-muted-foreground">
         Invitation links can be used once. Send each guest a separate link.
       </p>

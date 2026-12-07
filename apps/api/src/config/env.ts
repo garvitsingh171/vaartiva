@@ -10,6 +10,13 @@ export interface ApiEnvironment {
   host: string;
   nodeEnv: NodeEnvironment;
   objectStorage?: ObjectStorageConfig;
+  livekit?: {
+    url: string;
+    apiKey: string;
+    apiSecret: string;
+    tokenTtlSeconds: number;
+    mode: 'cloud' | 'self_hosted';
+  };
 }
 
 function isNodeEnvironment(value: string): value is NodeEnvironment {
@@ -42,11 +49,52 @@ export function parseEnvironment(environment: NodeJS.ProcessEnv = process.env): 
   }
 
   const objectStorage = parseObjectStorageConfig(environment, rawNodeEnv);
+  const livekitFields = [
+    environment.LIVEKIT_URL,
+    environment.LIVEKIT_API_KEY,
+    environment.LIVEKIT_API_SECRET,
+  ];
+  let livekit: ApiEnvironment['livekit'];
+  if (livekitFields.some(Boolean)) {
+    if (!livekitFields.every(Boolean))
+      throw new Error(
+        'LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET must be configured together.',
+      );
+    const url = new URL(environment.LIVEKIT_URL!);
+    if (
+      !['ws:', 'wss:'].includes(url.protocol) ||
+      url.username ||
+      url.password ||
+      url.search ||
+      url.hash ||
+      url.pathname !== '/'
+    )
+      throw new Error('LIVEKIT_URL must be a WebSocket origin.');
+    if (rawNodeEnv === 'production' && url.protocol !== 'wss:')
+      throw new Error('Production LIVEKIT_URL must use WSS.');
+    if (!['cloud', 'self_hosted'].includes(environment.LIVEKIT_DEPLOYMENT_MODE ?? ''))
+      throw new Error('LIVEKIT_DEPLOYMENT_MODE must be cloud or self_hosted.');
+    const ttl =
+      environment.LIVEKIT_TOKEN_TTL_SECONDS === undefined
+        ? 300
+        : Number(environment.LIVEKIT_TOKEN_TTL_SECONDS);
+    if (!Number.isSafeInteger(ttl) || ttl < 60 || ttl > 600)
+      throw new Error('LIVEKIT_TOKEN_TTL_SECONDS must be 60 to 600.');
+    livekit = {
+      url: url.origin,
+      apiKey: environment.LIVEKIT_API_KEY!,
+      apiSecret: environment.LIVEKIT_API_SECRET!,
+      tokenTtlSeconds: ttl,
+      mode: environment.LIVEKIT_DEPLOYMENT_MODE as 'cloud' | 'self_hosted',
+    };
+  } else if (environment.LIVEKIT_TOKEN_TTL_SECONDS !== undefined)
+    throw new Error('LIVEKIT_TOKEN_TTL_SECONDS requires LiveKit credentials.');
 
   return {
     port,
     host,
     nodeEnv: rawNodeEnv,
     ...(objectStorage ? { objectStorage } : {}),
+    ...(livekit ? { livekit } : {}),
   };
 }

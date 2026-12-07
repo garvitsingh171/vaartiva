@@ -28,3 +28,28 @@ test('empty hosts and unsupported environments are rejected', () => {
   assert.throws(() => parseEnvironment({ HOST: '   ' }), /HOST must not be empty/);
   assert.throws(() => parseEnvironment({ NODE_ENV: 'staging' }), /NODE_ENV must be/);
 });
+
+test('LiveKit signing configuration is complete, bounded and secure in production', () => {
+  const valid = {
+    LIVEKIT_URL: 'wss://media.example.test',
+    LIVEKIT_API_KEY: 'key',
+    LIVEKIT_API_SECRET: 'secret',
+    LIVEKIT_DEPLOYMENT_MODE: 'cloud',
+    LIVEKIT_TOKEN_TTL_SECONDS: '300',
+  };
+  assert.equal(parseEnvironment(valid).livekit?.tokenTtlSeconds, 300);
+  assert.throws(
+    () => parseEnvironment({ ...valid, LIVEKIT_DEPLOYMENT_MODE: undefined }),
+    /DEPLOYMENT_MODE/,
+  );
+  assert.throws(() => parseEnvironment({ LIVEKIT_URL: valid.LIVEKIT_URL }), /configured together/);
+  assert.throws(
+    () => parseEnvironment({ ...valid, LIVEKIT_TOKEN_TTL_SECONDS: '3600' }),
+    /60 to 600/,
+  );
+  assert.throws(
+    () =>
+      parseEnvironment({ ...valid, LIVEKIT_URL: 'ws:\/\/localhost:7880', NODE_ENV: 'production' }),
+    /must use WSS/,
+  );
+});

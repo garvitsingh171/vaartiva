@@ -3,6 +3,8 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import LocalDevicePreview from '../../components/local-device-preview';
+import MeetingMediaConnection from '../../components/meeting-media-connection';
+import { admissionNeedsRefresh } from '../../lib/admission-api';
 import RegisteredMeetingJoin from '../../components/registered-meeting-join';
 import {
   getGuestAdmission,
@@ -104,23 +106,28 @@ export default function GuestJoinPage() {
   const guestId = session?.guestId;
   const guestStatus = session?.status;
   useEffect(() => {
-    if (!guestId || guestStatus !== 'PENDING') return;
+    if (!guestId || !admissionNeedsRefresh(guestStatus)) return;
     let active = true;
     let timer: ReturnType<typeof setTimeout>;
     let interval = 3000;
+    let inFlight = false;
     async function poll() {
       clearTimeout(timer);
+      if (inFlight) return;
+      inFlight = true;
       try {
         const current = await getGuestAdmission();
         if (!active) return;
         setSession(current);
         interval = 3000;
-        if (current.status === 'PENDING') timer = setTimeout(poll, interval);
+        if (admissionNeedsRefresh(current.status)) timer = setTimeout(poll, interval);
       } catch (cause) {
         if (!active) return;
         setError(cause instanceof Error ? cause.message : 'Could not check admission.');
         interval = Math.min(interval * 2, 30000);
         timer = setTimeout(poll, interval);
+      } finally {
+        inFlight = false;
       }
     }
     timer = setTimeout(poll, interval);
@@ -208,7 +215,9 @@ export default function GuestJoinPage() {
               <p className="mt-3">Waiting for a meeting host to admit you…</p>
             )}
             {session.status === 'ADMITTED' && (
-              <p className="mt-3">You have been admitted. Meeting media is not available yet.</p>
+              <p className="mt-3">
+                You have been admitted. You can connect when the host starts the meeting.
+              </p>
             )}
             {session.status === 'DENIED' && <p className="mt-3">The host declined your request.</p>}
             {session.status === 'REVOKED' && <p className="mt-3">Your guest access was revoked.</p>}
@@ -231,6 +240,12 @@ export default function GuestJoinPage() {
               Sign out
             </button>
           </div>
+          {session.meetingId && (
+            <MeetingMediaConnection
+              credentialPath={`/api/business/guest/meetings/${encodeURIComponent(session.meetingId)}/media-token`}
+              active={session.status === 'ADMITTED'}
+            />
+          )}
           {session.status === 'PENDING' && <LocalDevicePreview />}
         </>
       )}

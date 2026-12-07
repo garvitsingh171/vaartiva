@@ -388,12 +388,26 @@ model Meeting {
   guestInvitations      GuestInvitation[]
   guests                GuestIdentity[]
   admissionRequests     AdmissionRequest[]
+  mediaSessions         MeetingMediaSession[]
 
   @@unique([workspaceId, id], map: "meetings_workspace_id_id_uq")
   @@index([workspaceId, createdByMembershipId], map: "meetings_creator_membership_fk_idx")
   @@index([workspaceId, status, createdAt(sort: Desc)], map: "meetings_workspace_status_created_idx")
   @@index([workspaceId, createdAt(sort: Desc), id(sort: Desc)], map: "meetings_workspace_page_idx")
   @@map("meetings")
+}
+
+model MeetingMediaSession {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId String    @map("workspace_id") @db.Uuid
+  meetingId   String    @map("meeting_id") @db.Uuid
+  roomName    String    @unique(map: "meeting_media_sessions_room_name_uq") @map("room_name")
+  startedAt   DateTime  @default(now()) @map("started_at") @db.Timestamptz(6)
+  endedAt     DateTime? @map("ended_at") @db.Timestamptz(6)
+  meeting     Meeting   @relation(fields: [workspaceId, meetingId], references: [workspaceId, id], onDelete: Restrict, onUpdate: NoAction, map: "meeting_media_sessions_meeting_fk")
+
+  @@unique([meetingId], map: "meeting_media_sessions_meeting_uq")
+  @@map("meeting_media_sessions")
 }
 
 // Registered invitees wait here. Restricted guests retain GuestIdentity as their admission record.

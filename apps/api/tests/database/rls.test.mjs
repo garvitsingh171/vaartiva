@@ -5,6 +5,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import supertest from 'supertest';
+import { jwtVerify } from 'jose';
 import { createApp } from '../../dist/app.js';
 import { createAuth } from '../../dist/auth/auth.js';
 import { withAuthorizationContext } from '../../dist/database/authorization-context.js';
@@ -1579,6 +1580,98 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
         }),
       ),
     );
+    const mediaMeeting = await host.browser
+      .post(`/workspaces/${personalRoom.body.id}/meetings`)
+      .set('Origin', config.publicOrigin)
+      .send({ title: 'Media authorization fixture', requirePasscode: false });
+    assert.equal(mediaMeeting.status, 201, JSON.stringify(mediaMeeting.body));
+    const mediaId = mediaMeeting.body.id;
+    const mediaToken = new URLSearchParams(
+      new URL(mediaMeeting.body.invitation.joinUrl).hash.slice(1),
+    ).get('meeting');
+    const pending = await bob.browser
+      .post('/meeting-invitations/admissions')
+      .set('Origin', config.publicOrigin)
+      .send({ token: mediaToken });
+    assert.equal(pending.status, 202, JSON.stringify(pending.body));
+    assert.equal(
+      (
+        await bob.browser
+          .post(`/meetings/${mediaId}/media-token`)
+          .set('Origin', config.publicOrigin)
+          .send({})
+      ).status,
+      404,
+    );
+    assert.equal(
+      (
+        await bob.browser
+          .post(`/meetings/${mediaId}/media-session/start`)
+          .set('Origin', config.publicOrigin)
+          .send({})
+      ).status,
+      404,
+    );
+    const startedMedia = await host.browser
+      .post(`/meetings/${mediaId}/media-session/start`)
+      .set('Origin', config.publicOrigin)
+      .send({});
+    assert.equal(startedMedia.status, 200, JSON.stringify(startedMedia.body));
+    const savedLivekit = [
+      process.env.LIVEKIT_URL,
+      process.env.LIVEKIT_API_KEY,
+      process.env.LIVEKIT_API_SECRET,
+      process.env.LIVEKIT_DEPLOYMENT_MODE,
+    ];
+    process.env.LIVEKIT_URL = 'ws://localhost:7880';
+    process.env.LIVEKIT_API_KEY = 'test-media-key';
+    process.env.LIVEKIT_API_SECRET = 'test-media-secret-at-least-32-characters';
+    process.env.LIVEKIT_DEPLOYMENT_MODE = 'self_hosted';
+    try {
+      assert.equal(
+        (
+          await bob.browser
+            .post(`/meetings/${mediaId}/media-token`)
+            .set('Origin', config.publicOrigin)
+            .send({})
+        ).status,
+        404,
+      );
+      assert.equal(
+        (
+          await host.browser
+            .post(`/meetings/${mediaId}/admissions/${pending.body.id}/admit`)
+            .set('Origin', config.publicOrigin)
+            .send({})
+        ).status,
+        200,
+      );
+      const issuedMedia = await bob.browser
+        .post(`/meetings/${mediaId}/media-token`)
+        .set('Origin', config.publicOrigin)
+        .send({});
+      assert.equal(issuedMedia.status, 200, JSON.stringify(issuedMedia.body));
+      const claims = (
+        await jwtVerify(
+          issuedMedia.body.media.token,
+          new TextEncoder().encode(process.env.LIVEKIT_API_SECRET),
+        )
+      ).payload;
+      assert.equal(
+        claims.video.room,
+        (await ownerDb.meetingMediaSession.findUniqueOrThrow({ where: { meetingId: mediaId } }))
+          .roomName,
+      );
+      assert.equal(claims.video.roomJoin, true);
+      assert.equal(claims.video.roomAdmin, undefined);
+    } finally {
+      [
+        process.env.LIVEKIT_URL,
+        process.env.LIVEKIT_API_KEY,
+        process.env.LIVEKIT_API_SECRET,
+        process.env.LIVEKIT_DEPLOYMENT_MODE,
+      ] = savedLivekit;
+    }
   } finally {
     if (raw) await raw.end();
     if (appDb) await appDb.$disconnect();
