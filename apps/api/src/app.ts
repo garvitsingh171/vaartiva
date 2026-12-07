@@ -21,6 +21,7 @@ import { createWorkspaceInvitationSender } from './modules/workspace/invitation.
 import { createGuestRouters } from './modules/guest/guest.routes.js';
 import { createMeetingRouters } from './modules/meeting/meeting.routes.js';
 import { createAdmissionRouters } from './modules/meeting/admission.routes.js';
+import { createMediaRouters } from './modules/meeting/media.routes.js';
 import { createWorkspaceRouters } from './modules/workspace/workspace.routes.js';
 import { healthRouter } from './routes/health.routes.js';
 
@@ -117,6 +118,31 @@ export function createApp(dependencies?: AppDependencies) {
   app.use('/meetings', (request, response, next) => {
     try {
       admissionRoutes().meeting(request, response, next);
+    } catch (error) {
+      next(error);
+    }
+  });
+  let mediaRouters: ReturnType<typeof createMediaRouters> | undefined;
+  function mediaRoutes() {
+    const authConfig =
+      dependencies?.authConfig ?? parseAuthConfig(process.env, parseEnvironment().nodeEnv);
+    mediaRouters ??= createMediaRouters({
+      auth: dependencies?.auth ?? getAuth(),
+      database: dependencies?.database ?? getDatabaseClient(),
+      publicOrigin: authConfig.publicOrigin,
+    });
+    return mediaRouters;
+  }
+  app.use('/meetings', (request, response, next) => {
+    try {
+      mediaRoutes().meeting(request, response, next);
+    } catch (error) {
+      next(error);
+    }
+  });
+  app.use('/guest', (request, response, next) => {
+    try {
+      mediaRoutes().guest(request, response, next);
     } catch (error) {
       next(error);
     }

@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import LocalDevicePreview from '../../components/local-device-preview';
+import MeetingMediaConnection from '../../components/meeting-media-connection';
 import RegisteredMeetingJoin from '../../components/registered-meeting-join';
 import {
   getGuestAdmission,
@@ -208,7 +209,9 @@ export default function GuestJoinPage() {
               <p className="mt-3">Waiting for a meeting host to admit you…</p>
             )}
             {session.status === 'ADMITTED' && (
-              <p className="mt-3">You have been admitted. Meeting media is not available yet.</p>
+              <p className="mt-3">
+                You have been admitted. You can connect when the host starts the meeting.
+              </p>
             )}
             {session.status === 'DENIED' && <p className="mt-3">The host declined your request.</p>}
             {session.status === 'REVOKED' && <p className="mt-3">Your guest access was revoked.</p>}
@@ -231,6 +234,12 @@ export default function GuestJoinPage() {
               Sign out
             </button>
           </div>
+          {session.meetingId && (
+            <MeetingMediaConnection
+              credentialPath={`/api/business/guest/meetings/${encodeURIComponent(session.meetingId)}/media-token`}
+              active={session.status === 'ADMITTED'}
+            />
+          )}
           {session.status === 'PENDING' && <LocalDevicePreview />}
         </>
       )}

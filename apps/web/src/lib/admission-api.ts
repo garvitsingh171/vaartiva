@@ -70,5 +70,15 @@ export const decideRegisteredAdmission = (
   );
 export const hostAdmissionEventsUrl = (meetingId: string) =>
   `${meeting(meetingId)}/admissions/events`;
+export const startMediaSession = (meetingId: string) =>
+  businessRequest<{ sessionId: string; status: 'IN_PROGRESS' }>(
+    `${meeting(meetingId)}/media-session/start`,
+    post({}),
+  );
+export const endMediaSession = (meetingId: string) =>
+  businessRequest<{ sessionId: string; status: 'ENDED' }>(
+    `${meeting(meetingId)}/media-session/end`,
+    post({}),
+  );
 export const participantAdmissionEventsUrl = (meetingId: string, admissionId: string) =>
   `${meeting(meetingId)}/admissions/${encodeURIComponent(admissionId)}/events`;

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import LocalDevicePreview from './local-device-preview';
+import MeetingMediaConnection from './meeting-media-connection';
 import {
   admissionNeedsRefresh,
   cancelRegisteredAdmission,
@@ -197,7 +198,7 @@ export default function RegisteredMeetingJoin({
             </>
           )}
           {status === 'ADMITTED' && (
-            <p>You have been admitted. Meeting media is not available yet.</p>
+            <p>You have been admitted. You can connect when the host starts the meeting.</p>
           )}
           {status === 'DENIED' && <p>The host declined your request.</p>}
           {status === 'REVOKED' && <p>Your access was revoked.</p>}
@@ -206,6 +207,12 @@ export default function RegisteredMeetingJoin({
         </div>
       )}
       {status === 'PENDING' && <LocalDevicePreview />}
+      {admission && (
+        <MeetingMediaConnection
+          credentialPath={`/api/business/meetings/${encodeURIComponent(admission.meetingId)}/media-token`}
+          active={status === 'ADMITTED'}
+        />
+      )}
       {error && (
         <p className="form-error mt-5" role="alert">
           {error}

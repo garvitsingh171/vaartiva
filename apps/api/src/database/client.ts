@@ -63,12 +63,12 @@ export async function assertRestrictedRuntime(database: PrismaClient): Promise<v
             OR EXISTS (SELECT 1 FROM pg_class owned JOIN pg_namespace ns ON ns.oid = owned.relnamespace
               WHERE ns.nspname = 'public' AND owned.relname IN (
                 'workspaces','workspace_members','workspace_invitations','meetings',
-                'meeting_participants','admission_requests','guest_invitations','guest_identities','guest_sessions','access_audits','security_events','data_export_requests','privacy_challenges','account_deletion_requests','retention_policies','retention_holds','retention_runs')
+                'meeting_participants','admission_requests','meeting_media_sessions','guest_invitations','guest_identities','guest_sessions','access_audits','security_events','data_export_requests','privacy_challenges','account_deletion_requests','retention_policies','retention_holds','retention_runs')
                 AND owned.relowner = privileged.oid))) AS owner_access,
       EXISTS (SELECT 1 FROM unnest(ARRAY[
         'public.workspaces'::regclass,'public.workspace_members'::regclass,
         'public.workspace_invitations'::regclass,'public.meetings'::regclass,
-        'public.meeting_participants'::regclass,'public.admission_requests'::regclass,'public.guest_invitations'::regclass,
+        'public.meeting_participants'::regclass,'public.admission_requests'::regclass,'public.meeting_media_sessions'::regclass,'public.guest_invitations'::regclass,
         'public.guest_identities'::regclass,'public.guest_sessions'::regclass,
         'public.access_audits'::regclass,'public.security_events'::regclass,
         'public.data_export_requests'::regclass,'public.privacy_challenges'::regclass,
@@ -79,7 +79,7 @@ export async function assertRestrictedRuntime(database: PrismaClient): Promise<v
       (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
         WHERE n.nspname = 'public' AND c.relname IN (
           'workspaces','workspace_members','workspace_invitations','meetings',
-          'meeting_participants','admission_requests','guest_invitations','guest_identities','guest_sessions','access_audits','security_events','data_export_requests','privacy_challenges','account_deletion_requests','retention_policies','retention_holds','retention_runs'
+          'meeting_participants','admission_requests','meeting_media_sessions','guest_invitations','guest_identities','guest_sessions','access_audits','security_events','data_export_requests','privacy_challenges','account_deletion_requests','retention_policies','retention_holds','retention_runs'
         ) AND c.relrowsecurity) AS protected_count
     FROM pg_roles r WHERE r.rolname = current_user
   `;
@@ -93,7 +93,7 @@ export async function assertRestrictedRuntime(database: PrismaClient): Promise<v
     role.owner_access ||
     role.truncate ||
     !role.business_read ||
-    role.protected_count !== 17n
+    role.protected_count !== 18n
   ) {
     throw new Error(
       'DATABASE_URL must use the restricted business runtime role with reviewed RLS policies.',
@@ -125,12 +125,12 @@ export async function assertRestrictedAuth(database: PrismaClient): Promise<void
             OR EXISTS (SELECT 1 FROM pg_class owned JOIN pg_namespace ns ON ns.oid = owned.relnamespace
               WHERE ns.nspname = 'public' AND owned.relname IN (
                 'workspaces','workspace_members','workspace_invitations','meetings',
-                'meeting_participants','admission_requests','guest_invitations','guest_identities','guest_sessions','access_audits','security_events','data_export_requests','privacy_challenges','account_deletion_requests','retention_policies','retention_holds','retention_runs')
+                'meeting_participants','admission_requests','meeting_media_sessions','guest_invitations','guest_identities','guest_sessions','access_audits','security_events','data_export_requests','privacy_challenges','account_deletion_requests','retention_policies','retention_holds','retention_runs')
                 AND owned.relowner = privileged.oid))) AS owner_access,
       EXISTS (SELECT 1 FROM unnest(ARRAY[
         'public.workspaces'::regclass,'public.workspace_members'::regclass,
         'public.workspace_invitations'::regclass,'public.meetings'::regclass,
-        'public.meeting_participants'::regclass,'public.admission_requests'::regclass,'public.guest_invitations'::regclass,
+        'public.meeting_participants'::regclass,'public.admission_requests'::regclass,'public.meeting_media_sessions'::regclass,'public.guest_invitations'::regclass,
         'public.guest_identities'::regclass,'public.guest_sessions'::regclass,
         'public.access_audits'::regclass,'public.data_export_requests'::regclass,
         'public.privacy_challenges'::regclass,'public.account_deletion_requests'::regclass,

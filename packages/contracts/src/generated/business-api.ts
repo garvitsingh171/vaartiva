@@ -67,6 +67,25 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/guest/meetings/{meetingId}/media-token': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Issue a short-lived room-scoped token after current guest admission checks */
+    post: operations['issueGuestMediaToken'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/guest/session': {
     parameters: {
       query?: never;
@@ -640,6 +659,63 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/meetings/{meetingId}/media-session/end': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** End a host-authorized meeting media session */
+    post: operations['endMeetingMediaSession'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/meetings/{meetingId}/media-session/start': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Start a host-authorized meeting media session */
+    post: operations['startMeetingMediaSession'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/meetings/{meetingId}/media-token': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Issue a short-lived room-scoped token after current registered admission checks */
+    post: operations['issueRegisteredMediaToken'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/privacy/deletion/receipt': {
     parameters: {
       query?: never;
@@ -1094,6 +1170,34 @@ export interface components {
       /** Format: uuid */
       workspaceId: string;
     };
+    MediaCredentialResponse: {
+      media: {
+        /** Format: date-time */
+        expiresAt: string;
+        /** Format: uri */
+        serverUrl: string;
+        token: string;
+      };
+      participant: {
+        identity: string;
+        permissions: {
+          canPublishCamera: boolean;
+          canPublishMicrophone: boolean;
+          canShareScreen: boolean;
+          canSubscribe: boolean;
+        };
+        /** @enum {string} */
+        role: 'HOST' | 'CO_HOST' | 'PARTICIPANT';
+      };
+    };
+    MediaSessionState: {
+      /** Format: uuid */
+      meetingId: string;
+      /** Format: uuid */
+      sessionId: string;
+      /** @enum {string} */
+      status: 'IN_PROGRESS' | 'ENDED';
+    };
     Meeting: {
       /** Format: date-time */
       readonly createdAt: string;
@@ -1542,6 +1646,30 @@ export interface operations {
       };
       409: components['responses']['Conflict'];
       429: components['responses']['RateLimited'];
+    };
+  };
+  issueGuestMediaToken: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Private no-store media credentials. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MediaCredentialResponse'];
+        };
+      };
+      401: components['responses']['GuestUnauthenticated'];
+      404: components['responses']['AccountNotFound'];
     };
   };
   getGuestSession: {
@@ -2478,6 +2606,75 @@ export interface operations {
         };
       };
       409: components['responses']['Conflict'];
+    };
+  };
+  endMeetingMediaSession: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Ended durable session. Provider disconnect may require reconciliation. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MediaSessionState'];
+        };
+      };
+      404: components['responses']['AccountNotFound'];
+    };
+  };
+  startMeetingMediaSession: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Started session metadata without provider credentials. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MediaSessionState'];
+        };
+      };
+      404: components['responses']['AccountNotFound'];
+    };
+  };
+  issueRegisteredMediaToken: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Private no-store media credentials. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MediaCredentialResponse'];
+        };
+      };
+      404: components['responses']['AccountNotFound'];
     };
   };
   getDeletionReceiptStatus: {

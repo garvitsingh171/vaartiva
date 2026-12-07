@@ -12,6 +12,64 @@ servers:
 security:
   - sessionCookie: []
 paths:
+  /meetings/{meetingId}/media-session/start:
+    parameters:
+      - { name: meetingId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: startMeetingMediaSession
+      tags: [Meeting]
+      summary: Start a host-authorized meeting media session
+      responses:
+        '200':
+          description: Started session metadata without provider credentials.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MediaSessionState' }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
+  /meetings/{meetingId}/media-session/end:
+    parameters:
+      - { name: meetingId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: endMeetingMediaSession
+      tags: [Meeting]
+      summary: End a host-authorized meeting media session
+      responses:
+        '200':
+          description: Ended durable session. Provider disconnect may require reconciliation.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MediaSessionState' }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
+  /meetings/{meetingId}/media-token:
+    parameters:
+      - { name: meetingId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: issueRegisteredMediaToken
+      tags: [Meeting]
+      summary: Issue a short-lived room-scoped token after current registered admission checks
+      responses:
+        '200':
+          description: Private no-store media credentials.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MediaCredentialResponse' }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
+  /guest/meetings/{meetingId}/media-token:
+    parameters:
+      - { name: meetingId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: issueGuestMediaToken
+      security: [{ guestCookie: [] }]
+      tags: [Guest]
+      summary: Issue a short-lived room-scoped token after current guest admission checks
+      responses:
+        '200':
+          description: Private no-store media credentials.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MediaCredentialResponse' }
+        '401': { $ref: '#/components/responses/GuestUnauthenticated' }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
   /meeting-invitations/resolve:
     post:
       operationId: resolveMeetingInvitation
@@ -1096,6 +1154,38 @@ components:
       in: cookie
       name: vaartiva_guest_session
   schemas:
+    MediaSessionState:
+      type: object
+      required: [sessionId, meetingId, status]
+      properties:
+        sessionId: { type: string, format: uuid }
+        meetingId: { type: string, format: uuid }
+        status: { type: string, enum: [IN_PROGRESS, ENDED] }
+    MediaCredentialResponse:
+      type: object
+      required: [media, participant]
+      properties:
+        media:
+          type: object
+          required: [serverUrl, token, expiresAt]
+          properties:
+            serverUrl: { type: string, format: uri }
+            token: { type: string }
+            expiresAt: { type: string, format: date-time }
+        participant:
+          type: object
+          required: [identity, role, permissions]
+          properties:
+            identity: { type: string }
+            role: { type: string, enum: [HOST, CO_HOST, PARTICIPANT] }
+            permissions:
+              type: object
+              required: [canSubscribe, canPublishMicrophone, canPublishCamera, canShareScreen]
+              properties:
+                canSubscribe: { type: boolean }
+                canPublishMicrophone: { type: boolean }
+                canPublishCamera: { type: boolean }
+                canShareScreen: { type: boolean }
     MeetingInvitationCredentials:
       type: object
       additionalProperties: false
