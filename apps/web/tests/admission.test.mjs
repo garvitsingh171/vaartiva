@@ -1,6 +1,10 @@
 import { afterEach, expect, test } from 'bun:test';
 import { stopLocalStream } from '../src/components/local-device-preview.tsx';
-import { requestRegisteredAdmission, resolveMeetingInvitation } from '../src/lib/admission-api.ts';
+import {
+  admissionNeedsRefresh,
+  requestRegisteredAdmission,
+  resolveMeetingInvitation,
+} from '../src/lib/admission-api.ts';
 
 const originalFetch = globalThis.fetch;
 afterEach(() => {
@@ -41,4 +45,11 @@ test('local media cleanup stops every acquired track', () => {
   stopLocalStream(stream);
   stopLocalStream(null);
   expect(stopped).toBe(2);
+});
+
+test('approved admissions keep reconciling until they expire or are revoked', () => {
+  expect(admissionNeedsRefresh('PENDING')).toBe(true);
+  expect(admissionNeedsRefresh('ADMITTED')).toBe(true);
+  expect(admissionNeedsRefresh('EXPIRED')).toBe(false);
+  expect(admissionNeedsRefresh('REVOKED')).toBe(false);
 });

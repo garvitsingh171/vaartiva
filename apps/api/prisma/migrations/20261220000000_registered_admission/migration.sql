@@ -144,14 +144,16 @@ CREATE POLICY admission_requests_audit ON access_audits FOR INSERT TO vaartiva_a
   actor_user_id=public.vaartiva_registered_user_id() AND actor_guest_id IS NULL
   AND action IN ('admission.requested','admission.cancelled','admission.expired')
   AND target_type='admission_request' AND meeting_id IS NOT NULL
-  AND EXISTS (SELECT 1 FROM public.admission_requests a WHERE a.id=target_id
-    AND a.user_id=actor_user_id AND a.meeting_id=meeting_id AND a.workspace_id=workspace_id)
+  AND EXISTS (SELECT 1 FROM public.admission_requests a WHERE a.id=access_audits.target_id
+    AND a.user_id=access_audits.actor_user_id AND a.meeting_id=access_audits.meeting_id
+    AND a.workspace_id=access_audits.workspace_id)
 );
 CREATE POLICY admission_requests_audit_read ON access_audits FOR SELECT TO vaartiva_app USING (
   actor_user_id=public.vaartiva_registered_user_id() AND action LIKE 'admission.%'
   AND target_type='admission_request' AND meeting_id IS NOT NULL
-  AND EXISTS (SELECT 1 FROM public.admission_requests a WHERE a.id=target_id
-    AND a.user_id=actor_user_id AND a.meeting_id=meeting_id AND a.workspace_id=workspace_id)
+  AND EXISTS (SELECT 1 FROM public.admission_requests a WHERE a.id=access_audits.target_id
+    AND a.user_id=access_audits.actor_user_id AND a.meeting_id=access_audits.meeting_id
+    AND a.workspace_id=access_audits.workspace_id)
 );
 
 COMMIT;

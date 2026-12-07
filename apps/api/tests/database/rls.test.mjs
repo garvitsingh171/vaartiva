@@ -964,6 +964,36 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
       .send(invitationInput);
     assert.equal(duplicateAdmission.status, 202, JSON.stringify(duplicateAdmission.body));
     assert.equal(duplicateAdmission.body.id, firstAdmission.body.id);
+    const unrelatedMeetingId = randomUUID();
+    await assert.rejects(
+      withAuthorizationContext(
+        appDb,
+        { kind: 'registered', principal: bob.principal },
+        (tx) =>
+          tx.$executeRaw`INSERT INTO access_audits(workspace_id,meeting_id,actor_user_id,action,target_type,target_id,request_id)
+          VALUES (${workspaceId}::uuid,${unrelatedMeetingId}::uuid,${bob.principal.userId}::uuid,
+            'admission.requested','admission_request',${firstAdmission.body.id}::uuid,${randomUUID()}::uuid)`,
+      ),
+    );
+    const corruptAudit = await ownerDb.accessAudit.create({
+      data: {
+        workspaceId,
+        meetingId: unrelatedMeetingId,
+        actorUserId: bob.principal.userId,
+        action: 'admission.requested',
+        targetType: 'admission_request',
+        targetId: firstAdmission.body.id,
+        requestId: randomUUID(),
+      },
+    });
+    assert.equal(
+      await withAuthorizationContext(
+        appDb,
+        { kind: 'registered', principal: bob.principal },
+        (tx) => tx.accessAudit.count({ where: { id: corruptAudit.id } }),
+      ),
+      0,
+    );
     assert.equal(
       (await host.browser.get(`/meetings/${createdMeeting.body.id}/admissions`)).body.admissions
         .length,

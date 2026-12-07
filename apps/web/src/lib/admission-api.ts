@@ -10,6 +10,8 @@ export type Admission = {
   decidedAt: string | null;
 };
 export type HostAdmission = Admission & { displayName: string; identity: 'REGISTERED' };
+export const admissionNeedsRefresh = (status: Admission['status'] | undefined) =>
+  status === 'PENDING' || status === 'ADMITTED';
 const meeting = (id: string) => `/api/business/meetings/${encodeURIComponent(id)}`;
 const invitation = '/api/business/meeting-invitations';
 const post = (body: unknown) => ({

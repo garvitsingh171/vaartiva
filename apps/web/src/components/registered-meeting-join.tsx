@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import LocalDevicePreview from './local-device-preview';
 import {
+  admissionNeedsRefresh,
   cancelRegisteredAdmission,
   getRegisteredAdmission,
   participantAdmissionEventsUrl,
@@ -58,7 +59,7 @@ export default function RegisteredMeetingJoin({
   const admissionId = admission?.id;
   const status = admission?.status;
   useEffect(() => {
-    if (!admissionId || !meetingId || status !== 'PENDING') return;
+    if (!admissionId || !meetingId || !admissionNeedsRefresh(status)) return;
     let active = true;
     const refresh = () => {
       void getRegisteredAdmission(meetingId, admissionId)
