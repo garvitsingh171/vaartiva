@@ -16,6 +16,8 @@ import {
   signOutGuest,
 } from './guest.service.js';
 import { clearGuestCookie, requireGuestSession, setGuestCookie } from './guest.session.js';
+import { withAuthorizationContext } from '../../database/authorization-context.js';
+import { streamAdmissionEvents } from '../meeting/admission.routes.js';
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function id(value: string) {
@@ -201,6 +203,32 @@ export function createGuestRouters(dependencies: {
     });
     response.json(snapshot(request));
   });
+  guest.get(
+    '/admission/events',
+    requireGuestSession(dependencies.database),
+    async (request, response) => {
+      const principal = request.guestPrincipal!;
+      const verify = async () => {
+        const session = await withAuthorizationContext(
+          dependencies.database,
+          { kind: 'guest', principal },
+          (tx) =>
+            tx.guestSession.findFirst({
+              where: {
+                id: principal.sessionId,
+                guestId: principal.guestId,
+                revokedAt: null,
+                expiresAt: { gt: new Date() },
+              },
+              select: { id: true },
+            }),
+        );
+        if (!session) throw new AppError(401, 'GUEST_UNAUTHENTICATED', 'Guest session expired.');
+      };
+      await verify();
+      streamAdmissionEvents(response, `guest:${principal.guestId}`, verify);
+    },
+  );
   guest.post('/sign-out', requireGuestSession(dependencies.database), async (request, response) => {
     const principal = request.guestPrincipal;
     if (!principal) throw new AppError(401, 'GUEST_UNAUTHENTICATED', 'Guest session required.');

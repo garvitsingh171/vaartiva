@@ -16,6 +16,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/guest/admission/events': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Guest-only SSE hints for the current meeting admission */
+    get: operations['streamGuestAdmissionEvents'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/guest/invitations/inspect': {
     parameters: {
       query?: never;
@@ -303,6 +320,46 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/meeting-invitations/admissions': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Request admission using verified meeting credentials
+     * @description Repeated requests return the active attempt. Approval does not establish a media connection.
+     */
+    post: operations['requestMeetingAdmission'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/meeting-invitations/resolve': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Resolve an active meeting invitation for a verified account
+     * @description Requires same Origin, an opaque invitation token, and the correct passcode when configured. The token and passcode are never returned.
+     */
+    post: operations['resolveMeetingInvitation'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/meetings/{meetingId}': {
     parameters: {
       query?: never;
@@ -324,6 +381,144 @@ export interface paths {
      * @description Requires same-origin request and expectedVersion; material changes advance the server-owned version.
      */
     patch: operations['updateMeeting'];
+    trace?: never;
+  };
+  '/meetings/{meetingId}/admissions': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    /** Host list of pending registered admission attempts */
+    get: operations['listPendingMeetingAdmissions'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/meetings/{meetingId}/admissions/{admissionId}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        admissionId: string;
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    /** Read the registered caller's own admission attempt */
+    get: operations['getOwnMeetingAdmission'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/meetings/{meetingId}/admissions/{admissionId}/admit': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        admissionId: string;
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Host approval of a pending registered admission attempt */
+    post: operations['admitRegisteredParticipant'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/meetings/{meetingId}/admissions/{admissionId}/cancel': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        admissionId: string;
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Withdraw a pending admission attempt */
+    post: operations['cancelOwnMeetingAdmission'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/meetings/{meetingId}/admissions/{admissionId}/deny': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        admissionId: string;
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Host denial of a pending registered admission attempt */
+    post: operations['denyRegisteredParticipant'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/meetings/{meetingId}/admissions/{admissionId}/events': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        admissionId: string;
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    /** Participant-only SSE hints for this admission attempt */
+    get: operations['streamOwnMeetingAdmissionEvents'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/meetings/{meetingId}/admissions/events': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    /** Host-only SSE hints for admission changes; refresh the authoritative list on each event */
+    get: operations['streamHostAdmissionEvents'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
     trace?: never;
   };
   '/meetings/{meetingId}/guest-invitations': {
@@ -661,6 +856,21 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    Admission: {
+      /** Format: date-time */
+      decidedAt: string | null;
+      /** Format: date-time */
+      expiresAt: string;
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      meetingId: string;
+      /** Format: date-time */
+      requestedAt: string;
+      /** @enum {string} */
+      status: 'PENDING' | 'ADMITTED' | 'DENIED' | 'REVOKED' | 'CANCELLED' | 'EXPIRED';
+      version: number;
+    };
     BadRequestErrorEnvelope: {
       error: {
         /** @constant */
@@ -860,6 +1070,14 @@ export interface components {
       /** @constant */
       status: 'ok';
     };
+    HostAdmission: components['schemas']['Admission'] & {
+      displayName: string;
+      /** @constant */
+      identity: 'REGISTERED';
+    };
+    HostAdmissions: {
+      admissions: components['schemas']['HostAdmission'][];
+    };
     InternalServerErrorEnvelope: {
       error: {
         /** @constant */
@@ -899,6 +1117,10 @@ export interface components {
       readonly version: number;
       /** Format: uuid */
       readonly workspaceId: string;
+    };
+    MeetingInvitationCredentials: {
+      passcode?: string;
+      token: string;
     };
     /** @enum {string} */
     MeetingParticipantRole: 'HOST' | 'CO_HOST' | 'PARTICIPANT';
@@ -956,6 +1178,13 @@ export interface components {
       membershipId: string;
       /** @constant */
       removed: true;
+    };
+    ResolvedMeetingInvitation: {
+      /** Format: uuid */
+      meetingId: string;
+      publicMeetingId: string | null;
+      requiresPasscode: boolean;
+      title: string;
     };
     RoleChangeInput: {
       /** @enum {string} */
@@ -1241,6 +1470,25 @@ export interface operations {
         content: {
           'application/json': components['schemas']['GuestSession'];
         };
+      };
+      401: components['responses']['GuestUnauthenticated'];
+    };
+  };
+  streamGuestAdmissionEvents: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Private, no-store text/event-stream. Refresh /guest/admission on each event. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       401: components['responses']['GuestUnauthenticated'];
     };
@@ -1780,6 +2028,64 @@ export interface operations {
       403: components['responses']['Forbidden'];
     };
   };
+  requestMeetingAdmission: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MeetingInvitationCredentials'];
+      };
+    };
+    responses: {
+      /** @description Authoritative admission attempt. */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Admission'];
+        };
+      };
+      400: components['responses']['AccountBadRequest'];
+      401: components['responses']['Unauthenticated'];
+      403: components['responses']['Forbidden'];
+      404: components['responses']['AccountNotFound'];
+      429: components['responses']['RateLimited'];
+    };
+  };
+  resolveMeetingInvitation: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MeetingInvitationCredentials'];
+      };
+    };
+    responses: {
+      /** @description Minimal authorized meeting details. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ResolvedMeetingInvitation'];
+        };
+      };
+      400: components['responses']['AccountBadRequest'];
+      401: components['responses']['Unauthenticated'];
+      403: components['responses']['Forbidden'];
+      404: components['responses']['AccountNotFound'];
+      429: components['responses']['RateLimited'];
+    };
+  };
   getMeeting: {
     parameters: {
       query?: never;
@@ -1834,6 +2140,172 @@ export interface operations {
       403: components['responses']['Forbidden'];
       404: components['responses']['AccountNotFound'];
       409: components['responses']['Conflict'];
+    };
+  };
+  listPendingMeetingAdmissions: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description At most 100 pending attempts. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HostAdmissions'];
+        };
+      };
+      401: components['responses']['Unauthenticated'];
+      404: components['responses']['AccountNotFound'];
+    };
+  };
+  getOwnMeetingAdmission: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        admissionId: string;
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Current admission state. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Admission'];
+        };
+      };
+      401: components['responses']['Unauthenticated'];
+      404: components['responses']['AccountNotFound'];
+    };
+  };
+  admitRegisteredParticipant: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        admissionId: string;
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Admitted attempt. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Admission'];
+        };
+      };
+      409: components['responses']['Conflict'];
+    };
+  };
+  cancelOwnMeetingAdmission: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        admissionId: string;
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Cancelled attempt. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Admission'];
+        };
+      };
+      409: components['responses']['Conflict'];
+    };
+  };
+  denyRegisteredParticipant: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        admissionId: string;
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Denied attempt. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Admission'];
+        };
+      };
+      409: components['responses']['Conflict'];
+    };
+  };
+  streamOwnMeetingAdmissionEvents: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        admissionId: string;
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Private, no-store text/event-stream. Connections renew after one minute. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      401: components['responses']['Unauthenticated'];
+      404: components['responses']['AccountNotFound'];
+    };
+  };
+  streamHostAdmissionEvents: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Private, no-store text/event-stream. Connections renew after one minute. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      401: components['responses']['Unauthenticated'];
+      404: components['responses']['AccountNotFound'];
     };
   };
   listGuestInvitations: {

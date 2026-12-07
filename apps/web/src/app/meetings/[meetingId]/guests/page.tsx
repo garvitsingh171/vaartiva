@@ -12,6 +12,12 @@ import {
   type Guest,
   type GuestInvitation,
 } from '../../../../lib/access-api';
+import {
+  decideRegisteredAdmission,
+  hostAdmissionEventsUrl,
+  listRegisteredAdmissions,
+  type HostAdmission,
+} from '../../../../lib/admission-api';
 
 export default function MeetingGuestsPage() {
   const { meetingId } = useParams<{ meetingId: string }>();
@@ -20,41 +26,65 @@ export default function MeetingGuestsPage() {
 
 function MeetingGuestsExperience({ meetingId }: { meetingId: string }) {
   const [guests, setGuests] = useState<Guest[]>([]);
+  const [admissions, setAdmissions] = useState<HostAdmission[]>([]);
+  const [actingId, setActingId] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [connected, setConnected] = useState(false);
   const [invitations, setInvitations] = useState<GuestInvitation[]>([]);
   const [newUrl, setNewUrl] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   async function refresh() {
-    const [guestPage, invitationPage] = await Promise.all([
+    const [guestPage, invitationPage, admissionPage] = await Promise.all([
       listMeetingGuests(meetingId),
       listGuestInvitations(meetingId),
+      listRegisteredAdmissions(meetingId),
     ]);
     setGuests(guestPage.guests);
     setInvitations(invitationPage.invitations);
+    setAdmissions(admissionPage.admissions);
+    setLoading(false);
   }
   useEffect(() => {
     let active = true;
     const load = async () => {
-      const [guestPage, invitationPage] = await Promise.all([
+      const [guestPage, invitationPage, admissionPage] = await Promise.all([
         listMeetingGuests(meetingId),
         listGuestInvitations(meetingId),
+        listRegisteredAdmissions(meetingId),
       ]);
       if (active) {
         setGuests(guestPage.guests);
         setInvitations(invitationPage.invitations);
+        setAdmissions(admissionPage.admissions);
+        setLoading(false);
       }
     };
     void load().catch((cause: unknown) => {
       if (active)
         setError(cause instanceof Error ? cause.message : 'Could not load meeting guests.');
     });
+    const events = new EventSource(hostAdmissionEventsUrl(meetingId));
+    events.onopen = () => {
+      if (active) {
+        setConnected(true);
+        void load().catch(() => undefined);
+      }
+    };
+    events.onmessage = () => {
+      void load().catch(() => undefined);
+    };
+    events.onerror = () => {
+      if (active) setConnected(false);
+    };
     const timer = setInterval(() => {
       void load().catch(() => undefined);
     }, 5000);
     return () => {
       active = false;
       clearInterval(timer);
+      events.close();
     };
   }, [meetingId]);
   async function run(action: () => Promise<void>) {
@@ -88,6 +118,73 @@ function MeetingGuestsExperience({ meetingId }: { meetingId: string }) {
           {notice}
         </p>
       )}
+      <section className="settings-card mt-8" aria-label="Waiting room">
+        <h2 className="text-xl font-semibold">Waiting room</h2>
+        <p className="mt-2 text-sm text-muted-foreground">
+          {loading
+            ? 'Loading requests…'
+            : `${admissions.length + guests.filter((item) => item.status === 'PENDING').length} pending request(s)`}{' '}
+          · {connected ? 'Live updates connected' : 'Reconnecting; checking automatically'}
+        </p>
+        <ul className="mt-4 space-y-3">
+          {admissions.map((admission) => (
+            <li
+              key={admission.id}
+              className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3"
+            >
+              <div>
+                <strong>
+                  <span
+                    aria-hidden="true"
+                    className="mr-2 inline-flex size-8 items-center justify-center rounded-full bg-muted"
+                  >
+                    {admission.displayName.slice(0, 1).toUpperCase()}
+                  </span>
+                  {admission.displayName}
+                </strong>
+                <p className="text-sm text-muted-foreground">
+                  Registered participant · Requested{' '}
+                  {new Date(admission.requestedAt).toLocaleString()}
+                </p>
+              </div>
+              <div className="flex gap-3">
+                {(['admit', 'deny'] as const).map((action) => (
+                  <button
+                    key={action}
+                    className="text-button"
+                    disabled={actingId === admission.id || busy}
+                    onClick={() =>
+                      void (async () => {
+                        setActingId(admission.id);
+                        setError('');
+                        try {
+                          await decideRegisteredAdmission(meetingId, admission.id, action);
+                          await refresh();
+                          setNotice(
+                            action === 'admit' ? 'Participant admitted.' : 'Participant denied.',
+                          );
+                        } catch (cause) {
+                          await refresh().catch(() => undefined);
+                          setError(
+                            cause instanceof Error ? cause.message : 'Could not decide request.',
+                          );
+                        } finally {
+                          setActingId(null);
+                        }
+                      })()
+                    }
+                  >
+                    {action === 'admit' ? 'Admit' : 'Deny'}
+                  </button>
+                ))}
+              </div>
+            </li>
+          ))}
+        </ul>
+        {!loading && !admissions.length && !guests.some((item) => item.status === 'PENDING') && (
+          <p className="mt-4 text-muted-foreground">No one is waiting.</p>
+        )}
+      </section>
       <section className="settings-card mt-8">
         <h2 className="text-xl font-semibold">Invite a guest</h2>
         <button

@@ -1,0 +1,2 @@
+ALTER TYPE guest_admission_status ADD VALUE IF NOT EXISTS 'CANCELLED';
+ALTER TYPE guest_admission_status ADD VALUE IF NOT EXISTS 'EXPIRED';

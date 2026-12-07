@@ -12,7 +12,7 @@ export type DatabaseContext =
       principal: AuthPrincipal;
       workspaceId?: string;
       meetingId?: string;
-      purpose?: 'workspace_create' | 'meeting_create' | 'invitation_accept';
+      purpose?: 'workspace_create' | 'meeting_create' | 'invitation_accept' | 'meeting_join';
       tokenHash?: string;
     }
   | { kind: 'guest'; principal: GuestPrincipal }
@@ -37,13 +37,17 @@ function validateContext(context: DatabaseContext): void {
       !validUuid(context.meetingId) ||
       (context.tokenHash !== undefined && !digest.test(context.tokenHash)) ||
       (context.purpose === 'invitation_accept' && !context.tokenHash) ||
+      (context.purpose === 'meeting_join' && (!context.tokenHash || !context.meetingId)) ||
       (context.purpose === 'workspace_create' && !context.workspaceId) ||
       (context.purpose === 'meeting_create' && (!context.workspaceId || !context.meetingId)) ||
-      (context.tokenHash !== undefined && context.purpose !== 'invitation_accept') ||
+      (context.tokenHash !== undefined &&
+        context.purpose !== 'invitation_accept' &&
+        context.purpose !== 'meeting_join') ||
       (context.purpose !== undefined &&
         context.purpose !== 'workspace_create' &&
         context.purpose !== 'meeting_create' &&
-        context.purpose !== 'invitation_accept')
+        context.purpose !== 'invitation_accept' &&
+        context.purpose !== 'meeting_join')
     ) {
       throw new Error('Invalid registered database authorization context.');
     }

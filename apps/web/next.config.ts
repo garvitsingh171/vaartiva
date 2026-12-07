@@ -26,6 +26,10 @@ const nextConfig: NextConfig = {
         destination: `${apiOrigin}/workspace-invitations/:path*`,
       },
       { source: '/api/business/meetings/:path*', destination: `${apiOrigin}/meetings/:path*` },
+      {
+        source: '/api/business/meeting-invitations/:path*',
+        destination: `${apiOrigin}/meeting-invitations/:path*`,
+      },
       { source: '/api/business/guest/:path*', destination: `${apiOrigin}/guest/:path*` },
     ];
   },

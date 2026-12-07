@@ -925,6 +925,165 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
       true,
     );
     assert.equal(JSON.stringify(persistedCredentials).includes(issuedToken), false);
+    const invitationInput = {
+      token: issuedToken,
+      passcode: createdMeeting.body.invitation.passcode,
+    };
+    assert.equal(
+      (
+        await bob.browser
+          .post('/meeting-invitations/resolve')
+          .set('Origin', config.publicOrigin)
+          .send({ token: issuedToken, passcode: '000000' })
+      ).status,
+      403,
+    );
+    const resolved = await bob.browser
+      .post('/meeting-invitations/resolve')
+      .set('Origin', config.publicOrigin)
+      .send(invitationInput);
+    assert.equal(resolved.status, 200, JSON.stringify(resolved.body));
+    assert.equal(resolved.body.meetingId, createdMeeting.body.id);
+    const [firstAdmission, concurrentAdmission] = await Promise.all([
+      bob.browser
+        .post('/meeting-invitations/admissions')
+        .set('Origin', config.publicOrigin)
+        .send(invitationInput),
+      bob.browser
+        .post('/meeting-invitations/admissions')
+        .set('Origin', config.publicOrigin)
+        .send(invitationInput),
+    ]);
+    assert.equal(firstAdmission.status, 202, JSON.stringify(firstAdmission.body));
+    assert.equal(firstAdmission.body.status, 'PENDING');
+    assert.equal(concurrentAdmission.status, 202, JSON.stringify(concurrentAdmission.body));
+    assert.equal(concurrentAdmission.body.id, firstAdmission.body.id);
+    const duplicateAdmission = await bob.browser
+      .post('/meeting-invitations/admissions')
+      .set('Origin', config.publicOrigin)
+      .send(invitationInput);
+    assert.equal(duplicateAdmission.status, 202, JSON.stringify(duplicateAdmission.body));
+    assert.equal(duplicateAdmission.body.id, firstAdmission.body.id);
+    const unrelatedMeetingId = randomUUID();
+    await assert.rejects(
+      withAuthorizationContext(
+        appDb,
+        { kind: 'registered', principal: bob.principal },
+        (tx) =>
+          tx.$executeRaw`INSERT INTO access_audits(workspace_id,meeting_id,actor_user_id,action,target_type,target_id,request_id)
+          VALUES (${workspaceId}::uuid,${unrelatedMeetingId}::uuid,${bob.principal.userId}::uuid,
+            'admission.requested','admission_request',${firstAdmission.body.id}::uuid,${randomUUID()}::uuid)`,
+      ),
+    );
+    const corruptAudit = await ownerDb.accessAudit.create({
+      data: {
+        workspaceId,
+        meetingId: unrelatedMeetingId,
+        actorUserId: bob.principal.userId,
+        action: 'admission.requested',
+        targetType: 'admission_request',
+        targetId: firstAdmission.body.id,
+        requestId: randomUUID(),
+      },
+    });
+    assert.equal(
+      await withAuthorizationContext(
+        appDb,
+        { kind: 'registered', principal: bob.principal },
+        (tx) => tx.accessAudit.count({ where: { id: corruptAudit.id } }),
+      ),
+      0,
+    );
+    assert.equal(
+      (await host.browser.get(`/meetings/${createdMeeting.body.id}/admissions`)).body.admissions
+        .length,
+      1,
+    );
+    assert.equal(
+      (await bob.browser.get(`/meetings/${createdMeeting.body.id}/admissions`)).status,
+      404,
+    );
+    assert.equal(
+      (await bob.browser.get(`/meetings/${createdMeeting.body.id}/admissions/events`)).status,
+      404,
+    );
+    assert.equal(
+      (
+        await host.browser.get(
+          `/meetings/${createdMeeting.body.id}/admissions/${firstAdmission.body.id}`,
+        )
+      ).status,
+      404,
+    );
+    assert.equal(
+      (
+        await host.browser.get(
+          `/meetings/${createdMeeting.body.id}/admissions/${firstAdmission.body.id}/events`,
+        )
+      ).status,
+      404,
+    );
+    const deniedAdmission = await host.browser
+      .post(`/meetings/${createdMeeting.body.id}/admissions/${firstAdmission.body.id}/deny`)
+      .set('Origin', config.publicOrigin)
+      .send({});
+    assert.equal(deniedAdmission.status, 200, JSON.stringify(deniedAdmission.body));
+    assert.equal(deniedAdmission.body.status, 'DENIED');
+    assert.equal(
+      (
+        await bob.browser.get(
+          `/meetings/${createdMeeting.body.id}/admissions/${firstAdmission.body.id}`,
+        )
+      ).body.status,
+      'DENIED',
+    );
+    assert.equal(
+      (
+        await host.browser
+          .post(`/meetings/${createdMeeting.body.id}/admissions/${firstAdmission.body.id}/admit`)
+          .set('Origin', config.publicOrigin)
+          .send({})
+      ).status,
+      409,
+    );
+    const laterAdmission = await bob.browser
+      .post('/meeting-invitations/admissions')
+      .set('Origin', config.publicOrigin)
+      .send(invitationInput);
+    assert.equal(laterAdmission.status, 202, JSON.stringify(laterAdmission.body));
+    assert.notEqual(laterAdmission.body.id, firstAdmission.body.id);
+    assert.equal(
+      (
+        await bob.browser
+          .post(`/meetings/${createdMeeting.body.id}/admissions/${laterAdmission.body.id}/cancel`)
+          .set('Origin', config.publicOrigin)
+          .send({})
+      ).body.status,
+      'CANCELLED',
+    );
+    const contested = await bob.browser
+      .post('/meeting-invitations/admissions')
+      .set('Origin', config.publicOrigin)
+      .send(invitationInput);
+    assert.equal(contested.status, 202, JSON.stringify(contested.body));
+    const [approveRace, denyRace] = await Promise.all([
+      host.browser
+        .post(`/meetings/${createdMeeting.body.id}/admissions/${contested.body.id}/admit`)
+        .set('Origin', config.publicOrigin)
+        .send({}),
+      host.browser
+        .post(`/meetings/${createdMeeting.body.id}/admissions/${contested.body.id}/deny`)
+        .set('Origin', config.publicOrigin)
+        .send({}),
+    ]);
+    assert.deepEqual([approveRace.status, denyRace.status].sort(), [200, 409]);
+    const decided = await bob.browser.get(
+      `/meetings/${createdMeeting.body.id}/admissions/${contested.body.id}`,
+    );
+    assert.equal(
+      decided.body.status,
+      (approveRace.status === 200 ? approveRace : denyRace).body.status,
+    );
     assert.equal(
       JSON.stringify(persistedCredentials).includes(createdMeeting.body.invitation.passcode),
       false,

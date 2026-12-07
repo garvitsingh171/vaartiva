@@ -8,7 +8,7 @@ export type Principal =
       sessionId: string;
       workspaceId: string;
       meetingId: string;
-      status: 'PENDING' | 'ADMITTED' | 'DENIED' | 'REVOKED' | 'EXPIRED';
+      status: 'PENDING' | 'ADMITTED' | 'DENIED' | 'REVOKED' | 'CANCELLED' | 'EXPIRED';
     };
 
 type Role = 'OWNER' | 'ADMIN' | 'MEMBER';
