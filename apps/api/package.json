@@ -28,7 +28,8 @@
     "storage:smoke:r2": "node --env-file-if-exists=.env --import tsx scripts/smoke-r2.ts",
     "privacy:exports:process": "node --env-file-if-exists=.env --import tsx scripts/process-privacy-exports.ts",
     "privacy:deletions:process": "node --env-file-if-exists=.env --import tsx scripts/process-privacy-deletions.ts",
-    "privacy:retention": "node --env-file-if-exists=.env --import tsx scripts/run-retention.ts"
+    "privacy:retention": "node --env-file-if-exists=.env --import tsx scripts/run-retention.ts",
+    "meetings:cleanup": "node --env-file-if-exists=.env --import tsx scripts/process-meeting-cleanup.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1040.0",
