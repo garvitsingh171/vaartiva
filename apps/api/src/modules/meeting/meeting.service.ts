@@ -345,14 +345,23 @@ export async function listMeetings(
         },
         new AppError(404, 'NOT_FOUND', 'Workspace not found.'),
       );
+      const now = new Date();
       if (cursor) {
         const anchor = await tx.meeting.findFirst({
-          where: { id: cursor, ...meetingListWhere(workspaceId, status, options) },
+          where: { id: cursor, ...meetingListWhere(workspaceId, status, options, now) },
           select: { id: true },
         });
         if (!anchor) throw new AppError(400, 'BAD_REQUEST', 'Invalid meeting cursor.');
       }
-      const rows = await listWorkspaceMeetings(tx, workspaceId, limit, cursor, status, options);
+      const rows = await listWorkspaceMeetings(
+        tx,
+        workspaceId,
+        limit,
+        cursor,
+        status,
+        options,
+        now,
+      );
       const page = rows.slice(0, limit);
       const roles = page.length
         ? await tx.$queryRaw<{ id: string; role: MeetingRole | null }[]>`
@@ -517,10 +526,12 @@ export async function updateMeeting(
         (await organizerNames(tx, [current.createdByMembershipId])).get(
           current.createdByMembershipId,
         ) ?? null;
-      if (
-        patch.scheduledAt !== undefined &&
-        (await tx.meetingSchedule.findUnique({ where: { meetingId: id }, select: { id: true } }))
-      )
+      const schedule = await tx.meetingSchedule.findUnique({
+        where: { meetingId: id },
+        select: { recurrence: true },
+      });
+      const meetingType = schedule ? (schedule.recurrence ? 'RECURRING' : 'SCHEDULED') : undefined;
+      if (patch.scheduledAt !== undefined && schedule)
         throw new AppError(
           409,
           'MEETING_STATE_CONFLICT',
@@ -531,7 +542,7 @@ export async function updateMeeting(
         (patch.description !== undefined && patch.description !== current.description) ||
         (patch.scheduledAt !== undefined &&
           patch.scheduledAt?.getTime() !== current.scheduledAt?.getTime());
-      if (!changed) return view(current, role!, organizerName);
+      if (!changed) return view(current, role!, organizerName, meetingType);
       const data = {
         ...(patch.title !== undefined ? { title: patch.title } : {}),
         ...(patch.description !== undefined ? { description: patch.description } : {}),
@@ -571,7 +582,7 @@ export async function updateMeeting(
         previousValue: `version:${current.version}`,
         resultingValue: `version:${result.version};fields:${fields.join(',')}`,
       });
-      return view(result, role!, organizerName);
+      return view(result, role!, organizerName, meetingType);
     },
   );
 }

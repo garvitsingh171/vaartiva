@@ -1742,6 +1742,18 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
         });
       assert.equal(scheduled.status, 201, JSON.stringify(scheduled.body));
       assert.equal(scheduled.body.occurrences.length, 3);
+      const noOpSeries = await host.browser
+        .patch(`/meetings/${scheduled.body.id}`)
+        .set('Origin', config.publicOrigin)
+        .send({ expectedVersion: scheduled.body.version, title: scheduled.body.title });
+      assert.equal(noOpSeries.status, 200, JSON.stringify(noOpSeries.body));
+      assert.equal(noOpSeries.body.meetingType, 'RECURRING');
+      const renamedSeries = await host.browser
+        .patch(`/meetings/${scheduled.body.id}`)
+        .set('Origin', config.publicOrigin)
+        .send({ expectedVersion: scheduled.body.version, title: 'Recurring isolation renamed' });
+      assert.equal(renamedSeries.status, 200, JSON.stringify(renamedSeries.body));
+      assert.equal(renamedSeries.body.meetingType, 'RECURRING');
       assert.ok(
         await ownerDb.accessAudit.findFirst({
           where: {
@@ -1757,6 +1769,35 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
       assert.equal(
         upcoming.body.occurrences.some((item) => item.meetingId === scheduled.body.id),
         true,
+      );
+      const staleSeries = await host.browser
+        .post(`/workspaces/${personalRoom.body.id}/meetings`)
+        .set('Origin', config.publicOrigin)
+        .send({
+          title: 'Missed recurrence fixture',
+          requirePasscode: false,
+          schedule: scheduleInput,
+        });
+      assert.equal(staleSeries.status, 201, JSON.stringify(staleSeries.body));
+      await ownerDb.meeting.update({
+        where: { id: staleSeries.body.id },
+        data: { scheduledAt: new Date(Date.now() - 60_000) },
+      });
+      const listedUpcoming = await host.browser.get(
+        `/workspaces/${personalRoom.body.id}/meetings?scope=upcoming`,
+      );
+      assert.equal(listedUpcoming.status, 200, JSON.stringify(listedUpcoming.body));
+      assert.equal(
+        listedUpcoming.body.meetings.some((item) => item.id === staleSeries.body.id),
+        true,
+      );
+      const listedPrevious = await host.browser.get(
+        `/workspaces/${personalRoom.body.id}/meetings?scope=previous`,
+      );
+      assert.equal(listedPrevious.status, 200, JSON.stringify(listedPrevious.body));
+      assert.equal(
+        listedPrevious.body.meetings.some((item) => item.id === staleSeries.body.id),
+        false,
       );
       assert.equal(
         (await bob.browser.get(`/workspaces/${personalRoom.body.id}/meetings/upcoming`)).status,

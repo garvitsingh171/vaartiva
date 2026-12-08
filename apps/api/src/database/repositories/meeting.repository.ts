@@ -29,20 +29,41 @@ export function meetingListWhere(
     scope?: 'all' | 'upcoming' | 'active' | 'previous';
     sort?: 'newest' | 'oldest';
   } = {},
+  now = new Date(),
 ): Prisma.MeetingWhereInput {
-  const now = new Date();
   const scope = options.scope ?? 'all';
+  const futureOccurrence = {
+    status: 'SCHEDULED',
+    cancelledAt: null,
+    startsAt: { gte: now },
+  };
   return {
     workspaceId,
     ...(status ? { status } : {}),
     ...(options.search ? { title: { contains: options.search, mode: 'insensitive' } } : {}),
     ...(scope === 'active' ? { status: 'IN_PROGRESS' } : {}),
-    ...(scope === 'upcoming' ? { status: 'SCHEDULED', scheduledAt: { gte: now } } : {}),
+    ...(scope === 'upcoming'
+      ? {
+          status: 'SCHEDULED',
+          OR: [
+            { schedule: { is: { cancelledAt: null, occurrences: { some: futureOccurrence } } } },
+            { schedule: { is: null }, scheduledAt: { gte: now } },
+          ],
+        }
+      : {}),
     ...(scope === 'previous'
       ? {
           OR: [
             { status: { in: ['ENDED', 'CANCELLED'] } },
-            { status: 'SCHEDULED', scheduledAt: { lt: now } },
+            {
+              status: 'SCHEDULED',
+              schedule: {
+                is: {
+                  OR: [{ cancelledAt: { not: null } }, { occurrences: { none: futureOccurrence } }],
+                },
+              },
+            },
+            { status: 'SCHEDULED', schedule: { is: null }, scheduledAt: { lt: now } },
           ],
         }
       : {}),
@@ -60,10 +81,11 @@ export function listWorkspaceMeetings(
     scope?: 'all' | 'upcoming' | 'active' | 'previous';
     sort?: 'newest' | 'oldest';
   } = {},
+  now = new Date(),
 ) {
   const direction = options.sort === 'oldest' ? 'asc' : 'desc';
   return tx.meeting.findMany({
-    where: meetingListWhere(workspaceId, status, options),
+    where: meetingListWhere(workspaceId, status, options, now),
     select: meetingSelect,
     orderBy: [{ createdAt: direction }, { id: direction }],
     take: limit + 1,
