@@ -1,4 +1,80 @@
-# Meeting management (VRT-037–VRT-043)
+# Meeting management (VRT-037–VRT-048)
+
+## Scheduled occurrences (VRT-047/VRT-048)
+
+The existing `Meeting` remains the logical room, workspace owner, and invitation context. An optional
+`MeetingSchedule` stores a validated local ISO date, `HH:mm` wall time, canonical IANA timezone,
+elapsed duration in minutes, finite structured recurrence, version, and cancellation time. An
+instant meeting has no schedule. Legacy `scheduledAt` without a schedule remains metadata for older
+clients; new scheduled meetings use the `schedule` request object. `MeetingOccurrence` stores a
+stable UUID and original `YYYY-MM-DDTHH:mm` recurrence key, plus UTC `timestamptz` start/end,
+status, version, override and cancellation times. The key never changes when that occurrence is
+rescheduled. A unique `(schedule_id, recurrence_key)` constraint prevents duplicate generation.
+There is no background expansion: at most 100 valid occurrences are materialized in the creation
+transaction within a 24-month horizon. A finite COUNT or local UNTIL date is required. Daily,
+weekly (selected weekdays), and monthly (original day of month) rules support intervals 1–24.
+Missing monthly dates and recurring spring DST gaps are skipped without consuming COUNT. Repeated
+recurring local times use the earlier offset. This is an RFC 5545-inspired subset, not iCalendar
+import/export or complete RFC 5545 support.
+
+The API uses `@js-temporal/polyfill` 0.5.1 in `apps/api` because the pinned Node runtime does not
+provide browser-compatible native Temporal. It validates IANA zones with `Intl` and resolves local
+wall times with Temporal. New manually selected DST gaps fail; ambiguous starts require explicit
+`earlier` or `later` selection. End instants add elapsed minutes to start instants, so meetings
+crossing a DST transition keep their elapsed duration. Temporal's timezone results follow the
+runtime timezone database; update the dependency and Node/runtime images together when timezone
+rules change, then rerun the timezone tests. No timezone offset is persisted as a substitute for
+the IANA zone.
+
+`POST /workspaces/:workspaceId/meetings` accepts `schedule` while preserving instant creation.
+`POST /meetings/schedule-preview` returns ten authoritative candidates without persistence.
+`GET /workspaces/:workspaceId/meetings/upcoming` lists authorized materialized occurrences in a
+bounded 93-day range with a start/ID cursor. `GET /meetings/:id` includes schedule and up to 100
+occurrences for readable rooms. Hosts may reschedule or cancel one future occurrence using its
+version, edit all future series occurrences using the schedule version, or cancel the series.
+The legacy `PATCH /meetings/:id` route rejects `scheduledAt` changes for rooms with a schedule;
+the occurrence and series routes own those instants. Cancelling the sole one-time occurrence also
+cancels its schedule and logical meeting.
+Changing a rule preserves completed, cancelled, individually overridden, and active occurrences.
+Obsolete unmodified future keys are cancelled, common keys are updated, and new keys are inserted.
+The database trigger increments versions on updates; stale versions return 409. Splitting at a
+selected occurrence is not supported. Cancelled series are not restorable. Access changes append
+meeting-scoped audit rows without schedule content or credentials.
+
+The existing invitation and passcode remain meeting scoped. For scheduled meetings, registered
+admission requests and restricted guest identities bind to the single occurrence eligible from 30
+minutes before its start through its end, or while its media session remains active. An expired or
+cancelled occurrence cannot be newly joined. The SQL media session function creates one LiveKit
+room per occurrence only when a host starts it; future occurrences receive no room or token.
+Verified invitation inspection returns the next uncancelled occurrence's UTC instants and organizer
+timezone; the join page renders those instants in the viewer's local timezone. The server still
+decides whether a request is within the admission window.
+Admission and media credential queries match the exact occurrence ID, so a prior admission cannot
+authorize the next session. Ending a recurring session marks that occurrence complete and returns
+the logical meeting to scheduled status when future occurrences remain. Series cancellation leaves
+an active session running and cancels only future inactive occurrences. Restricted guest links stay
+one use and need a new issuance for a later occurrence; the registered `mi_` invitation remains
+stable. Scheduled occurrence identity is never an invitation credential.
+
+The forward migration is `20261222000000_meeting_schedules`. It adds schedule/occurrence tables,
+occurrence scope to admissions, guests, and media sessions, constrained indexes and foreign keys,
+RLS policies, and occurrence-aware session functions. Historical meetings and their admission/media
+rows retain null occurrence scope and the instant flow. Apply reviewed migrations with the owner
+connection; never reset a populated database. The disposable `_test` database suite validates
+Prisma drift, restricted grants, and cross-occurrence media authorization. A real two-participant
+LiveKit browser test remains necessary before claiming full production media readiness.
+
+For a manual web check, start the existing PostgreSQL/API/web stack and apply the forward migration
+with the reviewed owner URL. In a workspace, use **Schedule a meeting** to enter a future local
+date/time, IANA zone and duration; preview the UTC/viewer-local conversion before submitting.
+Try a weekly rule with selected weekdays and COUNT. The upcoming list should show each occurrence.
+Open **Manage occurrence** to reschedule or cancel one future entry; edit **All future occurrences**
+to change the series and verify earlier/cancelled entries remain intact. Cancel the series and
+verify future entries disappear. Copy the creation-time invitation, open it in another browser
+context and compare the displayed local time. Within 30 minutes of a scheduled start, request
+admission, admit from the host controls and start media. End the session, then confirm the old
+admission cannot receive a token for another occurrence. A new occurrence requires a new admission;
+restricted guests also require a new one-use guest invitation.
 
 `Meeting` is the durable business record and product-facing room. It belongs to one personal or organization workspace and references the creator's workspace membership. `MeetingParticipant` is a durable roster relationship; Better Auth sessions and future LiveKit media sessions are separate concepts. There is no second room table or media side effect during creation.
 

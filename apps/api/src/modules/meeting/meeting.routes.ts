@@ -4,10 +4,14 @@ import { requireAuth, requireSameOrigin } from '../../auth/require-auth.js';
 import type { PrismaClient } from '../../database/client.js';
 import { AppError } from '../../middleware/app-error.js';
 import { enforceRateLimit } from '../access/rate-limit.js';
+import { generateOccurrences, parseSchedule } from './meeting-schedule.js';
 import {
   createMeeting,
+  changeOccurrence,
+  changeSeries,
   getMeeting,
   listMeetings,
+  listUpcomingOccurrences,
   updateMeeting,
   type MeetingInput,
   type MeetingPatch,
@@ -78,13 +82,22 @@ function scheduledAt(value: unknown): Date | null {
 }
 
 export function parseCreateMeeting(value: unknown): MeetingInput {
-  const body = objectBody(value, ['title', 'description', 'scheduledAt', 'requirePasscode']);
+  const body = objectBody(value, [
+    'title',
+    'description',
+    'scheduledAt',
+    'schedule',
+    'requirePasscode',
+  ]);
+  if (body.schedule !== undefined && Object.hasOwn(body, 'scheduledAt'))
+    throw new AppError(400, 'BAD_REQUEST', 'Use schedule or scheduledAt, not both.');
   if (body.requirePasscode !== undefined && typeof body.requirePasscode !== 'boolean')
     throw new AppError(400, 'BAD_REQUEST', 'Passcode setting must be true or false.');
   return {
     title: title(body.title),
     ...(Object.hasOwn(body, 'description') ? { description: description(body.description) } : {}),
     ...(Object.hasOwn(body, 'scheduledAt') ? { scheduledAt: scheduledAt(body.scheduledAt) } : {}),
+    ...(body.schedule !== undefined ? { schedule: parseSchedule(body.schedule) } : {}),
     ...(Object.hasOwn(body, 'requirePasscode')
       ? { requirePasscode: body.requirePasscode as boolean }
       : {}),
@@ -165,6 +178,29 @@ export function createMeetingRouters(dependencies: {
     );
     response.location(`/meetings/${result.id}`).status(201).json(result);
   });
+  meeting.post('/schedule-preview', async (request, response) => {
+    await enforceRateLimit(
+      dependencies.database,
+      `schedule-preview:${request.principal!.userId}`,
+      60_000,
+      30,
+    );
+    const schedule = parseSchedule(request.body, new Date(), true);
+    const now = new Date();
+    response.json({
+      timezone: schedule.timezone,
+      occurrences: generateOccurrences(schedule)
+        .filter((item) => item.endsAt > now)
+        .slice(0, 10)
+        .map((item) => ({
+          recurrenceKey: item.recurrenceKey,
+          localDate: item.localDate,
+          localTime: item.localTime,
+          startsAt: item.startsAt.toISOString(),
+          endsAt: item.endsAt.toISOString(),
+        })),
+    });
+  });
   workspace.get('/:workspaceId/meetings', async (request, response) => {
     const page = pagination(request.query);
     response.json(
@@ -175,6 +211,40 @@ export function createMeetingRouters(dependencies: {
         page.cursor,
         page.limit,
         page.status,
+      ),
+    );
+  });
+  workspace.get('/:workspaceId/meetings/upcoming', async (request, response) => {
+    const workspaceId = identifier(request.params.workspaceId);
+    const query = request.query;
+    if (Object.keys(query).some((key) => !['from', 'to', 'limit', 'cursor'].includes(key)))
+      throw new AppError(400, 'BAD_REQUEST', 'Invalid upcoming query.');
+    const from = query.from === undefined ? new Date() : new Date(String(query.from));
+    const to =
+      query.to === undefined
+        ? new Date(from.getTime() + 31 * 86_400_000)
+        : new Date(String(query.to));
+    const limit = query.limit === undefined ? 25 : Number(query.limit);
+    const cursor = query.cursor === undefined ? null : identifier(String(query.cursor));
+    if (
+      !Number.isFinite(from.getTime()) ||
+      !Number.isFinite(to.getTime()) ||
+      to <= from ||
+      to.getTime() - from.getTime() > 93 * 86_400_000 ||
+      !Number.isInteger(limit) ||
+      limit < 1 ||
+      limit > 50
+    )
+      throw new AppError(400, 'BAD_REQUEST', 'Invalid upcoming range or limit.');
+    response.json(
+      await listUpcomingOccurrences(
+        dependencies.database,
+        request.principal!,
+        workspaceId,
+        from,
+        to,
+        limit,
+        cursor,
       ),
     );
   });
@@ -196,6 +266,74 @@ export function createMeetingRouters(dependencies: {
         request.principal!,
         identifier(request.params.meetingId),
         parseMeetingPatch(request.body),
+      ),
+    );
+  });
+  meeting.patch('/:meetingId/occurrences/:occurrenceId', async (request, response) => {
+    const body = objectBody(request.body, ['expectedVersion', 'schedule']);
+    if (
+      !Number.isInteger(body.expectedVersion) ||
+      Number(body.expectedVersion) < 1 ||
+      !body.schedule
+    )
+      throw new AppError(400, 'BAD_REQUEST', 'Provide a version and occurrence schedule.');
+    const schedule = parseSchedule(body.schedule);
+    if (schedule.recurrence) throw new AppError(400, 'BAD_REQUEST', 'An occurrence cannot recur.');
+    response.json(
+      await changeOccurrence(
+        dependencies.database,
+        request.principal!,
+        identifier(request.params.meetingId),
+        identifier(request.params.occurrenceId),
+        Number(body.expectedVersion),
+        schedule,
+      ),
+    );
+  });
+  meeting.delete('/:meetingId/occurrences/:occurrenceId', async (request, response) => {
+    const body = objectBody(request.body, ['expectedVersion']);
+    if (!Number.isInteger(body.expectedVersion) || Number(body.expectedVersion) < 1)
+      throw new AppError(400, 'BAD_REQUEST', 'Provide an occurrence version.');
+    response.json(
+      await changeOccurrence(
+        dependencies.database,
+        request.principal!,
+        identifier(request.params.meetingId),
+        identifier(request.params.occurrenceId),
+        Number(body.expectedVersion),
+        null,
+      ),
+    );
+  });
+  meeting.patch('/:meetingId/schedule', async (request, response) => {
+    const body = objectBody(request.body, ['expectedVersion', 'schedule']);
+    if (
+      !Number.isInteger(body.expectedVersion) ||
+      Number(body.expectedVersion) < 1 ||
+      !body.schedule
+    )
+      throw new AppError(400, 'BAD_REQUEST', 'Provide a version and schedule.');
+    response.json(
+      await changeSeries(
+        dependencies.database,
+        request.principal!,
+        identifier(request.params.meetingId),
+        Number(body.expectedVersion),
+        parseSchedule(body.schedule, new Date(), true),
+      ),
+    );
+  });
+  meeting.delete('/:meetingId/schedule', async (request, response) => {
+    const body = objectBody(request.body, ['expectedVersion']);
+    if (!Number.isInteger(body.expectedVersion) || Number(body.expectedVersion) < 1)
+      throw new AppError(400, 'BAD_REQUEST', 'Provide a schedule version.');
+    response.json(
+      await changeSeries(
+        dependencies.database,
+        request.principal!,
+        identifier(request.params.meetingId),
+        Number(body.expectedVersion),
+        null,
       ),
     );
   });

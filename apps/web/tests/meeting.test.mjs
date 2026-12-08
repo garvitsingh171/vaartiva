@@ -4,6 +4,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { MeetingExperience } from '../src/components/meeting-experience.tsx';
 import {
   createMeeting,
+  createScheduledMeeting,
+  previewSchedule,
+  upcomingOccurrences,
   formatMeetingId,
   invitationText,
   listMeetings,
@@ -12,6 +15,68 @@ import {
 const originalFetch = globalThis.fetch;
 afterEach(() => {
   globalThis.fetch = originalFetch;
+});
+
+test('schedule preview is read only and creation sends the original wall time and zone', async () => {
+  const calls = [];
+  globalThis.fetch = async (path, init) => {
+    calls.push({ path, init });
+    return Response.json(
+      path.includes('schedule-preview')
+        ? {
+            timezone: 'Asia/Kolkata',
+            occurrences: [{ startsAt: '2026-12-14T04:30:00Z', endsAt: '2026-12-14T05:00:00Z' }],
+          }
+        : {
+            id: 'scheduled',
+            invitation: {
+              joinUrl: 'https://example.test/join#meeting=mi_fictional',
+              passcode: null,
+            },
+          },
+    );
+  };
+  const schedule = {
+    localDate: '2026-12-14',
+    localTime: '10:00',
+    timezone: 'Asia/Kolkata',
+    durationMinutes: 30,
+    recurrence: {
+      frequency: 'WEEKLY',
+      interval: 1,
+      daysOfWeek: ['MO'],
+      end: { type: 'COUNT', count: 8 },
+    },
+  };
+  const preview = await previewSchedule(schedule);
+  expect(preview.occurrences[0].startsAt).toBe('2026-12-14T04:30:00Z');
+  const created = await createScheduledMeeting(
+    'workspace-id',
+    'Weekly sync',
+    false,
+    schedule,
+    'Team agenda',
+  );
+  expect(created.id).toBe('scheduled');
+  expect(calls[0].path).toBe('/api/business/meetings/schedule-preview');
+  expect(calls[1].path).toBe('/api/business/workspaces/workspace-id/meetings');
+  expect(JSON.parse(calls[1].init.body).schedule).toEqual(schedule);
+  expect(JSON.parse(calls[1].init.body).description).toBe('Team agenda');
+  expect(
+    calls.every(
+      (call) => call.init.credentials === 'same-origin' && call.init.cache === 'no-store',
+    ),
+  ).toBe(true);
+});
+
+test('upcoming occurrences use the authorized workspace route', async () => {
+  let path;
+  globalThis.fetch = async (requested) => {
+    path = requested;
+    return Response.json({ occurrences: [], nextCursor: null });
+  };
+  expect((await upcomingOccurrences('workspace-id')).occurrences).toEqual([]);
+  expect(path).toBe('/api/business/workspaces/workspace-id/meetings/upcoming');
 });
 
 test('meeting API sends the selected workspace and security setting without browser persistence', async () => {

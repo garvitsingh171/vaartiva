@@ -6,6 +6,7 @@ import { authorize } from '../../authorization/policy.js';
 import { withAuthorizationContext } from '../../database/authorization-context.js';
 import { findActiveWorkspaceMembership } from '../../database/repositories/workspace.repository.js';
 import { AppError } from '../../middleware/app-error.js';
+import { requireValidOccurrence, resolveJoinOccurrence } from './meeting-schedule.js';
 import { recordAccessChange } from '../access/audit.js';
 import { digestToken } from '../access/opaque-token.js';
 import { verifyPasscode } from './meeting-credentials.js';
@@ -24,6 +25,7 @@ type InvitationDetails = {
 type AdmissionRow = {
   id: string;
   meetingId: string;
+  occurrenceId?: string | null;
   workspaceId: string;
   userId: string;
   status: string;
@@ -111,12 +113,28 @@ export async function resolveMeetingInvitation(
   token: string,
   passcode: string | null,
 ) {
-  const { details } = await verifiedInvitation(database, principal, token, passcode);
+  const { details, tokenHash } = await verifiedInvitation(database, principal, token, passcode);
+  const upcoming = await withAuthorizationContext(
+    database,
+    { kind: 'registered', principal, meetingId: details.id, purpose: 'meeting_join', tokenHash },
+    (tx) => tx.$queryRaw<
+      { occurrence_id: string; starts_at: Date; ends_at: Date; timezone: string }[]
+    >`
+      SELECT * FROM vaartiva_next_occurrence_preview(${details.id}::uuid)`,
+  );
   return {
     meetingId: details.id,
     title: details.title,
     publicMeetingId: details.public_meeting_id,
     requiresPasscode: details.requires_passcode,
+    nextOccurrence: upcoming[0]
+      ? {
+          id: upcoming[0].occurrence_id,
+          startsAt: upcoming[0].starts_at.toISOString(),
+          endsAt: upcoming[0].ends_at.toISOString(),
+          timezone: upcoming[0].timezone,
+        }
+      : null,
   };
 }
 
@@ -141,9 +159,11 @@ export async function requestAdmission(
         select: { id: true, workspaceId: true, status: true },
       });
       if (!meeting || !['SCHEDULED', 'IN_PROGRESS'].includes(meeting.status)) throw unavailable();
+      const occurrenceId = await resolveJoinOccurrence(tx, meeting.id);
       const existing = await tx.admissionRequest.findFirst({
         where: {
           meetingId: meeting.id,
+          occurrenceId,
           userId: principal.userId,
           status: { in: ['PENDING', 'ADMITTED'] },
         },
@@ -171,6 +191,7 @@ export async function requestAdmission(
           id: randomUUID(),
           workspaceId: meeting.workspaceId,
           meetingId: meeting.id,
+          occurrenceId,
           userId: principal.userId,
           status: 'PENDING',
           expiresAt: new Date(Date.now() + admissionLifetimeMs),
@@ -197,6 +218,7 @@ export async function requestAdmission(
       const row = await tx.admissionRequest.findFirst({
         where: {
           meetingId: details.id,
+          occurrenceId: await resolveJoinOccurrence(tx, details.id),
           userId: principal.userId,
           status: { in: ['PENDING', 'ADMITTED'] },
         },
@@ -234,7 +256,16 @@ export async function getAdmission(
       const statusRows = await tx.$queryRaw<
         { status: string | null }[]
       >`SELECT vaartiva_admission_meeting_status(${meetingId}::uuid) AS status`;
-      return view(row, ['SCHEDULED', 'IN_PROGRESS'].includes(statusRows[0]?.status ?? ''));
+      let occurrenceValid = true;
+      if (row.occurrenceId) {
+        const check = await tx.$queryRaw<{ valid: boolean }[]>`
+          SELECT vaartiva_occurrence_admission_valid(${row.occurrenceId}::uuid) AS valid`;
+        occurrenceValid = check[0]?.valid === true;
+      }
+      return view(
+        row,
+        occurrenceValid && ['SCHEDULED', 'IN_PROGRESS'].includes(statusRows[0]?.status ?? ''),
+      );
     },
   );
 }
@@ -253,6 +284,7 @@ export async function cancelAdmission(
         where: { id: admissionId, meetingId, userId: principal.userId },
       });
       if (!row) throw new AppError(404, 'NOT_FOUND', 'Admission request not found.');
+      await requireValidOccurrence(tx, row.occurrenceId);
       if (row.status !== 'PENDING' || row.expiresAt <= new Date())
         throw new AppError(409, 'CONFLICT', 'Admission request is no longer pending.');
       const updated = await tx.admissionRequest.updateMany({

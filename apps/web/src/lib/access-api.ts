@@ -127,10 +127,12 @@ async function guestRequest<T>(path: string, init?: RequestInit): Promise<T> {
   return payload as T;
 }
 export const inspectGuestInvitation = (token: string) =>
-  guestRequest<{ status: string; meetingTitle?: string; expiresAt?: string }>(
-    '/invitations/inspect',
-    { method: 'POST', ...json({ token }) },
-  );
+  guestRequest<{
+    status: string;
+    meetingTitle?: string;
+    expiresAt?: string;
+    nextOccurrence?: { id: string; startsAt: string; endsAt: string; timezone: string } | null;
+  }>('/invitations/inspect', { method: 'POST', ...json({ token }) });
 export const redeemGuestInvitation = (token: string, displayName: string) =>
   guestRequest<Guest>('/invitations/redeem', { method: 'POST', ...json({ token, displayName }) });
 export const getGuestAdmission = () =>

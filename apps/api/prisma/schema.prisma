@@ -389,6 +389,8 @@ model Meeting {
   guests                GuestIdentity[]
   admissionRequests     AdmissionRequest[]
   mediaSessions         MeetingMediaSession[]
+  schedule              MeetingSchedule?
+  occurrences           MeetingOccurrence[]
 
   @@unique([workspaceId, id], map: "meetings_workspace_id_id_uq")
   @@index([workspaceId, createdByMembershipId], map: "meetings_creator_membership_fk_idx")
@@ -397,16 +399,67 @@ model Meeting {
   @@map("meetings")
 }
 
+model MeetingSchedule {
+  id              String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId     String              @map("workspace_id") @db.Uuid
+  meetingId       String              @unique(map: "meeting_schedules_meeting_uq") @map("meeting_id") @db.Uuid
+  localDate       String              @map("local_date") @db.VarChar(10)
+  localTime       String              @map("local_time") @db.VarChar(5)
+  timezone        String              @db.VarChar(100)
+  disambiguation  String?             @db.VarChar(7)
+  durationMinutes Int                 @map("duration_minutes")
+  recurrence      Json?
+  version         Int                 @default(1)
+  cancelledAt     DateTime?           @map("cancelled_at") @db.Timestamptz(6)
+  createdAt       DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime            @default(now()) @map("updated_at") @db.Timestamptz(6)
+  meeting         Meeting             @relation(fields: [workspaceId, meetingId], references: [workspaceId, id], onDelete: Restrict, onUpdate: NoAction, map: "meeting_schedules_meeting_fk")
+  occurrences     MeetingOccurrence[]
+
+  @@unique([workspaceId, meetingId, id], map: "meeting_schedules_scope_uq")
+  @@unique([workspaceId, meetingId], map: "meeting_schedules_workspace_meeting_uq")
+  @@map("meeting_schedules")
+}
+
+model MeetingOccurrence {
+  id             String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId    String          @map("workspace_id") @db.Uuid
+  meetingId      String          @map("meeting_id") @db.Uuid
+  scheduleId     String          @map("schedule_id") @db.Uuid
+  recurrenceKey  String          @map("recurrence_key") @db.VarChar(16)
+  startsAt       DateTime        @map("starts_at") @db.Timestamptz(6)
+  endsAt         DateTime        @map("ends_at") @db.Timestamptz(6)
+  status         String          @default("SCHEDULED") @db.VarChar(12)
+  overriddenAt   DateTime?       @map("overridden_at") @db.Timestamptz(6)
+  cancelledAt    DateTime?       @map("cancelled_at") @db.Timestamptz(6)
+  version        Int             @default(1)
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime        @default(now()) @map("updated_at") @db.Timestamptz(6)
+  meeting        Meeting         @relation(fields: [workspaceId, meetingId], references: [workspaceId, id], onDelete: Restrict, onUpdate: NoAction, map: "meeting_occurrences_meeting_fk")
+  schedule       MeetingSchedule @relation(fields: [workspaceId, meetingId, scheduleId], references: [workspaceId, meetingId, id], onDelete: Restrict, onUpdate: NoAction, map: "meeting_occurrences_schedule_fk")
+  admissions     AdmissionRequest[]
+  guests         GuestIdentity[]
+  mediaSessions  MeetingMediaSession[]
+
+  @@unique([scheduleId, recurrenceKey], map: "meeting_occurrences_recurrence_uq")
+  @@unique([workspaceId, meetingId, id], map: "meeting_occurrences_scope_uq")
+  @@index([workspaceId, startsAt, id], map: "meeting_occurrences_upcoming_idx")
+  @@index([meetingId, startsAt, id], map: "meeting_occurrences_meeting_time_idx")
+  @@map("meeting_occurrences")
+}
+
 model MeetingMediaSession {
   id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   workspaceId String    @map("workspace_id") @db.Uuid
   meetingId   String    @map("meeting_id") @db.Uuid
+  occurrenceId String?   @map("occurrence_id") @db.Uuid
   roomName    String    @unique(map: "meeting_media_sessions_room_name_uq") @map("room_name")
   startedAt   DateTime  @default(now()) @map("started_at") @db.Timestamptz(6)
   endedAt     DateTime? @map("ended_at") @db.Timestamptz(6)
   meeting     Meeting   @relation(fields: [workspaceId, meetingId], references: [workspaceId, id], onDelete: Restrict, onUpdate: NoAction, map: "meeting_media_sessions_meeting_fk")
+  occurrence  MeetingOccurrence? @relation(fields: [workspaceId, meetingId, occurrenceId], references: [workspaceId, meetingId, id], onDelete: Restrict, onUpdate: NoAction, map: "meeting_media_sessions_occurrence_fk")
 
-  @@unique([meetingId], map: "meeting_media_sessions_meeting_uq")
+  @@unique([occurrenceId], map: "meeting_media_sessions_occurrence_uq")
   @@map("meeting_media_sessions")
 }
 
@@ -415,6 +468,7 @@ model AdmissionRequest {
   id                    String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   workspaceId           String               @map("workspace_id") @db.Uuid
   meetingId             String               @map("meeting_id") @db.Uuid
+  occurrenceId          String?              @map("occurrence_id") @db.Uuid
   userId                String               @map("user_id") @db.Uuid
   status                GuestAdmissionStatus @default(PENDING)
   version               Int                  @default(1)
@@ -425,6 +479,7 @@ model AdmissionRequest {
   updatedAt             DateTime             @default(now()) @map("updated_at") @db.Timestamptz(6)
   workspace             Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "admission_requests_workspace_fk")
   meeting               Meeting              @relation(fields: [workspaceId, meetingId], references: [workspaceId, id], onDelete: Restrict, onUpdate: NoAction, map: "admission_requests_meeting_fk")
+  occurrence            MeetingOccurrence?  @relation(fields: [workspaceId, meetingId, occurrenceId], references: [workspaceId, meetingId, id], onDelete: Restrict, onUpdate: NoAction, map: "admission_requests_occurrence_fk")
   user                  User                 @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "admission_requests_user_fk")
   decidedBy             WorkspaceMember?     @relation("AdmissionDecisionMaker", fields: [workspaceId, decidedByMembershipId], references: [workspaceId, id], onDelete: Restrict, onUpdate: NoAction, map: "admission_requests_decider_fk")
 
@@ -478,6 +533,7 @@ model GuestIdentity {
   id                     String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   workspaceId            String               @map("workspace_id") @db.Uuid
   meetingId              String               @map("meeting_id") @db.Uuid
+  occurrenceId           String?              @map("occurrence_id") @db.Uuid
   invitationId           String               @unique(map: "guest_identities_invitation_uq") @map("invitation_id") @db.Uuid
   displayName            String               @map("display_name")
   status                 GuestAdmissionStatus @default(PENDING)
@@ -490,6 +546,7 @@ model GuestIdentity {
   updatedAt              DateTime             @default(now()) @map("updated_at") @db.Timestamptz(6)
   workspace              Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "guest_identities_workspace_fk")
   meeting                Meeting              @relation(fields: [workspaceId, meetingId], references: [workspaceId, id], onDelete: Restrict, onUpdate: NoAction, map: "guest_identities_meeting_fk")
+  occurrence             MeetingOccurrence?  @relation(fields: [workspaceId, meetingId, occurrenceId], references: [workspaceId, meetingId, id], onDelete: Restrict, onUpdate: NoAction, map: "guest_identities_occurrence_fk")
   invitation             GuestInvitation      @relation(fields: [workspaceId, meetingId, invitationId], references: [workspaceId, meetingId, id], onDelete: Restrict, onUpdate: NoAction, map: "guest_identities_invitation_fk")
   admittedBy             WorkspaceMember?     @relation("GuestAdmitter", fields: [workspaceId, admittedByMembershipId], references: [workspaceId, id], onDelete: Restrict, onUpdate: NoAction, map: "guest_identities_admitter_fk")
   sessions               GuestSession[]

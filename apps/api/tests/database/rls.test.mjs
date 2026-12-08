@@ -1659,11 +1659,283 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
       ).payload;
       assert.equal(
         claims.video.room,
-        (await ownerDb.meetingMediaSession.findUniqueOrThrow({ where: { meetingId: mediaId } }))
-          .roomName,
+        (
+          await ownerDb.meetingMediaSession.findFirstOrThrow({
+            where: { meetingId: mediaId, endedAt: null },
+          })
+        ).roomName,
       );
       assert.equal(claims.video.roomJoin, true);
       assert.equal(claims.video.roomAdmin, undefined);
+
+      const firstLocal = new Date(Date.now() + 20 * 60_000).toISOString();
+      const scheduleInput = {
+        localDate: firstLocal.slice(0, 10),
+        localTime: firstLocal.slice(11, 16),
+        timezone: 'UTC',
+        durationMinutes: 30,
+        recurrence: { frequency: 'DAILY', interval: 1, end: { type: 'COUNT', count: 3 } },
+      };
+      const preview = await host.browser
+        .post('/meetings/schedule-preview')
+        .set('Origin', config.publicOrigin)
+        .send(scheduleInput);
+      assert.equal(preview.status, 200, JSON.stringify(preview.body));
+      assert.equal(preview.body.occurrences.length, 3);
+      const scheduled = await host.browser
+        .post(`/workspaces/${personalRoom.body.id}/meetings`)
+        .set('Origin', config.publicOrigin)
+        .send({
+          title: 'Recurring isolation fixture',
+          requirePasscode: false,
+          schedule: scheduleInput,
+        });
+      assert.equal(scheduled.status, 201, JSON.stringify(scheduled.body));
+      assert.equal(scheduled.body.occurrences.length, 3);
+      assert.ok(
+        await ownerDb.accessAudit.findFirst({
+          where: {
+            meetingId: scheduled.body.id,
+            action: 'meeting.series.created',
+          },
+        }),
+      );
+      const upcoming = await host.browser.get(
+        `/workspaces/${personalRoom.body.id}/meetings/upcoming`,
+      );
+      assert.equal(upcoming.status, 200, JSON.stringify(upcoming.body));
+      assert.equal(
+        upcoming.body.occurrences.some((item) => item.meetingId === scheduled.body.id),
+        true,
+      );
+      assert.equal(
+        (await bob.browser.get(`/workspaces/${personalRoom.body.id}/meetings/upcoming`)).status,
+        404,
+      );
+      const scheduledId = scheduled.body.id;
+      const legacyReschedule = await host.browser
+        .patch(`/meetings/${scheduledId}`)
+        .set('Origin', config.publicOrigin)
+        .send({
+          expectedVersion: scheduled.body.version,
+          scheduledAt: new Date(Date.now() + 3_600_000).toISOString(),
+        });
+      assert.equal(legacyReschedule.status, 409, JSON.stringify(legacyReschedule.body));
+      const oneTime = await host.browser
+        .post(`/workspaces/${personalRoom.body.id}/meetings`)
+        .set('Origin', config.publicOrigin)
+        .send({
+          title: 'One-time cancellation fixture',
+          requirePasscode: false,
+          schedule: { ...scheduleInput, recurrence: undefined },
+        });
+      assert.equal(oneTime.status, 201, JSON.stringify(oneTime.body));
+      const oneTimeDetails = await host.browser.get(`/meetings/${oneTime.body.id}`);
+      assert.equal(oneTimeDetails.status, 200, JSON.stringify(oneTimeDetails.body));
+      const oneTimeOccurrence = oneTimeDetails.body.occurrences[0];
+      const oneTimeCancel = await host.browser
+        .delete(`/meetings/${oneTime.body.id}/occurrences/${oneTimeOccurrence.id}`)
+        .set('Origin', config.publicOrigin)
+        .send({ expectedVersion: oneTimeOccurrence.version });
+      assert.equal(oneTimeCancel.status, 200, JSON.stringify(oneTimeCancel.body));
+      assert.equal(
+        (await host.browser.get(`/meetings/${oneTime.body.id}`)).body.status,
+        'CANCELLED',
+      );
+      const scheduledToken = new URLSearchParams(
+        new URL(scheduled.body.invitation.joinUrl).hash.slice(1),
+      ).get('meeting');
+      const resolvedSchedule = await host.browser
+        .post('/meeting-invitations/resolve')
+        .set('Origin', config.publicOrigin)
+        .send({ token: scheduledToken });
+      assert.equal(resolvedSchedule.status, 200, JSON.stringify(resolvedSchedule.body));
+      assert.equal(resolvedSchedule.body.nextOccurrence.timezone, 'UTC');
+      const guestLink = await host.browser
+        .post(`/meetings/${scheduledId}/guest-invitations`)
+        .set('Origin', config.publicOrigin)
+        .send({});
+      assert.equal(guestLink.status, 201, JSON.stringify(guestLink.body));
+      const guestToken = new URLSearchParams(new URL(guestLink.body.url).hash.slice(1)).get(
+        'token',
+      );
+      const guestInspection = await supertest(app)
+        .post('/guest/invitations/inspect')
+        .set('Origin', config.publicOrigin)
+        .send({ token: guestToken });
+      assert.equal(guestInspection.status, 200, JSON.stringify(guestInspection.body));
+      assert.equal(guestInspection.body.nextOccurrence.timezone, 'UTC');
+      const scheduledGuest = await supertest(app)
+        .post('/guest/invitations/redeem')
+        .set('Origin', config.publicOrigin)
+        .send({ token: guestToken, displayName: 'Scheduled guest' });
+      assert.equal(scheduledGuest.status, 201, JSON.stringify(scheduledGuest.body));
+      const scheduledGuestCookie = scheduledGuest.headers['set-cookie'][0].split(';')[0];
+      assert.equal(
+        (
+          await host.browser
+            .post(`/meetings/${scheduledId}/guests/${scheduledGuest.body.id}/admit`)
+            .set('Origin', config.publicOrigin)
+            .send({})
+        ).status,
+        200,
+      );
+      const firstAdmission = await bob.browser
+        .post('/meeting-invitations/admissions')
+        .set('Origin', config.publicOrigin)
+        .send({ token: scheduledToken });
+      assert.equal(firstAdmission.status, 202, JSON.stringify(firstAdmission.body));
+      assert.equal(
+        (
+          await host.browser
+            .post(`/meetings/${scheduledId}/admissions/${firstAdmission.body.id}/admit`)
+            .set('Origin', config.publicOrigin)
+            .send({})
+        ).status,
+        200,
+      );
+      assert.equal(
+        (
+          await host.browser
+            .post(`/meetings/${scheduledId}/media-session/start`)
+            .set('Origin', config.publicOrigin)
+            .send({})
+        ).status,
+        200,
+      );
+      assert.equal(
+        (
+          await bob.browser
+            .post(`/meetings/${scheduledId}/media-token`)
+            .set('Origin', config.publicOrigin)
+            .send({})
+        ).status,
+        200,
+      );
+      assert.equal(
+        (
+          await supertest(app)
+            .post(`/guest/meetings/${scheduledId}/media-token`)
+            .set('Origin', config.publicOrigin)
+            .set('Cookie', scheduledGuestCookie)
+            .send({})
+        ).status,
+        200,
+      );
+      assert.equal(
+        (
+          await host.browser
+            .post(`/meetings/${scheduledId}/media-session/end`)
+            .set('Origin', config.publicOrigin)
+            .send({})
+        ).status,
+        200,
+      );
+      assert.equal(
+        (
+          await bob.browser
+            .post(`/meetings/${scheduledId}/media-token`)
+            .set('Origin', config.publicOrigin)
+            .send({})
+        ).status,
+        404,
+      );
+      assert.equal(
+        (await supertest(app).get('/guest/admission').set('Cookie', scheduledGuestCookie)).body
+          .status,
+        'EXPIRED',
+      );
+      const nextOccurrence = await ownerDb.meetingOccurrence.findFirstOrThrow({
+        where: {
+          meetingId: scheduledId,
+          status: 'SCHEDULED',
+        },
+      });
+      await ownerDb.meetingOccurrence.update({
+        where: { id: nextOccurrence.id },
+        data: {
+          startsAt: new Date(Date.now() + 15 * 60_000),
+          endsAt: new Date(Date.now() + 45 * 60_000),
+        },
+      });
+      assert.equal(
+        (
+          await host.browser
+            .post(`/meetings/${scheduledId}/media-session/start`)
+            .set('Origin', config.publicOrigin)
+            .send({})
+        ).status,
+        200,
+      );
+      assert.equal(
+        (
+          await bob.browser
+            .post(`/meetings/${scheduledId}/media-token`)
+            .set('Origin', config.publicOrigin)
+            .send({})
+        ).status,
+        404,
+      );
+      const secondAdmission = await bob.browser
+        .post('/meeting-invitations/admissions')
+        .set('Origin', config.publicOrigin)
+        .send({ token: scheduledToken });
+      assert.equal(secondAdmission.status, 202, JSON.stringify(secondAdmission.body));
+      assert.notEqual(secondAdmission.body.id, firstAdmission.body.id);
+      assert.equal(
+        (
+          await host.browser
+            .post(`/meetings/${scheduledId}/admissions/${secondAdmission.body.id}/admit`)
+            .set('Origin', config.publicOrigin)
+            .send({})
+        ).status,
+        200,
+      );
+      const details = await host.browser.get(`/meetings/${scheduledId}`);
+      assert.equal(details.status, 200, JSON.stringify(details.body));
+      const third = details.body.occurrences.find(
+        (item) => item.status === 'SCHEDULED' && item.id !== nextOccurrence.id,
+      );
+      assert.ok(third);
+      const cancelled = await host.browser
+        .delete(`/meetings/${scheduledId}/occurrences/${third.id}`)
+        .set('Origin', config.publicOrigin)
+        .send({ expectedVersion: third.version });
+      assert.equal(cancelled.status, 200, JSON.stringify(cancelled.body));
+      const updatedSeries = await host.browser
+        .patch(`/meetings/${scheduledId}/schedule`)
+        .set('Origin', config.publicOrigin)
+        .send({
+          expectedVersion: details.body.schedule.version,
+          schedule: {
+            localDate: firstLocal.slice(0, 10),
+            localTime: firstLocal.slice(11, 16),
+            timezone: 'UTC',
+            durationMinutes: 30,
+            recurrence: { frequency: 'DAILY', interval: 1, end: { type: 'COUNT', count: 4 } },
+          },
+        });
+      assert.equal(updatedSeries.status, 200, JSON.stringify(updatedSeries.body));
+      const afterEdit = await host.browser.get(`/meetings/${scheduledId}`);
+      assert.equal(
+        afterEdit.body.occurrences.find((item) => item.id === third.id).status,
+        'CANCELLED',
+      );
+      assert.equal(afterEdit.body.occurrences.length, 4);
+      const cancelledSeries = await host.browser
+        .delete(`/meetings/${scheduledId}/schedule`)
+        .set('Origin', config.publicOrigin)
+        .send({ expectedVersion: updatedSeries.body.version });
+      assert.equal(cancelledSeries.status, 200, JSON.stringify(cancelledSeries.body));
+      assert.equal(
+        (
+          await bob.browser
+            .post(`/meetings/${scheduledId}/media-token`)
+            .set('Origin', config.publicOrigin)
+            .send({})
+        ).status,
+        200,
+      );
     } finally {
       [
         process.env.LIVEKIT_URL,
