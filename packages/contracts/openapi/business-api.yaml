@@ -363,6 +363,19 @@ paths:
     parameters:
       - { name: meetingId, in: path, required: true, schema: { type: string, format: uuid } }
       - { name: occurrenceId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getMeetingOccurrence
+      tags: [Meeting]
+      summary: Read one occurrence, including retained history, through meeting authorization
+      responses:
+        '200':
+          description: Meeting occurrence visible to the caller.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MeetingOccurrenceDetails' }
+        '400': { $ref: '#/components/responses/AccountBadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
     patch:
       operationId: updateMeetingOccurrence
       tags: [Meeting]

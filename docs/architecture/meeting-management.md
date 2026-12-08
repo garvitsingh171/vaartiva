@@ -30,7 +30,10 @@ the IANA zone.
 `POST /meetings/schedule-preview` returns ten authoritative candidates without persistence.
 `GET /workspaces/:workspaceId/meetings/upcoming` lists authorized materialized occurrences in a
 bounded 93-day range with a start/ID cursor. `GET /meetings/:id` includes schedule and up to 100
-occurrences for readable rooms. Hosts may reschedule or cancel one future occurrence using its
+occurrences for readable rooms. `GET /meetings/:id/occurrences/:occurrenceId` retrieves an
+authorized occurrence by identity even when retained history fills the bounded detail list.
+A series edit must leave at least one persisted future start. Hosts may reschedule or cancel
+one future occurrence using its
 version, edit all future series occurrences using the schedule version, or cancel the series.
 The legacy `PATCH /meetings/:id` route rejects `scheduledAt` changes for rooms with a schedule;
 the occurrence and series routes own those instants. Cancelling the sole one-time occurrence also

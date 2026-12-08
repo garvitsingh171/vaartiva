@@ -246,6 +246,50 @@ export async function getMeeting(database: PrismaClient, principal: AuthPrincipa
   );
 }
 
+export async function getMeetingOccurrence(
+  database: PrismaClient,
+  principal: AuthPrincipal,
+  meetingId: string,
+  occurrenceId: string,
+) {
+  return withAuthorizationContext(
+    database,
+    { kind: 'registered', principal, meetingId },
+    async (tx) => {
+      const meeting = await findMeeting(tx, meetingId);
+      if (!meeting) throw unavailable();
+      const member = await findActiveWorkspaceMembership(tx, principal.userId, meeting.workspaceId);
+      const role = await meetingRole(tx, meetingId);
+      authorize(
+        {
+          action: 'meeting.read',
+          principal,
+          workspaceId: meeting.workspaceId,
+          meetingId,
+          membership: member ? { userId: member.userId, active: true } : null,
+          meetingRole: role,
+          status: meeting.status,
+        },
+        unavailable(),
+      );
+      const row = await tx.meetingOccurrence.findFirst({
+        where: { id: occurrenceId, meetingId, workspaceId: meeting.workspaceId },
+      });
+      if (!row) throw unavailable();
+      return {
+        id: row.id,
+        meetingId,
+        recurrenceKey: row.recurrenceKey,
+        startsAt: row.startsAt.toISOString(),
+        endsAt: row.endsAt.toISOString(),
+        status: row.status,
+        version: row.version,
+        overriddenAt: row.overriddenAt?.toISOString() ?? null,
+      };
+    },
+  );
+}
+
 export async function listMeetings(
   database: PrismaClient,
   principal: AuthPrincipal,
@@ -598,8 +642,6 @@ export async function changeSeries(
   schedule: ScheduleInput | null,
 ) {
   const generated = schedule ? generateOccurrences(schedule) : [];
-  if (schedule && generated.every((item) => item.endsAt <= new Date()))
-    throw new AppError(400, 'BAD_REQUEST', 'Updated schedule needs a future occurrence.');
   return withAuthorizationContext(
     database,
     { kind: 'registered', principal, meetingId },
@@ -698,6 +740,8 @@ export async function changeSeries(
           orderBy: [{ startsAt: 'asc' }, { id: 'asc' }],
           select: { startsAt: true, endsAt: true },
         });
+        if (!future.some((item) => item.startsAt > now))
+          throw new AppError(400, 'BAD_REQUEST', 'Updated schedule needs a future occurrence.');
         for (let index = 1; index < future.length; index++) {
           if (future[index]!.startsAt < future[index - 1]!.endsAt)
             throw new AppError(

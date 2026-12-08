@@ -726,7 +726,8 @@ export interface paths {
       };
       cookie?: never;
     };
-    get?: never;
+    /** Read one occurrence, including retained history, through meeting authorization */
+    get: operations['getMeetingOccurrence'];
     put?: never;
     post?: never;
     /** Cancel one future occurrence */
@@ -2861,6 +2862,32 @@ export interface operations {
           'application/json': components['schemas']['MediaCredentialResponse'];
         };
       };
+      404: components['responses']['AccountNotFound'];
+    };
+  };
+  getMeetingOccurrence: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+        occurrenceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Meeting occurrence visible to the caller. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MeetingOccurrenceDetails'];
+        };
+      };
+      400: components['responses']['AccountBadRequest'];
+      401: components['responses']['Unauthenticated'];
       404: components['responses']['AccountNotFound'];
     };
   };

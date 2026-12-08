@@ -10,6 +10,7 @@ import {
   changeOccurrence,
   changeSeries,
   getMeeting,
+  getMeetingOccurrence,
   listMeetings,
   listUpcomingOccurrences,
   updateMeeting,
@@ -266,6 +267,18 @@ export function createMeetingRouters(dependencies: {
         request.principal!,
         identifier(request.params.meetingId),
         parseMeetingPatch(request.body),
+      ),
+    );
+  });
+  meeting.get('/:meetingId/occurrences/:occurrenceId', async (request, response) => {
+    if (Object.keys(request.query).length)
+      throw new AppError(400, 'BAD_REQUEST', 'Unexpected query.');
+    response.json(
+      await getMeetingOccurrence(
+        dependencies.database,
+        request.principal!,
+        identifier(request.params.meetingId),
+        identifier(request.params.occurrenceId),
       ),
     );
   });

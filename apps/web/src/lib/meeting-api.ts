@@ -74,6 +74,11 @@ export function upcomingOccurrences(workspaceId: string) {
 export function getScheduledMeeting(id: string) {
   return businessRequest<ScheduledMeeting>(meetingPath(id));
 }
+export function getMeetingOccurrence(meetingId: string, occurrenceId: string) {
+  return businessRequest<Occurrence>(
+    `${meetingPath(meetingId)}/occurrences/${encodeURIComponent(occurrenceId)}`,
+  );
+}
 export function updateOccurrence(
   meetingId: string,
   occurrenceId: string,

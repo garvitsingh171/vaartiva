@@ -1733,6 +1733,29 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
       const oneTimeDetails = await host.browser.get(`/meetings/${oneTime.body.id}`);
       assert.equal(oneTimeDetails.status, 200, JSON.stringify(oneTimeDetails.body));
       const oneTimeOccurrence = oneTimeDetails.body.occurrences[0];
+      const pastLocal = new Date(Date.now() - 5 * 60_000).toISOString();
+      const pastReschedule = await host.browser
+        .patch(`/meetings/${oneTime.body.id}/schedule`)
+        .set('Origin', config.publicOrigin)
+        .send({
+          expectedVersion: oneTimeDetails.body.schedule.version,
+          schedule: {
+            localDate: pastLocal.slice(0, 10),
+            localTime: pastLocal.slice(11, 16),
+            timezone: 'UTC',
+            durationMinutes: 30,
+          },
+        });
+      assert.equal(pastReschedule.status, 400, JSON.stringify(pastReschedule.body));
+      assert.equal(
+        (await host.browser.get(`/meetings/${oneTime.body.id}`)).body.occurrences[0].status,
+        'SCHEDULED',
+      );
+      assert.equal(
+        (await host.browser.get(`/meetings/${oneTime.body.id}/occurrences/${oneTimeOccurrence.id}`))
+          .status,
+        200,
+      );
       const oneTimeCancel = await host.browser
         .delete(`/meetings/${oneTime.body.id}/occurrences/${oneTimeOccurrence.id}`)
         .set('Origin', config.publicOrigin)
@@ -1741,6 +1764,52 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
       assert.equal(
         (await host.browser.get(`/meetings/${oneTime.body.id}`)).body.status,
         'CANCELLED',
+      );
+      const longSeries = await host.browser
+        .post(`/workspaces/${personalRoom.body.id}/meetings`)
+        .set('Origin', config.publicOrigin)
+        .send({
+          title: 'Retained occurrence fixture',
+          requirePasscode: false,
+          schedule: {
+            ...scheduleInput,
+            recurrence: { frequency: 'DAILY', interval: 1, end: { type: 'COUNT', count: 100 } },
+          },
+        });
+      assert.equal(longSeries.status, 201, JSON.stringify(longSeries.body));
+      const shiftedLocal = new Date(Date.now() + 80 * 60_000).toISOString();
+      const shifted = await host.browser
+        .patch(`/meetings/${longSeries.body.id}/schedule`)
+        .set('Origin', config.publicOrigin)
+        .send({
+          expectedVersion: 1,
+          schedule: {
+            localDate: shiftedLocal.slice(0, 10),
+            localTime: shiftedLocal.slice(11, 16),
+            timezone: 'UTC',
+            durationMinutes: 30,
+            recurrence: { frequency: 'DAILY', interval: 1, end: { type: 'COUNT', count: 100 } },
+          },
+        });
+      assert.equal(shifted.status, 200, JSON.stringify(shifted.body));
+      const lastFuture = await ownerDb.meetingOccurrence.findFirstOrThrow({
+        where: { meetingId: longSeries.body.id, status: 'SCHEDULED' },
+        orderBy: { startsAt: 'desc' },
+      });
+      const truncatedDetails = await host.browser.get(`/meetings/${longSeries.body.id}`);
+      assert.equal(truncatedDetails.status, 200, JSON.stringify(truncatedDetails.body));
+      assert.equal(
+        truncatedDetails.body.occurrences.some((row) => row.id === lastFuture.id),
+        false,
+      );
+      const selectedFuture = await host.browser.get(
+        `/meetings/${longSeries.body.id}/occurrences/${lastFuture.id}`,
+      );
+      assert.equal(selectedFuture.status, 200, JSON.stringify(selectedFuture.body));
+      assert.equal(selectedFuture.body.id, lastFuture.id);
+      assert.equal(
+        (await host.browser.get(`/meetings/${scheduledId}/occurrences/${lastFuture.id}`)).status,
+        404,
       );
       const scheduledToken = new URLSearchParams(
         new URL(scheduled.body.invitation.joinUrl).hash.slice(1),

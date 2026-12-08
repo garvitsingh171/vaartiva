@@ -6,6 +6,7 @@ import {
   cancelSeries,
   createScheduledMeeting,
   getScheduledMeeting,
+  getMeetingOccurrence,
   previewSchedule,
   upcomingOccurrences,
   updateOccurrence,
@@ -178,8 +179,10 @@ export function MeetingSchedulePanel({
   async function openOccurrence(item: { id: string; meetingId: string }) {
     setError('');
     try {
-      const meeting = await getScheduledMeeting(item.meetingId);
-      const occurrence = meeting.occurrences.find((row) => row.id === item.id) ?? null;
+      const [meeting, occurrence] = await Promise.all([
+        getScheduledMeeting(item.meetingId),
+        getMeetingOccurrence(item.meetingId, item.id),
+      ]);
       setSelected(meeting);
       setSelectedOccurrence(occurrence);
       setEditScope('OCCURRENCE');
