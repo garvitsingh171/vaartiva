@@ -2092,6 +2092,38 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
         (await worker.query('SELECT * FROM vaartiva_claim_media_cleanup()')).rowCount,
         0,
       );
+      const expiredLease = randomUUID();
+      await ownerDb.meetingMediaCleanup.update({
+        where: { sessionId: endedSession.id },
+        data: {
+          status: 'PROCESSING',
+          attemptCount: 5,
+          leaseToken: expiredLease,
+          leaseUntil: new Date(Date.now() - 60_000),
+          completedAt: null,
+        },
+      });
+      assert.equal(
+        (await worker.query('SELECT * FROM vaartiva_claim_media_cleanup()')).rowCount,
+        0,
+      );
+      const exhausted = await ownerDb.meetingMediaCleanup.findUniqueOrThrow({
+        where: { sessionId: endedSession.id },
+      });
+      assert.equal(exhausted.status, 'FAILED');
+      assert.equal(exhausted.failureCode, 'LEASE_EXHAUSTED');
+      assert.equal(exhausted.leaseToken, null);
+      assert.equal(
+        (
+          await worker.query('SELECT vaartiva_retry_failed_media_cleanup($1::uuid) AS accepted', [
+            endedSession.id,
+          ])
+        ).rows[0].accepted,
+        true,
+      );
+      const recovered = await worker.query('SELECT * FROM vaartiva_claim_media_cleanup()');
+      assert.equal(recovered.rows[0].session_id, endedSession.id);
+      assert.equal(recovered.rows[0].attempt_count, 1);
       assert.equal(
         (
           await bob.browser
