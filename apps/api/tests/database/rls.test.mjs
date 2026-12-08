@@ -30,8 +30,10 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
   const name = `vrt032_rls_${suffix}`;
   const appRole = `vrt032_app_${suffix}`;
   const authRole = `vrt032_auth_${suffix}`;
+  const workerRole = `vrt050_worker_${suffix}`;
   const appPassword = randomBytes(24).toString('hex');
   const authPassword = randomBytes(24).toString('hex');
+  const workerPassword = randomBytes(24).toString('hex');
   const isolated = new URL(base);
   isolated.pathname = `/${name}`;
   const appUrl = new URL(isolated);
@@ -40,17 +42,23 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
   const authUrl = new URL(isolated);
   authUrl.username = authRole;
   authUrl.password = authPassword;
+  const workerUrl = new URL(isolated);
+  workerUrl.username = workerRole;
+  workerUrl.password = workerPassword;
   const admin = new pg.Client({ connectionString: base.toString() });
   let ownerDb;
   let appDb;
   let authDb;
   let raw;
+  let worker;
   await admin.connect();
   try {
     await admin.query(`CREATE ROLE "${appRole}" LOGIN PASSWORD '${appPassword}'`);
     await admin.query(`CREATE ROLE "${authRole}" LOGIN PASSWORD '${authPassword}'`);
+    await admin.query(`CREATE ROLE "${workerRole}" LOGIN PASSWORD '${workerPassword}'`);
     await admin.query(`GRANT vaartiva_app TO "${appRole}"`);
     await admin.query(`GRANT vaartiva_auth TO "${authRole}"`);
+    await admin.query(`GRANT vaartiva_meeting_worker TO "${workerRole}"`);
     await admin.query(`CREATE DATABASE "${name}"`);
     const migration = spawnSync('bun', ['run', 'db:migrate:deploy'], {
       cwd: new URL('../../../..', import.meta.url),
@@ -105,6 +113,16 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
     ownerDb = createDatabaseClient(isolated.toString());
     appDb = createDatabaseClient(appUrl.toString());
     authDb = createDatabaseClient(authUrl.toString());
+    worker = new pg.Client({ connectionString: workerUrl.toString() });
+    await worker.connect();
+    assert.equal(
+      (
+        await worker.query(
+          "SELECT has_table_privilege(current_user,'meetings','SELECT') AS allowed",
+        )
+      ).rows[0].allowed,
+      false,
+    );
     await assertRestrictedRuntime(appDb);
     await assertRestrictedAuth(authDb);
     const [helperGrants] = await authDb.$queryRaw`
@@ -898,6 +916,12 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
       .set('Origin', config.publicOrigin)
       .send({ title: '  Planning room  ', description: 'Agenda\nReview' });
     assert.equal(createdMeeting.status, 201, JSON.stringify(createdMeeting.body));
+    assert.equal(
+      await ownerDb.meetingLifecycleEvent.count({
+        where: { meetingId: createdMeeting.body.id, eventType: 'meeting.created' },
+      }),
+      1,
+    );
     assert.equal(createdMeeting.body.title, 'Planning room');
     assert.equal(createdMeeting.body.status, 'SCHEDULED');
     assert.equal(createdMeeting.body.version, 1);
@@ -1636,6 +1660,25 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
       .send({ title: 'Media authorization fixture', requirePasscode: false });
     assert.equal(mediaMeeting.status, 201, JSON.stringify(mediaMeeting.body));
     const mediaId = mediaMeeting.body.id;
+    await ownerDb.$executeRawUnsafe(
+      `ALTER TABLE meeting_lifecycle_events ADD CONSTRAINT reject_start_event CHECK (event_type <> 'meeting.session.started') NOT VALID`,
+    );
+    try {
+      const rolledBackStart = await host.browser
+        .post(`/meetings/${mediaId}/media-session/start`)
+        .set('Origin', config.publicOrigin)
+        .send({});
+      assert.equal(rolledBackStart.status, 500);
+      assert.equal(
+        (await ownerDb.meeting.findUniqueOrThrow({ where: { id: mediaId } })).status,
+        'SCHEDULED',
+      );
+      assert.equal(await ownerDb.meetingMediaSession.count({ where: { meetingId: mediaId } }), 0);
+    } finally {
+      await ownerDb.$executeRawUnsafe(
+        'ALTER TABLE meeting_lifecycle_events DROP CONSTRAINT reject_start_event',
+      );
+    }
     const mediaToken = new URLSearchParams(
       new URL(mediaMeeting.body.invitation.joinUrl).hash.slice(1),
     ).get('meeting');
@@ -1667,6 +1710,18 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
       .set('Origin', config.publicOrigin)
       .send({});
     assert.equal(startedMedia.status, 200, JSON.stringify(startedMedia.body));
+    const repeatedStart = await host.browser
+      .post(`/meetings/${mediaId}/media-session/start`)
+      .set('Origin', config.publicOrigin)
+      .send({});
+    assert.equal(repeatedStart.status, 200, JSON.stringify(repeatedStart.body));
+    assert.equal(repeatedStart.body.sessionId, startedMedia.body.sessionId);
+    assert.equal(
+      await ownerDb.meetingLifecycleEvent.count({
+        where: { sessionId: startedMedia.body.sessionId, eventType: 'meeting.session.started' },
+      }),
+      1,
+    );
     const savedLivekit = [
       process.env.LIVEKIT_URL,
       process.env.LIVEKIT_API_KEY,
@@ -1991,6 +2046,52 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
         ).status,
         200,
       );
+      const endedSession = await ownerDb.meetingMediaSession.findFirstOrThrow({
+        where: { meetingId: scheduledId, endedAt: { not: null } },
+        orderBy: { endedAt: 'desc' },
+      });
+      assert.equal(
+        await ownerDb.meetingLifecycleEvent.count({
+          where: { sessionId: endedSession.id, eventType: 'meeting.session.ended' },
+        }),
+        1,
+      );
+      assert.equal(
+        await ownerDb.meetingMediaCleanup.count({ where: { sessionId: endedSession.id } }),
+        1,
+      );
+      await assert.rejects(
+        ownerDb.$executeRaw`INSERT INTO meeting_lifecycle_events
+          (workspace_id,meeting_id,session_id,source_id,source_version,event_type,actor_type)
+          VALUES (${endedSession.workspaceId}::uuid,${mediaId}::uuid,${endedSession.id}::uuid,
+            ${randomUUID()}::uuid,1,'meeting.session.started','SYSTEM')`,
+      );
+      await assert.rejects(appDb.$queryRaw`SELECT * FROM vaartiva_claim_media_cleanup()`);
+      const claimedCleanup = await worker.query('SELECT * FROM vaartiva_claim_media_cleanup()');
+      assert.equal(claimedCleanup.rows[0].session_id, endedSession.id);
+      const lease = claimedCleanup.rows[0].lease_token;
+      assert.equal(
+        (
+          await worker.query(
+            'SELECT vaartiva_verify_media_cleanup($1::uuid,$2::uuid) AS eligible',
+            [endedSession.id, lease],
+          )
+        ).rows[0].eligible,
+        true,
+      );
+      assert.equal(
+        (
+          await worker.query(
+            'SELECT vaartiva_finish_media_cleanup($1::uuid,$2::uuid) AS accepted',
+            [endedSession.id, lease],
+          )
+        ).rows[0].accepted,
+        true,
+      );
+      assert.equal(
+        (await worker.query('SELECT * FROM vaartiva_claim_media_cleanup()')).rowCount,
+        0,
+      );
       assert.equal(
         (
           await bob.browser
@@ -2105,6 +2206,7 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
       ] = savedLivekit;
     }
   } finally {
+    if (worker) await worker.end();
     if (raw) await raw.end();
     if (appDb) await appDb.$disconnect();
     if (authDb) await authDb.$disconnect();
@@ -2112,6 +2214,7 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
     await admin.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
     await admin.query(`DROP ROLE IF EXISTS "${appRole}"`);
     await admin.query(`DROP ROLE IF EXISTS "${authRole}"`);
+    await admin.query(`DROP ROLE IF EXISTS "${workerRole}"`);
     await admin.end();
   }
 });

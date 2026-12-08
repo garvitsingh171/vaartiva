@@ -2,6 +2,7 @@ import type { Prisma } from './generated/prisma/client.js';
 import type { PrismaClient } from './client.js';
 import type { AuthPrincipal } from '../auth/require-auth.js';
 import type { GuestPrincipal } from '../modules/guest/guest.session.js';
+import { currentRequestId } from '../middleware/request-context.js';
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const digest = /^[a-f0-9]{64}$/;
@@ -100,6 +101,7 @@ export async function withAuthorizationContext<T>(
   const tokenHash = context.kind === 'guest' ? '' : (context.tokenHash ?? '');
   const purpose = context.kind === 'guest' ? '' : (context.purpose ?? '');
   const bootstrapGuestId = context.kind === 'token' ? (context.bootstrapGuestId ?? '') : '';
+  const requestId = currentRequestId() ?? '';
   return database.$transaction(async (tx) => {
     await tx.$queryRaw`
       SELECT set_config('vaartiva.principal_kind', ${principalKind}, true),
@@ -110,7 +112,8 @@ export async function withAuthorizationContext<T>(
         set_config('vaartiva.meeting_id', ${meetingId}, true),
         set_config('vaartiva.token_hash', ${tokenHash}, true),
         set_config('vaartiva.purpose', ${purpose}, true),
-        set_config('vaartiva.bootstrap_guest_id', ${bootstrapGuestId}, true)
+        set_config('vaartiva.bootstrap_guest_id', ${bootstrapGuestId}, true),
+        set_config('vaartiva.request_id', ${requestId}, true)
     `;
     return execute(tx);
   });

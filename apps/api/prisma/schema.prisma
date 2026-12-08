@@ -389,6 +389,7 @@ model Meeting {
   guests                GuestIdentity[]
   admissionRequests     AdmissionRequest[]
   mediaSessions         MeetingMediaSession[]
+  lifecycleEvents       MeetingLifecycleEvent[]
   schedule              MeetingSchedule?
   occurrences           MeetingOccurrence[]
 
@@ -440,6 +441,7 @@ model MeetingOccurrence {
   admissions     AdmissionRequest[]
   guests         GuestIdentity[]
   mediaSessions  MeetingMediaSession[]
+  lifecycleEvents MeetingLifecycleEvent[]
 
   @@unique([scheduleId, recurrenceKey], map: "meeting_occurrences_recurrence_uq")
   @@unique([workspaceId, meetingId, id], map: "meeting_occurrences_scope_uq")
@@ -458,9 +460,56 @@ model MeetingMediaSession {
   endedAt     DateTime? @map("ended_at") @db.Timestamptz(6)
   meeting     Meeting   @relation(fields: [workspaceId, meetingId], references: [workspaceId, id], onDelete: Restrict, onUpdate: NoAction, map: "meeting_media_sessions_meeting_fk")
   occurrence  MeetingOccurrence? @relation(fields: [workspaceId, meetingId, occurrenceId], references: [workspaceId, meetingId, id], onDelete: Restrict, onUpdate: NoAction, map: "meeting_media_sessions_occurrence_fk")
+  lifecycleEvents MeetingLifecycleEvent[]
+  cleanup MeetingMediaCleanup?
 
+  @@unique([workspaceId, meetingId, id], map: "meeting_media_sessions_scope_uq")
   @@unique([occurrenceId], map: "meeting_media_sessions_occurrence_uq")
   @@map("meeting_media_sessions")
+}
+
+model MeetingLifecycleEvent {
+  id              String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId     String               @map("workspace_id") @db.Uuid
+  meetingId       String               @map("meeting_id") @db.Uuid
+  sessionId       String?              @map("session_id") @db.Uuid
+  occurrenceId    String?              @map("occurrence_id") @db.Uuid
+  sourceId        String               @map("source_id") @db.Uuid
+  sourceVersion   Int                  @map("source_version")
+  eventType       String               @map("event_type")
+  previousStatus  String?              @map("previous_status")
+  resultingStatus String?              @map("resulting_status")
+  actorUserId     String?              @map("actor_user_id") @db.Uuid
+  actorType       String               @map("actor_type")
+  requestId       String?              @map("request_id") @db.Uuid
+  occurredAt      DateTime             @default(now()) @map("occurred_at") @db.Timestamptz(6)
+  recordedAt      DateTime             @default(now()) @map("recorded_at") @db.Timestamptz(6)
+  meeting         Meeting              @relation(fields: [workspaceId, meetingId], references: [workspaceId, id], onDelete: Restrict, onUpdate: NoAction, map: "meeting_lifecycle_events_meeting_fk")
+  session         MeetingMediaSession? @relation(fields: [workspaceId, meetingId, sessionId], references: [workspaceId, meetingId, id], onDelete: Restrict, onUpdate: NoAction, map: "meeting_lifecycle_events_session_fk")
+  occurrence      MeetingOccurrence?   @relation(fields: [workspaceId, meetingId, occurrenceId], references: [workspaceId, meetingId, id], onDelete: Restrict, onUpdate: NoAction, map: "meeting_lifecycle_events_occurrence_fk")
+
+  @@unique([sourceId, sourceVersion, eventType], map: "meeting_lifecycle_events_idempotency_uq")
+  @@index([workspaceId, meetingId, occurredAt, id], map: "meeting_lifecycle_events_history_idx")
+  @@map("meeting_lifecycle_events")
+}
+
+model MeetingMediaCleanup {
+  sessionId     String              @id @map("session_id") @db.Uuid
+  workspaceId   String              @map("workspace_id") @db.Uuid
+  meetingId     String              @map("meeting_id") @db.Uuid
+  roomName      String              @map("room_name")
+  status        String              @default("PENDING")
+  attemptCount  Int                 @default(0) @map("attempt_count")
+  nextAttemptAt DateTime            @default(now()) @map("next_attempt_at") @db.Timestamptz(6)
+  leaseToken    String?             @map("lease_token") @db.Uuid
+  leaseUntil    DateTime?           @map("lease_until") @db.Timestamptz(6)
+  completedAt   DateTime?           @map("completed_at") @db.Timestamptz(6)
+  failureCode   String?             @map("failure_code")
+  session       MeetingMediaSession @relation(fields: [workspaceId, meetingId, sessionId], references: [workspaceId, meetingId, id], onDelete: Restrict, onUpdate: NoAction, map: "meeting_media_cleanup_session_fk")
+
+  @@unique([workspaceId, meetingId, sessionId], map: "meeting_media_cleanup_scope_uq")
+  @@index([status, nextAttemptAt, sessionId], map: "meeting_media_cleanup_claim_idx")
+  @@map("meeting_media_cleanup")
 }
 
 // Registered invitees wait here. Restricted guests retain GuestIdentity as their admission record.

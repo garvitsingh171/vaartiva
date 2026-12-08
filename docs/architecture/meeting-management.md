@@ -1,5 +1,13 @@
 # Meeting management (VRT-037–VRT-048)
 
+## Lifecycle ledger and terminal media cleanup (VRT-050)
+
+`meetings`, `meeting_occurrences`, and `meeting_media_sessions` remain authoritative. The additive `20261223000000_meeting_lifecycle_cleanup` migration records post-migration creation, schedule and occurrence changes, status transitions, and per-session start/end events in `meeting_lifecycle_events`. Database triggers write the event inside the state-changing transaction. Each event has a source ID, source version and type uniqueness constraint, tenant-scoped foreign keys, server-supplied actor and optional request ID, and no arbitrary metadata or credentials. Prior activity is deliberately not backfilled; existing ended sessions receive cleanup intents so their room state can be verified. The business role cannot insert, change or delete ledger rows. Existing security audits remain separate.
+
+Ending a media session inserts a `meeting_media_cleanup` intent in the same transaction. Run `bun run --cwd apps/api meetings:cleanup 25` on an external recurring scheduler using a dedicated login role granted only `vaartiva_meeting_worker` and `MEETING_WORKER_DATABASE_URL`. Provision that group before migrating. Configure existing LiveKit variables on the job. The job claims at most the supplied batch (1–100) with a two-minute lease, verifies the exact ended session and unique provider room, deletes that room, and marks completion only after success or a provider lookup confirms absence. Failures retry with bounded backoff up to five attempts; the `FAILED` row remains for operator diagnosis. After resolving a provider issue, use `bun run --cwd apps/api meetings:cleanup --retry-failed=<session-uuid>` for a controlled retry. An API crash after commit cannot lose the intent. The existing immediate best-effort room deletion may finish first; the job then verifies absence. Schedule the command regularly; the API process has no in-memory cleanup timer.
+
+No age-based meeting expiration or LiveKit webhook state changes are implemented: the current model has no reliable activity signal or verified webhook receiver. A temporarily empty room, active session, future occurrence and historical meeting record are never deleted by this job. Privacy retention and deletion remain separate controlled workflows. Existing access to a meeting does not grant direct ledger or cleanup-table access.
+
 ## Scheduled occurrences (VRT-047/VRT-048)
 
 The existing `Meeting` remains the logical room, workspace owner, and invitation context. An optional
