@@ -234,6 +234,24 @@ paths:
             schema: { type: integer, minimum: 1, maximum: 100, default: 25 },
           }
         - { name: status, in: query, schema: { $ref: '#/components/schemas/MeetingStatus' } }
+        - {
+            name: search,
+            in: query,
+            description: Case-insensitive title substring; trimmed by the API.,
+            schema: { type: string, maxLength: 120 },
+          }
+        - {
+            name: scope,
+            in: query,
+            description: Mutually exclusive with status.,
+            schema: { type: string, enum: [all, upcoming, active, previous], default: all },
+          }
+        - {
+            name: sort,
+            in: query,
+            description: Creation time with ID tie-breaker.,
+            schema: { type: string, enum: [newest, oldest], default: newest },
+          }
       responses:
         '200':
           description: Bounded workspace meeting page.
@@ -275,6 +293,8 @@ paths:
                 updatedAt: '2026-12-07T10:00:00.000Z'
                 version: 1
                 myRole: HOST
+                meetingType: INSTANT
+                organizerName: Example Host
                 meetingId: '482719305641'
                 requiresPasscode: true
                 invitation:
@@ -1505,6 +1525,8 @@ components:
           updatedAt,
           version,
           myRole,
+          meetingType,
+          organizerName,
         ]
       properties:
         id: { type: string, format: uuid, readOnly: true }
@@ -1527,6 +1549,8 @@ components:
         updatedAt: { type: string, format: date-time, readOnly: true }
         version: { type: integer, minimum: 1, readOnly: true }
         myRole: { $ref: '#/components/schemas/MeetingParticipantRole' }
+        meetingType: { type: string, enum: [INSTANT, SCHEDULED, RECURRING] }
+        organizerName: { type: [string, 'null'], description: Meeting creator's display name. }
         schedule: { $ref: '#/components/schemas/MeetingScheduleDetails' }
         occurrences:
           type: array
@@ -1566,6 +1590,8 @@ components:
           updatedAt,
           version,
           myRole,
+          meetingType,
+          organizerName,
           invitation,
         ]
       properties:
@@ -1583,6 +1609,8 @@ components:
         updatedAt: { type: string, format: date-time }
         version: { type: integer, minimum: 1 }
         myRole: { $ref: '#/components/schemas/MeetingParticipantRole' }
+        meetingType: { type: string, enum: [INSTANT, SCHEDULED, RECURRING] }
+        organizerName: { type: [string, 'null'], description: Meeting creator's display name. }
         schedule: { $ref: '#/components/schemas/MeetingScheduleInput' }
         occurrences:
           type: array

@@ -33,6 +33,10 @@ export type ScheduledMeeting = Meeting & {
   schedule: ScheduleInput & { id: string; version: number; cancelledAt: string | null };
   occurrences: Occurrence[];
 };
+export type MeetingDetails = Meeting & {
+  schedule?: ScheduledMeeting['schedule'];
+  occurrences?: Occurrence[];
+};
 const meetingPath = (id: string) => `/api/business/meetings/${encodeURIComponent(id)}`;
 const mutation = (method: string, body: unknown) => ({
   method,
@@ -73,6 +77,30 @@ export function upcomingOccurrences(workspaceId: string) {
 }
 export function getScheduledMeeting(id: string) {
   return businessRequest<ScheduledMeeting>(meetingPath(id));
+}
+export function getMeetingDetails(id: string) {
+  return businessRequest<MeetingDetails>(meetingPath(id));
+}
+export function startMeetingSession(id: string) {
+  return businessRequest(`${meetingPath(id)}/media-session/start`, mutation('POST', {}));
+}
+export function listMeetingPage(
+  workspaceId: string,
+  options: {
+    search?: string;
+    status?: string;
+    scope?: 'all' | 'upcoming' | 'active' | 'previous';
+    sort?: 'newest' | 'oldest';
+    cursor?: string;
+    limit?: number;
+  } = {},
+) {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(options))
+    if (value !== undefined && value !== '') query.set(key, String(value));
+  return businessRequest<{ meetings: Meeting[]; nextCursor: string | null }>(
+    `/api/business/workspaces/${encodeURIComponent(workspaceId)}/meetings?${query}`,
+  );
 }
 export function getMeetingOccurrence(meetingId: string, occurrenceId: string) {
   return businessRequest<Occurrence>(

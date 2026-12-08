@@ -1233,6 +1233,56 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
     assert.equal(nextPage.body.meetings.length, 1);
     assert.notEqual(nextPage.body.meetings[0].id, paged.body.meetings[0].id);
     assert.equal(nextPage.body.nextCursor, null);
+    const oldestPage = await host.browser.get(
+      `/workspaces/${personalRoom.body.id}/meetings?sort=oldest&limit=1`,
+    );
+    assert.equal(oldestPage.status, 200, JSON.stringify(oldestPage.body));
+    assert.equal(oldestPage.body.meetings[0].id, createdMeeting.body.id);
+    const oldestNext = await host.browser.get(
+      `/workspaces/${personalRoom.body.id}/meetings?sort=oldest&limit=1&cursor=${oldestPage.body.nextCursor}`,
+    );
+    assert.equal(oldestNext.status, 200, JSON.stringify(oldestNext.body));
+    assert.equal(oldestNext.body.meetings[0].id, secondMeeting.body.id);
+    assert.equal(oldestNext.body.meetings[0].meetingType, 'SCHEDULED');
+    const searched = await host.browser.get(
+      `/workspaces/${personalRoom.body.id}/meetings?search=%20Updated%20&sort=oldest&limit=1`,
+    );
+    assert.equal(searched.status, 200, JSON.stringify(searched.body));
+    assert.equal(searched.body.meetings.length, 1);
+    assert.equal(searched.body.meetings[0].id, createdMeeting.body.id);
+    assert.equal(searched.body.meetings[0].meetingType, 'INSTANT');
+    assert.equal(typeof searched.body.meetings[0].organizerName, 'string');
+    assert.equal(searched.body.meetings[0].passcodeHash, undefined);
+    assert.equal(searched.body.meetings[0].invitationTokenDigest, undefined);
+    const upcomingFiltered = await host.browser.get(
+      `/workspaces/${personalRoom.body.id}/meetings?scope=upcoming`,
+    );
+    assert.equal(upcomingFiltered.status, 200, JSON.stringify(upcomingFiltered.body));
+    assert.equal(
+      upcomingFiltered.body.meetings.some((row) => row.id === secondMeeting.body.id),
+      true,
+    );
+    assert.equal(
+      upcomingFiltered.body.meetings.some((row) => row.id === createdMeeting.body.id),
+      false,
+    );
+    assert.equal(
+      (await bob.browser.get(`/workspaces/${personalRoom.body.id}/meetings?search=Updated`)).status,
+      404,
+    );
+    for (const query of [
+      'search=' + 'x'.repeat(121),
+      'scope=unknown',
+      'scope=all&scope=active',
+      'sort=title',
+      'sort=newest&sort=oldest',
+      'status=SCHEDULED&scope=active',
+    ]) {
+      assert.equal(
+        (await host.browser.get(`/workspaces/${personalRoom.body.id}/meetings?${query}`)).status,
+        400,
+      );
+    }
     assert.equal(
       (await host.browser.get(`/workspaces/${personalRoom.body.id}/meetings?cursor=${meeting.id}`))
         .status,

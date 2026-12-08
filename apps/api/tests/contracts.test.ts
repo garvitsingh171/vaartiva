@@ -77,6 +77,8 @@ test('meeting management responses match the published contract', () => {
     updatedAt: '2026-12-05T09:30:00.000Z',
     version: 1,
     myRole: 'HOST',
+    meetingType: 'INSTANT',
+    organizerName: 'Example Host',
   };
   const createSchema =
     openApiDocument.paths['/workspaces/{workspaceId}/meetings'].post.responses['201'].content[

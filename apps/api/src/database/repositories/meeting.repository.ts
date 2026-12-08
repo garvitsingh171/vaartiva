@@ -21,17 +21,51 @@ export function findMeeting(tx: Prisma.TransactionClient, id: string) {
   return tx.meeting.findFirst({ where: { id }, select: meetingSelect });
 }
 
+export function meetingListWhere(
+  workspaceId: string,
+  status: 'SCHEDULED' | 'IN_PROGRESS' | 'ENDED' | 'CANCELLED' | null,
+  options: {
+    search?: string | null;
+    scope?: 'all' | 'upcoming' | 'active' | 'previous';
+    sort?: 'newest' | 'oldest';
+  } = {},
+): Prisma.MeetingWhereInput {
+  const now = new Date();
+  const scope = options.scope ?? 'all';
+  return {
+    workspaceId,
+    ...(status ? { status } : {}),
+    ...(options.search ? { title: { contains: options.search, mode: 'insensitive' } } : {}),
+    ...(scope === 'active' ? { status: 'IN_PROGRESS' } : {}),
+    ...(scope === 'upcoming' ? { status: 'SCHEDULED', scheduledAt: { gte: now } } : {}),
+    ...(scope === 'previous'
+      ? {
+          OR: [
+            { status: { in: ['ENDED', 'CANCELLED'] } },
+            { status: 'SCHEDULED', scheduledAt: { lt: now } },
+          ],
+        }
+      : {}),
+  };
+}
+
 export function listWorkspaceMeetings(
   tx: Prisma.TransactionClient,
   workspaceId: string,
   limit: number,
   cursor: string | null,
   status: 'SCHEDULED' | 'IN_PROGRESS' | 'ENDED' | 'CANCELLED' | null,
+  options: {
+    search?: string | null;
+    scope?: 'all' | 'upcoming' | 'active' | 'previous';
+    sort?: 'newest' | 'oldest';
+  } = {},
 ) {
+  const direction = options.sort === 'oldest' ? 'asc' : 'desc';
   return tx.meeting.findMany({
-    where: { workspaceId, ...(status ? { status } : {}) },
+    where: meetingListWhere(workspaceId, status, options),
     select: meetingSelect,
-    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    orderBy: [{ createdAt: direction }, { id: direction }],
     take: limit + 1,
     ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
   });

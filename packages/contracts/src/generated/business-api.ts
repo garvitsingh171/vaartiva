@@ -1062,8 +1062,12 @@ export interface components {
         passcode: string | null;
       };
       meetingId: string;
+      /** @enum {string} */
+      meetingType: 'INSTANT' | 'SCHEDULED' | 'RECURRING';
       myRole: components['schemas']['MeetingParticipantRole'];
       occurrences?: Record<string, never>[];
+      /** @description Meeting creator's display name. */
+      organizerName: string | null;
       requiresPasscode: boolean;
       schedule?: components['schemas']['MeetingScheduleInput'];
       /** Format: date-time */
@@ -1293,8 +1297,12 @@ export interface components {
       readonly id: string;
       /** @description Null for historical rooms without issued credentials. */
       readonly meetingId: string | null;
+      /** @enum {string} */
+      meetingType: 'INSTANT' | 'SCHEDULED' | 'RECURRING';
       myRole: components['schemas']['MeetingParticipantRole'];
       occurrences?: components['schemas']['MeetingOccurrenceDetails'][];
+      /** @description Meeting creator's display name. */
+      organizerName: string | null;
       readonly requiresPasscode: boolean;
       schedule?: components['schemas']['MeetingScheduleDetails'];
       /** Format: date-time */
@@ -3332,6 +3340,12 @@ export interface operations {
       query?: {
         cursor?: string;
         limit?: number;
+        /** @description Mutually exclusive with status. */
+        scope?: 'all' | 'upcoming' | 'active' | 'previous';
+        /** @description Case-insensitive title substring; trimmed by the API. */
+        search?: string;
+        /** @description Creation time with ID tie-breaker. */
+        sort?: 'newest' | 'oldest';
         status?: components['schemas']['MeetingStatus'];
       };
       header?: never;
@@ -3391,6 +3405,8 @@ export interface operations {
            *       "updatedAt": "2026-12-07T10:00:00.000Z",
            *       "version": 1,
            *       "myRole": "HOST",
+           *       "meetingType": "INSTANT",
+           *       "organizerName": "Example Host",
            *       "meetingId": "482719305641",
            *       "requiresPasscode": true,
            *       "invitation": {
