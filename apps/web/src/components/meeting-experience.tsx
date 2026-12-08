@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import {
   createMeeting,
   formatMeetingId,
@@ -116,6 +117,7 @@ export function MeetingExperience({
 
   return (
     <div
+      id="meetings"
       className="settings-card mt-8"
       onKeyDown={(event) => {
         if (event.key === 'Escape' && open && !busy) close();
@@ -128,6 +130,9 @@ export function MeetingExperience({
             Create and manage meetings in {workspaceName}.
           </p>
         </div>
+        <Link className="text-button" href={`/workspaces/${workspaceId}/meetings`}>
+          Browse meetings
+        </Link>
         {canCreate && !open && (
           <button
             ref={trigger}
@@ -289,7 +294,12 @@ export function MeetingExperience({
           <ul className="mt-6 space-y-3">
             {meetings.map((meeting) => (
               <li key={meeting.id} className="rounded-lg border border-border p-4">
-                <p className="font-semibold">{meeting.title}</p>
+                <Link
+                  className="font-semibold hover:underline"
+                  href={`/workspaces/${workspaceId}/meetings/${meeting.id}`}
+                >
+                  {meeting.title}
+                </Link>
                 <p className="text-sm text-muted-foreground">
                   {meeting.status.toLowerCase()} ·{' '}
                   {meeting.meetingId ? formatMeetingId(meeting.meetingId) : 'Legacy meeting'}

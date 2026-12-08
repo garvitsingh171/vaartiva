@@ -7,6 +7,7 @@ import { withAuthorizationContext } from '../../database/authorization-context.j
 import { findActiveWorkspaceMembership } from '../../database/repositories/workspace.repository.js';
 import {
   findMeeting,
+  meetingListWhere,
   listWorkspaceMeetings,
 } from '../../database/repositories/meeting.repository.js';
 import { AppError } from '../../middleware/app-error.js';
@@ -38,7 +39,12 @@ function unavailable(): AppError {
   return new AppError(404, 'NOT_FOUND', 'Meeting not found.');
 }
 
-function view(row: MeetingRecord, role: MeetingRole) {
+function view(
+  row: MeetingRecord,
+  role: MeetingRole,
+  organizerName: string | null,
+  meetingType: 'INSTANT' | 'SCHEDULED' | 'RECURRING' = row.scheduledAt ? 'SCHEDULED' : 'INSTANT',
+) {
   return {
     id: row.id,
     meetingId: row.publicMeetingId,
@@ -54,7 +60,18 @@ function view(row: MeetingRecord, role: MeetingRole) {
     updatedAt: row.updatedAt.toISOString(),
     version: row.version,
     myRole: role,
+    meetingType,
+    organizerName,
   };
+}
+
+async function organizerNames(tx: Prisma.TransactionClient, membershipIds: string[]) {
+  if (!membershipIds.length) return new Map<string, string>();
+  const members = await tx.workspaceMember.findMany({
+    where: { id: { in: membershipIds } },
+    select: { id: true, user: { select: { displayName: true } } },
+  });
+  return new Map(members.map((member) => [member.id, member.user.displayName]));
 }
 
 async function meetingRole(tx: Prisma.TransactionClient, id: string): Promise<MeetingRole | null> {
@@ -153,7 +170,12 @@ export async function createMeeting(
             resultingValue: 'version:1',
           });
           return {
-            ...view(meeting, 'HOST'),
+            ...view(
+              meeting,
+              'HOST',
+              (await organizerNames(tx, [member.id])).get(member.id) ?? null,
+              input.schedule ? (input.schedule.recurrence ? 'RECURRING' : 'SCHEDULED') : 'INSTANT',
+            ),
             ...(input.schedule
               ? {
                   schedule: input.schedule,
@@ -204,6 +226,10 @@ export async function getMeeting(database: PrismaClient, principal: AuthPrincipa
         unavailable(),
       );
       if (!role) throw unavailable();
+      const organizerName =
+        (await organizerNames(tx, [meeting.createdByMembershipId])).get(
+          meeting.createdByMembershipId,
+        ) ?? null;
       const schedule = await tx.meetingSchedule.findUnique({
         where: { meetingId: id },
         select: {
@@ -217,7 +243,7 @@ export async function getMeeting(database: PrismaClient, principal: AuthPrincipa
           cancelledAt: true,
         },
       });
-      if (!schedule) return view(meeting, role);
+      if (!schedule) return view(meeting, role, organizerName);
       const occurrences = await tx.meetingOccurrence.findMany({
         where: { meetingId: id },
         orderBy: [{ startsAt: 'asc' }, { id: 'asc' }],
@@ -233,7 +259,7 @@ export async function getMeeting(database: PrismaClient, principal: AuthPrincipa
         },
       });
       return {
-        ...view(meeting, role),
+        ...view(meeting, role, organizerName, schedule.recurrence ? 'RECURRING' : 'SCHEDULED'),
         schedule: { ...schedule, cancelledAt: schedule.cancelledAt?.toISOString() ?? null },
         occurrences: occurrences.map((row) => ({
           ...row,
@@ -297,6 +323,11 @@ export async function listMeetings(
   cursor: string | null,
   limit: number,
   status: Status | null,
+  options: {
+    search?: string | null;
+    scope?: 'all' | 'upcoming' | 'active' | 'previous';
+    sort?: 'newest' | 'oldest';
+  } = {},
 ) {
   return withAuthorizationContext(
     database,
@@ -314,21 +345,58 @@ export async function listMeetings(
         },
         new AppError(404, 'NOT_FOUND', 'Workspace not found.'),
       );
+      const now = new Date();
       if (cursor) {
         const anchor = await tx.meeting.findFirst({
-          where: { id: cursor, workspaceId, ...(status ? { status } : {}) },
+          where: { id: cursor, ...meetingListWhere(workspaceId, status, options, now) },
           select: { id: true },
         });
         if (!anchor) throw new AppError(400, 'BAD_REQUEST', 'Invalid meeting cursor.');
       }
-      const rows = await listWorkspaceMeetings(tx, workspaceId, limit, cursor, status);
-      const items = await Promise.all(
-        rows.slice(0, limit).map(async (row) => {
-          const role = await meetingRole(tx, row.id);
-          if (!role) throw unavailable();
-          return view(row, role);
-        }),
+      const rows = await listWorkspaceMeetings(
+        tx,
+        workspaceId,
+        limit,
+        cursor,
+        status,
+        options,
+        now,
       );
+      const page = rows.slice(0, limit);
+      const roles = page.length
+        ? await tx.$queryRaw<{ id: string; role: MeetingRole | null }[]>`
+            SELECT m.id,vaartiva_meeting_role(m.id) AS role FROM meetings m
+            WHERE m.id IN (${Prisma.join(page.map((row) => Prisma.sql`${row.id}::uuid`))})`
+        : [];
+      const roleById = new Map(roles.map((row) => [row.id, row.role]));
+      const schedules = page.length
+        ? await tx.meetingSchedule.findMany({
+            where: { meetingId: { in: page.map((row) => row.id) } },
+            select: { meetingId: true, recurrence: true },
+          })
+        : [];
+      const scheduleByMeeting = new Map(schedules.map((row) => [row.meetingId, row]));
+      const names = await organizerNames(
+        tx,
+        page.map((row) => row.createdByMembershipId),
+      );
+      const items = page.map((row) => {
+        const role = roleById.get(row.id);
+        if (!role) throw unavailable();
+        const schedule = scheduleByMeeting.get(row.id);
+        return view(
+          row,
+          role,
+          names.get(row.createdByMembershipId) ?? null,
+          schedule
+            ? schedule.recurrence
+              ? 'RECURRING'
+              : 'SCHEDULED'
+            : row.scheduledAt
+              ? 'SCHEDULED'
+              : 'INSTANT',
+        );
+      });
       return { meetings: items, nextCursor: rows.length > limit ? rows[limit - 1]!.id : null };
     },
   );
@@ -454,10 +522,16 @@ export async function updateMeeting(
       );
       if (current.version !== patch.expectedVersion)
         throw new AppError(409, 'MEETING_VERSION_CONFLICT', 'Meeting version has changed.');
-      if (
-        patch.scheduledAt !== undefined &&
-        (await tx.meetingSchedule.findUnique({ where: { meetingId: id }, select: { id: true } }))
-      )
+      const organizerName =
+        (await organizerNames(tx, [current.createdByMembershipId])).get(
+          current.createdByMembershipId,
+        ) ?? null;
+      const schedule = await tx.meetingSchedule.findUnique({
+        where: { meetingId: id },
+        select: { recurrence: true },
+      });
+      const meetingType = schedule ? (schedule.recurrence ? 'RECURRING' : 'SCHEDULED') : undefined;
+      if (patch.scheduledAt !== undefined && schedule)
         throw new AppError(
           409,
           'MEETING_STATE_CONFLICT',
@@ -468,7 +542,7 @@ export async function updateMeeting(
         (patch.description !== undefined && patch.description !== current.description) ||
         (patch.scheduledAt !== undefined &&
           patch.scheduledAt?.getTime() !== current.scheduledAt?.getTime());
-      if (!changed) return view(current, role!);
+      if (!changed) return view(current, role!, organizerName, meetingType);
       const data = {
         ...(patch.title !== undefined ? { title: patch.title } : {}),
         ...(patch.description !== undefined ? { description: patch.description } : {}),
@@ -508,7 +582,7 @@ export async function updateMeeting(
         previousValue: `version:${current.version}`,
         resultingValue: `version:${result.version};fields:${fields.join(',')}`,
       });
-      return view(result, role!);
+      return view(result, role!, organizerName, meetingType);
     },
   );
 }

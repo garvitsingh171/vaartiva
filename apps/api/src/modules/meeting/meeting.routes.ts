@@ -123,7 +123,11 @@ export function parseMeetingPatch(value: unknown): MeetingPatch {
 }
 
 function pagination(query: Record<string, unknown>) {
-  if (Object.keys(query).some((key) => !['cursor', 'limit', 'status'].includes(key)))
+  if (
+    Object.keys(query).some(
+      (key) => !['cursor', 'limit', 'status', 'search', 'scope', 'sort'].includes(key),
+    )
+  )
     throw new AppError(400, 'BAD_REQUEST', 'Invalid meeting query.');
   const cursor = query.cursor === undefined ? null : query.cursor;
   if (cursor !== null && (typeof cursor !== 'string' || !uuid.test(cursor)))
@@ -139,10 +143,26 @@ function pagination(query: Record<string, unknown>) {
   const status = query.status === undefined ? null : query.status;
   if (status !== null && !statuses.includes(status as (typeof statuses)[number]))
     throw new AppError(400, 'BAD_REQUEST', 'Invalid meeting status.');
+  if (query.search !== undefined && typeof query.search !== 'string')
+    throw new AppError(400, 'BAD_REQUEST', 'Invalid meeting search.');
+  const search = typeof query.search === 'string' ? query.search.trim() : null;
+  if (search && (Array.from(search).length > 120 || /[\p{Cc}]/u.test(search)))
+    throw new AppError(400, 'BAD_REQUEST', 'Meeting search must be at most 120 characters.');
+  const scope = query.scope === undefined ? 'all' : query.scope;
+  if (typeof scope !== 'string' || !['all', 'upcoming', 'active', 'previous'].includes(scope))
+    throw new AppError(400, 'BAD_REQUEST', 'Invalid meeting scope.');
+  const sort = query.sort === undefined ? 'newest' : query.sort;
+  if (typeof sort !== 'string' || !['newest', 'oldest'].includes(sort))
+    throw new AppError(400, 'BAD_REQUEST', 'Invalid meeting sort.');
+  if (status && scope !== 'all')
+    throw new AppError(400, 'BAD_REQUEST', 'Use status or scope, not both.');
   return {
     cursor: cursor as string | null,
     limit,
     status: status as (typeof statuses)[number] | null,
+    search,
+    scope: scope as 'all' | 'upcoming' | 'active' | 'previous',
+    sort: sort as 'newest' | 'oldest',
   };
 }
 
@@ -212,6 +232,7 @@ export function createMeetingRouters(dependencies: {
         page.cursor,
         page.limit,
         page.status,
+        { search: page.search, scope: page.scope, sort: page.sort },
       ),
     );
   });

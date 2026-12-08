@@ -75,6 +75,7 @@ function fakeDatabase(failures: number, collision = true) {
         role: 'OWNER',
         workspace: { type: 'PERSONAL' },
       }),
+      findMany: async () => [{ id: memberId, user: { displayName: 'Test host' } }],
     },
     meeting: {
       findFirst: async () => ({
@@ -122,6 +123,7 @@ test('collision retries use new transactions and audit only the committed meetin
     'https://example.test',
   );
   assert.equal(result.requiresPasscode, true);
+  assert.equal(result.organizerName, 'Test host');
   assert.match(result.invitation.passcode!, /^\d{6}$/);
   assert.deepEqual(fixture.counts(), { attempts: 3, audits: 1, writes: 1 });
 });

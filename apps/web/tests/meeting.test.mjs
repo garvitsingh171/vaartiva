@@ -2,6 +2,8 @@ import { afterEach, expect, test } from 'bun:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MeetingExperience } from '../src/components/meeting-experience.tsx';
+import { MeetingDirectory } from '../src/components/meeting-directory.tsx';
+import { MeetingDetail } from '../src/components/meeting-detail.tsx';
 import {
   createMeeting,
   createScheduledMeeting,
@@ -10,6 +12,8 @@ import {
   formatMeetingId,
   invitationText,
   listMeetings,
+  listMeetingPage,
+  getMeetingDetails,
 } from '../src/lib/meeting-api.ts';
 
 const originalFetch = globalThis.fetch;
@@ -133,4 +137,37 @@ test('workspace meeting entry point respects the server supplied role in its ini
   );
   expect(restricted).not.toContain('Create meeting');
   expect(restricted).toContain('Only workspace owners');
+});
+
+test('meeting discovery uses bounded backend filters and renders accessible loading states', async () => {
+  const paths = [];
+  globalThis.fetch = async (path) => {
+    paths.push(path);
+    return Response.json({ meetings: [], nextCursor: null });
+  };
+  await listMeetingPage('workspace-id', {
+    search: 'Planning',
+    scope: 'upcoming',
+    sort: 'oldest',
+    limit: 20,
+  });
+  expect(paths[0]).toContain('/api/business/workspaces/workspace-id/meetings?');
+  expect(paths[0]).toContain('search=Planning');
+  expect(paths[0]).toContain('scope=upcoming');
+  const list = renderToStaticMarkup(
+    createElement(MeetingDirectory, { workspaceId: 'workspace-id' }),
+  );
+  expect(list).toContain('Search by name');
+  expect(list).toContain('Loading meetings');
+  const detail = renderToStaticMarkup(
+    createElement(MeetingDetail, {
+      workspaceId: 'workspace-id',
+      meetingId: 'meeting-id',
+      returnQuery: '?scope=upcoming',
+    }),
+  );
+  expect(detail).toContain('Loading meeting');
+  expect(detail).toContain('/workspaces/workspace-id/meetings?scope=upcoming');
+  await getMeetingDetails('meeting-id');
+  expect(paths[1]).toBe('/api/business/meetings/meeting-id');
 });
