@@ -41,7 +41,7 @@ export type PolicyInput =
       membership: { userId: string; role: Role; active: boolean } | null;
     }
   | {
-      action: 'meeting.read' | 'meeting.update';
+      action: 'meeting.read' | 'meeting.update' | 'meeting.schedule';
       principal: Principal;
       workspaceId: string;
       meetingId: string;
@@ -176,6 +176,7 @@ export function evaluatePolicy(input: PolicyInput): PolicyDecision {
     }
     case 'meeting.read':
     case 'meeting.update':
+    case 'meeting.schedule':
       if (
         principal.kind !== 'registered' ||
         !input.workspaceId ||
@@ -186,6 +187,11 @@ export function evaluatePolicy(input: PolicyInput): PolicyDecision {
       )
         return deny;
       if (input.action === 'meeting.read') return allow;
+      if (input.action === 'meeting.schedule')
+        return ['SCHEDULED', 'IN_PROGRESS'].includes(input.status) &&
+          (input.meetingRole === 'HOST' || input.meetingRole === 'CO_HOST')
+          ? allow
+          : deny;
       return input.status === 'SCHEDULED' &&
         (input.meetingRole === 'HOST' || input.meetingRole === 'CO_HOST')
         ? allow

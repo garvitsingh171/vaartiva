@@ -9,6 +9,7 @@ import {
   type CreatedMeeting,
   type Meeting,
 } from '../lib/meeting-api';
+import { MeetingSchedulePanel } from './meeting-schedule-panel';
 
 export function MeetingExperience({
   workspaceId,
@@ -299,6 +300,15 @@ export function MeetingExperience({
         ) : (
           <p className="mt-6 text-muted-foreground">No meetings yet.</p>
         ))}
+      <MeetingSchedulePanel
+        workspaceId={workspaceId}
+        canCreate={canCreate}
+        onCreated={(meeting) => {
+          setMeetings((items) => [meeting, ...items]);
+          setCreated(meeting);
+          setOpen(true);
+        }}
+      />
     </div>
   );
 }

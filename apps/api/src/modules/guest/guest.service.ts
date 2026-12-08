@@ -5,6 +5,7 @@ import { authorize } from '../../authorization/policy.js';
 import { withAuthorizationContext } from '../../database/authorization-context.js';
 import type { Prisma } from '../../database/generated/prisma/client.js';
 import { AppError } from '../../middleware/app-error.js';
+import { requireValidOccurrence, resolveJoinOccurrence } from '../meeting/meeting-schedule.js';
 import { recordAccessChange } from '../access/audit.js';
 import { digestToken, issueToken } from '../access/opaque-token.js';
 import type { GuestPrincipal } from './guest.session.js';
@@ -300,6 +301,7 @@ export async function inspectGuestInvitation(database: PrismaClient, token: stri
       tx.guestInvitation.findUnique({
         where: { tokenHash },
         select: {
+          meetingId: true,
           expiresAt: true,
           revokedAt: true,
           redeemedAt: true,
@@ -308,16 +310,42 @@ export async function inspectGuestInvitation(database: PrismaClient, token: stri
       }),
   );
   if (!invitation) return { status: 'INVALID' as const };
+  const status = invitation.revokedAt
+    ? 'REVOKED'
+    : invitation.redeemedAt
+      ? 'REDEEMED'
+      : invitation.expiresAt <= new Date() || !eligible(invitation.meeting.status)
+        ? 'EXPIRED'
+        : 'VALID';
+  const scheduleState =
+    status === 'VALID'
+      ? await withAuthorizationContext(
+          database,
+          { kind: 'token', purpose: 'guest_inspect', tokenHash },
+          async (tx) => {
+            const schedule = await tx.$queryRaw<{ scheduled: boolean }[]>`
+        SELECT vaartiva_has_schedule(${invitation.meetingId}::uuid) AS scheduled`;
+            const upcoming = await tx.$queryRaw<
+              { occurrence_id: string; starts_at: Date; ends_at: Date; timezone: string }[]
+            >`
+        SELECT * FROM vaartiva_next_occurrence_preview(${invitation.meetingId}::uuid)`;
+            return { scheduled: schedule[0]?.scheduled === true, upcoming };
+          },
+        )
+      : { scheduled: false, upcoming: [] };
+  const upcoming = scheduleState.upcoming;
   return {
-    status: invitation.revokedAt
-      ? 'REVOKED'
-      : invitation.redeemedAt
-        ? 'REDEEMED'
-        : invitation.expiresAt <= new Date() || !eligible(invitation.meeting.status)
-          ? 'EXPIRED'
-          : 'VALID',
+    status: status === 'VALID' && scheduleState.scheduled && !upcoming[0] ? 'EXPIRED' : status,
     meetingTitle: invitation.meeting.title,
     expiresAt: invitation.expiresAt.toISOString(),
+    nextOccurrence: upcoming[0]
+      ? {
+          id: upcoming[0].occurrence_id,
+          startsAt: upcoming[0].starts_at.toISOString(),
+          endsAt: upcoming[0].ends_at.toISOString(),
+          timezone: upcoming[0].timezone,
+        }
+      : null,
   };
 }
 
@@ -364,11 +392,13 @@ export async function redeemGuestInvitation(
         throw new AppError(409, 'CONFLICT', 'Guest invitation issuer is no longer authorized.');
       }
       const expiresAt = new Date(Date.now() + sessionLifetimeMs);
+      const occurrenceId = await resolveJoinOccurrence(tx, meeting.id);
       const guest = await tx.guestIdentity.create({
         data: {
           id: guestId,
           workspaceId: meeting.workspaceId,
           meetingId: meeting.id,
+          occurrenceId,
           invitationId: invitation.id,
           displayName,
           expiresAt,
@@ -472,6 +502,7 @@ export async function changeGuestAdmission(
         where: { id: guestId, meetingId, workspaceId: meeting.workspaceId },
       });
       if (!guest) throw new AppError(404, 'NOT_FOUND', 'Guest not found.');
+      if (action === 'admit') await requireValidOccurrence(tx, guest.occurrenceId);
       if (guest.expiresAt <= new Date())
         throw new AppError(409, 'CONFLICT', 'Guest access has expired.');
       if ((action === 'admit' || action === 'deny') && guest.status !== 'PENDING')

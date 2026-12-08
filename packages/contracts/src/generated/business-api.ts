@@ -716,6 +716,65 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/meetings/{meetingId}/occurrences/{occurrenceId}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+        occurrenceId: string;
+      };
+      cookie?: never;
+    };
+    /** Read one occurrence, including retained history, through meeting authorization */
+    get: operations['getMeetingOccurrence'];
+    put?: never;
+    post?: never;
+    /** Cancel one future occurrence */
+    delete: operations['cancelMeetingOccurrence'];
+    options?: never;
+    head?: never;
+    /** Reschedule one future occurrence without changing its recurrence key */
+    patch: operations['updateMeetingOccurrence'];
+    trace?: never;
+  };
+  '/meetings/{meetingId}/schedule': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Cancel future occurrences without ending an active session */
+    delete: operations['cancelMeetingSchedule'];
+    options?: never;
+    head?: never;
+    /** Replace future series schedule while retaining history and exceptions */
+    patch: operations['updateMeetingSchedule'];
+    trace?: never;
+  };
+  '/meetings/schedule-preview': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Preview at most ten occurrences without persistence or credentials */
+    post: operations['previewMeetingSchedule'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/privacy/deletion/receipt': {
     parameters: {
       query?: never;
@@ -888,6 +947,25 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/workspaces/{workspaceId}/meetings/upcoming': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    /** List authorized scheduled occurrences ordered by UTC start and ID */
+    get: operations['listUpcomingMeetingOccurrences'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/workspaces/{workspaceId}/members': {
     parameters: {
       query?: never;
@@ -985,7 +1063,9 @@ export interface components {
       };
       meetingId: string;
       myRole: components['schemas']['MeetingParticipantRole'];
+      occurrences?: Record<string, never>[];
       requiresPasscode: boolean;
+      schedule?: components['schemas']['MeetingScheduleInput'];
       /** Format: date-time */
       scheduledAt: string | null;
       /** Format: date-time */
@@ -1005,6 +1085,7 @@ export interface components {
        * @default true
        */
       requirePasscode: boolean;
+      schedule?: components['schemas']['MeetingScheduleInput'];
       /** Format: date-time */
       scheduledAt?: string | null;
       title: string;
@@ -1079,6 +1160,9 @@ export interface components {
     ErrorEnvelope: {
       error: components['schemas']['ErrorDetail'];
     };
+    ExpectedScheduleVersion: {
+      expectedVersion: number;
+    };
     GuestIdentity: {
       /** Format: date-time */
       admittedAt: string | null;
@@ -1110,6 +1194,7 @@ export interface components {
       /** Format: date-time */
       expiresAt?: string;
       meetingTitle?: string;
+      nextOccurrence?: components['schemas']['NextOccurrencePreview'] | null;
       /** @enum {string} */
       status: 'VALID' | 'INVALID' | 'REDEEMED' | 'REVOKED' | 'EXPIRED';
     };
@@ -1209,7 +1294,9 @@ export interface components {
       /** @description Null for historical rooms without issued credentials. */
       readonly meetingId: string | null;
       myRole: components['schemas']['MeetingParticipantRole'];
+      occurrences?: components['schemas']['MeetingOccurrenceDetails'][];
       readonly requiresPasscode: boolean;
+      schedule?: components['schemas']['MeetingScheduleDetails'];
       /** Format: date-time */
       scheduledAt: string | null;
       /** Format: date-time */
@@ -1226,8 +1313,65 @@ export interface components {
       passcode?: string;
       token: string;
     };
+    MeetingOccurrenceDetails: {
+      /** Format: date-time */
+      endsAt: string;
+      /** Format: uuid */
+      id: string;
+      /** Format: date-time */
+      overriddenAt: string | null;
+      recurrenceKey: string;
+      /** Format: date-time */
+      startsAt: string;
+      /** @enum {string} */
+      status: 'SCHEDULED' | 'CANCELLED' | 'COMPLETED';
+      version: number;
+    };
     /** @enum {string} */
     MeetingParticipantRole: 'HOST' | 'CO_HOST' | 'PARTICIPANT';
+    MeetingRecurrence: {
+      daysOfWeek?: ('MO' | 'TU' | 'WE' | 'TH' | 'FR' | 'SA' | 'SU')[];
+      end:
+        | {
+            count: number;
+            /** @constant */
+            type: 'COUNT';
+          }
+        | {
+            /** Format: date */
+            localDate: string;
+            /** @constant */
+            type: 'UNTIL';
+          };
+      /** @enum {string} */
+      frequency: 'DAILY' | 'WEEKLY' | 'MONTHLY';
+      interval: number;
+    };
+    MeetingScheduleDetails: {
+      /** Format: date-time */
+      cancelledAt: string | null;
+      disambiguation?: string | null;
+      durationMinutes: number;
+      /** Format: uuid */
+      id: string;
+      /** Format: date */
+      localDate: string;
+      localTime: string;
+      recurrence: components['schemas']['MeetingRecurrence'] | null;
+      timezone: string;
+      version: number;
+    };
+    /** @description Local wall time and IANA zone are retained; UTC instants use elapsed duration. DST gaps fail validation; ambiguous starts require earlier or later selection. Finite recurrences are capped at 100 occurrences in 24 months. */
+    MeetingScheduleInput: {
+      /** @enum {string} */
+      disambiguation?: 'earlier' | 'later';
+      durationMinutes: number;
+      /** Format: date */
+      localDate: string;
+      localTime: string;
+      recurrence?: components['schemas']['MeetingRecurrence'];
+      timezone: string;
+    };
     /** @enum {string} */
     MeetingStatus: 'SCHEDULED' | 'IN_PROGRESS' | 'ENDED' | 'CANCELLED';
     Member: {
@@ -1246,6 +1390,15 @@ export interface components {
       members: components['schemas']['Member'][];
       /** Format: uuid */
       nextCursor: string | null;
+    };
+    NextOccurrencePreview: {
+      /** Format: date-time */
+      endsAt: string;
+      /** Format: uuid */
+      id: string;
+      /** Format: date-time */
+      startsAt: string;
+      timezone: string;
     };
     NotFoundErrorEnvelope: {
       error: {
@@ -1286,6 +1439,7 @@ export interface components {
     ResolvedMeetingInvitation: {
       /** Format: uuid */
       meetingId: string;
+      nextOccurrence: components['schemas']['NextOccurrencePreview'] | null;
       publicMeetingId: string | null;
       requiresPasscode: boolean;
       title: string;
@@ -1300,10 +1454,40 @@ export interface components {
       /** @enum {string} */
       role: 'ADMIN' | 'MEMBER';
     };
+    SchedulePreview: {
+      occurrences: {
+        /** Format: date-time */
+        endsAt: string;
+        /** Format: date */
+        localDate: string;
+        localTime: string;
+        recurrenceKey: string;
+        /** Format: date-time */
+        startsAt: string;
+      }[];
+      timezone: string;
+    };
     Settings: {
       /** @enum {string} */
       theme: 'LIGHT' | 'DARK' | 'SYSTEM';
       timezone: string;
+    };
+    UpcomingOccurrences: {
+      /** Format: uuid */
+      nextCursor: string | null;
+      occurrences: {
+        /** Format: date-time */
+        endsAt: string;
+        /** Format: uuid */
+        id: string;
+        /** Format: uuid */
+        meetingId: string;
+        recurrenceKey: string;
+        /** Format: date-time */
+        startsAt: string;
+        timezone: string;
+        title: string;
+      }[];
     };
     /** @description At least one metadata field is required in addition to expectedVersion. */
     UpdateMeetingRequest: {
@@ -1312,6 +1496,10 @@ export interface components {
       /** Format: date-time */
       scheduledAt?: string | null;
       title?: string;
+    };
+    UpdateMeetingScheduleRequest: {
+      expectedVersion: number;
+      schedule: components['schemas']['MeetingScheduleInput'];
     };
     Workspace: {
       /** Format: date-time */
@@ -2677,6 +2865,173 @@ export interface operations {
       404: components['responses']['AccountNotFound'];
     };
   };
+  getMeetingOccurrence: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+        occurrenceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Meeting occurrence visible to the caller. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MeetingOccurrenceDetails'];
+        };
+      };
+      400: components['responses']['AccountBadRequest'];
+      401: components['responses']['Unauthenticated'];
+      404: components['responses']['AccountNotFound'];
+    };
+  };
+  cancelMeetingOccurrence: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+        occurrenceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ExpectedScheduleVersion'];
+      };
+    };
+    responses: {
+      /** @description Cancelled occurrence. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      400: components['responses']['AccountBadRequest'];
+      401: components['responses']['Unauthenticated'];
+      404: components['responses']['AccountNotFound'];
+      409: components['responses']['Conflict'];
+    };
+  };
+  updateMeetingOccurrence: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+        occurrenceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateMeetingScheduleRequest'];
+      };
+    };
+    responses: {
+      /** @description Updated occurrence. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      400: components['responses']['AccountBadRequest'];
+      401: components['responses']['Unauthenticated'];
+      404: components['responses']['AccountNotFound'];
+      409: components['responses']['Conflict'];
+    };
+  };
+  cancelMeetingSchedule: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ExpectedScheduleVersion'];
+      };
+    };
+    responses: {
+      /** @description Cancelled schedule version. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      400: components['responses']['AccountBadRequest'];
+      401: components['responses']['Unauthenticated'];
+      404: components['responses']['AccountNotFound'];
+      409: components['responses']['Conflict'];
+    };
+  };
+  updateMeetingSchedule: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateMeetingScheduleRequest'];
+      };
+    };
+    responses: {
+      /** @description Updated schedule version. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      400: components['responses']['AccountBadRequest'];
+      401: components['responses']['Unauthenticated'];
+      404: components['responses']['AccountNotFound'];
+      409: components['responses']['Conflict'];
+    };
+  };
+  previewMeetingSchedule: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MeetingScheduleInput'];
+      };
+    };
+    responses: {
+      /** @description Authoritative timezone and recurrence preview. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SchedulePreview'];
+        };
+      };
+      400: components['responses']['AccountBadRequest'];
+      401: components['responses']['Unauthenticated'];
+      429: components['responses']['RateLimited'];
+    };
+  };
   getDeletionReceiptStatus: {
     parameters: {
       query?: never;
@@ -3053,6 +3408,36 @@ export interface operations {
       404: components['responses']['AccountNotFound'];
       429: components['responses']['RateLimited'];
       503: components['responses']['MeetingCredentialUnavailable'];
+    };
+  };
+  listUpcomingMeetingOccurrences: {
+    parameters: {
+      query?: {
+        cursor?: string;
+        from?: string;
+        limit?: number;
+        to?: string;
+      };
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Bounded occurrence page within at most 93 days; credentials excluded. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['UpcomingOccurrences'];
+        };
+      };
+      400: components['responses']['AccountBadRequest'];
+      401: components['responses']['Unauthenticated'];
+      404: components['responses']['AccountNotFound'];
     };
   };
   listOrganizationMembers: {

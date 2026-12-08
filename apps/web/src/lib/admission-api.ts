@@ -44,6 +44,7 @@ export const resolveMeetingInvitation = (token: string, passcode: string | null)
     title: string;
     publicMeetingId: string | null;
     requiresPasscode: boolean;
+    nextOccurrence: { id: string; startsAt: string; endsAt: string; timezone: string } | null;
   }>(`${invitation}/resolve`, { token, ...(passcode ? { passcode } : {}) });
 export const requestRegisteredAdmission = (token: string, passcode: string | null) =>
   invitationRequest<Admission>(`${invitation}/admissions`, {

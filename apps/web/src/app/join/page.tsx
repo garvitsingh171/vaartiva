@@ -22,6 +22,11 @@ type Session = { guestId: string; meetingId: string; displayName: string; status
 export default function GuestJoinPage() {
   const [token, setToken] = useState('');
   const [meetingTitle, setMeetingTitle] = useState('');
+  const [nextOccurrence, setNextOccurrence] = useState<{
+    startsAt: string;
+    endsAt: string;
+    timezone: string;
+  } | null>(null);
   const [invitationStatus, setInvitationStatus] = useState('');
   const [name, setName] = useState('');
   const [session, setSession] = useState<Session | null>(null);
@@ -84,6 +89,7 @@ export default function GuestJoinPage() {
           if (!active) return;
           setInvitationStatus(result.status);
           setMeetingTitle(result.meetingTitle ?? '');
+          setNextOccurrence(result.nextOccurrence ?? null);
           if (result.status !== 'VALID') clearGuestInvitationToken(sessionStorage);
         })
         .catch((cause: unknown) => {
@@ -185,6 +191,12 @@ export default function GuestJoinPage() {
         </p>
       )}
       {meetingTitle && <p className="mt-3 text-muted-foreground">Meeting: {meetingTitle}</p>}
+      {nextOccurrence && (
+        <p className="mt-2 text-sm text-muted-foreground">
+          Next occurrence: {new Date(nextOccurrence.startsAt).toLocaleString()} in your timezone.
+          Organizer timezone: {nextOccurrence.timezone}.
+        </p>
+      )}
       {!session && invitationStatus === 'VALID' && (
         <>
           <LocalDevicePreview />

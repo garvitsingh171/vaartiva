@@ -25,6 +25,11 @@ export default function RegisteredMeetingJoin({
   const [passcode, setPasscode] = useState('');
   const [meetingId, setMeetingId] = useState(recoverMeetingId ?? '');
   const [title, setTitle] = useState('');
+  const [nextOccurrence, setNextOccurrence] = useState<{
+    startsAt: string;
+    endsAt: string;
+    timezone: string;
+  } | null>(null);
   const [admission, setAdmission] = useState<Admission | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -46,6 +51,7 @@ export default function RegisteredMeetingJoin({
           if (active) {
             setMeetingId(result.meetingId);
             setTitle(result.title);
+            setNextOccurrence(result.nextOccurrence);
           }
         })
         .catch((cause: unknown) => {
@@ -109,6 +115,7 @@ export default function RegisteredMeetingJoin({
       const result = await resolveMeetingInvitation(token, passcode || null);
       setMeetingId(result.meetingId);
       setTitle(result.title);
+      setNextOccurrence(result.nextOccurrence);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Meeting invitation unavailable.');
     } finally {
@@ -153,6 +160,12 @@ export default function RegisteredMeetingJoin({
   return (
     <>
       {title && <p className="mt-3 text-muted-foreground">Meeting: {title}</p>}
+      {nextOccurrence && (
+        <p className="mt-2 text-sm text-muted-foreground">
+          Next occurrence: {new Date(nextOccurrence.startsAt).toLocaleString()} in your timezone.
+          Organizer timezone: {nextOccurrence.timezone}.
+        </p>
+      )}
       {!meetingId && token && (
         <form className="form-stack settings-card mt-6" onSubmit={(event) => void verify(event)}>
           <p>

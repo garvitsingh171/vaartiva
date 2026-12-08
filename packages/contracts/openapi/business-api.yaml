@@ -286,6 +286,126 @@ paths:
         '404': { $ref: '#/components/responses/AccountNotFound' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '503': { $ref: '#/components/responses/MeetingCredentialUnavailable' }
+  /workspaces/{workspaceId}/meetings/upcoming:
+    parameters:
+      - { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listUpcomingMeetingOccurrences
+      tags: [Meeting]
+      summary: List authorized scheduled occurrences ordered by UTC start and ID
+      parameters:
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+        - { name: to, in: query, schema: { type: string, format: date-time } }
+        - { name: cursor, in: query, schema: { type: string, format: uuid } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 50 } }
+      responses:
+        '200':
+          description: Bounded occurrence page within at most 93 days; credentials excluded.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UpcomingOccurrences' }
+        '400': { $ref: '#/components/responses/AccountBadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
+  /meetings/schedule-preview:
+    post:
+      operationId: previewMeetingSchedule
+      tags: [Meeting]
+      summary: Preview at most ten occurrences without persistence or credentials
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MeetingScheduleInput' }
+      responses:
+        '200':
+          description: Authoritative timezone and recurrence preview.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SchedulePreview' }
+        '400': { $ref: '#/components/responses/AccountBadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /meetings/{meetingId}/schedule:
+    parameters:
+      - { name: meetingId, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      operationId: updateMeetingSchedule
+      tags: [Meeting]
+      summary: Replace future series schedule while retaining history and exceptions
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateMeetingScheduleRequest' }
+      responses:
+        '200': { description: Updated schedule version. }
+        '400': { $ref: '#/components/responses/AccountBadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      operationId: cancelMeetingSchedule
+      tags: [Meeting]
+      summary: Cancel future occurrences without ending an active session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ExpectedScheduleVersion' }
+      responses:
+        '200': { description: Cancelled schedule version. }
+        '400': { $ref: '#/components/responses/AccountBadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /meetings/{meetingId}/occurrences/{occurrenceId}:
+    parameters:
+      - { name: meetingId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: occurrenceId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getMeetingOccurrence
+      tags: [Meeting]
+      summary: Read one occurrence, including retained history, through meeting authorization
+      responses:
+        '200':
+          description: Meeting occurrence visible to the caller.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MeetingOccurrenceDetails' }
+        '400': { $ref: '#/components/responses/AccountBadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
+    patch:
+      operationId: updateMeetingOccurrence
+      tags: [Meeting]
+      summary: Reschedule one future occurrence without changing its recurrence key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateMeetingScheduleRequest' }
+      responses:
+        '200': { description: Updated occurrence. }
+        '400': { $ref: '#/components/responses/AccountBadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      operationId: cancelMeetingOccurrence
+      tags: [Meeting]
+      summary: Cancel one future occurrence
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ExpectedScheduleVersion' }
+      responses:
+        '200': { description: Cancelled occurrence. }
+        '400': { $ref: '#/components/responses/AccountBadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /meetings/{meetingId}:
     parameters:
       - { name: meetingId, in: path, required: true, schema: { type: string, format: uuid } }
@@ -1196,12 +1316,25 @@ components:
     ResolvedMeetingInvitation:
       type: object
       additionalProperties: false
-      required: [meetingId, title, publicMeetingId, requiresPasscode]
+      required: [meetingId, title, publicMeetingId, requiresPasscode, nextOccurrence]
       properties:
         meetingId: { type: string, format: uuid }
         title: { type: string }
         publicMeetingId: { type: [string, 'null'] }
         requiresPasscode: { type: boolean }
+        nextOccurrence:
+          oneOf:
+            - { $ref: '#/components/schemas/NextOccurrencePreview' }
+            - { type: 'null' }
+    NextOccurrencePreview:
+      type: object
+      required: [id, startsAt, endsAt, timezone]
+      properties:
+        id: { type: string, format: uuid }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        timezone: { type: string }
+      additionalProperties: false
     Admission:
       type: object
       additionalProperties: false
@@ -1236,6 +1369,124 @@ components:
     MeetingParticipantRole:
       type: string
       enum: [HOST, CO_HOST, PARTICIPANT]
+    MeetingRecurrence:
+      type: object
+      required: [frequency, interval, end]
+      properties:
+        frequency: { type: string, enum: [DAILY, WEEKLY, MONTHLY] }
+        interval: { type: integer, minimum: 1, maximum: 24 }
+        daysOfWeek:
+          type: array
+          uniqueItems: true
+          minItems: 1
+          maxItems: 7
+          items: { type: string, enum: [MO, TU, WE, TH, FR, SA, SU] }
+        end:
+          oneOf:
+            - type: object
+              required: [type, count]
+              properties:
+                type: { type: string, const: COUNT }
+                count: { type: integer, minimum: 1, maximum: 100 }
+              additionalProperties: false
+            - type: object
+              required: [type, localDate]
+              properties:
+                type: { type: string, const: UNTIL }
+                localDate: { type: string, format: date }
+              additionalProperties: false
+      additionalProperties: false
+    MeetingScheduleInput:
+      type: object
+      required: [localDate, localTime, timezone, durationMinutes]
+      description: Local wall time and IANA zone are retained; UTC instants use elapsed duration. DST gaps fail validation; ambiguous starts require earlier or later selection. Finite recurrences are capped at 100 occurrences in 24 months.
+      properties:
+        localDate: { type: string, format: date }
+        localTime: { type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$' }
+        timezone: { type: string, minLength: 1, maxLength: 100 }
+        durationMinutes: { type: integer, minimum: 5, maximum: 720 }
+        disambiguation: { type: string, enum: [earlier, later] }
+        recurrence: { $ref: '#/components/schemas/MeetingRecurrence' }
+      additionalProperties: false
+    MeetingScheduleDetails:
+      type: object
+      required:
+        [id, localDate, localTime, timezone, durationMinutes, recurrence, version, cancelledAt]
+      properties:
+        id: { type: string, format: uuid }
+        localDate: { type: string, format: date }
+        localTime: { type: string }
+        timezone: { type: string }
+        durationMinutes: { type: integer }
+        disambiguation: { type: [string, 'null'] }
+        recurrence:
+          oneOf:
+            - { $ref: '#/components/schemas/MeetingRecurrence' }
+            - { type: 'null' }
+        version: { type: integer, minimum: 1 }
+        cancelledAt: { type: [string, 'null'], format: date-time }
+      additionalProperties: false
+    MeetingOccurrenceDetails:
+      type: object
+      required: [id, recurrenceKey, startsAt, endsAt, status, version, overriddenAt]
+      properties:
+        id: { type: string, format: uuid }
+        recurrenceKey: { type: string }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        status: { type: string, enum: [SCHEDULED, CANCELLED, COMPLETED] }
+        version: { type: integer, minimum: 1 }
+        overriddenAt: { type: [string, 'null'], format: date-time }
+      additionalProperties: false
+    ExpectedScheduleVersion:
+      type: object
+      required: [expectedVersion]
+      properties:
+        expectedVersion: { type: integer, minimum: 1 }
+      additionalProperties: false
+    UpdateMeetingScheduleRequest:
+      type: object
+      required: [expectedVersion, schedule]
+      properties:
+        expectedVersion: { type: integer, minimum: 1 }
+        schedule: { $ref: '#/components/schemas/MeetingScheduleInput' }
+      additionalProperties: false
+    SchedulePreview:
+      type: object
+      required: [timezone, occurrences]
+      properties:
+        timezone: { type: string }
+        occurrences:
+          type: array
+          maxItems: 10
+          items:
+            type: object
+            required: [recurrenceKey, localDate, localTime, startsAt, endsAt]
+            properties:
+              recurrenceKey: { type: string }
+              localDate: { type: string, format: date }
+              localTime: { type: string }
+              startsAt: { type: string, format: date-time }
+              endsAt: { type: string, format: date-time }
+    UpcomingOccurrences:
+      type: object
+      required: [occurrences, nextCursor]
+      properties:
+        nextCursor: { type: [string, 'null'], format: uuid }
+        occurrences:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            required: [id, meetingId, title, recurrenceKey, startsAt, endsAt, timezone]
+            properties:
+              id: { type: string, format: uuid }
+              meetingId: { type: string, format: uuid }
+              title: { type: string }
+              recurrenceKey: { type: string }
+              startsAt: { type: string, format: date-time }
+              endsAt: { type: string, format: date-time }
+              timezone: { type: string }
     Meeting:
       type: object
       required:
@@ -1276,6 +1527,11 @@ components:
         updatedAt: { type: string, format: date-time, readOnly: true }
         version: { type: integer, minimum: 1, readOnly: true }
         myRole: { $ref: '#/components/schemas/MeetingParticipantRole' }
+        schedule: { $ref: '#/components/schemas/MeetingScheduleDetails' }
+        occurrences:
+          type: array
+          maxItems: 100
+          items: { $ref: '#/components/schemas/MeetingOccurrenceDetails' }
       additionalProperties: false
     CreateMeetingRequest:
       type: object
@@ -1284,6 +1540,7 @@ components:
         title: { type: string, minLength: 1, maxLength: 200 }
         description: { type: [string, 'null'], maxLength: 5000 }
         scheduledAt: { type: [string, 'null'], format: date-time }
+        schedule: { $ref: '#/components/schemas/MeetingScheduleInput' }
         requirePasscode:
           {
             type: boolean,
@@ -1326,6 +1583,11 @@ components:
         updatedAt: { type: string, format: date-time }
         version: { type: integer, minimum: 1 }
         myRole: { $ref: '#/components/schemas/MeetingParticipantRole' }
+        schedule: { $ref: '#/components/schemas/MeetingScheduleInput' }
+        occurrences:
+          type: array
+          maxItems: 100
+          items: { type: object }
         invitation:
           type: object
           required: [joinUrl, passcode]
@@ -1477,6 +1739,10 @@ components:
         status: { type: string, enum: [VALID, INVALID, REDEEMED, REVOKED, EXPIRED] }
         meetingTitle: { type: string }
         expiresAt: { type: string, format: date-time }
+        nextOccurrence:
+          oneOf:
+            - { $ref: '#/components/schemas/NextOccurrencePreview' }
+            - { type: 'null' }
       additionalProperties: false
     GuestRedeemInput:
       type: object

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { Prisma } from '../../database/generated/prisma/client.js';
+import { Prisma } from '../../database/generated/prisma/client.js';
 import type { PrismaClient } from '../../database/client.js';
 import type { AuthPrincipal } from '../../auth/require-auth.js';
 import { authorize } from '../../authorization/policy.js';
@@ -10,6 +10,7 @@ import {
   listWorkspaceMeetings,
 } from '../../database/repositories/meeting.repository.js';
 import { AppError } from '../../middleware/app-error.js';
+import { generateOccurrences, type ScheduleInput } from './meeting-schedule.js';
 import { recordAccessChange } from '../access/audit.js';
 import {
   hashPasscode,
@@ -28,6 +29,7 @@ export type MeetingInput = {
   title: string;
   description?: string | null;
   scheduledAt?: Date | null;
+  schedule?: ScheduleInput;
   requirePasscode?: boolean;
 };
 export type MeetingPatch = Partial<MeetingInput> & { expectedVersion: number };
@@ -68,6 +70,8 @@ export async function createMeeting(
   input: MeetingInput,
   publicOrigin: string,
 ) {
+  const occurrences = input.schedule ? generateOccurrences(input.schedule) : [];
+  const scheduledAt = occurrences[0]?.startsAt ?? input.scheduledAt ?? null;
   const requirePasscode = input.requirePasscode !== false;
   const passcode = requirePasscode ? generatedPasscode() : null;
   const passcodeHash = passcode ? await hashPasscode(passcode) : null;
@@ -98,7 +102,7 @@ export async function createMeeting(
         INSERT INTO meetings(id,workspace_id,created_by_membership_id,title,description,scheduled_at,
           public_meeting_id,invitation_token_digest,requires_passcode,passcode_hash)
         VALUES (${id}::uuid,${workspaceId}::uuid,${member.id}::uuid,
-          ${input.title},${input.description ?? null},${input.scheduledAt ?? null}::timestamptz,
+          ${input.title},${input.description ?? null},${scheduledAt}::timestamptz,
           ${credentials.meetingId},${credentials.tokenDigest},${requirePasscode},${passcodeHash})`;
           const meeting = await findMeeting(tx, id);
           if (!meeting) throw unavailable();
@@ -106,17 +110,61 @@ export async function createMeeting(
             data: { workspaceId, meetingId: id, workspaceMemberId: member.id, role: 'HOST' },
             select: { id: true },
           });
+          if (input.schedule) {
+            const scheduleId = randomUUID();
+            await tx.meetingSchedule.create({
+              data: {
+                id: scheduleId,
+                workspaceId,
+                meetingId: id,
+                localDate: input.schedule.localDate,
+                localTime: input.schedule.localTime,
+                timezone: input.schedule.timezone,
+                disambiguation: input.schedule.disambiguation,
+                durationMinutes: input.schedule.durationMinutes,
+                recurrence: input.schedule.recurrence ?? undefined,
+              },
+              select: { id: true },
+            });
+            await tx.meetingOccurrence.createMany({
+              data: occurrences.map((item) => ({
+                id: randomUUID(),
+                workspaceId,
+                meetingId: id,
+                scheduleId,
+                recurrenceKey: item.recurrenceKey,
+                startsAt: item.startsAt,
+                endsAt: item.endsAt,
+              })),
+            });
+          }
           await recordAccessChange(tx, {
             workspaceId,
             meetingId: id,
             actorUserId: principal.userId,
             actorMembershipId: member.id,
-            action: 'meeting.created',
+            action: input.schedule
+              ? input.schedule.recurrence
+                ? 'meeting.series.created'
+                : 'meeting.scheduled'
+              : 'meeting.created',
             targetType: 'meeting',
             targetId: id,
             resultingValue: 'version:1',
           });
-          return view(meeting, 'HOST');
+          return {
+            ...view(meeting, 'HOST'),
+            ...(input.schedule
+              ? {
+                  schedule: input.schedule,
+                  occurrences: occurrences.map((item) => ({
+                    recurrenceKey: item.recurrenceKey,
+                    startsAt: item.startsAt.toISOString(),
+                    endsAt: item.endsAt.toISOString(),
+                  })),
+                }
+              : {}),
+          };
         },
       );
       return {
@@ -156,7 +204,88 @@ export async function getMeeting(database: PrismaClient, principal: AuthPrincipa
         unavailable(),
       );
       if (!role) throw unavailable();
-      return view(meeting, role);
+      const schedule = await tx.meetingSchedule.findUnique({
+        where: { meetingId: id },
+        select: {
+          id: true,
+          localDate: true,
+          localTime: true,
+          timezone: true,
+          durationMinutes: true,
+          recurrence: true,
+          version: true,
+          cancelledAt: true,
+        },
+      });
+      if (!schedule) return view(meeting, role);
+      const occurrences = await tx.meetingOccurrence.findMany({
+        where: { meetingId: id },
+        orderBy: [{ startsAt: 'asc' }, { id: 'asc' }],
+        take: 100,
+        select: {
+          id: true,
+          recurrenceKey: true,
+          startsAt: true,
+          endsAt: true,
+          status: true,
+          version: true,
+          overriddenAt: true,
+        },
+      });
+      return {
+        ...view(meeting, role),
+        schedule: { ...schedule, cancelledAt: schedule.cancelledAt?.toISOString() ?? null },
+        occurrences: occurrences.map((row) => ({
+          ...row,
+          startsAt: row.startsAt.toISOString(),
+          endsAt: row.endsAt.toISOString(),
+          overriddenAt: row.overriddenAt?.toISOString() ?? null,
+        })),
+      };
+    },
+  );
+}
+
+export async function getMeetingOccurrence(
+  database: PrismaClient,
+  principal: AuthPrincipal,
+  meetingId: string,
+  occurrenceId: string,
+) {
+  return withAuthorizationContext(
+    database,
+    { kind: 'registered', principal, meetingId },
+    async (tx) => {
+      const meeting = await findMeeting(tx, meetingId);
+      if (!meeting) throw unavailable();
+      const member = await findActiveWorkspaceMembership(tx, principal.userId, meeting.workspaceId);
+      const role = await meetingRole(tx, meetingId);
+      authorize(
+        {
+          action: 'meeting.read',
+          principal,
+          workspaceId: meeting.workspaceId,
+          meetingId,
+          membership: member ? { userId: member.userId, active: true } : null,
+          meetingRole: role,
+          status: meeting.status,
+        },
+        unavailable(),
+      );
+      const row = await tx.meetingOccurrence.findFirst({
+        where: { id: occurrenceId, meetingId, workspaceId: meeting.workspaceId },
+      });
+      if (!row) throw unavailable();
+      return {
+        id: row.id,
+        meetingId,
+        recurrenceKey: row.recurrenceKey,
+        startsAt: row.startsAt.toISOString(),
+        endsAt: row.endsAt.toISOString(),
+        status: row.status,
+        version: row.version,
+        overriddenAt: row.overriddenAt?.toISOString() ?? null,
+      };
     },
   );
 }
@@ -205,6 +334,89 @@ export async function listMeetings(
   );
 }
 
+export async function listUpcomingOccurrences(
+  database: PrismaClient,
+  principal: AuthPrincipal,
+  workspaceId: string,
+  from: Date,
+  to: Date,
+  limit: number,
+  cursor: string | null,
+) {
+  return withAuthorizationContext(
+    database,
+    { kind: 'registered', principal, workspaceId },
+    async (tx) => {
+      const member = await findActiveWorkspaceMembership(tx, principal.userId, workspaceId);
+      if (!member) throw unavailable();
+      authorize(
+        {
+          action: 'meeting.list',
+          principal,
+          workspaceId,
+          type: member.workspace.type,
+          membership: { userId: member.userId, role: member.role, active: true },
+        },
+        unavailable(),
+      );
+      const anchor = cursor
+        ? await tx.meetingOccurrence.findFirst({
+            where: {
+              id: cursor,
+              workspaceId,
+              status: 'SCHEDULED',
+              startsAt: { gte: from, lt: to },
+            },
+            select: { id: true, startsAt: true },
+          })
+        : null;
+      if (cursor && !anchor) throw new AppError(400, 'BAD_REQUEST', 'Invalid upcoming cursor.');
+      const rows = await tx.meetingOccurrence.findMany({
+        where: {
+          workspaceId,
+          status: 'SCHEDULED',
+          startsAt: { gte: from, lt: to },
+          ...(anchor
+            ? {
+                OR: [
+                  { startsAt: { gt: anchor.startsAt } },
+                  { startsAt: anchor.startsAt, id: { gt: anchor.id } },
+                ],
+              }
+            : {}),
+        },
+        orderBy: [{ startsAt: 'asc' }, { id: 'asc' }],
+        take: limit + 1,
+        select: {
+          id: true,
+          meetingId: true,
+          recurrenceKey: true,
+          startsAt: true,
+          endsAt: true,
+          meeting: { select: { title: true, status: true, publicMeetingId: true } },
+          schedule: { select: { timezone: true, cancelledAt: true } },
+        },
+      });
+      return {
+        occurrences: rows
+          .slice(0, limit)
+          .filter((row) => !row.schedule.cancelledAt && row.meeting.status !== 'CANCELLED')
+          .map((row) => ({
+            id: row.id,
+            meetingId: row.meetingId,
+            title: row.meeting.title,
+            publicMeetingId: row.meeting.publicMeetingId,
+            recurrenceKey: row.recurrenceKey,
+            timezone: row.schedule.timezone,
+            startsAt: row.startsAt.toISOString(),
+            endsAt: row.endsAt.toISOString(),
+          })),
+        nextCursor: rows.length > limit ? rows[limit - 1]!.id : null,
+      };
+    },
+  );
+}
+
 export async function updateMeeting(
   database: PrismaClient,
   principal: AuthPrincipal,
@@ -242,6 +454,15 @@ export async function updateMeeting(
       );
       if (current.version !== patch.expectedVersion)
         throw new AppError(409, 'MEETING_VERSION_CONFLICT', 'Meeting version has changed.');
+      if (
+        patch.scheduledAt !== undefined &&
+        (await tx.meetingSchedule.findUnique({ where: { meetingId: id }, select: { id: true } }))
+      )
+        throw new AppError(
+          409,
+          'MEETING_STATE_CONFLICT',
+          'Use the schedule or occurrence endpoint to change a scheduled time.',
+        );
       const changed =
         (patch.title !== undefined && patch.title !== current.title) ||
         (patch.description !== undefined && patch.description !== current.description) ||
@@ -288,6 +509,294 @@ export async function updateMeeting(
         resultingValue: `version:${result.version};fields:${fields.join(',')}`,
       });
       return view(result, role!);
+    },
+  );
+}
+
+export async function changeOccurrence(
+  database: PrismaClient,
+  principal: AuthPrincipal,
+  meetingId: string,
+  occurrenceId: string,
+  expectedVersion: number,
+  schedule: ScheduleInput | null,
+) {
+  const candidate = schedule
+    ? generateOccurrences({ ...schedule, recurrence: undefined })[0]
+    : null;
+  return withAuthorizationContext(
+    database,
+    { kind: 'registered', principal, meetingId },
+    async (tx) => {
+      await tx.$queryRaw`SELECT id FROM vaartiva_lock_meeting(${meetingId}::uuid)`;
+      const meeting = await findMeeting(tx, meetingId);
+      if (!meeting) throw unavailable();
+      const member = await findActiveWorkspaceMembership(tx, principal.userId, meeting.workspaceId);
+      const role = await meetingRole(tx, meetingId);
+      authorize(
+        {
+          action: 'meeting.schedule',
+          principal,
+          workspaceId: meeting.workspaceId,
+          meetingId,
+          membership: member ? { userId: member.userId, active: true } : null,
+          meetingRole: role,
+          status: meeting.status,
+        },
+        unavailable(),
+      );
+      const current = await tx.meetingOccurrence.findFirst({
+        where: { id: occurrenceId, meetingId, workspaceId: meeting.workspaceId },
+      });
+      if (!current) throw unavailable();
+      if (current.version !== expectedVersion)
+        throw new AppError(409, 'MEETING_VERSION_CONFLICT', 'Occurrence version has changed.');
+      if (current.status !== 'SCHEDULED' || current.startsAt <= new Date())
+        throw new AppError(409, 'MEETING_STATE_CONFLICT', 'Occurrence cannot be changed.');
+      const activeSessions = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM vaartiva_active_occurrences(${meetingId}::uuid)`;
+      if (activeSessions.some((row) => row.id === occurrenceId))
+        throw new AppError(409, 'MEETING_STATE_CONFLICT', 'Active occurrence cannot be changed.');
+      if (candidate) {
+        const overlap = await tx.meetingOccurrence.findFirst({
+          where: {
+            meetingId,
+            id: { not: occurrenceId },
+            status: 'SCHEDULED',
+            startsAt: { lt: candidate.endsAt },
+            endsAt: { gt: candidate.startsAt },
+          },
+          select: { id: true },
+        });
+        if (overlap)
+          throw new AppError(409, 'MEETING_STATE_CONFLICT', 'Occurrence overlaps another meeting.');
+      }
+      const update = await tx.meetingOccurrence.updateMany({
+        where: {
+          id: occurrenceId,
+          meetingId,
+          workspaceId: meeting.workspaceId,
+          version: expectedVersion,
+          status: 'SCHEDULED',
+        },
+        data: candidate
+          ? { startsAt: candidate.startsAt, endsAt: candidate.endsAt, overriddenAt: new Date() }
+          : { status: 'CANCELLED', cancelledAt: new Date() },
+      });
+      if (update.count !== 1)
+        throw new AppError(409, 'MEETING_VERSION_CONFLICT', 'Occurrence version has changed.');
+      if (meeting.status === 'SCHEDULED') {
+        const next = await tx.meetingOccurrence.findFirst({
+          where: { meetingId, status: 'SCHEDULED' },
+          orderBy: [{ startsAt: 'asc' }, { id: 'asc' }],
+          select: { startsAt: true },
+        });
+        let cancelledOneTime = false;
+        if (!next && !candidate) {
+          const series = await tx.meetingSchedule.findUniqueOrThrow({ where: { meetingId } });
+          if (!series.recurrence) {
+            await tx.meetingSchedule.update({
+              where: { id: series.id },
+              data: { cancelledAt: new Date() },
+            });
+            await tx.$executeRaw`CALL vaartiva_cancel_scheduled_meeting(${meetingId}::uuid)`;
+            cancelledOneTime = true;
+          }
+        }
+        if (!cancelledOneTime)
+          await tx.meeting.updateMany({
+            where: { id: meetingId },
+            data: { scheduledAt: next?.startsAt ?? null },
+          });
+      }
+      await recordAccessChange(tx, {
+        workspaceId: meeting.workspaceId,
+        meetingId,
+        actorUserId: principal.userId,
+        actorMembershipId: member!.id,
+        action: candidate ? 'meeting.occurrence.updated' : 'meeting.occurrence.cancelled',
+        targetType: 'meeting_occurrence',
+        targetId: occurrenceId,
+        previousValue: `version:${expectedVersion}`,
+        resultingValue: `version:${expectedVersion + 1}`,
+      });
+      const result = await tx.meetingOccurrence.findUniqueOrThrow({ where: { id: occurrenceId } });
+      return {
+        id: result.id,
+        meetingId,
+        recurrenceKey: result.recurrenceKey,
+        startsAt: result.startsAt.toISOString(),
+        endsAt: result.endsAt.toISOString(),
+        status: result.status,
+        version: result.version,
+      };
+    },
+  );
+}
+
+export async function changeSeries(
+  database: PrismaClient,
+  principal: AuthPrincipal,
+  meetingId: string,
+  expectedVersion: number,
+  schedule: ScheduleInput | null,
+) {
+  const generated = schedule ? generateOccurrences(schedule) : [];
+  return withAuthorizationContext(
+    database,
+    { kind: 'registered', principal, meetingId },
+    async (tx) => {
+      await tx.$queryRaw`SELECT id FROM vaartiva_lock_meeting(${meetingId}::uuid)`;
+      const meeting = await findMeeting(tx, meetingId);
+      if (!meeting) throw unavailable();
+      const member = await findActiveWorkspaceMembership(tx, principal.userId, meeting.workspaceId);
+      const role = await meetingRole(tx, meetingId);
+      authorize(
+        {
+          action: 'meeting.schedule',
+          principal,
+          workspaceId: meeting.workspaceId,
+          meetingId,
+          membership: member ? { userId: member.userId, active: true } : null,
+          meetingRole: role,
+          status: meeting.status,
+        },
+        unavailable(),
+      );
+      const current = await tx.meetingSchedule.findUnique({ where: { meetingId } });
+      if (!current) throw unavailable();
+      if (current.cancelledAt)
+        throw new AppError(409, 'MEETING_STATE_CONFLICT', 'Series is cancelled.');
+      if (current.version !== expectedVersion)
+        throw new AppError(409, 'MEETING_VERSION_CONFLICT', 'Schedule version has changed.');
+      if (!current.recurrence && schedule?.recurrence)
+        throw new AppError(
+          409,
+          'MEETING_STATE_CONFLICT',
+          'A one-time meeting cannot become a series.',
+        );
+      const now = new Date();
+      const existing = await tx.meetingOccurrence.findMany({
+        where: { scheduleId: current.id },
+        orderBy: [{ startsAt: 'asc' }, { id: 'asc' }],
+      });
+      const activeSessions = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM vaartiva_active_occurrences(${meetingId}::uuid)`;
+      const activeIds = new Set(activeSessions.map((row) => row.id));
+      if (schedule) {
+        const generatedByKey = new Map(generated.map((item) => [item.recurrenceKey, item]));
+        const existingKeys = new Set(existing.map((item) => item.recurrenceKey));
+        for (const occurrence of existing) {
+          if (
+            occurrence.startsAt <= now ||
+            occurrence.status !== 'SCHEDULED' ||
+            occurrence.overriddenAt
+          )
+            continue;
+          if (activeIds.has(occurrence.id)) continue;
+          const replacement = generatedByKey.get(occurrence.recurrenceKey);
+          if (!replacement) {
+            await tx.meetingOccurrence.update({
+              where: { id: occurrence.id },
+              data: { status: 'CANCELLED', cancelledAt: now },
+            });
+          } else if (
+            replacement.startsAt.getTime() !== occurrence.startsAt.getTime() ||
+            replacement.endsAt.getTime() !== occurrence.endsAt.getTime()
+          ) {
+            await tx.meetingOccurrence.update({
+              where: { id: occurrence.id },
+              data: { startsAt: replacement.startsAt, endsAt: replacement.endsAt },
+            });
+          }
+        }
+        for (const occurrence of generated) {
+          if (existingKeys.has(occurrence.recurrenceKey) || occurrence.startsAt <= now) continue;
+          await tx.meetingOccurrence.create({
+            data: {
+              workspaceId: meeting.workspaceId,
+              meetingId,
+              scheduleId: current.id,
+              recurrenceKey: occurrence.recurrenceKey,
+              startsAt: occurrence.startsAt,
+              endsAt: occurrence.endsAt,
+            },
+          });
+        }
+      } else {
+        await tx.meetingOccurrence.updateMany({
+          where: {
+            scheduleId: current.id,
+            status: 'SCHEDULED',
+            startsAt: { gt: now },
+            ...(activeIds.size ? { id: { notIn: [...activeIds] } } : {}),
+          },
+          data: { status: 'CANCELLED', cancelledAt: now },
+        });
+      }
+      if (schedule) {
+        const future = await tx.meetingOccurrence.findMany({
+          where: { meetingId, status: 'SCHEDULED', endsAt: { gt: now } },
+          orderBy: [{ startsAt: 'asc' }, { id: 'asc' }],
+          select: { startsAt: true, endsAt: true },
+        });
+        if (!future.some((item) => item.startsAt > now))
+          throw new AppError(400, 'BAD_REQUEST', 'Updated schedule needs a future occurrence.');
+        for (let index = 1; index < future.length; index++) {
+          if (future[index]!.startsAt < future[index - 1]!.endsAt)
+            throw new AppError(
+              409,
+              'MEETING_STATE_CONFLICT',
+              'Schedule overlaps an existing occurrence.',
+            );
+        }
+      }
+      const changed = await tx.meetingSchedule.updateMany({
+        where: { id: current.id, version: expectedVersion, cancelledAt: null },
+        data: schedule
+          ? {
+              localDate: schedule.localDate,
+              localTime: schedule.localTime,
+              timezone: schedule.timezone,
+              disambiguation: schedule.disambiguation ?? null,
+              durationMinutes: schedule.durationMinutes,
+              recurrence: schedule.recurrence ?? Prisma.DbNull,
+            }
+          : { cancelledAt: now },
+      });
+      if (changed.count !== 1)
+        throw new AppError(409, 'MEETING_VERSION_CONFLICT', 'Schedule version has changed.');
+      if (schedule && meeting.status === 'SCHEDULED') {
+        const next = await tx.meetingOccurrence.findFirst({
+          where: { meetingId, status: 'SCHEDULED' },
+          orderBy: [{ startsAt: 'asc' }, { id: 'asc' }],
+          select: { startsAt: true },
+        });
+        await tx.meeting.updateMany({
+          where: { id: meetingId },
+          data: { scheduledAt: next?.startsAt ?? null },
+        });
+      }
+      if (!schedule && meeting.status === 'SCHEDULED') {
+        await tx.$executeRaw`CALL vaartiva_cancel_scheduled_meeting(${meetingId}::uuid)`;
+      }
+      await recordAccessChange(tx, {
+        workspaceId: meeting.workspaceId,
+        meetingId,
+        actorUserId: principal.userId,
+        actorMembershipId: member!.id,
+        action: schedule ? 'meeting.schedule.updated' : 'meeting.schedule.cancelled',
+        targetType: 'meeting_schedule',
+        targetId: current.id,
+        previousValue: `version:${expectedVersion}`,
+        resultingValue: `version:${expectedVersion + 1}`,
+      });
+      return {
+        id: current.id,
+        meetingId,
+        version: expectedVersion + 1,
+        status: schedule ? 'SCHEDULED' : 'CANCELLED',
+      };
     },
   );
 }

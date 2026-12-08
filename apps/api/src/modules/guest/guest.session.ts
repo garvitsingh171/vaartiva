@@ -63,17 +63,23 @@ export function requireGuestSession(database: PrismaClient): RequestHandler {
       const session = await withAuthorizationContext(
         database,
         { kind: 'token', purpose: 'guest_verify', tokenHash: digest },
-        (tx) =>
-          tx.guestSession.findUnique({
+        async (tx) => {
+          const row = await tx.guestSession.findUnique({
             where: { tokenHash: digest },
             include: { guest: { include: { meeting: { select: { status: true } } } } },
-          }),
+          });
+          if (!row?.guest.occurrenceId) return { row, occurrenceValid: true };
+          const check = await tx.$queryRaw<{ valid: boolean }[]>`
+            SELECT vaartiva_occurrence_admission_valid(${row.guest.occurrenceId}::uuid) AS valid`;
+          return { row, occurrenceValid: check[0]?.valid === true };
+        },
       );
-      if (!session || session.revokedAt || session.expiresAt <= new Date()) {
+      if (!session.row || session.row.revokedAt || session.row.expiresAt <= new Date()) {
         throw new AppError(401, 'GUEST_UNAUTHENTICATED', 'Guest session expired.');
       }
-      const guest = session.guest;
+      const guest = session.row.guest;
       const status =
+        !session.occurrenceValid ||
         guest.expiresAt <= new Date() ||
         guest.meeting.status === 'ENDED' ||
         guest.meeting.status === 'CANCELLED'
@@ -82,7 +88,7 @@ export function requireGuestSession(database: PrismaClient): RequestHandler {
       request.guestPrincipal = {
         kind: 'guest',
         guestId: guest.id,
-        sessionId: session.id,
+        sessionId: session.row.id,
         workspaceId: guest.workspaceId,
         meetingId: guest.meetingId,
         displayName: guest.displayName,
