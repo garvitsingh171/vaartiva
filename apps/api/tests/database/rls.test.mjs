@@ -1772,6 +1772,13 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
       );
       assert.equal(claims.video.roomJoin, true);
       assert.equal(claims.video.roomAdmin, undefined);
+      assert.deepEqual(claims.video.canPublishSources, [
+        'microphone',
+        'camera',
+        'screen_share',
+        'screen_share_audio',
+      ]);
+      assert.equal(issuedMedia.body.participant.permissions.canShareScreen, true);
 
       const firstLocal = new Date(Date.now() + 20 * 60_000).toISOString();
       const scheduleInput = {

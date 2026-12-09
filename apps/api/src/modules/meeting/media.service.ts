@@ -148,7 +148,12 @@ export async function issueMediaToken(
       canSubscribe: true,
       canPublish: true,
       canPublishData: false,
-      canPublishSources: [TrackSource.MICROPHONE, TrackSource.CAMERA],
+      canPublishSources: [
+        TrackSource.MICROPHONE,
+        TrackSource.CAMERA,
+        TrackSource.SCREEN_SHARE,
+        TrackSource.SCREEN_SHARE_AUDIO,
+      ],
     });
     let token: string;
     try {
@@ -179,7 +184,7 @@ export async function issueMediaToken(
           canSubscribe: true,
           canPublishMicrophone: true,
           canPublishCamera: true,
-          canShareScreen: false,
+          canShareScreen: true,
         },
       },
     };

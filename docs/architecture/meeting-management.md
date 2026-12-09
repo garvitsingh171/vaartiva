@@ -1,5 +1,45 @@
 # Meeting management (VRT-037–VRT-048)
 
+## Web room layout and media controls (VRT-054/VRT-056/VRT-058)
+
+The existing `MeetingMediaConnection` remains the sole LiveKit room owner. It now measures its
+content container for a bounded gallery (16 visible participants per page), orders the local tile
+first and remote identities consistently, and switches to a contained presentation stage when a
+subscribed screen video is available. Concurrent presentations are retained; the selected source
+stays selected until it disappears, then the first stable identity/SID becomes primary. Camera
+tracks stay in participant tiles. Screen content is never cropped. Remote audio tracks attach once
+by SID, including optional screen audio. Browser-native screen stop relies on LiveKit local-track
+events to reconcile the publication and presentation state.
+
+The API now grants admitted participants microphone, camera, screen video, and screen audio
+sources in the same scoped token. Existing admission checks, role checks, and LiveKit room scope
+still control token issuance. The web UI reads current LiveKit publishing permissions and checks
+them before each operation. There is no new moderation policy or persistent screen-share state.
+Microphone/camera toggles and device switches serialize local operations; the UI confirms results
+from LiveKit state, while selected device IDs remain in page memory only. The pre-join preview
+releases its capture tracks on unmount before the room starts its own tracks. Muting a microphone
+uses LiveKit `setMicrophoneEnabled(false)`, which mutes the publication; the room disconnect and
+LiveKit SDK own final local resource cleanup. Camera disable uses `setCameraEnabled(false)` and
+the same SDK ownership. Screen capture begins only from the button. Share audio is off by default
+and requested only when the checkbox is selected; actual availability depends on the browser and
+selected capture source. No media bytes, device IDs, or capture source titles reach the API.
+
+For a local manual check, start PostgreSQL with
+`docker compose --env-file infra/.env -f infra/compose.yaml up -d postgres`, provision the reviewed
+API database roles and migrations as described in [database architecture](./database-architecture.md),
+then run `bun run dev` from the repository root. Join an active meeting in two separate verified
+browser sessions. Admit the invited account from the host controls before connecting media. Test one, two, and many
+participants; resize at phone, tablet, and desktop widths; toggle mic/camera, change available
+devices, start and stop screen sharing, stop from the browser capture indicator, and end the
+meeting from the host session. Repeat with browser permission denial and disconnected hardware.
+The automated web suite checks ordering, layout calculation, presentation fallback, and existing
+admission/room-state behavior. Browser-specific capture, real two-party media, Safari, and mobile
+browser operation have not been manually verified in this environment.
+The current API has no persistent per-source host moderation policy. A host cannot yet revoke
+only one participant's microphone, camera, or screen grant. Revoking admission blocks fresh
+tokens and the registered web client's admission refresh disconnects it, but provider-enforced
+mid-session source revocation remains future work.
+
 ## Client room state (VRT-051–VRT-053)
 
 The native workspace proposed in VRT-053 requires project-owner acceptance of
@@ -44,9 +84,8 @@ same normalized snapshot shape, LiveKit auto-subscription, and explicit micropho
 It leaves on background and requires fresh authorization on return. Native restricted guest access
 and complete participant moderation remain outside this change; neither client-side state nor
 deleting a token from memory revokes an already signed LiveKit grant.
-Physical-device and two-browser media verification remain required. Screen-share receiving works
-when another authorized publisher supplies those tracks; browser screen-share publishing and
-advanced device controls are deferred.
+Physical-device and two-browser media verification remain required. The VRT-058 web implementation
+above adds browser screen publication and device controls; native screen publication remains deferred.
 
 ### Manual media verification (pending)
 
@@ -207,7 +246,7 @@ The `/join` page clears the invitation fragment, checks the invitation, offers a
 
 ## Media-session foundation (VRT-045 work in progress)
 
-The API now has one media session per meeting, with a server-generated room name. A current host starts or ends it through explicit actions. A registered account or restricted guest receives a five-minute (configurable 60–600 second) LiveKit token only after a fresh database check finds an active session and its own unexpired `ADMITTED` record; the active host roster is documented auto-admission. Tokens identify the admission, guest, or host roster record and grant only microphone/camera publishing and subscription in that room. Browser tokens contain no room administration grant. `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, and `LIVEKIT_DEPLOYMENT_MODE` (`cloud` or `self_hosted`) are configured on the API; production requires WSS. No credentials are committed. A supported LiveKit server is still required for manual connectivity testing.
+The API now has one media session per meeting, with a server-generated room name. A current host starts or ends it through explicit actions. A registered account or restricted guest receives a five-minute (configurable 60–600 second) LiveKit token only after a fresh database check finds an active session and its own unexpired `ADMITTED` record; the active host roster is documented auto-admission. Tokens identify the admission, guest, or host roster record and grant microphone, camera, screen video, and screen audio publishing and subscription in that room. Browser tokens contain no room administration grant. `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, and `LIVEKIT_DEPLOYMENT_MODE` (`cloud` or `self_hosted`) are configured on the API; production requires WSS. No credentials are committed. A supported LiveKit server is still required for manual connectivity testing.
 
 The web presents a Connect action after admission and keeps microphone and camera disabled until the participant explicitly enables them. Admission loss disconnects the local client. Ending the Vaartiva session blocks new application-issued tokens. LiveKit token expiry governs initial connection, not an established connection; deleting the room is best effort, and deployment-specific stale-token rejection still needs validation. Host role changes, persistent publishing restrictions, mute, removal, provider webhooks, and durable enforcement retries are not yet implemented. Do not deploy this foundation as a complete VRT-046 moderation feature.
 
