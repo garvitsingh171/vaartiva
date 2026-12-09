@@ -188,6 +188,7 @@ export default function MeetingMediaConnection({
   const [role, setRole] = useState<Credential['participant']['role']>('PARTICIPANT');
   const [hands, setHands] = useState<Hand[]>([]);
   const [admittedParticipants, setAdmittedParticipants] = useState<AdmittedParticipant[]>([]);
+  const [removalRetries, setRemovalRetries] = useState<AdmittedParticipant[]>([]);
   const [participantSearch, setParticipantSearch] = useState('');
   const [panelTab, setPanelTab] = useState<'participants' | 'chat'>('participants');
   const [unreadChat, setUnreadChat] = useState(0);
@@ -237,6 +238,7 @@ export default function MeetingMediaConnection({
     setView(initialRoomState(meetingId));
     setHands([]);
     setAdmittedParticipants([]);
+    setRemovalRetries([]);
     setWaiting([]);
     setMessages([]);
     setUnreadChat(0);
@@ -451,7 +453,12 @@ export default function MeetingMediaConnection({
       },
       body: JSON.stringify(body),
     });
-    if (!response.ok) throw new Error('Meeting action was not accepted.');
+    if (!response.ok) {
+      const failure = (await response.json().catch(() => null)) as {
+        error?: { code?: string };
+      } | null;
+      throw new Error(failure?.error?.code ?? 'MEETING_ACTION_FAILED');
+    }
     return response;
   }
   async function toggleHand(identity: string, raised: boolean, another = false) {
@@ -490,16 +497,25 @@ export default function MeetingMediaConnection({
       setEngagementBusy(false);
     }
   }
-  async function removeParticipant(item: AdmittedParticipant) {
-    if (engagementBusy || !window.confirm(`Remove ${item.name} from this meeting?`)) return;
+  async function removeParticipant(item: AdmittedParticipant, retry = false) {
+    if (engagementBusy || (!retry && !window.confirm(`Remove ${item.name} from this meeting?`)))
+      return;
     setEngagementBusy(true);
     try {
       await engagementPost(`participants/${encodeURIComponent(item.identity)}/remove`, {});
       setAdmittedParticipants((old) => old.filter((row) => row.identity !== item.identity));
       setHands((old) => old.filter((row) => row.identity !== item.identity));
+      setRemovalRetries((old) => old.filter((row) => row.identity !== item.identity));
       setEngagementError('');
-    } catch {
-      setEngagementError('Could not complete participant removal. Refresh the list and retry.');
+    } catch (cause) {
+      if (cause instanceof Error && cause.message === 'MEDIA_REMOVAL_PENDING') {
+        setRemovalRetries((old) =>
+          old.some((row) => row.identity === item.identity) ? old : [...old, item],
+        );
+        setEngagementError('Access was revoked, but media removal is pending. Retry below.');
+      } else {
+        setEngagementError('Could not complete participant removal. Retry the action.');
+      }
     } finally {
       setEngagementBusy(false);
     }
@@ -1402,6 +1418,26 @@ export default function MeetingMediaConnection({
                   </li>
                 ))}
               </ul>
+              {(role === 'HOST' || role === 'CO_HOST') && removalRetries.length > 0 && (
+                <div role="status">
+                  <h4>Media removal pending</h4>
+                  <ul>
+                    {removalRetries.map((item) => (
+                      <li key={item.identity}>
+                        {item.name} · Access revoked
+                        <button
+                          type="button"
+                          className="text-button"
+                          disabled={engagementBusy}
+                          onClick={() => void removeParticipant(item, true)}
+                        >
+                          Retry media removal
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               {admitted.length === 0 && <p>No matching participants.</p>}
             </section>
             <section className="room-chat-panel" aria-label="Meeting chat">

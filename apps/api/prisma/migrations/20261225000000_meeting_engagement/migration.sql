@@ -220,6 +220,22 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp A
   FROM public.vaartiva_media_credential_state(p_meeting) actor
   JOIN public.meeting_media_sessions s ON s.id=actor.session_id AND s.ended_at IS NULL
   JOIN public.meeting_hands h ON h.session_id=s.id
+  WHERE (left(h.identity,2)='r_' AND EXISTS (
+      SELECT 1 FROM public.meeting_participants mp JOIN public.workspace_members wm
+        ON wm.id=mp.workspace_member_id AND wm.removed_at IS NULL
+      WHERE mp.id::text=substr(h.identity,3) AND mp.meeting_id=p_meeting
+        AND mp.role IN ('HOST','CO_HOST')
+    )) OR (left(h.identity,2)='a_' AND EXISTS (
+      SELECT 1 FROM public.admission_requests a
+      WHERE a.id::text=substr(h.identity,3) AND a.meeting_id=p_meeting
+        AND a.status='ADMITTED' AND a.expires_at>CURRENT_TIMESTAMP
+        AND a.occurrence_id IS NOT DISTINCT FROM s.occurrence_id
+    )) OR (left(h.identity,2)='g_' AND EXISTS (
+      SELECT 1 FROM public.guest_identities g
+      WHERE g.id::text=substr(h.identity,3) AND g.meeting_id=p_meeting
+        AND g.status='ADMITTED' AND g.expires_at>CURRENT_TIMESTAMP
+        AND g.occurrence_id IS NOT DISTINCT FROM s.occurrence_id
+    ))
   ORDER BY h.hand_order
 $$;
 

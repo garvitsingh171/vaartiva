@@ -13,7 +13,8 @@ state. The business API resolves the admitted logical identity through
 `vaartiva_media_credential_state`. Session-scoped `meeting_hands` stores the raised-hand queue;
 a session row lock serializes successful raises, and the database `hand_order` breaks ties without
 client clocks. Repeated raises keep their position. Admission revocation and session end clear
-hands. The API only permits a host or co-host to lower another admitted participant's hand.
+hands. Queue reads exclude identities whose admission has expired without a status update. The API
+only permits a host or co-host to lower another admitted participant's hand.
 
 `meeting_chat_messages` stores plain text, the authoritative logical sender identity, request ID,
 session, creation time, and session-serialized sequence. The unique
@@ -29,7 +30,8 @@ and speaker state. It shows disconnected admittees separately from connected pre
 the existing admission and guest queues for host waiting-room actions. Host removal reuses guest
 revocation or registered admission revocation, then attempts a provider participant removal.
 Admission denial prevents new API tokens even if provider removal fails. The host gets a 503 in
-that case so removal can be retried; media-side reconciliation is not yet durable.
+that case; the panel retains a retry control for the revoked identity while it remains open.
+Media-side reconciliation is not yet durable.
 
 `meeting_connections` has one row per session and logical identity. A client-generated opaque
 connection ID is the joining instance, while the existing `r_`/`a_`/`g_` identity remains the
