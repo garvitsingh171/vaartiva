@@ -1,10 +1,19 @@
 import { Router } from 'express';
+import { randomUUID } from 'node:crypto';
 import type { AuthInstance } from '../../auth/auth.js';
 import { requireAuth, requireSameOrigin } from '../../auth/require-auth.js';
 import type { PrismaClient } from '../../database/client.js';
 import { AppError } from '../../middleware/app-error.js';
 import { requireGuestSession } from '../guest/guest.session.js';
-import { endMediaSession, issueMediaToken, startMediaSession } from './media.service.js';
+import { enforceRateLimit } from '../access/rate-limit.js';
+import {
+  confirmMediaHandoff,
+  endMediaSession,
+  heartbeatMediaConnection,
+  issueMediaToken,
+  releaseMediaConnection,
+  startMediaSession,
+} from './media.service.js';
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function id(value: string | string[]) {
@@ -21,6 +30,23 @@ function empty(value: unknown) {
       Object.keys(value).length)
   )
     throw new AppError(400, 'BAD_REQUEST', 'No request fields are accepted.');
+}
+function connectionId(value: string | undefined) {
+  if (!value || !uuid.test(value))
+    throw new AppError(400, 'BAD_REQUEST', 'A meeting connection ID is required.');
+  return value;
+}
+function revision(value: unknown) {
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    throw new AppError(400, 'BAD_REQUEST', 'Invalid handoff request.');
+  const input = value as Record<string, unknown>;
+  if (
+    Object.keys(input).length !== 1 ||
+    typeof input.expectedRevision !== 'string' ||
+    !/^[1-9]\d{0,18}$/.test(input.expectedRevision)
+  )
+    throw new AppError(400, 'BAD_REQUEST', 'Invalid handoff request.');
+  return BigInt(input.expectedRevision);
 }
 
 export function createMediaRouters(dependencies: {
@@ -57,11 +83,66 @@ export function createMediaRouters(dependencies: {
   });
   meeting.post('/:meetingId/media-token', async (request, response) => {
     empty(request.body);
+    await enforceRateLimit(
+      dependencies.database,
+      `media-token:${id(request.params.meetingId)}:${request.principal!.userId}`,
+      60_000,
+      30,
+    );
+    const result = await issueMediaToken(
+      dependencies.database,
+      request.principal!,
+      id(request.params.meetingId),
+      connectionId(request.header('X-Meeting-Connection')),
+    );
+    response.status('handoffRequired' in result ? 409 : 200).json(result);
+  });
+  meeting.post('/:meetingId/media-connection/new', async (request, response) => {
+    empty(request.body);
+    await enforceRateLimit(
+      dependencies.database,
+      `media-connection:${id(request.params.meetingId)}:${request.principal!.userId}`,
+      60_000,
+      30,
+    );
+    response.json({ connectionId: randomUUID() });
+  });
+  meeting.post('/:meetingId/media-handoff', async (request, response) => {
+    await enforceRateLimit(
+      dependencies.database,
+      `media-handoff:${id(request.params.meetingId)}:${request.principal!.userId}`,
+      60_000,
+      5,
+    );
     response.json(
-      await issueMediaToken(
+      await confirmMediaHandoff(
         dependencies.database,
         request.principal!,
         id(request.params.meetingId),
+        connectionId(request.header('X-Meeting-Connection')),
+        revision(request.body),
+      ),
+    );
+  });
+  meeting.post('/:meetingId/media-connection/heartbeat', async (request, response) => {
+    empty(request.body);
+    response.json(
+      await heartbeatMediaConnection(
+        dependencies.database,
+        request.principal!,
+        id(request.params.meetingId),
+        connectionId(request.header('X-Meeting-Connection')),
+      ),
+    );
+  });
+  meeting.post('/:meetingId/media-connection/release', async (request, response) => {
+    empty(request.body);
+    response.json(
+      await releaseMediaConnection(
+        dependencies.database,
+        request.principal!,
+        id(request.params.meetingId),
+        connectionId(request.header('X-Meeting-Connection')),
       ),
     );
   });
@@ -76,14 +157,82 @@ export function createMediaRouters(dependencies: {
     requireGuestSession(dependencies.database),
     async (request, response) => {
       empty(request.body);
-      response.json(
-        await issueMediaToken(
-          dependencies.database,
-          request.guestPrincipal!,
-          id(request.params.meetingId),
-        ),
+      await enforceRateLimit(
+        dependencies.database,
+        `media-token:${id(request.params.meetingId)}:guest:${request.guestPrincipal!.guestId}`,
+        60_000,
+        30,
       );
+      const result = await issueMediaToken(
+        dependencies.database,
+        request.guestPrincipal!,
+        id(request.params.meetingId),
+        connectionId(request.header('X-Meeting-Connection')),
+      );
+      response.status('handoffRequired' in result ? 409 : 200).json(result);
     },
   );
+  guest.post(
+    '/meetings/:meetingId/media-connection/new',
+    requireGuestSession(dependencies.database),
+    async (request, response) => {
+      empty(request.body);
+      await enforceRateLimit(
+        dependencies.database,
+        `media-connection:${id(request.params.meetingId)}:guest:${request.guestPrincipal!.guestId}`,
+        60_000,
+        30,
+      );
+      response.json({ connectionId: randomUUID() });
+    },
+  );
+  for (const [suffix, operation] of [
+    ['media-handoff', 'handoff'],
+    ['media-connection/heartbeat', 'heartbeat'],
+    ['media-connection/release', 'release'],
+  ] as const)
+    guest.post(
+      `/meetings/:meetingId/${suffix}`,
+      requireGuestSession(dependencies.database),
+      async (request, response) => {
+        const meetingId = id(request.params.meetingId);
+        const connection = connectionId(request.header('X-Meeting-Connection'));
+        const principal = request.guestPrincipal!;
+        if (operation === 'handoff') {
+          await enforceRateLimit(
+            dependencies.database,
+            `media-handoff:${meetingId}:guest:${principal.guestId}`,
+            60_000,
+            5,
+          );
+          response.json(
+            await confirmMediaHandoff(
+              dependencies.database,
+              principal,
+              meetingId,
+              connection,
+              revision(request.body),
+            ),
+          );
+        } else {
+          empty(request.body);
+          response.json(
+            operation === 'heartbeat'
+              ? await heartbeatMediaConnection(
+                  dependencies.database,
+                  principal,
+                  meetingId,
+                  connection,
+                )
+              : await releaseMediaConnection(
+                  dependencies.database,
+                  principal,
+                  meetingId,
+                  connection,
+                ),
+          );
+        }
+      },
+    );
   return { meeting, guest };
 }

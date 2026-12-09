@@ -324,6 +324,15 @@ test('Prisma migrations and PostgreSQL constraints in an isolated database', asy
       ).rows[0].snapshot.account.email,
       owner.email,
     );
+    assert.deepEqual(
+      (
+        await db.query('SELECT vaartiva_export_authored_meeting_chat($1,$2) AS messages', [
+          exportId,
+          claimed.lease_token,
+        ])
+      ).rows[0].messages,
+      [],
+    );
     assert.equal(
       (
         await db.query('SELECT vaartiva_finish_export($1,$2,$3,$4,$5) AS accepted', [

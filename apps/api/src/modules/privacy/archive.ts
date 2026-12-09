@@ -21,6 +21,7 @@ export function createExportArchive(
     providers: unknown;
     memberships: unknown;
     meetings: unknown;
+    meetingChat?: unknown;
     invitations: unknown;
     privacyRequests: unknown;
     securityActivity: unknown;
@@ -33,13 +34,14 @@ export function createExportArchive(
     ['providers.json', snapshot.providers],
     ['memberships.json', snapshot.memberships],
     ['meetings.json', snapshot.meetings],
+    ['meeting-chat-authored.json', snapshot.meetingChat ?? []],
     ['invitations.json', snapshot.invitations],
     ['privacy-requests.json', snapshot.privacyRequests],
     ['security-activity.json', snapshot.securityActivity],
   ].map(([name, value]) => ({ name: name as string, bytes: Buffer.from(JSON.stringify(value)) }));
   if (avatar) files.push({ name: 'files/avatar.webp', bytes: avatar });
   const manifest = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     policyVersion: 'VRT-036-DRAFT-1',
     generatedAt: new Date().toISOString(),
     included: files.map((file) => file.name),

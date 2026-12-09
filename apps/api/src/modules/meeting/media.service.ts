@@ -15,7 +15,136 @@ type MediaState = {
   meeting_role: string;
   admission_expiry: Date | null;
 };
+type ConnectionState = {
+  result: 'OWNED' | 'CONFLICT';
+  revision: bigint;
+  room_name: string;
+  identity: string;
+};
 const unavailable = () => new AppError(404, 'NOT_FOUND', 'Active media access is unavailable.');
+const connectionContext = (principal: AuthPrincipal | GuestPrincipal, meetingId: string) =>
+  principal.kind === 'guest'
+    ? { kind: 'guest' as const, principal }
+    : { kind: 'registered' as const, principal, meetingId };
+
+export async function heartbeatMediaConnection(
+  database: PrismaClient,
+  principal: AuthPrincipal | GuestPrincipal,
+  meetingId: string,
+  connectionId: string,
+) {
+  return withAuthorizationContext(database, connectionContext(principal, meetingId), async (tx) => {
+    const rows = await tx.$queryRaw<{ owned: boolean }[]>`
+      SELECT vaartiva_heartbeat_meeting_connection(${meetingId}::uuid,${connectionId}::uuid) AS owned`;
+    if (!rows[0]?.owned)
+      throw new AppError(409, 'OBSOLETE_CONNECTION', 'This meeting moved to another connection.');
+    return { owned: true };
+  });
+}
+
+export async function releaseMediaConnection(
+  database: PrismaClient,
+  principal: AuthPrincipal | GuestPrincipal,
+  meetingId: string,
+  connectionId: string,
+) {
+  return withAuthorizationContext(database, connectionContext(principal, meetingId), async (tx) => {
+    await tx.$queryRaw`SELECT vaartiva_release_meeting_connection(${meetingId}::uuid,${connectionId}::uuid)`;
+    return { released: true };
+  });
+}
+
+export async function confirmMediaHandoff(
+  database: PrismaClient,
+  principal: AuthPrincipal | GuestPrincipal,
+  meetingId: string,
+  connectionId: string,
+  expectedRevision: bigint,
+) {
+  const config = parseEnvironment().livekit;
+  if (!config) throw new AppError(503, 'MEDIA_UNAVAILABLE', 'Media service is not configured.');
+  let state: { result: string; room_name: string; identity: string };
+  try {
+    state = await withAuthorizationContext(
+      database,
+      connectionContext(principal, meetingId),
+      async (tx) => {
+        const rows = await tx.$queryRaw<{ result: string; room_name: string; identity: string }[]>`
+        SELECT * FROM vaartiva_begin_meeting_handoff(${meetingId}::uuid,${connectionId}::uuid,${expectedRevision})`;
+        return rows[0]!;
+      },
+    );
+  } catch (cause) {
+    const code =
+      typeof cause === 'object' &&
+      cause !== null &&
+      'meta' in cause &&
+      typeof cause.meta === 'object' &&
+      cause.meta !== null &&
+      'code' in cause.meta
+        ? cause.meta.code
+        : undefined;
+    if (code === '23505')
+      throw new AppError(409, 'HANDOFF_CONFLICT', 'Meeting connection changed. Retry joining.');
+    if (code === '42501') throw unavailable();
+    throw cause;
+  }
+  if (state.result === 'TRANSFERRING') {
+    try {
+      const service = new RoomServiceClient(
+        config.url.replace(/^ws/, 'http'),
+        config.apiKey,
+        config.apiSecret,
+      );
+      const present = await service.listParticipants(state.room_name);
+      if (present.some((participant) => participant.identity === state.identity))
+        await service.removeParticipant(state.room_name, state.identity);
+    } catch {
+      await withAuthorizationContext(
+        database,
+        connectionContext(principal, meetingId),
+        async (tx) => {
+          await tx.$queryRaw`SELECT vaartiva_abort_meeting_handoff(${meetingId}::uuid,${connectionId}::uuid)`;
+        },
+      );
+      throw new AppError(
+        503,
+        'HANDOFF_UNAVAILABLE',
+        'Could not transfer the media connection. Retry.',
+      );
+    }
+    try {
+      await withAuthorizationContext(
+        database,
+        connectionContext(principal, meetingId),
+        async (tx) => {
+          await tx.$queryRaw`SELECT vaartiva_finish_meeting_handoff(${meetingId}::uuid,${connectionId}::uuid)`;
+          const rows = await tx.$queryRaw<
+            MediaState[]
+          >`SELECT * FROM vaartiva_media_credential_state(${meetingId}::uuid)`;
+          if (!rows[0]) throw unavailable();
+          await recordAccessChange(tx, {
+            workspaceId: rows[0].workspace_id,
+            meetingId,
+            ...(principal.kind === 'guest'
+              ? { actorGuestId: principal.guestId }
+              : { actorUserId: principal.userId }),
+            action: 'media.connection.transferred',
+            targetType: 'meeting_media_session',
+            targetId: rows[0].session_id,
+          });
+        },
+      );
+    } catch {
+      throw new AppError(
+        503,
+        'HANDOFF_UNAVAILABLE',
+        'Transfer needs recovery. Retry joining shortly.',
+      );
+    }
+  }
+  return { transferred: true };
+}
 
 export async function startMediaSession(
   database: PrismaClient,
@@ -107,11 +236,9 @@ export async function issueMediaToken(
   database: PrismaClient,
   principal: AuthPrincipal | GuestPrincipal,
   meetingId: string,
+  connectionId: string,
 ) {
-  const context =
-    principal.kind === 'guest'
-      ? { kind: 'guest' as const, principal }
-      : { kind: 'registered' as const, principal, meetingId };
+  const context = connectionContext(principal, meetingId);
   return withAuthorizationContext(database, context, async (tx) => {
     await tx.$queryRaw`SELECT vaartiva_lock_media_meeting(${meetingId}::uuid)`;
     const rows = await tx.$queryRaw<
@@ -121,6 +248,21 @@ export async function issueMediaToken(
     if (!state) throw unavailable();
     const config = parseEnvironment().livekit;
     if (!config) throw new AppError(503, 'MEDIA_UNAVAILABLE', 'Media service is not configured.');
+    const connections = await tx.$queryRaw<ConnectionState[]>`
+      SELECT * FROM vaartiva_claim_meeting_connection(${meetingId}::uuid,${connectionId}::uuid)`;
+    if (connections[0]?.result !== 'OWNED') {
+      await recordAccessChange(tx, {
+        workspaceId: state.workspace_id,
+        meetingId,
+        ...(principal.kind === 'guest'
+          ? { actorGuestId: principal.guestId }
+          : { actorUserId: principal.userId }),
+        action: 'media.connection.conflict',
+        targetType: 'meeting_media_session',
+        targetId: state.session_id,
+      });
+      return { handoffRequired: true as const, revision: connections[0]!.revision.toString() };
+    }
     const ttl = Math.min(
       config.tokenTtlSeconds,
       state.admission_expiry

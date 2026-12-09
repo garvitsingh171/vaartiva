@@ -22,15 +22,22 @@ import {
 } from 'livekit-client';
 import { useEffect, useState } from 'react';
 import { AppState, Button, FlatList, Text, View } from 'react-native';
-import type { MediaCredential } from '../lib/api';
+import {
+  business,
+  heartbeatMediaConnection,
+  ObsoleteConnection,
+  type MediaCredential,
+} from '../lib/api';
 
 function RoomContents({
   meetingId,
   credential,
+  connectionId,
   onLeave,
 }: {
   meetingId: string;
   credential: MediaCredential;
+  connectionId: string;
   onLeave: () => void;
 }) {
   const room = useRoomContext();
@@ -42,6 +49,66 @@ function RoomContents({
   const [microphone, setMicrophone] = useState(false);
   const [camera, setCamera] = useState(false);
   const [error, setError] = useState('');
+  const [hands, setHands] = useState<{ identity: string; order: string }[]>([]);
+  const [handBusy, setHandBusy] = useState(false);
+  useEffect(() => {
+    let live = true;
+    const timer = setInterval(() => {
+      void heartbeatMediaConnection(meetingId, connectionId).catch((cause: unknown) => {
+        if (live && cause instanceof ObsoleteConnection) onLeave();
+      });
+    }, 10000);
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+  }, [meetingId, connectionId, onLeave]);
+
+  useEffect(() => {
+    let live = true;
+    const refresh = () => {
+      void business<{ hands: { identity: string; order: string }[] }>(
+        `/meetings/${encodeURIComponent(meetingId)}/hands`,
+      )
+        .then((result) => {
+          if (live) setHands(result.hands);
+        })
+        .catch(() => {
+          if (live) setError('Raised hands could not refresh.');
+        });
+    };
+    refresh();
+    const timer = setInterval(refresh, 3000);
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+  }, [meetingId]);
+
+  async function toggleHand() {
+    if (handBusy) return;
+    setHandBusy(true);
+    try {
+      await business(
+        `/meetings/${encodeURIComponent(meetingId)}/hands`,
+        'POST',
+        {
+          raised: !hands.some((item) => item.identity === credential.participant.identity),
+        },
+        undefined,
+        connectionId,
+      );
+      const result = await business<{ hands: { identity: string; order: string }[] }>(
+        `/meetings/${encodeURIComponent(meetingId)}/hands`,
+      );
+      setHands(result.hands);
+      setError('');
+    } catch {
+      setError('Could not update your hand.');
+    } finally {
+      setHandBusy(false);
+    }
+  }
 
   useEffect(() => {
     const sync = () => {
@@ -89,12 +156,20 @@ function RoomContents({
       RoomEvent.TrackUnsubscribed,
       RoomEvent.TrackMuted,
       RoomEvent.TrackUnmuted,
-      RoomEvent.ActiveSpeakersChanged,
     ];
     for (const event of events) room.on(event, sync);
+    const speakers = (active: { identity: string }[]) =>
+      setState((old) =>
+        reduceRoom(old, {
+          type: 'speakers.changed',
+          identities: active.map((item) => item.identity),
+        }),
+      );
+    room.on(RoomEvent.ActiveSpeakersChanged, speakers);
     sync();
     return () => {
       for (const event of events) room.off(event, sync);
+      room.off(RoomEvent.ActiveSpeakersChanged, speakers);
     };
   }, [room, credential.participant.identity]);
 
@@ -153,6 +228,7 @@ function RoomContents({
                 {item.name}
                 {item.local ? ' (you)' : ''}
                 {item.speaking ? ' · Speaking' : ''}
+                {hands.some((hand) => hand.identity === item.identity) ? ' · Hand raised' : ''}
               </Text>
               {participantVideos.length ? (
                 participantVideos.map((video) => (
@@ -185,6 +261,16 @@ function RoomContents({
           );
         }}
       />
+      <Text>Raised hands: {hands.length}</Text>
+      <Button
+        title={
+          hands.some((item) => item.identity === credential.participant.identity)
+            ? 'Lower hand'
+            : 'Raise hand'
+        }
+        disabled={handBusy || connection !== ConnectionState.Connected}
+        onPress={() => void toggleHand()}
+      />
       {error ? <Text accessibilityRole="alert">{error}</Text> : null}
       <Button
         title={microphone ? 'Turn microphone off' : 'Turn microphone on'}
@@ -204,10 +290,12 @@ function RoomContents({
 export function MeetingRoom({
   meetingId,
   credential,
+  connectionId,
   onLeave,
 }: {
   meetingId: string;
   credential: MediaCredential;
+  connectionId: string;
   onLeave: () => void;
 }) {
   useEffect(() => {
@@ -239,7 +327,12 @@ export function MeetingRoom({
       onDisconnected={onLeave}
       onError={onLeave}
     >
-      <RoomContents meetingId={meetingId} credential={credential} onLeave={onLeave} />
+      <RoomContents
+        meetingId={meetingId}
+        credential={credential}
+        connectionId={connectionId}
+        onLeave={onLeave}
+      />
     </LiveKitRoom>
   );
 }

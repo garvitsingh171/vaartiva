@@ -426,3 +426,52 @@ export async function decideAdmission(
   });
   return view(result);
 }
+
+export async function revokeAdmission(
+  database: PrismaClient,
+  principal: AuthPrincipal,
+  meetingId: string,
+  admissionId: string,
+) {
+  const result = await withAuthorizationContext(
+    database,
+    { kind: 'registered', principal, meetingId },
+    async (tx) => {
+      const { meeting, membershipId } = await hostContext(tx, meetingId, principal);
+      const row = await tx.admissionRequest.findFirst({
+        where: { id: admissionId, meetingId, workspaceId: meeting.workspaceId },
+      });
+      if (!row) throw new AppError(404, 'NOT_FOUND', 'Admission not found.');
+      if (row.status !== 'ADMITTED' && row.status !== 'REVOKED')
+        throw new AppError(409, 'CONFLICT', 'Participant is not admitted.');
+      if (row.status === 'ADMITTED') {
+        const changed = await tx.admissionRequest.updateMany({
+          where: { id: row.id, status: 'ADMITTED' },
+          data: { status: 'REVOKED', decidedAt: new Date(), decidedByMembershipId: membershipId },
+        });
+        if (changed.count !== 1) throw new AppError(409, 'CONFLICT', 'Admission changed.');
+        await recordAccessChange(tx, {
+          workspaceId: meeting.workspaceId,
+          meetingId,
+          actorUserId: principal.userId,
+          actorMembershipId: membershipId,
+          action: 'admission.revoked',
+          targetType: 'admission_request',
+          targetId: row.id,
+          previousValue: 'ADMITTED',
+          resultingValue: 'REVOKED',
+        });
+      }
+      return { id: row.id, userId: row.userId, version: row.version, status: 'REVOKED' as const };
+    },
+  );
+  publishAdmissionEvent({
+    type: 'admission.revoked',
+    meetingId,
+    admissionId,
+    status: 'REVOKED',
+    version: result.version,
+    participantUserId: result.userId,
+  });
+  return result;
+}

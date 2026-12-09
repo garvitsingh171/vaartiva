@@ -22,6 +22,7 @@ import { createGuestRouters } from './modules/guest/guest.routes.js';
 import { createMeetingRouters } from './modules/meeting/meeting.routes.js';
 import { createAdmissionRouters } from './modules/meeting/admission.routes.js';
 import { createMediaRouters } from './modules/meeting/media.routes.js';
+import { createEngagementRouters } from './modules/meeting/engagement.routes.js';
 import { createWorkspaceRouters } from './modules/workspace/workspace.routes.js';
 import { healthRouter } from './routes/health.routes.js';
 
@@ -147,6 +148,21 @@ export function createApp(dependencies?: AppDependencies) {
       next(error);
     }
   });
+  let engagementRouters: ReturnType<typeof createEngagementRouters> | undefined;
+  function engagementRoutes() {
+    const authConfig =
+      dependencies?.authConfig ?? parseAuthConfig(process.env, parseEnvironment().nodeEnv);
+    engagementRouters ??= createEngagementRouters({
+      auth: dependencies?.auth ?? getAuth(),
+      database: dependencies?.database ?? getDatabaseClient(),
+      publicOrigin: authConfig.publicOrigin,
+    });
+    return engagementRouters;
+  }
+  app.use('/meetings', (request, response, next) =>
+    engagementRoutes().meeting(request, response, next),
+  );
+  app.use('/guest', (request, response, next) => engagementRoutes().guest(request, response, next));
   let meetingRouters: ReturnType<typeof createMeetingRouters> | undefined;
   function meetingRoutes() {
     const authConfig =
