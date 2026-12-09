@@ -4,13 +4,16 @@ info:
   version: 0.1.0
   description: >-
     Express business API. Better Auth owns /api/auth/* and publishes its own endpoint contract.
-    Account and host endpoints require a verified Better Auth session cookie. Guest session
-    endpoints use an independent meeting-scoped HttpOnly cookie. Mutations require the web Origin.
+    Account and host endpoints require a verified Better Auth session cookie or native bearer
+    session. Guest session endpoints use an independent meeting-scoped HttpOnly cookie. Browser
+    mutations require the web Origin; native bearer mutations require the vaartiva:// Origin and
+    cannot carry a browser cookie.
 servers:
   - url: http://127.0.0.1:5000
     description: Local Express development server
 security:
   - sessionCookie: []
+  - nativeBearer: []
 paths:
   /meetings/{meetingId}/media-session/start:
     parameters:
@@ -75,7 +78,7 @@ paths:
       operationId: resolveMeetingInvitation
       tags: [Meeting]
       summary: Resolve an active meeting invitation for a verified account
-      description: Requires same Origin, an opaque invitation token, and the correct passcode when configured. The token and passcode are never returned.
+      description: Requires an allowed Origin, an opaque invitation token, and the correct passcode when configured. The token and passcode are never returned.
       requestBody:
         required: true
         content:
@@ -1289,6 +1292,10 @@ components:
       type: apiKey
       in: cookie
       name: vaartiva.session_token
+    nativeBearer:
+      type: http
+      scheme: bearer
+      description: Better Auth session token held in native secure storage.
     guestCookie:
       type: apiKey
       in: cookie

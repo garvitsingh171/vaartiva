@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import LocalDevicePreview from '../../components/local-device-preview';
 import MeetingMediaConnection from '../../components/meeting-media-connection';
 import { admissionNeedsRefresh } from '../../lib/admission-api';
@@ -32,6 +32,22 @@ export default function GuestJoinPage() {
   const [session, setSession] = useState<Session | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [initialMedia, setInitialMedia] = useState({
+    camera: false,
+    microphone: false,
+    cameraId: '',
+    microphoneId: '',
+  });
+  const preference = useCallback(
+    (kind: 'camera' | 'microphone', enabled: boolean, deviceId: string) => {
+      setInitialMedia((old) => ({
+        ...old,
+        [kind]: enabled,
+        [kind === 'camera' ? 'cameraId' : 'microphoneId']: deviceId,
+      }));
+    },
+    [],
+  );
   const [meetingUnavailable, setMeetingUnavailable] = useState(false);
   const [registeredToken, setRegisteredToken] = useState('');
   const [recovery, setRecovery] = useState<{ meetingId: string; admissionId: string } | null>(null);
@@ -199,7 +215,7 @@ export default function GuestJoinPage() {
       )}
       {!session && invitationStatus === 'VALID' && (
         <>
-          <LocalDevicePreview />
+          <LocalDevicePreview onPreferenceChange={preference} />
           <form
             className="form-stack settings-card mt-6"
             onSubmit={(event) => void requestAdmission(event)}
@@ -255,10 +271,13 @@ export default function GuestJoinPage() {
           {session.meetingId && (
             <MeetingMediaConnection
               credentialPath={`/api/business/guest/meetings/${encodeURIComponent(session.meetingId)}/media-token`}
+              meetingId={session.meetingId}
+              title={meetingTitle || 'Meeting'}
+              initialMedia={initialMedia}
               active={session.status === 'ADMITTED'}
             />
           )}
-          {session.status === 'PENDING' && <LocalDevicePreview />}
+          {session.status === 'PENDING' && <LocalDevicePreview onPreferenceChange={preference} />}
         </>
       )}
       {!session && invitationStatus && invitationStatus !== 'VALID' && (

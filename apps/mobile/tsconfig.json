@@ -1,0 +1,5 @@
+{
+  "extends": ["expo/tsconfig.base", "@vaartiva/typescript-config/base.json"],
+  "compilerOptions": { "strict": true, "noEmit": true },
+  "include": ["src/**/*.ts", "src/**/*.tsx"]
+}

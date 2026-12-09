@@ -1,11 +1,12 @@
 # Vaartiva web
 
 The Vaartiva web client uses Next.js App Router and TypeScript. It provides branded Better Auth
-pages, account settings, personal and organization workspaces, member management, invitation acceptance, restricted guest joining and admission controls, and same-origin forwarding to Express. Meeting media remains future work.
+pages, account settings, personal and organization workspaces, member management, invitation acceptance, restricted guest joining and admission controls, same-origin forwarding to Express, and a core LiveKit meeting room. See [meeting management](../../docs/architecture/meeting-management.md) for room behavior and verification limits.
 
 The repository is following a web-first delivery stage. Responsive mobile-browser layouts remain
-supported. Native Android and iOS development resumes after the web MVP acceptance gate; see the
-[restoration runbook](../../docs/mobile-restore/RESTORATION_RUNBOOK.md).
+supported. VRT-053 adds an opt-in native meeting client in `apps/mobile`; see the
+[restoration runbook](../../docs/mobile-restore/RESTORATION_RUNBOOK.md) for the archived spike and
+device-build prerequisites.
 
 ## Versions and prerequisites
 

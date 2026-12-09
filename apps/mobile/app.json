@@ -1,0 +1,47 @@
+{
+  "expo": {
+    "name": "Vaartiva",
+    "slug": "vaartiva",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "scheme": "vaartiva",
+    "platforms": ["android", "ios"],
+    "ios": {
+      "bundleIdentifier": "dev.vaartiva.mobile",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Vaartiva uses the camera when you enable video in a meeting.",
+        "NSMicrophoneUsageDescription": "Vaartiva uses the microphone when you enable audio in a meeting."
+      }
+    },
+    "android": {
+      "package": "dev.vaartiva.mobile",
+      "permissions": ["android.permission.CAMERA", "android.permission.RECORD_AUDIO"]
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "@livekit/react-native-expo-plugin",
+        {
+          "android": {
+            "audioType": "communication",
+            "enableScreenShareService": false
+          },
+          "ios": {
+            "enableMultitaskingCameraAccess": false
+          }
+        }
+      ],
+      [
+        "@config-plugins/react-native-webrtc",
+        {
+          "cameraPermission": "Allow $(PRODUCT_NAME) to access the camera when you enable video in a meeting.",
+          "microphonePermission": "Allow $(PRODUCT_NAME) to access the microphone when you enable audio in a meeting."
+        }
+      ]
+    ],
+    "experiments": {
+      "autolinkingModuleResolution": true
+    }
+  }
+}

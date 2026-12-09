@@ -2,6 +2,7 @@ import { betterAuth } from 'better-auth';
 import { randomUUID } from 'node:crypto';
 import { APIError, createAuthMiddleware } from 'better-auth/api';
 import { prismaAdapter } from 'better-auth/adapters/prisma';
+import { bearer } from 'better-auth/plugins';
 import type { PrismaClient } from '../database/client.js';
 import { getAuthDatabaseClient } from '../database/client.js';
 import { parseAuthConfig } from '../config/auth.js';
@@ -58,7 +59,8 @@ export function createAuth(
     appName: 'Vaartiva',
     baseURL: config.publicOrigin,
     secret: config.secret,
-    trustedOrigins: [config.publicOrigin],
+    trustedOrigins: [config.publicOrigin, 'vaartiva://'],
+    plugins: [bearer()],
     database: prismaAdapter(database, { provider: 'postgresql', transaction: true }),
     advanced: {
       database: { generateId: 'uuid' },

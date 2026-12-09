@@ -128,8 +128,18 @@ export async function issueMediaToken(
         : config.tokenTtlSeconds,
     );
     if (ttl < 1) throw unavailable();
+    const displayName =
+      principal.kind === 'guest'
+        ? principal.displayName
+        : (
+            await tx.user.findUnique({
+              where: { id: principal.userId },
+              select: { displayName: true },
+            })
+          )?.displayName;
     const access = new AccessToken(config.apiKey, config.apiSecret, {
       identity: state.identity,
+      ...(displayName ? { name: displayName } : {}),
       ttl,
     });
     access.addGrant({

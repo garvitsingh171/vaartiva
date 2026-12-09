@@ -20,7 +20,13 @@ function mediaMessage(error: unknown, kind: Kind) {
   return `Could not start the ${kind}. Check browser device settings, then retry.`;
 }
 
-export default function LocalDevicePreview({ active = true }: { active?: boolean }) {
+export default function LocalDevicePreview({
+  active = true,
+  onPreferenceChange,
+}: {
+  active?: boolean;
+  onPreferenceChange?: (kind: Kind, enabled: boolean, deviceId: string) => void;
+}) {
   const video = useRef<HTMLVideoElement>(null);
   const streams = useRef<{ camera: MediaStream | null; microphone: MediaStream | null }>({
     camera: null,
@@ -162,13 +168,14 @@ export default function LocalDevicePreview({ active = true }: { active?: boolean
         if (kind === 'microphone') startAnalysis(stream);
         stopLocalStream(previous);
         setEnabled((old) => ({ ...old, [kind]: true }));
+        onPreferenceChange?.(kind, true, deviceId);
         void refreshDevices();
       } catch (cause) {
         if (mounted.current && requests.current[kind] === request)
           setError((old) => ({ ...old, [kind]: mediaMessage(cause, kind) }));
       }
     },
-    [refreshDevices, release, startAnalysis],
+    [refreshDevices, release, startAnalysis, onPreferenceChange],
   );
   useEffect(() => {
     mounted.current = true;
@@ -221,20 +228,24 @@ export default function LocalDevicePreview({ active = true }: { active?: boolean
         <button
           type="button"
           className="text-button"
-          onClick={() =>
-            enabled.camera ? release('camera') : void acquire('camera', selected.camera)
-          }
+          onClick={() => {
+            if (enabled.camera) {
+              release('camera');
+              onPreferenceChange?.('camera', false, selected.camera);
+            } else void acquire('camera', selected.camera);
+          }}
         >
           {enabled.camera ? 'Turn camera off' : 'Turn camera on'}
         </button>
         <button
           type="button"
           className="text-button"
-          onClick={() =>
-            enabled.microphone
-              ? release('microphone')
-              : void acquire('microphone', selected.microphone)
-          }
+          onClick={() => {
+            if (enabled.microphone) {
+              release('microphone');
+              onPreferenceChange?.('microphone', false, selected.microphone);
+            } else void acquire('microphone', selected.microphone);
+          }}
         >
           {enabled.microphone ? 'Turn microphone off' : 'Turn microphone on'}
         </button>

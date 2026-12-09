@@ -1,5 +1,11 @@
 # Native mobile restoration runbook
 
+> VRT-053 proposes a limited native meeting client before web MVP acceptance. The accepted
+> ADR-0001 gate below remains in force unless the project owner accepts
+> [ADR-0005](../architecture/adr/ADR-0005-native-meeting-client-exception.md) before merging VRT-053.
+> The archive remains the recovery source for the earlier feasibility spike. Native device builds
+> remain opt-in.
+
 **When:** Only after formal web MVP acceptance (target 2027-01-05). The target for a working web/native
 demonstration is 2027-01-20; it is not a store-release promise.
 

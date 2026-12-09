@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import LocalDevicePreview from './local-device-preview';
 import MeetingMediaConnection from './meeting-media-connection';
 import {
@@ -33,6 +33,22 @@ export default function RegisteredMeetingJoin({
   const [admission, setAdmission] = useState<Admission | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [initialMedia, setInitialMedia] = useState({
+    camera: false,
+    microphone: false,
+    cameraId: '',
+    microphoneId: '',
+  });
+  const preference = useCallback(
+    (kind: 'camera' | 'microphone', enabled: boolean, deviceId: string) => {
+      setInitialMedia((old) => ({
+        ...old,
+        [kind]: enabled,
+        [kind === 'camera' ? 'cameraId' : 'microphoneId']: deviceId,
+      }));
+    },
+    [],
+  );
   const [connection, setConnection] = useState<'connected' | 'reconnecting'>('reconnecting');
   useEffect(() => {
     let active = true;
@@ -188,7 +204,7 @@ export default function RegisteredMeetingJoin({
       )}
       {meetingId && token && !admission && (
         <>
-          <LocalDevicePreview />
+          <LocalDevicePreview onPreferenceChange={preference} />
           <button className="primary-button mt-6" disabled={busy} onClick={() => void request()}>
             {busy ? 'Requesting…' : 'Request to join'}
           </button>
@@ -219,10 +235,13 @@ export default function RegisteredMeetingJoin({
           {status === 'EXPIRED' && <p>Your request expired or the meeting ended.</p>}
         </div>
       )}
-      {status === 'PENDING' && <LocalDevicePreview />}
+      {status === 'PENDING' && <LocalDevicePreview onPreferenceChange={preference} />}
       {admission && (
         <MeetingMediaConnection
           credentialPath={`/api/business/meetings/${encodeURIComponent(admission.meetingId)}/media-token`}
+          meetingId={admission.meetingId}
+          title={title || 'Meeting'}
+          initialMedia={initialMedia}
           active={status === 'ADMITTED'}
         />
       )}

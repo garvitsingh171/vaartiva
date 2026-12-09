@@ -1,39 +1,106 @@
 'use client';
 
 import {
+  initialRoomState,
+  reduceRoom,
+  type RoomParticipant,
+  type RoomTrack,
+} from '@vaartiva/contracts';
+import {
   Room,
   RoomEvent,
   Track,
-  type RemoteParticipant,
+  type Participant,
   type RemoteTrack,
   type RemoteTrackPublication,
 } from 'livekit-client';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 type Credential = {
   media: { serverUrl: string; token: string };
-  participant: { permissions: { canPublishMicrophone: boolean; canPublishCamera: boolean } };
+  participant: {
+    identity: string;
+    role: 'HOST' | 'CO_HOST' | 'PARTICIPANT' | 'GUEST';
+    permissions: { canPublishMicrophone: boolean; canPublishCamera: boolean };
+  };
 };
-type RemoteMedia = { key: string; participant: string; track: RemoteTrack };
+type Media = { sid: string; track: RemoteTrack };
+type InitialMedia = {
+  camera: boolean;
+  microphone: boolean;
+  cameraId: string;
+  microphoneId: string;
+};
+const disabledMedia: InitialMedia = {
+  camera: false,
+  microphone: false,
+  cameraId: '',
+  microphoneId: '',
+};
 
-function RemoteMediaElement({ media }: { media: RemoteMedia }) {
+function RemoteTrackView({ track, label }: { track: RemoteTrack; label: string }) {
   const container = useRef<HTMLDivElement>(null);
+  const [blocked, setBlocked] = useState(false);
   useEffect(() => {
-    const element = media.track.attach();
+    const element = track.attach();
     element.autoplay = true;
+    if (element instanceof HTMLVideoElement) element.playsInline = true;
+    if (element instanceof HTMLAudioElement) {
+      void element
+        .play()
+        .then(() => setBlocked(false))
+        .catch(() => setBlocked(true));
+    }
+    container.current?.appendChild(element);
+    return () => {
+      track.detach(element);
+      element.remove();
+    };
+  }, [track]);
+  return (
+    <div className="overflow-hidden rounded-lg bg-black p-2 text-white">
+      <p className="mb-2 text-sm">{label}</p>
+      <div ref={container} />
+      {blocked && (
+        <button
+          type="button"
+          className="text-button"
+          onClick={() => {
+            const audio = container.current?.querySelector('audio');
+            void audio?.play().then(() => setBlocked(false));
+          }}
+        >
+          Play participant audio
+        </button>
+      )}
+    </div>
+  );
+}
+
+function LocalVideo({ room }: { room: Room }) {
+  const container = useRef<HTMLDivElement>(null);
+  const publication = room.localParticipant.getTrackPublication(Track.Source.Camera);
+  const track = publication?.videoTrack;
+  useEffect(() => {
+    if (!track) return;
+    const element = track.attach();
+    element.muted = true;
     if (element instanceof HTMLVideoElement) element.playsInline = true;
     container.current?.appendChild(element);
     return () => {
-      media.track.detach(element);
+      track.detach(element);
       element.remove();
     };
-  }, [media.track]);
+  }, [track]);
   return (
-    <div className="overflow-hidden rounded-lg bg-black p-2 text-white">
-      <p className="mb-2 text-sm">
-        {media.participant} · {media.track.kind === Track.Kind.Audio ? 'Audio' : 'Video'}
-      </p>
-      <div ref={container} />
+    <div
+      ref={container}
+      className="aspect-video overflow-hidden rounded-lg bg-black [&_video]:h-full [&_video]:w-full [&_video]:object-cover"
+      aria-label="Your camera preview"
+    >
+      {!track && (
+        <span className="flex h-full items-center justify-center text-white">Camera off</span>
+      )}
     </div>
   );
 }
@@ -41,19 +108,21 @@ function RemoteMediaElement({ media }: { media: RemoteMedia }) {
 export default function MeetingMediaConnection({
   credentialPath,
   active,
+  meetingId = credentialPath,
+  title = 'Meeting',
+  initialMedia = disabledMedia,
 }: {
   credentialPath: string;
   active: boolean;
+  meetingId?: string;
+  title?: string;
+  initialMedia?: InitialMedia;
 }) {
-  const room = useRef<Room | null>(null);
-  const mounted = useRef(false);
-  const activeRef = useRef(active);
-  const attempt = useRef(0);
+  const owner = useRef<Room | null>(null);
+  const generation = useRef(0);
   const pending = useRef<AbortController | null>(null);
-  const [remoteMedia, setRemoteMedia] = useState<RemoteMedia[]>([]);
-  const [state, setState] = useState<
-    'idle' | 'requesting' | 'connecting' | 'connected' | 'disconnected'
-  >('idle');
+  const [view, setView] = useState(() => initialRoomState(meetingId));
+  const [media, setMedia] = useState<Record<string, Media>>({});
   const [error, setError] = useState('');
   const [microphone, setMicrophone] = useState(false);
   const [camera, setCamera] = useState(false);
@@ -61,59 +130,41 @@ export default function MeetingMediaConnection({
     canPublishMicrophone: false,
     canPublishCamera: false,
   });
-  useEffect(() => {
-    const attemptRef = attempt;
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-      attemptRef.current++;
-      pending.current?.abort();
-      pending.current = null;
-      const current = room.current;
-      room.current = null;
-      if (current) void current.disconnect();
-    };
-  }, []);
-  useLayoutEffect(() => {
-    activeRef.current = active;
-    if (!active) {
-      attempt.current++;
-      pending.current?.abort();
-      pending.current = null;
-      const current = room.current;
-      room.current = null;
-      if (current) void current.disconnect();
-      queueMicrotask(() => {
-        if (mounted.current && !activeRef.current) {
-          setRemoteMedia([]);
-          setState('disconnected');
-        }
-      });
+  const [currentRoom, setCurrentRoom] = useState<Room | null>(null);
+  const dispatch = useCallback(
+    (event: Parameters<typeof reduceRoom>[1]) => setView((old) => reduceRoom(old, event)),
+    [],
+  );
+  const release = useCallback(() => {
+    generation.current++;
+    pending.current?.abort();
+    pending.current = null;
+    const room = owner.current;
+    owner.current = null;
+    if (room) {
+      room.removeAllListeners();
+      void room.disconnect();
     }
-  }, [active]);
-  useLayoutEffect(() => {
-    const attemptRef = attempt;
-    return () => {
-      attemptRef.current++;
-      pending.current?.abort();
-      pending.current = null;
-      const current = room.current;
-      room.current = null;
-      if (current) void current.disconnect();
-    };
-  }, [credentialPath]);
+    setCurrentRoom(null);
+    setMedia({});
+    setMicrophone(false);
+    setCamera(false);
+    setView(initialRoomState(meetingId));
+  }, [meetingId]);
+  useEffect(() => () => release(), [release]);
+  useEffect(() => {
+    if (!active) queueMicrotask(release);
+  }, [active, release]);
+
   async function connect() {
-    if (!activeRef.current || room.current || pending.current) return;
-    const generation = ++attempt.current;
+    if (!active || owner.current || pending.current) return;
+    const id = ++generation.current;
     const controller = new AbortController();
     pending.current = controller;
-    const isCurrent = () =>
-      mounted.current &&
-      activeRef.current &&
-      attempt.current === generation &&
-      !controller.signal.aborted;
+    const valid = () => generation.current === id && !controller.signal.aborted;
     setError('');
-    setState('requesting');
+    dispatch({ type: 'connection', state: 'preparing' });
+    let room: Room | null = null;
     try {
       const response = await fetch(credentialPath, {
         method: 'POST',
@@ -123,163 +174,308 @@ export default function MeetingMediaConnection({
         body: '{}',
         signal: controller.signal,
       });
-      const payload: unknown = await response.json().catch(() => null);
-      if (!isCurrent()) return;
+      if (!valid()) return;
       if (!response.ok)
         throw new Error(
-          response.status === 404
-            ? 'Meeting media access is no longer available.'
+          response.status === 404 || response.status === 403
+            ? 'Meeting access is unavailable.'
             : 'Could not get meeting media access.',
         );
-      const credential = payload as Credential;
-      const next = new Room();
-      room.current = next;
-      const addRemote = (
-        track: RemoteTrack,
-        publication: RemoteTrackPublication,
-        participant: RemoteParticipant,
-      ) => {
-        if (!isCurrent()) return;
-        const key = `${participant.identity}:${publication.trackSid}`;
-        setRemoteMedia((items) => [
-          ...items.filter((item) => item.key !== key),
-          { key, participant: participant.name || participant.identity, track },
-        ]);
-      };
-      const removeRemote = (
-        _track: RemoteTrack,
-        publication: RemoteTrackPublication,
-        participant: RemoteParticipant,
-      ) => {
-        const key = `${participant.identity}:${publication.trackSid}`;
-        setRemoteMedia((items) => items.filter((item) => item.key !== key));
-      };
-      next.on(RoomEvent.TrackSubscribed, addRemote);
-      next.on(RoomEvent.TrackUnsubscribed, removeRemote);
-      next.on(RoomEvent.ParticipantDisconnected, (participant) =>
-        setRemoteMedia((items) =>
-          items.filter((item) => !item.key.startsWith(`${participant.identity}:`)),
-        ),
-      );
+      const credential = (await response.json()) as Credential;
+      if (!valid()) return;
+      if (!credential.media?.serverUrl || !credential.media?.token)
+        throw new Error('Invalid credential response');
+      room = new Room({ adaptiveStream: true, dynacast: true });
+      const next = room;
+      owner.current = next;
       setPermissions(credential.participant.permissions);
-      setState('connecting');
-      next.on(RoomEvent.Disconnected, () => {
-        if (room.current === next) {
-          room.current = null;
-          setState('disconnected');
-          setMicrophone(false);
-          setCamera(false);
-          setRemoteMedia([]);
+      const participant = (p: Participant): RoomParticipant => ({
+        identity: p.identity,
+        name: p.name || (p.identity === credential.participant.identity ? 'You' : 'Participant'),
+        local: p.identity === credential.participant.identity,
+        speaking: p.isSpeaking,
+        ...(p.identity === credential.participant.identity
+          ? { role: credential.participant.role }
+          : {}),
+      });
+      const publication = (p: Participant, pub: RemoteTrackPublication): RoomTrack => ({
+        sid: pub.trackSid,
+        participantIdentity: p.identity,
+        source:
+          pub.source === Track.Source.Microphone
+            ? 'microphone'
+            : pub.source === Track.Source.Camera
+              ? 'camera'
+              : pub.source === Track.Source.ScreenShare
+                ? 'screen_share'
+                : pub.source === Track.Source.ScreenShareAudio
+                  ? 'screen_share_audio'
+                  : 'unknown',
+        kind: pub.kind === Track.Kind.Audio ? 'audio' : 'video',
+        muted: pub.isMuted,
+        subscribed: pub.isSubscribed,
+      });
+      const sync = () => {
+        if (!valid() || owner.current !== next) return;
+        const participants = [
+          participant(next.localParticipant),
+          ...Array.from(next.remoteParticipants.values(), participant),
+        ];
+        const tracks: RoomTrack[] = [];
+        const remote: Record<string, Media> = {};
+        for (const p of next.remoteParticipants.values())
+          for (const pub of p.trackPublications.values()) {
+            const item = publication(p, pub as RemoteTrackPublication);
+            tracks.push(item);
+            if (pub.track && pub.isSubscribed)
+              remote[pub.trackSid] = { sid: pub.trackSid, track: pub.track as RemoteTrack };
+          }
+        dispatch({ type: 'snapshot', snapshot: { participants, tracks } });
+        setMedia(remote);
+        setMicrophone(next.localParticipant.isMicrophoneEnabled);
+        setCamera(next.localParticipant.isCameraEnabled);
+      };
+      const update = () => sync();
+      next.on(RoomEvent.ParticipantConnected, update);
+      next.on(RoomEvent.ParticipantDisconnected, update);
+      next.on(RoomEvent.TrackPublished, update);
+      next.on(RoomEvent.TrackUnpublished, update);
+      next.on(RoomEvent.TrackSubscribed, update);
+      next.on(RoomEvent.TrackUnsubscribed, update);
+      next.on(RoomEvent.TrackMuted, update);
+      next.on(RoomEvent.TrackUnmuted, update);
+      next.on(RoomEvent.ActiveSpeakersChanged, update);
+      next.on(RoomEvent.TrackSubscriptionFailed, () => {
+        if (valid()) {
+          dispatch({ type: 'error', error: 'media' });
+          setError('A participant track could not be received.');
         }
       });
-      await next.connect(credential.media.serverUrl, credential.media.token);
-      if (!isCurrent() || room.current !== next) {
+      next.on(RoomEvent.Reconnecting, () => {
+        if (valid()) dispatch({ type: 'connection', state: 'reconnecting' });
+      });
+      next.on(RoomEvent.Reconnected, () => {
+        if (valid()) {
+          sync();
+          dispatch({ type: 'connection', state: 'connected' });
+        }
+      });
+      next.on(RoomEvent.Disconnected, () => {
+        if (valid()) {
+          owner.current = null;
+          next.removeAllListeners();
+          setCurrentRoom(null);
+          setMedia({});
+          dispatch({ type: 'connection', state: 'disconnected' });
+        }
+      });
+      dispatch({ type: 'connection', state: 'connecting' });
+      await next.connect(credential.media.serverUrl, credential.media.token, {
+        autoSubscribe: true,
+      });
+      if (!valid() || owner.current !== next) {
         await next.disconnect();
         return;
       }
-      for (const participant of next.remoteParticipants.values()) {
-        for (const publication of participant.trackPublications.values()) {
-          if (publication.track)
-            addRemote(
-              publication.track as RemoteTrack,
-              publication as RemoteTrackPublication,
-              participant,
-            );
+      setCurrentRoom(next);
+      sync();
+      dispatch({ type: 'connection', state: 'connected' });
+      if (initialMedia.microphone && credential.participant.permissions.canPublishMicrophone) {
+        try {
+          await next.localParticipant.setMicrophoneEnabled(
+            true,
+            initialMedia.microphoneId ? { deviceId: initialMedia.microphoneId } : undefined,
+          );
+          if (valid()) setMicrophone(next.localParticipant.isMicrophoneEnabled);
+        } catch {
+          if (valid())
+            setError('Could not enable microphone. Check device permission and availability.');
         }
       }
-      setState('connected');
-    } catch (cause) {
-      if (!isCurrent()) return;
-      if (room.current) {
-        void room.current.disconnect();
-        room.current = null;
+      if (initialMedia.camera && credential.participant.permissions.canPublishCamera && valid()) {
+        try {
+          await next.localParticipant.setCameraEnabled(
+            true,
+            initialMedia.cameraId ? { deviceId: initialMedia.cameraId } : undefined,
+          );
+          if (valid()) setCamera(next.localParticipant.isCameraEnabled);
+        } catch {
+          if (valid())
+            setError('Could not enable camera. Check device permission and availability.');
+        }
       }
-      setState('disconnected');
-      setRemoteMedia([]);
-      setError(cause instanceof Error ? cause.message : 'Could not connect.');
+    } catch {
+      if (valid()) {
+        dispatch({ type: 'connection', state: 'failed' });
+        setError('Could not connect to meeting media. Check access and network, then retry.');
+      }
+      if (room) {
+        room.removeAllListeners();
+        await room.disconnect();
+        if (owner.current === room) owner.current = null;
+      }
     } finally {
       if (pending.current === controller) pending.current = null;
     }
   }
-  async function setDevice(kind: 'microphone' | 'camera', value: boolean) {
-    const current = room.current;
-    if (
-      !current ||
-      (kind === 'microphone' && !permissions.canPublishMicrophone) ||
-      (kind === 'camera' && !permissions.canPublishCamera)
-    )
-      return;
+
+  async function setDevice(kind: 'microphone' | 'camera', enabled: boolean) {
+    const room = owner.current;
+    if (!room || view.connection !== 'connected') return;
     try {
       if (kind === 'microphone') {
-        await current.localParticipant.setMicrophoneEnabled(value);
-        setMicrophone(value);
+        await room.localParticipant.setMicrophoneEnabled(enabled);
+        setMicrophone(room.localParticipant.isMicrophoneEnabled);
       } else {
-        await current.localParticipant.setCameraEnabled(value);
-        setCamera(value);
+        await room.localParticipant.setCameraEnabled(enabled);
+        setCamera(room.localParticipant.isCameraEnabled);
       }
+      if (
+        enabled &&
+        !(kind === 'microphone'
+          ? room.localParticipant.isMicrophoneEnabled
+          : room.localParticipant.isCameraEnabled)
+      )
+        throw new Error('Media unavailable');
+      setError('');
     } catch {
-      setError(`Could not ${value ? 'enable' : 'disable'} ${kind}.`);
+      setError(
+        `Could not ${enabled ? 'enable' : 'disable'} ${kind}. Check device permission and availability.`,
+      );
     }
   }
+  const participants = Object.values(view.participants);
   return (
-    <section className="settings-card mt-6" aria-label="Meeting media">
-      <h2 className="text-lg font-semibold">Meeting media</h2>
+    <section className="settings-card mt-6" aria-label="Meeting room">
+      <h2 className="text-lg font-semibold">{title}</h2>
       <p className="mt-2" role="status">
-        {state === 'idle'
-          ? 'Ready to connect'
-          : state === 'requesting'
-            ? 'Requesting access…'
-            : state === 'connecting'
-              ? 'Connecting…'
-              : state === 'connected'
-                ? 'Connected'
-                : 'Disconnected'}
+        {view.connection === 'preparing'
+          ? 'Requesting access…'
+          : view.connection === 'reconnecting'
+            ? 'Reconnecting…'
+            : view.connection === 'connected'
+              ? 'Connected'
+              : view.connection === 'failed'
+                ? 'Connection failed'
+                : view.connection === 'connecting'
+                  ? 'Connecting…'
+                  : 'Ready to connect'}
       </p>
-      {state !== 'connected' && (
+      {view.connection !== 'connected' && (
         <button
           className="primary-button mt-4"
-          disabled={!active || state === 'requesting' || state === 'connecting'}
+          disabled={
+            !active ||
+            view.connection === 'preparing' ||
+            view.connection === 'connecting' ||
+            view.connection === 'reconnecting'
+          }
           onClick={() => void connect()}
         >
           Connect to meeting
         </button>
       )}
-      {state === 'connected' && (
-        <div className="mt-4 flex flex-wrap gap-3">
-          <button
-            className="text-button"
-            disabled={!permissions.canPublishMicrophone}
-            onClick={() => void setDevice('microphone', !microphone)}
-          >
-            {microphone ? 'Turn microphone off' : 'Turn microphone on'}
-          </button>
-          <button
-            className="text-button"
-            disabled={!permissions.canPublishCamera}
-            onClick={() => void setDevice('camera', !camera)}
-          >
-            {camera ? 'Turn camera off' : 'Turn camera on'}
-          </button>
-          <button
-            className="text-button"
-            onClick={() => {
-              const current = room.current;
-              room.current = null;
-              if (current) void current.disconnect();
-              setState('disconnected');
-              setRemoteMedia([]);
-            }}
-          >
-            Leave media
-          </button>
-        </div>
-      )}
-      {remoteMedia.length > 0 && (
-        <div className="mt-4 grid gap-3 sm:grid-cols-2" aria-label="Remote participant media">
-          {remoteMedia.map((media) => (
-            <RemoteMediaElement key={media.key} media={media} />
-          ))}
-        </div>
+      {view.connection === 'connected' && (
+        <>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2" aria-label="Participants">
+            {participants.map((p) => (
+              <article
+                key={p.identity}
+                className="rounded-lg border border-border p-3"
+                aria-label={p.local ? 'Your participant tile' : `${p.name} participant tile`}
+              >
+                <p className="mb-2 font-semibold">
+                  {p.name}
+                  {p.local ? ' (you)' : ''}
+                  {p.role ? ` · ${p.role.toLowerCase()}` : ''}
+                  {p.speaking ? ' · Speaking' : ''}
+                </p>
+                {p.local && currentRoom ? (
+                  <LocalVideo room={currentRoom} />
+                ) : (
+                  Object.values(view.tracks)
+                    .filter(
+                      (t) =>
+                        t.participantIdentity === p.identity &&
+                        t.kind === 'video' &&
+                        t.subscribed &&
+                        !t.muted &&
+                        media[t.sid],
+                    )
+                    .map((t) => (
+                      <RemoteTrackView
+                        key={t.sid}
+                        track={media[t.sid].track}
+                        label={
+                          t.source === 'screen_share' ? `${p.name} screen` : `${p.name} camera`
+                        }
+                      />
+                    ))
+                )}
+                {!p.local &&
+                  !Object.values(view.tracks).some(
+                    (t) =>
+                      t.participantIdentity === p.identity &&
+                      t.kind === 'video' &&
+                      t.subscribed &&
+                      !t.muted,
+                  ) && (
+                    <div className="flex aspect-video items-center justify-center rounded-lg bg-black text-white">
+                      Camera off
+                    </div>
+                  )}
+                <p className="mt-2 text-sm">
+                  {(
+                    p.local
+                      ? microphone
+                      : Object.values(view.tracks).some(
+                          (t) =>
+                            t.participantIdentity === p.identity &&
+                            t.source === 'microphone' &&
+                            !t.muted,
+                        )
+                  )
+                    ? 'Microphone on'
+                    : 'Microphone off'}
+                </p>
+                {Object.values(view.tracks)
+                  .filter(
+                    (t) =>
+                      t.participantIdentity === p.identity &&
+                      t.kind === 'audio' &&
+                      t.subscribed &&
+                      media[t.sid],
+                  )
+                  .map((t) => (
+                    <RemoteTrackView
+                      key={t.sid}
+                      track={media[t.sid].track}
+                      label={`${p.name} audio`}
+                    />
+                  ))}
+              </article>
+            ))}
+          </div>
+          <div className="mt-4 flex flex-wrap gap-3" aria-label="Meeting controls">
+            <button
+              className="text-button"
+              disabled={!permissions.canPublishMicrophone}
+              onClick={() => void setDevice('microphone', !microphone)}
+            >
+              {microphone ? 'Turn microphone off' : 'Turn microphone on'}
+            </button>
+            <button
+              className="text-button"
+              disabled={!permissions.canPublishCamera}
+              onClick={() => void setDevice('camera', !camera)}
+            >
+              {camera ? 'Turn camera off' : 'Turn camera on'}
+            </button>
+            <button className="text-button" onClick={release}>
+              Leave meeting
+            </button>
+          </div>
+        </>
       )}
       {error && (
         <p className="form-error mt-3" role="alert">

@@ -11,6 +11,7 @@ import {
   type Occurrence,
 } from '../lib/meeting-api';
 import { getWorkspace } from '../lib/workspace-api';
+import MeetingMediaConnection from './meeting-media-connection';
 
 export function MeetingDetail({
   workspaceId,
@@ -214,6 +215,15 @@ export function MeetingDetail({
             Joining and sharing use the invitation provided when this meeting was created. Meeting
             details do not reveal its secret link or passcode.
           </p>
+          {meeting.status === 'IN_PROGRESS' &&
+            (meeting.myRole === 'HOST' || meeting.myRole === 'CO_HOST') && (
+              <MeetingMediaConnection
+                credentialPath={`/api/business/meetings/${encodeURIComponent(meeting.id)}/media-token`}
+                meetingId={meeting.id}
+                title={meeting.title}
+                active
+              />
+            )}
         </>
       )}
     </main>

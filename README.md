@@ -15,7 +15,7 @@ Vaartiva aims to solve this problem by integrating a visible AI participant dire
 The AI participant can understand authorized meeting context, respond to questions, retrieve relevant information, identify decisions, and propose meaningful actions with human approval.
 
 **Project Status:** Web-first MVP foundation with the Express API and independent FastAPI AI worker
-initialized; native development is temporarily deferred.
+initialized. VRT-053 proposes an opt-in native meeting client; web remains the default development path.
 
 ## Delivery strategy
 
@@ -24,10 +24,12 @@ for **January 5, 2027**. Stage 2 resumes Android and iOS work after web MVP acce
 cross-platform demonstration by **January 20, 2027**. The broader production release target remains
 **February 24, 2027**. These are planning targets, not evidence that a milestone has passed.
 
-The active client is `apps/web`. The Expo application and its native LiveKit spike are preserved in
-the local Git recovery branch `archive/mobile-pre-web-first-2026-11-30` at commit
-`b6cebc71bca4b56803c0cc312c4086a5b73b9eee`. See the [architecture decision record](./docs/architecture/adr/ADR-0001-web-first-native-deferral.md)
-and [native restoration runbook](./docs/mobile-restore/RESTORATION_RUNBOOK.md).
+The default client is `apps/web`. VRT-053 proposes a minimal Expo meeting client in `apps/mobile`,
+subject to [ADR-0005](./docs/architecture/adr/ADR-0005-native-meeting-client-exception.md) approval.
+The earlier LiveKit spike is preserved in the local Git recovery branch
+`archive/mobile-pre-web-first-2026-11-30` at commit
+`b6cebc71bca4b56803c0cc312c4086a5b73b9eee`. See [ADR-0001](./docs/architecture/adr/ADR-0001-web-first-native-deferral.md)
+and the [native restoration runbook](./docs/mobile-restore/RESTORATION_RUNBOOK.md).
 
 ## The Problem
 
@@ -90,7 +92,7 @@ The system is designed around human control, secure information access, and veri
 | Layer | Technologies |
 |---|---|
 | Web | Next.js App Router, React, TypeScript |
-| Mobile (deferred) | React Native, Expo Router, NativeWind; recoverable from Git checkpoint |
+| Mobile (opt-in meeting client) | React Native, Expo Router, LiveKit; earlier spike recoverable from Git checkpoint |
 | Backend | Node.js, Express, TypeScript |
 | AI Services | Python, FastAPI |
 | AI Orchestration | LangGraph |
@@ -147,7 +149,7 @@ Gradle, emulator, CocoaPods, or Xcode requirement.
 ### Technology stack
 
 - Web: Next.js App Router and TypeScript (foundation initialized in VRT-012).
-- Mobile: temporarily deferred; prior Expo/LiveKit native work is recoverable from the local archive branch.
+- Mobile: opt-in Expo meeting client in `apps/mobile`; prior Expo/LiveKit spike remains recoverable from the local archive branch.
 - Business API: Express, Better Auth, Prisma, private R2 avatars, and TypeScript (account operations implemented in VRT-027).
 - AI service: FastAPI and Python, managed independently with uv (foundation initialized in VRT-017; AI processing remains future work).
 - Shared TypeScript presets: `@vaartiva/typescript-config`.
@@ -219,7 +221,7 @@ bun run test --filter=@vaartiva/contracts
 bun run --cwd packages/contracts generate:check
 ```
 
-The web application remains the active client and native development stays deferred. The Express
+The web application remains the default client and native builds stay opt-in. The Express
 API has authentication, account endpoints, a health endpoint, and testable app/server separation. The FastAPI AI worker is initialized with validated settings,
 a health endpoint, and development-only OpenAPI documentation; it does not yet process AI tasks.
 Python validation runs separately from the JavaScript monorepo commands. Root
@@ -291,7 +293,7 @@ no example files or integration variables are invented before then. Copy an exam
 ignored `.env` file only when a workspace documents the variables it needs. Never commit secrets.
 
 Next.js `NEXT_PUBLIC_*` variables are included in client-visible code and must contain no secrets.
-Database credentials, LiveKit API secrets, and AI provider keys remain server-side. Future native
+Database credentials, LiveKit API secrets, and AI provider keys remain server-side. Native
 clients are also untrusted and cannot securely hold embedded server credentials. Shared packages
 must not read or expose server secrets. Web clients do not connect directly to PostgreSQL; the API
 remains authoritative for business logic and authorization. Python worker code is not imported by
