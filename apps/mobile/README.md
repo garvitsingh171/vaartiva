@@ -1,5 +1,9 @@
 # Vaartiva native meeting client
 
+This VRT-053 client is proposed under
+[ADR-0005](../../docs/architecture/adr/ADR-0005-native-meeting-client-exception.md). ADR-0001's
+native-reactivation gate remains accepted until the project owner approves that exception.
+
 This is the minimum Expo SDK 57 Android/iOS meeting client. It uses the existing Express meeting
 admission and LiveKit token endpoints. The archived VRT-014 development spike is not a production
 credential flow and is not restored. Only verified registered accounts can sign in here; native

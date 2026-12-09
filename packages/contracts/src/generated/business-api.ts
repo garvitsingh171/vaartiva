@@ -370,7 +370,7 @@ export interface paths {
     put?: never;
     /**
      * Resolve an active meeting invitation for a verified account
-     * @description Requires same Origin, an opaque invitation token, and the correct passcode when configured. The token and passcode are never returned.
+     * @description Requires an allowed Origin, an opaque invitation token, and the correct passcode when configured. The token and passcode are never returned.
      */
     post: operations['resolveMeetingInvitation'];
     delete?: never;

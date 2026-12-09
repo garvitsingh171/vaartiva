@@ -3,8 +3,8 @@ import { ActivityIndicator, Button, ScrollView, Text, TextInput } from 'react-na
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MeetingRoom } from '../components/meeting-room';
 import {
-  business,
   getAdmission,
+  hasRoomAccess,
   hasSession,
   mediaCredential,
   requestAdmission,
@@ -48,6 +48,7 @@ export default function HomeScreen() {
   const admissionStatus = admission?.status;
   useEffect(() => {
     if (
+      credential ||
       !admissionId ||
       !admissionMeetingId ||
       (admissionStatus !== 'PENDING' && admissionStatus !== 'ADMITTED')
@@ -70,17 +71,18 @@ export default function HomeScreen() {
       active = false;
       clearInterval(timer);
     };
-  }, [admissionId, admissionMeetingId, admissionStatus, leave]);
+  }, [credential, admissionId, admissionMeetingId, admissionStatus, leave]);
 
   useEffect(() => {
     if (!credential || !meetingId) return;
     let active = true;
     const check = async () => {
       try {
-        const meeting = await business<{ status: string }>(
-          `/meetings/${encodeURIComponent(meetingId)}`,
+        const authorized = await hasRoomAccess(
+          meetingId,
+          admissionMeetingId === meetingId ? admissionId : undefined,
         );
-        if (active && meeting.status !== 'IN_PROGRESS') leave();
+        if (active && !authorized) leave();
       } catch {
         if (active) leave();
       }
@@ -90,7 +92,7 @@ export default function HomeScreen() {
       active = false;
       clearInterval(timer);
     };
-  }, [credential, meetingId, leave]);
+  }, [credential, meetingId, admissionId, admissionMeetingId, leave]);
 
   async function login() {
     if (busy) return;

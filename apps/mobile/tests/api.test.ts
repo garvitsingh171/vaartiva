@@ -11,7 +11,9 @@ mock.module('expo-secure-store', () => ({
   },
 }));
 process.env.EXPO_PUBLIC_API_ORIGIN = 'https://vaartiva.test';
-const { signIn, business, mediaCredential, signOut, hasSession } = await import('../src/lib/api');
+const { signIn, business, mediaCredential, signOut, hasSession, hasRoomAccess } = await import(
+  '../src/lib/api'
+);
 
 test('native sign-in stores only the server-issued bearer and media token request uses admission-gated route', async () => {
   const calls: { url: string; init: RequestInit }[] = [];
@@ -51,4 +53,25 @@ test('expired native bearer is removed after an authoritative session check', as
   globalThis.fetch = mock(async () => Response.json(null)) as typeof fetch;
   expect(await hasSession()).toBe(false);
   expect(storage.size).toBe(0);
+});
+
+test('an admitted attendee refreshes their own admission without reading roster-only meeting details', async () => {
+  storage.set('vaartiva-native-session', 'session-value');
+  const paths: string[] = [];
+  globalThis.fetch = mock(async (url: string | URL | Request) => {
+    paths.push(String(url));
+    return Response.json({ id: 'admission-id', meetingId: 'meeting-id', status: 'ADMITTED' });
+  }) as typeof fetch;
+  expect(await hasRoomAccess('meeting-id', 'admission-id')).toBe(true);
+  expect(paths).toEqual([
+    'https://vaartiva.test/api/business/meetings/meeting-id/admissions/admission-id',
+  ]);
+});
+
+test('a revoked attendee loses room access', async () => {
+  storage.set('vaartiva-native-session', 'session-value');
+  globalThis.fetch = mock(async () =>
+    Response.json({ id: 'admission-id', meetingId: 'meeting-id', status: 'REVOKED' }),
+  ) as typeof fetch;
+  expect(await hasRoomAccess('meeting-id', 'admission-id')).toBe(false);
 });

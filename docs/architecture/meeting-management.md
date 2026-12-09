@@ -2,6 +2,10 @@
 
 ## Client room state (VRT-051–VRT-053)
 
+The native workspace proposed in VRT-053 requires project-owner acceptance of
+[ADR-0005](./adr/ADR-0005-native-meeting-client-exception.md) before merge. ADR-0001 remains the
+accepted native-development sequence until then.
+
 `packages/contracts/src/room.ts` owns portable connection, participant, publication, and
 subscription state. The Express API remains authoritative for admission and meeting lifecycle;
 LiveKit owns live media presence and tracks; local UI events own only presentation state. A

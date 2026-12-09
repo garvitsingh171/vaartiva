@@ -112,6 +112,15 @@ export const getAdmission = (meetingId: string, admissionId: string) =>
   business<Admission>(
     `/meetings/${encodeURIComponent(meetingId)}/admissions/${encodeURIComponent(admissionId)}`,
   );
+/** Admission is authoritative for invited participants; meeting details are roster-only. */
+export async function hasRoomAccess(meetingId: string, admissionId?: string) {
+  if (admissionId) {
+    const admission = await getAdmission(meetingId, admissionId);
+    return admission.status === 'ADMITTED';
+  }
+  const meeting = await business<{ status: string }>(`/meetings/${encodeURIComponent(meetingId)}`);
+  return meeting.status === 'IN_PROGRESS';
+}
 export const mediaCredential = (meetingId: string, signal: AbortSignal) =>
   business<MediaCredential>(
     `/meetings/${encodeURIComponent(meetingId)}/media-token`,

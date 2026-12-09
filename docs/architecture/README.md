@@ -55,8 +55,10 @@ This directory documents the intended architecture, security boundaries, compone
 
 These documents describe the target architecture, not a claim that all services have been implemented.
 
-The web-first staging decision and native reactivation criteria are recorded in
-[ADR-0001](./adr/ADR-0001-web-first-native-deferral.md).
+The accepted web-first staging decision and native reactivation criteria are recorded in
+[ADR-0001](./adr/ADR-0001-web-first-native-deferral.md). The limited VRT-053 exception is proposed
+in [ADR-0005](./adr/ADR-0005-native-meeting-client-exception.md) and requires project-owner
+acceptance before merge.
 
 The initial PostgreSQL schema and sole migration authority are recorded in
 [ADR-0002](./adr/ADR-0002-database-migration-authority.md). [ADR-0003](./adr/ADR-0003-repository-ownership.md)

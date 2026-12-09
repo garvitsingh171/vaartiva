@@ -15,7 +15,7 @@ Vaartiva aims to solve this problem by integrating a visible AI participant dire
 The AI participant can understand authorized meeting context, respond to questions, retrieve relevant information, identify decisions, and propose meaningful actions with human approval.
 
 **Project Status:** Web-first MVP foundation with the Express API and independent FastAPI AI worker
-initialized. VRT-053 adds an opt-in native meeting client; web remains the default development path.
+initialized. VRT-053 proposes an opt-in native meeting client; web remains the default development path.
 
 ## Delivery strategy
 
@@ -24,11 +24,12 @@ for **January 5, 2027**. Stage 2 resumes Android and iOS work after web MVP acce
 cross-platform demonstration by **January 20, 2027**. The broader production release target remains
 **February 24, 2027**. These are planning targets, not evidence that a milestone has passed.
 
-The default client is `apps/web`. A minimal Expo meeting client lives in `apps/mobile`; the earlier
-native LiveKit spike is preserved in
-the local Git recovery branch `archive/mobile-pre-web-first-2026-11-30` at commit
-`b6cebc71bca4b56803c0cc312c4086a5b73b9eee`. See the [architecture decision record](./docs/architecture/adr/ADR-0001-web-first-native-deferral.md)
-and [native restoration runbook](./docs/mobile-restore/RESTORATION_RUNBOOK.md).
+The default client is `apps/web`. VRT-053 proposes a minimal Expo meeting client in `apps/mobile`,
+subject to [ADR-0005](./docs/architecture/adr/ADR-0005-native-meeting-client-exception.md) approval.
+The earlier LiveKit spike is preserved in the local Git recovery branch
+`archive/mobile-pre-web-first-2026-11-30` at commit
+`b6cebc71bca4b56803c0cc312c4086a5b73b9eee`. See [ADR-0001](./docs/architecture/adr/ADR-0001-web-first-native-deferral.md)
+and the [native restoration runbook](./docs/mobile-restore/RESTORATION_RUNBOOK.md).
 
 ## The Problem
 
