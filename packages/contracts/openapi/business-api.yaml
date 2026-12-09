@@ -15,6 +15,110 @@ security:
   - sessionCookie: []
   - nativeBearer: []
 paths:
+  /meetings/{meetingId}/engagement-participants:
+    parameters:
+      - { name: meetingId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listEngagementParticipants
+      tags: [Meeting]
+      summary: List authorized admitted participants in the active session, including disconnected participants
+      responses:
+        '200':
+          description: Admitted participant identities and public display labels.
+          content:
+            {
+              application/json: { schema: { $ref: '#/components/schemas/EngagementParticipants' } },
+            }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
+  /meetings/{meetingId}/hands:
+    parameters:
+      - { name: meetingId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listMeetingHands
+      tags: [Meeting]
+      summary: List raised hands for the caller's active admitted media session
+      responses:
+        '200':
+          description: Current ordered raised hands.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MeetingHands' }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
+    post:
+      operationId: setMeetingHand
+      tags: [Meeting]
+      summary: Raise or lower own hand; a host may lower another hand
+      parameters:
+        - { $ref: '#/components/parameters/MeetingConnectionHeader' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SetMeetingHand' }
+      responses:
+        '200':
+          description: Current engagement revision.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EngagementRevision' }
+        '400': { $ref: '#/components/responses/AccountBadRequest' }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /meetings/{meetingId}/chat:
+    parameters:
+      - { name: meetingId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listMeetingChat
+      tags: [Meeting]
+      summary: Read up to 50 active-session messages before or after an optional sequence cursor
+      parameters:
+        - { name: before, in: query, schema: { type: string, pattern: '^[1-9][0-9]{0,18}$' } }
+        - { name: after, in: query, schema: { type: string, pattern: '^[1-9][0-9]{0,18}$' } }
+      responses:
+        '200':
+          description: Newest first for initial/before pages; oldest first when after is supplied.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MeetingChatPage' }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
+    post:
+      operationId: sendMeetingChat
+      tags: [Meeting]
+      summary: Send idempotent plain-text message to the active session
+      parameters:
+        - { $ref: '#/components/parameters/MeetingConnectionHeader' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SendMeetingChat' }
+      responses:
+        '201':
+          description: Persisted message.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MeetingChatMessage' }
+        '400': { $ref: '#/components/responses/AccountBadRequest' }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /meetings/{meetingId}/participants/{identity}/remove:
+    parameters:
+      - { name: meetingId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: identity, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: removeEngagementParticipant
+      tags: [Meeting]
+      summary: Host revokes an admitted registered participant or guest and attempts LiveKit removal
+      parameters:
+        - { $ref: '#/components/parameters/MeetingConnectionHeader' }
+      responses:
+        '200': { description: Admission revoked and media removal attempted. }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { description: Admission may be revoked while media removal needs retry. }
+        '429': { $ref: '#/components/responses/RateLimited' }
   /meetings/{meetingId}/media-session/start:
     parameters:
       - { name: meetingId, in: path, required: true, schema: { type: string, format: uuid } }
@@ -49,7 +153,9 @@ paths:
     post:
       operationId: issueRegisteredMediaToken
       tags: [Meeting]
-      summary: Issue a short-lived room-scoped token after current registered admission checks
+      summary: Claim or refresh one meeting connection and issue a short-lived room-scoped token
+      parameters:
+        - { $ref: '#/components/parameters/MeetingConnectionHeader' }
       responses:
         '200':
           description: Private no-store media credentials.
@@ -57,6 +163,66 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/MediaCredentialResponse' }
         '404': { $ref: '#/components/responses/AccountNotFound' }
+        '409':
+          description: Another active connection requires explicit handoff.
+          content:
+            { application/json: { schema: { $ref: '#/components/schemas/HandoffRequired' } } }
+  /meetings/{meetingId}/media-connection/new:
+    parameters: &meetingConnectionPath
+      - { name: meetingId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: newRegisteredMediaConnection
+      tags: [Meeting]
+      summary: Allocate an opaque connection ID for a native joining attempt
+      responses:
+        '200':
+          {
+            description: New connection identifier,
+            content:
+              {
+                application/json: { schema: { $ref: '#/components/schemas/NewMeetingConnection' } },
+              },
+          }
+  /meetings/{meetingId}/media-connection/heartbeat:
+    parameters: *meetingConnectionPath
+    post:
+      operationId: heartbeatRegisteredMediaConnection
+      summary: Renew the current registered meeting connection lease
+      tags: [Meeting]
+      parameters:
+        - { $ref: '#/components/parameters/MeetingConnectionHeader' }
+      responses:
+        '200': { description: Lease renewed for current connection. }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /meetings/{meetingId}/media-connection/release:
+    parameters: *meetingConnectionPath
+    post:
+      operationId: releaseRegisteredMediaConnection
+      summary: Release the current registered meeting connection
+      tags: [Meeting]
+      parameters:
+        - { $ref: '#/components/parameters/MeetingConnectionHeader' }
+      responses:
+        '200': { description: Matching current connection released; stale releases are no-ops. }
+  /meetings/{meetingId}/media-handoff:
+    parameters: *meetingConnectionPath
+    post:
+      operationId: confirmRegisteredMediaHandoff
+      summary: Explicitly transfer a registered participant's active media connection
+      tags: [Meeting]
+      parameters:
+        - { $ref: '#/components/parameters/MeetingConnectionHeader' }
+      requestBody:
+        required: true
+        content:
+          { application/json: { schema: { $ref: '#/components/schemas/ConfirmMeetingHandoff' } } }
+      responses:
+        '200':
+          {
+            description: Prior media participant removed and ownership transferred. Request a new token to connect.,
+          }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { description: Media removal or transfer failed; retry joining. }
   /guest/meetings/{meetingId}/media-token:
     parameters:
       - { name: meetingId, in: path, required: true, schema: { type: string, format: uuid } }
@@ -65,6 +231,8 @@ paths:
       security: [{ guestCookie: [] }]
       tags: [Guest]
       summary: Issue a short-lived room-scoped token after current guest admission checks
+      parameters:
+        - { $ref: '#/components/parameters/MeetingConnectionHeader' }
       responses:
         '200':
           description: Private no-store media credentials.
@@ -73,6 +241,153 @@ paths:
               schema: { $ref: '#/components/schemas/MediaCredentialResponse' }
         '401': { $ref: '#/components/responses/GuestUnauthenticated' }
         '404': { $ref: '#/components/responses/AccountNotFound' }
+        '409':
+          {
+            description: Explicit handoff required,
+            content:
+              { application/json: { schema: { $ref: '#/components/schemas/HandoffRequired' } } },
+          }
+  /guest/meetings/{meetingId}/media-connection/new:
+    parameters: *meetingConnectionPath
+    post:
+      operationId: newGuestMediaConnection
+      summary: Allocate a guest connection attempt ID
+      security: [{ guestCookie: [] }]
+      tags: [Guest]
+      responses:
+        '200':
+          {
+            description: New connection identifier,
+            content:
+              {
+                application/json: { schema: { $ref: '#/components/schemas/NewMeetingConnection' } },
+              },
+          }
+  /guest/meetings/{meetingId}/media-connection/heartbeat:
+    parameters: *meetingConnectionPath
+    post:
+      operationId: heartbeatGuestMediaConnection
+      summary: Renew the current guest meeting connection lease
+      security: [{ guestCookie: [] }]
+      tags: [Guest]
+      parameters:
+        - { $ref: '#/components/parameters/MeetingConnectionHeader' }
+      responses:
+        '200': { description: Lease renewed. }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /guest/meetings/{meetingId}/media-connection/release:
+    parameters: *meetingConnectionPath
+    post:
+      operationId: releaseGuestMediaConnection
+      summary: Release the current guest meeting connection
+      security: [{ guestCookie: [] }]
+      tags: [Guest]
+      parameters:
+        - { $ref: '#/components/parameters/MeetingConnectionHeader' }
+      responses:
+        '200': { description: Matching current connection released. }
+  /guest/meetings/{meetingId}/media-handoff:
+    parameters: *meetingConnectionPath
+    post:
+      operationId: confirmGuestMediaHandoff
+      summary: Explicitly transfer a restricted guest's active media connection
+      security: [{ guestCookie: [] }]
+      tags: [Guest]
+      parameters:
+        - { $ref: '#/components/parameters/MeetingConnectionHeader' }
+      requestBody:
+        required: true
+        content:
+          { application/json: { schema: { $ref: '#/components/schemas/ConfirmMeetingHandoff' } } }
+      responses:
+        '200': { description: Prior media participant removed and ownership transferred. }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { description: Media removal or transfer failed. }
+  /guest/meetings/{meetingId}/engagement-participants:
+    parameters: *meetingConnectionPath
+    get:
+      operationId: listGuestEngagementParticipants
+      summary: List admitted participants for an authorized guest
+      security: [{ guestCookie: [] }]
+      tags: [Guest]
+      responses:
+        '200':
+          {
+            description: Active admitted participant labels,
+            content:
+              {
+                application/json:
+                  { schema: { $ref: '#/components/schemas/EngagementParticipants' } },
+              },
+          }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
+  /guest/meetings/{meetingId}/hands:
+    parameters: *meetingConnectionPath
+    get:
+      operationId: listGuestMeetingHands
+      summary: List raised hands for an authorized guest
+      security: [{ guestCookie: [] }]
+      tags: [Guest]
+      responses:
+        '200':
+          {
+            description: Current raised hands,
+            content:
+              { application/json: { schema: { $ref: '#/components/schemas/MeetingHands' } } },
+          }
+    post:
+      operationId: setGuestMeetingHand
+      summary: Raise or lower the current guest's hand
+      security: [{ guestCookie: [] }]
+      tags: [Guest]
+      parameters:
+        - { $ref: '#/components/parameters/MeetingConnectionHeader' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/SetMeetingHand' } } }
+      responses:
+        '200':
+          {
+            description: Current revision,
+            content:
+              { application/json: { schema: { $ref: '#/components/schemas/EngagementRevision' } } },
+          }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /guest/meetings/{meetingId}/chat:
+    parameters: *meetingConnectionPath
+    get:
+      operationId: listGuestMeetingChat
+      summary: Read active-session chat as an authorized guest
+      security: [{ guestCookie: [] }]
+      tags: [Guest]
+      parameters:
+        - { name: before, in: query, schema: { type: string, pattern: '^[1-9][0-9]{0,18}$' } }
+        - { name: after, in: query, schema: { type: string, pattern: '^[1-9][0-9]{0,18}$' } }
+      responses:
+        '200':
+          {
+            description: Authorized chat page,
+            content:
+              { application/json: { schema: { $ref: '#/components/schemas/MeetingChatPage' } } },
+          }
+    post:
+      operationId: sendGuestMeetingChat
+      summary: Send an idempotent meeting chat message as an authorized guest
+      security: [{ guestCookie: [] }]
+      tags: [Guest]
+      parameters:
+        - { $ref: '#/components/parameters/MeetingConnectionHeader' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/SendMeetingChat' } } }
+      responses:
+        '201':
+          {
+            description: Persisted message,
+            content:
+              { application/json: { schema: { $ref: '#/components/schemas/MeetingChatMessage' } } },
+          }
+        '409': { $ref: '#/components/responses/Conflict' }
   /meeting-invitations/resolve:
     post:
       operationId: resolveMeetingInvitation
@@ -1300,7 +1615,95 @@ components:
       type: apiKey
       in: cookie
       name: vaartiva_guest_session
+  parameters:
+    MeetingConnectionHeader:
+      name: X-Meeting-Connection
+      in: header
+      required: true
+      description: Opaque client connection attempt ID; server verifies current ownership for writes.
+      schema: { type: string, format: uuid }
   schemas:
+    EngagementParticipants:
+      type: object
+      required: [participants]
+      properties:
+        participants:
+          type: array
+          items:
+            type: object
+            required: [identity, name, role]
+            properties:
+              identity: { type: string }
+              name: { type: string }
+              role: { type: string, enum: [HOST, CO_HOST, PARTICIPANT, GUEST] }
+    NewMeetingConnection:
+      type: object
+      required: [connectionId]
+      properties:
+        connectionId: { type: string, format: uuid }
+    HandoffRequired:
+      type: object
+      required: [handoffRequired, revision]
+      properties:
+        handoffRequired: { type: boolean, const: true }
+        revision: { type: string, pattern: '^[1-9][0-9]*$' }
+    ConfirmMeetingHandoff:
+      type: object
+      additionalProperties: false
+      required: [expectedRevision]
+      properties:
+        expectedRevision: { type: string, pattern: '^[1-9][0-9]*$' }
+    MeetingHand:
+      type: object
+      additionalProperties: false
+      required: [identity, raisedAt, order, revision]
+      properties:
+        identity: { type: string }
+        raisedAt: { type: string, format: date-time }
+        order: { type: string }
+        revision: { type: string }
+    MeetingHands:
+      type: object
+      additionalProperties: false
+      required: [hands]
+      properties:
+        hands: { type: array, items: { $ref: '#/components/schemas/MeetingHand' } }
+    SetMeetingHand:
+      type: object
+      additionalProperties: false
+      required: [raised]
+      properties:
+        raised: { type: boolean }
+        target: { type: string, pattern: '^(a_|g_|r_)[0-9a-f-]{36}$' }
+    EngagementRevision:
+      type: object
+      additionalProperties: false
+      required: [revision]
+      properties:
+        revision: { type: string }
+    MeetingChatMessage:
+      type: object
+      additionalProperties: false
+      required: [id, authorIdentity, body, sequence, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        authorIdentity: { type: string }
+        body: { type: string, maxLength: 2000 }
+        sequence: { type: string }
+        createdAt: { type: string, format: date-time }
+    MeetingChatPage:
+      type: object
+      additionalProperties: false
+      required: [messages]
+      properties:
+        messages: { type: array, items: { $ref: '#/components/schemas/MeetingChatMessage' } }
+    SendMeetingChat:
+      type: object
+      additionalProperties: false
+      required: [requestId, body]
+      properties:
+        requestId: { type: string, format: uuid }
+        body: { type: string, minLength: 1, maxLength: 2000 }
     MediaSessionState:
       type: object
       required: [sessionId, meetingId, status]

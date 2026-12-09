@@ -23,6 +23,7 @@ interface ExportSnapshot {
   providers: unknown;
   memberships: unknown;
   meetings: unknown;
+  meetingChat?: unknown;
   invitations: unknown;
   privacyRequests: unknown;
   securityActivity: unknown;
@@ -63,6 +64,11 @@ export async function processOneExport(
     );
     const snapshot = snapshotRows.rows[0]?.snapshot;
     if (!snapshot || !snapshot.account) throw new Error('Export snapshot unavailable.');
+    const chatRows = await database.query<{ messages: unknown }>(
+      'SELECT vaartiva_export_authored_meeting_chat($1::uuid,$2::uuid) AS messages',
+      [job.id, job.lease_token],
+    );
+    snapshot.meetingChat = chatRows.rows[0]?.messages ?? [];
     let avatar: Buffer | undefined;
     if (snapshot.avatarObjectKey) {
       const result = await storage.send(

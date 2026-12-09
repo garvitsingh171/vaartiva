@@ -54,6 +54,7 @@ All numbers below are **product proposals requiring sign-off**; they are not sta
 | Knowledge chunks and embeddings | No longer than source's authorized lifetime | Delete by source ID and verify vector-index/cached-result invalidation | Proposed |
 | User-owned notes, uploads, and collaborative durable documents | Until authorized owner/org deletion, account-deletion workflow, or an approved lifecycle rule | No arbitrary short TTL; show deletion controls and shared-ownership rules | Open |
 | Meeting metadata and membership | Until approved meeting deletion/organization lifecycle event | Keep only necessary operational and integrity records | Open |
+| Meeting chat (shared, session-scoped text) | No approved automatic purge period | Active admitted participants can read only the current session; a shared-content deletion and hold process needs approval before production rollout | Open |
 | User account and profile data | While account is active, then approved deletion schedule | Authenticate/validate request, resolve ownership, revoke sessions | Open |
 | Privacy consent evidence | **365 days after associated content expiry/deletion** subject to laws and disputes | Minimal proof metadata; encrypted and tightly limited access | Proposed |
 | Security/audit logs | **90 days after event** subject to incident hold/mandatory requirements | No raw audio, prompts, secrets, or private document bodies | Proposed |

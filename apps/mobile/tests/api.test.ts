@@ -11,9 +11,16 @@ mock.module('expo-secure-store', () => ({
   },
 }));
 process.env.EXPO_PUBLIC_API_ORIGIN = 'https://vaartiva.test';
-const { signIn, business, mediaCredential, signOut, hasSession, hasRoomAccess } = await import(
-  '../src/lib/api'
-);
+const {
+  signIn,
+  business,
+  mediaCredential,
+  confirmMediaHandoff,
+  HandoffRequired,
+  signOut,
+  hasSession,
+  hasRoomAccess,
+} = await import('../src/lib/api');
 
 test('native sign-in stores only the server-issued bearer and media token request uses admission-gated route', async () => {
   const calls: { url: string; init: RequestInit }[] = [];
@@ -32,14 +39,33 @@ test('native sign-in stores only the server-issued bearer and media token reques
   }) as typeof fetch;
   await signIn('a@example.test', 'password');
   expect(storage.get('vaartiva-native-session')).toBe('session-value');
-  const result = await mediaCredential('meeting-id', new AbortController().signal);
+  const result = await mediaCredential('meeting-id', 'connection-id', new AbortController().signal);
   expect(result.media.token).toBe('temporary-media');
   expect(storage.has('temporary-media')).toBe(false);
   expect(calls[1].url).toBe('https://vaartiva.test/api/business/meetings/meeting-id/media-token');
   expect(new Headers(calls[1].init.headers).get('Authorization')).toBe('Bearer session-value');
   expect(new Headers(calls[1].init.headers).get('Origin')).toBe('vaartiva://');
+  expect(new Headers(calls[1].init.headers).get('X-Meeting-Connection')).toBe('connection-id');
   await business('/meetings/meeting-id');
   expect(calls[2].init.method).toBe('GET');
+});
+
+test('native media conflict requires explicit handoff and confirmation carries the ownership revision', async () => {
+  storage.set('vaartiva-native-session', 'session-value');
+  const calls: { url: string; init: RequestInit }[] = [];
+  globalThis.fetch = mock(async (url: string | URL | Request, init?: RequestInit) => {
+    calls.push({ url: String(url), init: init ?? {} });
+    if (String(url).endsWith('/media-token'))
+      return Response.json({ handoffRequired: true, revision: '7' }, { status: 409 });
+    return Response.json({ transferred: true });
+  }) as typeof fetch;
+  await expect(
+    mediaCredential('meeting-id', 'target-id', new AbortController().signal),
+  ).rejects.toBeInstanceOf(HandoffRequired);
+  await confirmMediaHandoff('meeting-id', 'target-id', '7');
+  expect(calls[1].url).toEndWith('/meetings/meeting-id/media-handoff');
+  expect(new Headers(calls[1].init.headers).get('X-Meeting-Connection')).toBe('target-id');
+  expect(JSON.parse(calls[1].init.body as string)).toEqual({ expectedRevision: '7' });
 });
 
 test('native sign-out clears the persisted bearer', async () => {

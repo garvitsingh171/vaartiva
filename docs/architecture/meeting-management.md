@@ -6,6 +6,67 @@ VRT-061's active-speaker adapter now applies LiveKit speaker identity changes to
 participant state without rebuilding track snapshots. Web and native clients keep participant
 order and media attachment ownership while multiple speaking indicators update.
 
+## Meeting engagement and connection ownership (VRT-061–VRT-068)
+
+The existing LiveKit room connection remains the source of active speaker and live publication
+state. The business API resolves the admitted logical identity through
+`vaartiva_media_credential_state`. Session-scoped `meeting_hands` stores the raised-hand queue;
+a session row lock serializes successful raises, and the database `hand_order` breaks ties without
+client clocks. Repeated raises keep their position. Admission revocation and session end clear
+hands. The API only permits a host or co-host to lower another admitted participant's hand.
+
+`meeting_chat_messages` stores plain text, the authoritative logical sender identity, request ID,
+session, creation time, and session-serialized sequence. The unique
+`(session_id,author_identity,request_id)` key makes retries idempotent. Authorized active
+participants can page backward or catch up forward in batches of 50. Web clients poll every three
+seconds; each response is database backed, so missed messages can be recovered across API
+processes. There is no new WebSocket or Redis broadcaster; delivery latency is the polling
+interval plus network time. Writes are limited to 20 per 10 seconds per participant. The web
+panel safely renders text, keeps a failed draft for retry, and merges pages by message ID.
+
+The participant panel merges the authorized admitted participant list with LiveKit connection
+and speaker state. It shows disconnected admittees separately from connected presence and uses
+the existing admission and guest queues for host waiting-room actions. Host removal reuses guest
+revocation or registered admission revocation, then attempts a provider participant removal.
+Admission denial prevents new API tokens even if provider removal fails. The host gets a 503 in
+that case so removal can be retried; media-side reconciliation is not yet durable.
+
+`meeting_connections` has one row per session and logical identity. A client-generated opaque
+connection ID is the joining instance, while the existing `r_`/`a_`/`g_` identity remains the
+LiveKit identity. An initial token claim establishes the owner. A competing claim receives
+`409` with an ownership revision; cancel does not mutate the owner. Explicit confirmation uses
+the revision under a row lock, fences old application writes, attempts LiveKit removal, then
+atomically assigns the new owner. A failed provider operation restores the prior owner when
+possible. A transfer stalled by process failure expires after 30 seconds and can be retried.
+An active owner is never silently replaced merely because its heartbeat is late. A matching
+connection can reconnect, and an intentional leave releases ownership. Old chat and hand writes
+receive `OBSOLETE_CONNECTION`; read-only history remains governed by admission.
+
+The LiveKit JWT remains valid until its configured 60–600 second expiration. LiveKit participant
+removal is not token revocation, so an old signed token can be replayed before expiration and
+may displace a target sharing the same LiveKit identity. There is no verified pre-join provider
+fence or webhook reconciliation in this repository. This limits the handoff to application-level
+ownership and best-effort media removal; **strict single-connection media safety is not verified
+and production handoff must remain gated** until that risk is resolved. The client displays
+connected only after its SDK connects. No camera, microphone, or screen capture is copied to the
+target device; its own pre-join choices control local capture.
+
+Meeting chat is shared durable content with no approved age-based purge policy. Only currently
+admitted active-session participants can read it. Registered account export includes that
+account's authored messages, not the entire shared transcript. Guest export and shared-content
+deletion policy require a separate privacy decision. The migration is additive and must be
+applied by the migration owner; do not reset existing databases. To recover from a failed deploy,
+fix forward with a new migration and keep the session-scoped rows for policy review.
+
+Manual verification remains **Not run** without a configured LiveKit environment and multiple
+devices. The database suite covers authorization, durable chat/hand state, connection races,
+stale application writes, and revocation. It cannot prove that a stale LiveKit token cannot
+rejoin. To exercise the flow locally, start PostgreSQL and LiveKit using the existing
+infrastructure instructions, run `bun run dev`, start a host meeting, admit another account and
+a guest, connect each in separate browsers, and check hands, chat refresh/catch-up, waiting-room
+actions, removal, and the switch/cancel prompt on a second device. Repeat from an installed
+native build and test stale-token replay in an isolated media environment before release.
+
 The existing `MeetingMediaConnection` remains the sole LiveKit room owner. It now measures its
 content container for a bounded gallery (16 visible participants per page), orders the local tile
 first and remote identities consistently, and switches to a contained presentation stage when a
@@ -39,10 +100,8 @@ meeting from the host session. Repeat with browser permission denial and disconn
 The automated web suite checks ordering, layout calculation, presentation fallback, and existing
 admission/room-state behavior. Browser-specific capture, real two-party media, Safari, and mobile
 browser operation have not been manually verified in this environment.
-The current API has no persistent per-source host moderation policy. A host cannot yet revoke
-only one participant's microphone, camera, or screen grant. Revoking admission blocks fresh
-tokens and the registered web client's admission refresh disconnects it, but provider-enforced
-mid-session source revocation remains future work.
+The API still has no per-source host moderation policy. A host cannot revoke only one
+participant's microphone, camera, or screen grant.
 
 ## Client room state (VRT-051–VRT-053)
 

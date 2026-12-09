@@ -1,5 +1,26 @@
 import type { RoomParticipant, RoomTrack } from '@vaartiva/contracts';
 
+export type AdmittedParticipant = { identity: string; name: string; role: string };
+
+export function engagementParticipantRows(
+  admitted: AdmittedParticipant[],
+  connected: Record<string, RoomParticipant>,
+  raisedIdentities: ReadonlySet<string>,
+  localIdentity: string | null,
+  query: string,
+) {
+  const search = query.trim().toLocaleLowerCase();
+  return admitted
+    .filter((item) => item.name.toLocaleLowerCase().includes(search))
+    .map((item) => ({
+      ...item,
+      connected: !!connected[item.identity],
+      speaking: !!connected[item.identity]?.speaking,
+      hand: raisedIdentities.has(item.identity),
+      local: localIdentity === item.identity,
+    }));
+}
+
 export function orderedParticipants(participants: RoomParticipant[]) {
   return [...participants].sort((a, b) =>
     a.local === b.local ? a.identity.localeCompare(b.identity) : a.local ? -1 : 1,

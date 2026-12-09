@@ -505,6 +505,7 @@ export async function changeGuestAdmission(
       if (action === 'admit') await requireValidOccurrence(tx, guest.occurrenceId);
       if (guest.expiresAt <= new Date())
         throw new AppError(409, 'CONFLICT', 'Guest access has expired.');
+      if (action === 'revoke' && guest.status === 'REVOKED') return guestView(guest);
       if ((action === 'admit' || action === 'deny') && guest.status !== 'PENDING')
         throw new AppError(409, 'CONFLICT', 'Guest request is no longer pending.');
       if (action === 'revoke' && guest.status !== 'PENDING' && guest.status !== 'ADMITTED')

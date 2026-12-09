@@ -36,6 +36,13 @@ secrets, and future media/AI resources are omitted. The manifest lists categorie
 and checksums. Snapshot fields are selected explicitly. Organization names are
 omitted from export because access can change after generation.
 
+The VRT-068 export extension adds `meeting-chat-authored.json`, containing only messages
+authored by the requesting registered account and bounded by the existing 20 MiB archive
+limit. It does not export other participants' messages. Restricted guest chat has no
+separate export flow yet. Meeting chat is shared durable content: account closure
+minimizes the account record and revokes future access, but does not erase shared
+messages. A reviewed shared-content deletion and retention policy is still required.
+
 The authenticated download endpoint checks owner, READY state, account lifecycle,
 expiration, code consumption, object size and SHA-256. Archives have no public
 URL. Development availability defaults to 24 hours after generation; production

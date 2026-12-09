@@ -1660,6 +1660,7 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
       .send({ title: 'Media authorization fixture', requirePasscode: false });
     assert.equal(mediaMeeting.status, 201, JSON.stringify(mediaMeeting.body));
     const mediaId = mediaMeeting.body.id;
+    const mediaConnection = randomUUID();
     await ownerDb.$executeRawUnsafe(
       `ALTER TABLE meeting_lifecycle_events ADD CONSTRAINT reject_start_event CHECK (event_type <> 'meeting.session.started') NOT VALID`,
     );
@@ -1691,6 +1692,7 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
       (
         await bob.browser
           .post(`/meetings/${mediaId}/media-token`)
+          .set('X-Meeting-Connection', mediaConnection)
           .set('Origin', config.publicOrigin)
           .send({})
       ).status,
@@ -1737,6 +1739,7 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
         (
           await bob.browser
             .post(`/meetings/${mediaId}/media-token`)
+            .set('X-Meeting-Connection', mediaConnection)
             .set('Origin', config.publicOrigin)
             .send({})
         ).status,
@@ -1753,6 +1756,7 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
       );
       const issuedMedia = await bob.browser
         .post(`/meetings/${mediaId}/media-token`)
+        .set('X-Meeting-Connection', mediaConnection)
         .set('Origin', config.publicOrigin)
         .send({});
       assert.equal(issuedMedia.status, 200, JSON.stringify(issuedMedia.body));
@@ -1779,6 +1783,213 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
         'screen_share_audio',
       ]);
       assert.equal(issuedMedia.body.participant.permissions.canShareScreen, true);
+      const competingConnection = randomUUID();
+      const conflict = await bob.browser
+        .post(`/meetings/${mediaId}/media-token`)
+        .set('X-Meeting-Connection', competingConnection)
+        .set('Origin', config.publicOrigin)
+        .send({});
+      assert.equal(conflict.status, 409, JSON.stringify(conflict.body));
+      assert.equal(conflict.body.handoffRequired, true);
+      assert.match(conflict.body.revision, /^[1-9]\d*$/);
+      assert.equal(
+        (
+          await bob.browser
+            .post(`/meetings/${mediaId}/hands`)
+            .set('X-Meeting-Connection', competingConnection)
+            .set('Origin', config.publicOrigin)
+            .send({ raised: true })
+        ).status,
+        409,
+      );
+      const firstHand = await bob.browser
+        .post(`/meetings/${mediaId}/hands`)
+        .set('X-Meeting-Connection', mediaConnection)
+        .set('Origin', config.publicOrigin)
+        .send({ raised: true });
+      assert.equal(firstHand.status, 200, JSON.stringify(firstHand.body));
+      const repeatedHand = await bob.browser
+        .post(`/meetings/${mediaId}/hands`)
+        .set('X-Meeting-Connection', mediaConnection)
+        .set('Origin', config.publicOrigin)
+        .send({ raised: true });
+      assert.equal(repeatedHand.body.revision, firstHand.body.revision);
+      const handList = await host.browser.get(`/meetings/${mediaId}/hands`);
+      assert.equal(handList.body.hands.length, 1);
+      assert.equal(handList.body.hands[0].identity, issuedMedia.body.participant.identity);
+      const messageId = randomUUID();
+      const sentChat = await bob.browser
+        .post(`/meetings/${mediaId}/chat`)
+        .set('X-Meeting-Connection', mediaConnection)
+        .set('Origin', config.publicOrigin)
+        .send({ requestId: messageId, body: 'Hello from admitted participant' });
+      assert.equal(sentChat.status, 201, JSON.stringify(sentChat.body));
+      const repeatedChat = await bob.browser
+        .post(`/meetings/${mediaId}/chat`)
+        .set('X-Meeting-Connection', mediaConnection)
+        .set('Origin', config.publicOrigin)
+        .send({ requestId: messageId, body: 'Hello from admitted participant' });
+      assert.equal(repeatedChat.body.id, sentChat.body.id);
+      const chatList = await host.browser.get(`/meetings/${mediaId}/chat`);
+      assert.equal(chatList.body.messages[0].body, 'Hello from admitted participant');
+      const participantList = await host.browser.get(
+        `/meetings/${mediaId}/engagement-participants`,
+      );
+      assert.equal(participantList.status, 200, JSON.stringify(participantList.body));
+      assert.ok(
+        participantList.body.participants.some(
+          (participant) => participant.identity === issuedMedia.body.participant.identity,
+        ),
+      );
+      const secondChat = await bob.browser
+        .post(`/meetings/${mediaId}/chat`)
+        .set('X-Meeting-Connection', mediaConnection)
+        .set('Origin', config.publicOrigin)
+        .send({ requestId: randomUUID(), body: 'Second message' });
+      assert.equal(secondChat.status, 201, JSON.stringify(secondChat.body));
+      const chatCatchup = await host.browser.get(
+        `/meetings/${mediaId}/chat?after=${sentChat.body.sequence}`,
+      );
+      assert.deepEqual(
+        chatCatchup.body.messages.map((item) => item.id),
+        [secondChat.body.id],
+      );
+      const olderChat = await host.browser.get(
+        `/meetings/${mediaId}/chat?before=${secondChat.body.sequence}`,
+      );
+      assert.deepEqual(
+        olderChat.body.messages.map((item) => item.id),
+        [sentChat.body.id],
+      );
+      assert.equal(
+        (
+          await bob.browser
+            .post(`/meetings/${mediaId}/media-connection/release`)
+            .set('X-Meeting-Connection', competingConnection)
+            .set('Origin', config.publicOrigin)
+            .send({})
+        ).status,
+        200,
+      );
+      assert.equal(
+        (
+          await bob.browser
+            .post(`/meetings/${mediaId}/media-connection/heartbeat`)
+            .set('X-Meeting-Connection', mediaConnection)
+            .set('Origin', config.publicOrigin)
+            .send({})
+        ).status,
+        200,
+      );
+      await bob.browser
+        .post(`/meetings/${mediaId}/media-connection/release`)
+        .set('X-Meeting-Connection', mediaConnection)
+        .set('Origin', config.publicOrigin)
+        .send({});
+      const racingIds = [randomUUID(), randomUUID()];
+      const racingClaims = await Promise.all(
+        racingIds.map((connection) =>
+          bob.browser
+            .post(`/meetings/${mediaId}/media-token`)
+            .set('X-Meeting-Connection', connection)
+            .set('Origin', config.publicOrigin)
+            .send({}),
+        ),
+      );
+      assert.deepEqual(racingClaims.map((result) => result.status).sort(), [200, 409]);
+      assert.equal(
+        (
+          await bob.browser
+            .post(`/meetings/${mediaId}/chat`)
+            .set('X-Meeting-Connection', mediaConnection)
+            .set('Origin', config.publicOrigin)
+            .send({ requestId: randomUUID(), body: 'Stale connection' })
+        ).status,
+        409,
+      );
+      const handoffRevision = BigInt(
+        racingClaims.find((result) => result.status === 409).body.revision,
+      );
+      const handoffTargets = [randomUUID(), randomUUID()];
+      const handoffAttempts = await Promise.allSettled(
+        handoffTargets.map((target) =>
+          withAuthorizationContext(
+            appDb,
+            { kind: 'registered', principal: bob.principal, meetingId: mediaId },
+            (tx) =>
+              tx.$queryRaw`SELECT * FROM vaartiva_begin_meeting_handoff(${mediaId}::uuid,${target}::uuid,${handoffRevision})`,
+          ),
+        ),
+      );
+      assert.deepEqual(handoffAttempts.map((result) => result.status).sort(), [
+        'fulfilled',
+        'rejected',
+      ]);
+      const handoffWinner =
+        handoffTargets[handoffAttempts.findIndex((result) => result.status === 'fulfilled')];
+      await withAuthorizationContext(
+        appDb,
+        { kind: 'registered', principal: bob.principal, meetingId: mediaId },
+        (tx) =>
+          tx.$queryRaw`SELECT vaartiva_finish_meeting_handoff(${mediaId}::uuid,${handoffWinner}::uuid)`,
+      );
+      assert.equal((await host.browser.get(`/meetings/${mediaId}/hands`)).body.hands.length, 1);
+      assert.equal(
+        (
+          await bob.browser
+            .post(`/meetings/${mediaId}/media-connection/heartbeat`)
+            .set('X-Meeting-Connection', handoffWinner)
+            .set('Origin', config.publicOrigin)
+            .send({})
+        ).status,
+        200,
+      );
+      const hostConnection = randomUUID();
+      assert.equal(
+        (
+          await host.browser
+            .post(`/meetings/${mediaId}/media-token`)
+            .set('X-Meeting-Connection', hostConnection)
+            .set('Origin', config.publicOrigin)
+            .send({})
+        ).status,
+        200,
+      );
+      assert.equal(
+        (
+          await bob.browser
+            .post(
+              `/meetings/${mediaId}/participants/${issuedMedia.body.participant.identity}/remove`,
+            )
+            .set('X-Meeting-Connection', racingIds[0])
+            .set('Origin', config.publicOrigin)
+            .send({})
+        ).status,
+        404,
+      );
+      const removal = await host.browser
+        .post(`/meetings/${mediaId}/participants/${issuedMedia.body.participant.identity}/remove`)
+        .set('X-Meeting-Connection', hostConnection)
+        .set('Origin', config.publicOrigin)
+        .send({});
+      assert.equal(removal.status, 503, JSON.stringify(removal.body));
+      assert.equal(
+        (await ownerDb.admissionRequest.findUniqueOrThrow({ where: { id: pending.body.id } }))
+          .status,
+        'REVOKED',
+      );
+      assert.equal((await host.browser.get(`/meetings/${mediaId}/hands`)).body.hands.length, 0);
+      assert.equal(
+        (
+          await bob.browser
+            .post(`/meetings/${mediaId}/media-token`)
+            .set('X-Meeting-Connection', racingIds[0])
+            .set('Origin', config.publicOrigin)
+            .send({})
+        ).status,
+        404,
+      );
+      assert.equal((await bob.browser.get(`/meetings/${randomUUID()}/chat`)).status, 404);
 
       const firstLocal = new Date(Date.now() + 20 * 60_000).toISOString();
       const scheduleInput = {
@@ -2029,6 +2240,7 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
         (
           await bob.browser
             .post(`/meetings/${scheduledId}/media-token`)
+            .set('X-Meeting-Connection', mediaConnection)
             .set('Origin', config.publicOrigin)
             .send({})
         ).status,
@@ -2038,6 +2250,7 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
         (
           await supertest(app)
             .post(`/guest/meetings/${scheduledId}/media-token`)
+            .set('X-Meeting-Connection', mediaConnection)
             .set('Origin', config.publicOrigin)
             .set('Cookie', scheduledGuestCookie)
             .send({})
@@ -2135,6 +2348,7 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
         (
           await bob.browser
             .post(`/meetings/${scheduledId}/media-token`)
+            .set('X-Meeting-Connection', mediaConnection)
             .set('Origin', config.publicOrigin)
             .send({})
         ).status,
@@ -2171,6 +2385,7 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
         (
           await bob.browser
             .post(`/meetings/${scheduledId}/media-token`)
+            .set('X-Meeting-Connection', mediaConnection)
             .set('Origin', config.publicOrigin)
             .send({})
         ).status,
@@ -2231,6 +2446,7 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
         (
           await bob.browser
             .post(`/meetings/${scheduledId}/media-token`)
+            .set('X-Meeting-Connection', mediaConnection)
             .set('Origin', config.publicOrigin)
             .send({})
         ).status,

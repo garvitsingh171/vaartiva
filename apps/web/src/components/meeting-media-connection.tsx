@@ -18,9 +18,11 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   availablePresentations,
+  engagementParticipantRows,
   gridColumns,
   orderedParticipants,
   selectedPresentation,
+  type AdmittedParticipant,
 } from './meeting-layout';
 import { applyMeetingDeviceSelection } from './meeting-device';
 
@@ -37,6 +39,15 @@ type Credential = {
   };
 };
 type Media = { sid: string; track: RemoteTrack };
+type Hand = { identity: string; raisedAt: string; order: string; revision: string };
+type WaitingParticipant = { id: string; name: string; kind: 'registered' | 'guest' };
+type ChatMessage = {
+  id: string;
+  authorIdentity: string;
+  body: string;
+  sequence: string;
+  createdAt: string;
+};
 type InitialMedia = {
   camera: boolean;
   microphone: boolean;
@@ -142,6 +153,7 @@ export default function MeetingMediaConnection({
   initialMedia?: InitialMedia;
 }) {
   const owner = useRef<Room | null>(null);
+  const connectionId = useRef<string | null>(null);
   const generation = useRef(0);
   const pending = useRef<AbortController | null>(null);
   const mediaBusy = useRef(false);
@@ -150,6 +162,7 @@ export default function MeetingMediaConnection({
   const [view, setView] = useState(() => initialRoomState(meetingId));
   const [media, setMedia] = useState<Record<string, Media>>({});
   const [error, setError] = useState('');
+  const [handoffRevision, setHandoffRevision] = useState<string | null>(null);
   const [microphone, setMicrophone] = useState(false);
   const [camera, setCamera] = useState(false);
   const [sharing, setSharing] = useState(false);
@@ -172,11 +185,40 @@ export default function MeetingMediaConnection({
     canShareScreen: false,
   });
   const [currentRoom, setCurrentRoom] = useState<Room | null>(null);
+  const [role, setRole] = useState<Credential['participant']['role']>('PARTICIPANT');
+  const [hands, setHands] = useState<Hand[]>([]);
+  const [admittedParticipants, setAdmittedParticipants] = useState<AdmittedParticipant[]>([]);
+  const [participantSearch, setParticipantSearch] = useState('');
+  const [panelTab, setPanelTab] = useState<'participants' | 'chat'>('participants');
+  const [unreadChat, setUnreadChat] = useState(0);
+  const [waiting, setWaiting] = useState<WaitingParticipant[]>([]);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const latestChatSequence = useRef<string | null>(null);
+  const [chatDraft, setChatDraft] = useState('');
+  const [chatSendState, setChatSendState] = useState<'idle' | 'sending' | 'failed'>('idle');
+  const pendingChatRequest = useRef<{ body: string; id: string } | null>(null);
+  const [olderAvailable, setOlderAvailable] = useState(true);
+  const [engagementBusy, setEngagementBusy] = useState(false);
+  const [engagementError, setEngagementError] = useState('');
+  const engagementPath = credentialPath.replace(/\/media-token$/, '');
   const dispatch = useCallback(
     (event: Parameters<typeof reduceRoom>[1]) => setView((old) => reduceRoom(old, event)),
     [],
   );
   const release = useCallback(() => {
+    if (connectionId.current) {
+      void fetch(`${credentialPath.replace(/\/media-token$/, '')}/media-connection/release`, {
+        method: 'POST',
+        credentials: 'same-origin',
+        keepalive: true,
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Meeting-Connection': connectionId.current,
+        },
+        body: '{}',
+      }).catch(() => {});
+      connectionId.current = null;
+    }
     generation.current++;
     pending.current?.abort();
     pending.current = null;
@@ -193,7 +235,16 @@ export default function MeetingMediaConnection({
     setSharing(false);
     setOperation('');
     setView(initialRoomState(meetingId));
-  }, [meetingId]);
+    setHands([]);
+    setAdmittedParticipants([]);
+    setWaiting([]);
+    setMessages([]);
+    setUnreadChat(0);
+    setChatSendState('idle');
+    setChatDraft('');
+    pendingChatRequest.current = null;
+    latestChatSequence.current = null;
+  }, [meetingId, credentialPath]);
   useEffect(() => () => release(), [release]);
   useEffect(() => {
     if (!active) queueMicrotask(release);
@@ -223,9 +274,297 @@ export default function MeetingMediaConnection({
     navigator.mediaDevices?.addEventListener?.('devicechange', refreshDevices);
     return () => navigator.mediaDevices?.removeEventListener?.('devicechange', refreshDevices);
   }, [refreshDevices]);
+  useEffect(() => {
+    if (!currentRoom || view.connection !== 'connected') return;
+    let live = true;
+    let working = false;
+    const controller = new AbortController();
+    const refresh = async () => {
+      if (working) return;
+      working = true;
+      try {
+        const [handResponse, participantResponse] = await Promise.all([
+          fetch(`${engagementPath}/hands`, {
+            credentials: 'same-origin',
+            cache: 'no-store',
+            signal: controller.signal,
+          }),
+          fetch(`${engagementPath}/engagement-participants`, {
+            credentials: 'same-origin',
+            cache: 'no-store',
+            signal: controller.signal,
+          }),
+        ]);
+        if (!handResponse.ok || !participantResponse.ok)
+          throw new Error('Meeting engagement unavailable.');
+        const handData = (await handResponse.json()) as { hands: Hand[] };
+        const participantData = (await participantResponse.json()) as {
+          participants: AdmittedParticipant[];
+        };
+        if (role === 'HOST' || role === 'CO_HOST') {
+          const [registered, guests] = await Promise.all([
+            fetch(`${engagementPath}/admissions`, {
+              credentials: 'same-origin',
+              cache: 'no-store',
+              signal: controller.signal,
+            }),
+            fetch(`${engagementPath}/guests?limit=100`, {
+              credentials: 'same-origin',
+              cache: 'no-store',
+              signal: controller.signal,
+            }),
+          ]);
+          if (registered.ok && guests.ok) {
+            const registeredData = (await registered.json()) as {
+              admissions: { id: string; displayName: string }[];
+            };
+            const guestData = (await guests.json()) as {
+              guests: { id: string; displayName: string; status: string }[];
+            };
+            if (live)
+              setWaiting((old) => {
+                const next = [
+                  ...registeredData.admissions.map((item) => ({
+                    id: item.id,
+                    name: item.displayName,
+                    kind: 'registered' as const,
+                  })),
+                  ...guestData.guests
+                    .filter((item) => item.status === 'PENDING')
+                    .map((item) => ({
+                      id: item.id,
+                      name: item.displayName,
+                      kind: 'guest' as const,
+                    })),
+                ];
+                return JSON.stringify(old) === JSON.stringify(next) ? old : next;
+              });
+          }
+        }
+        let cursor = latestChatSequence.current;
+        const hadCursor = !!cursor;
+        const updates: ChatMessage[] = [];
+        for (let page = 0; page < 20; page++) {
+          const response = await fetch(
+            `${engagementPath}/chat${cursor ? `?after=${encodeURIComponent(cursor)}` : ''}`,
+            {
+              credentials: 'same-origin',
+              cache: 'no-store',
+              signal: controller.signal,
+            },
+          );
+          if (!response.ok) throw new Error('Meeting chat unavailable.');
+          const batch = ((await response.json()) as { messages: ChatMessage[] }).messages;
+          updates.push(...batch);
+          if (!batch.length || batch.length < 50 || !cursor) break;
+          cursor = batch[batch.length - 1].sequence;
+        }
+        if (live) {
+          setHands((old) =>
+            JSON.stringify(old) === JSON.stringify(handData.hands) ? old : handData.hands,
+          );
+          setAdmittedParticipants((old) =>
+            JSON.stringify(old) === JSON.stringify(participantData.participants)
+              ? old
+              : participantData.participants,
+          );
+          if (updates.length)
+            setMessages((old) => {
+              const merged = new Map(old.map((item) => [item.id, item]));
+              for (const item of updates) merged.set(item.id, item);
+              return [...merged.values()].sort((a, b) =>
+                BigInt(a.sequence) < BigInt(b.sequence)
+                  ? -1
+                  : BigInt(a.sequence) > BigInt(b.sequence)
+                    ? 1
+                    : 0,
+              );
+            });
+          if (hadCursor && panelTab !== 'chat' && window.matchMedia('(max-width: 640px)').matches)
+            setUnreadChat(
+              (old) =>
+                old +
+                updates.filter(
+                  (item) => item.authorIdentity !== currentRoom.localParticipant.identity,
+                ).length,
+            );
+          if (updates.length)
+            latestChatSequence.current = updates.reduce(
+              (maximum, item) =>
+                BigInt(item.sequence) > BigInt(maximum) ? item.sequence : maximum,
+              latestChatSequence.current ?? '0',
+            );
+          setEngagementError('');
+        }
+      } catch {
+        if (live) setEngagementError('Chat and raised hands could not refresh. Retrying…');
+      } finally {
+        working = false;
+      }
+    };
+    void refresh();
+    const timer = setInterval(() => void refresh(), 3000);
+    return () => {
+      live = false;
+      controller.abort();
+      clearInterval(timer);
+    };
+  }, [currentRoom, view.connection, engagementPath, role, panelTab]);
+  useEffect(() => {
+    if (!currentRoom || view.connection !== 'connected') return;
+    let live = true;
+    const heartbeat = async () => {
+      if (!connectionId.current) return;
+      try {
+        const response = await fetch(`${engagementPath}/media-connection/heartbeat`, {
+          method: 'POST',
+          credentials: 'same-origin',
+          cache: 'no-store',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Meeting-Connection': connectionId.current,
+          },
+          body: '{}',
+        });
+        if (live && response.status === 409) {
+          release();
+          setError('This meeting moved to another device. Connect again to request a new handoff.');
+        }
+      } catch {
+        /* A brief outage is handled by the SDK reconnect path. */
+      }
+    };
+    const timer = setInterval(() => void heartbeat(), 10000);
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+  }, [currentRoom, view.connection, engagementPath, release]);
+  async function engagementPost(path: string, body: object) {
+    const response = await fetch(`${engagementPath}/${path}`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Meeting-Connection': connectionId.current ?? '',
+      },
+      body: JSON.stringify(body),
+    });
+    if (!response.ok) throw new Error('Meeting action was not accepted.');
+    return response;
+  }
+  async function toggleHand(identity: string, raised: boolean, another = false) {
+    if (engagementBusy) return;
+    setEngagementBusy(true);
+    try {
+      await engagementPost('hands', { raised, ...(another ? { target: identity } : {}) });
+      const response = await fetch(`${engagementPath}/hands`, {
+        credentials: 'same-origin',
+        cache: 'no-store',
+      });
+      if (!response.ok) throw new Error();
+      setHands(((await response.json()) as { hands: Hand[] }).hands);
+      setEngagementError('');
+    } catch {
+      setEngagementError('Could not update raised hand.');
+    } finally {
+      setEngagementBusy(false);
+    }
+  }
+  async function decideWaiting(item: WaitingParticipant, action: 'admit' | 'deny') {
+    if (engagementBusy) return;
+    setEngagementBusy(true);
+    try {
+      await engagementPost(
+        item.kind === 'guest'
+          ? `guests/${encodeURIComponent(item.id)}/${action}`
+          : `admissions/${encodeURIComponent(item.id)}/${action}`,
+        {},
+      );
+      setWaiting((old) => old.filter((row) => row.id !== item.id));
+      setEngagementError('');
+    } catch {
+      setEngagementError('Could not update the waiting-room request.');
+    } finally {
+      setEngagementBusy(false);
+    }
+  }
+  async function removeParticipant(item: AdmittedParticipant) {
+    if (engagementBusy || !window.confirm(`Remove ${item.name} from this meeting?`)) return;
+    setEngagementBusy(true);
+    try {
+      await engagementPost(`participants/${encodeURIComponent(item.identity)}/remove`, {});
+      setAdmittedParticipants((old) => old.filter((row) => row.identity !== item.identity));
+      setHands((old) => old.filter((row) => row.identity !== item.identity));
+      setEngagementError('');
+    } catch {
+      setEngagementError('Could not complete participant removal. Refresh the list and retry.');
+    } finally {
+      setEngagementBusy(false);
+    }
+  }
+  async function sendMessage(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (engagementBusy || !chatDraft.trim()) return;
+    setEngagementBusy(true);
+    const body = chatDraft;
+    const requestId =
+      pendingChatRequest.current?.body === body
+        ? pendingChatRequest.current.id
+        : crypto.randomUUID();
+    pendingChatRequest.current = { body, id: requestId };
+    setChatSendState('sending');
+    try {
+      const response = await engagementPost('chat', { requestId, body });
+      const item = (await response.json()) as ChatMessage;
+      setMessages((old) =>
+        [...old.filter((row) => row.id !== item.id), item].sort((a, b) =>
+          BigInt(a.sequence) < BigInt(b.sequence) ? -1 : 1,
+        ),
+      );
+      setChatDraft('');
+      pendingChatRequest.current = null;
+      setChatSendState('idle');
+      setEngagementError('');
+    } catch {
+      setChatSendState('failed');
+      setEngagementError('Message could not be sent. Your draft is still here.');
+    } finally {
+      setEngagementBusy(false);
+    }
+  }
+  async function loadOlderMessages() {
+    if (engagementBusy || !messages.length) return;
+    setEngagementBusy(true);
+    try {
+      const response = await fetch(
+        `${engagementPath}/chat?before=${encodeURIComponent(messages[0].sequence)}`,
+        { credentials: 'same-origin', cache: 'no-store' },
+      );
+      if (!response.ok) throw new Error();
+      const page = (await response.json()) as { messages: ChatMessage[] };
+      setOlderAvailable(page.messages.length === 50);
+      setMessages((old) => {
+        const merged = new Map([...page.messages, ...old].map((item) => [item.id, item]));
+        return [...merged.values()].sort((a, b) =>
+          BigInt(a.sequence) < BigInt(b.sequence)
+            ? -1
+            : BigInt(a.sequence) > BigInt(b.sequence)
+              ? 1
+              : 0,
+        );
+      });
+    } catch {
+      setEngagementError('Could not load older messages.');
+    } finally {
+      setEngagementBusy(false);
+    }
+  }
 
   async function connect() {
     if (!active || owner.current || pending.current) return;
+    connectionId.current ??= crypto.randomUUID();
     const id = ++generation.current;
     const controller = new AbortController();
     pending.current = controller;
@@ -238,11 +577,25 @@ export default function MeetingMediaConnection({
         method: 'POST',
         credentials: 'same-origin',
         cache: 'no-store',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Meeting-Connection': connectionId.current,
+        },
         body: '{}',
         signal: controller.signal,
       });
       if (!valid()) return;
+      if (response.status === 409) {
+        const conflict = (await response.json()) as {
+          handoffRequired?: boolean;
+          revision?: string;
+        };
+        if (conflict.handoffRequired && conflict.revision) {
+          setHandoffRevision(conflict.revision);
+          dispatch({ type: 'connection', state: 'disconnected' });
+          return;
+        }
+      }
       if (!response.ok)
         throw new Error(
           response.status === 404 || response.status === 403
@@ -250,6 +603,7 @@ export default function MeetingMediaConnection({
             : 'Could not get meeting media access.',
         );
       const credential = (await response.json()) as Credential;
+      setHandoffRevision(null);
       if (!valid()) return;
       if (!credential.media?.serverUrl || !credential.media?.token)
         throw new Error('Invalid credential response');
@@ -257,6 +611,7 @@ export default function MeetingMediaConnection({
       const next = room;
       owner.current = next;
       setPermissions(credential.participant.permissions);
+      setRole(credential.participant.role);
       const participant = (p: Participant): RoomParticipant => ({
         identity: p.identity,
         name: p.name || (p.identity === credential.participant.identity ? 'You' : 'Participant'),
@@ -384,6 +739,27 @@ export default function MeetingMediaConnection({
           setSharing(false);
           dispatch({ type: 'connection', state: 'disconnected' });
           setError('Meeting media disconnected. Connect again to retry.');
+          if (connectionId.current) {
+            void fetch(`${engagementPath}/media-connection/heartbeat`, {
+              method: 'POST',
+              credentials: 'same-origin',
+              cache: 'no-store',
+              headers: {
+                'Content-Type': 'application/json',
+                'X-Meeting-Connection': connectionId.current,
+              },
+              body: '{}',
+            })
+              .then((response) => {
+                if (valid() && response.status === 409) {
+                  release();
+                  setError(
+                    'This meeting moved to another device. Connect again to request a new handoff.',
+                  );
+                }
+              })
+              .catch(() => {});
+          }
         }
       });
       dispatch({ type: 'connection', state: 'connecting' });
@@ -434,6 +810,32 @@ export default function MeetingMediaConnection({
       }
     } finally {
       if (pending.current === controller) pending.current = null;
+    }
+  }
+
+  async function confirmHandoff() {
+    if (!handoffRevision || !connectionId.current) return;
+    setOperation('handoff');
+    setError('');
+    try {
+      const response = await fetch(`${engagementPath}/media-handoff`, {
+        method: 'POST',
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Meeting-Connection': connectionId.current,
+        },
+        body: JSON.stringify({ expectedRevision: handoffRevision }),
+      });
+      if (!response.ok) throw new Error();
+      setHandoffRevision(null);
+      await connect();
+    } catch {
+      setError('Could not switch devices. Retry joining to refresh the handoff request.');
+      setHandoffRevision(null);
+    } finally {
+      setOperation('');
     }
   }
 
@@ -557,6 +959,14 @@ export default function MeetingMediaConnection({
     }
   }
   const participants = orderedParticipants(Object.values(view.participants));
+  const raised = new Set(hands.map((item) => item.identity));
+  const admitted = engagementParticipantRows(
+    admittedParticipants,
+    view.participants,
+    raised,
+    currentRoom?.localParticipant.identity ?? null,
+    participantSearch,
+  );
   const pageCount = Math.max(1, Math.ceil(participants.length / 16));
   const currentPage = Math.min(page, pageCount - 1);
   const visibleParticipants = participants.slice(currentPage * 16, currentPage * 16 + 16);
@@ -569,7 +979,10 @@ export default function MeetingMediaConnection({
   );
   const chosen = selectedPresentation(presentations, selectedScreen);
   return (
-    <section className="room-shell mt-6" aria-label="Meeting room">
+    <section
+      className={`room-shell mt-6${view.connection === 'connected' || view.connection === 'reconnecting' ? ' room-shell-connected' : ''}`}
+      aria-label="Meeting room"
+    >
       <header className="room-header">
         <h2 className="text-lg font-semibold truncate" title={title}>
           {title}
@@ -588,7 +1001,34 @@ export default function MeetingMediaConnection({
                     : 'Ready to connect'}
         </p>
       </header>
-      {view.connection !== 'connected' && (
+      {handoffRevision && (
+        <div className="room-handoff" role="alert">
+          <p>
+            You are already connected to this meeting elsewhere. Switch this meeting to this device?
+          </p>
+          <button
+            type="button"
+            className="primary-button"
+            disabled={operation === 'handoff'}
+            onClick={() => void confirmHandoff()}
+          >
+            {operation === 'handoff' ? 'Switching…' : 'Switch to this device'}
+          </button>
+          <button
+            type="button"
+            className="text-button"
+            disabled={operation === 'handoff'}
+            onClick={() => {
+              setHandoffRevision(null);
+              connectionId.current = null;
+              dispatch({ type: 'connection', state: 'disconnected' });
+            }}
+          >
+            Cancel
+          </button>
+        </div>
+      )}
+      {view.connection !== 'connected' && !handoffRevision && (
         <button
           className="primary-button mt-4"
           disabled={
@@ -703,6 +1143,7 @@ export default function MeetingMediaConnection({
                     </span>
                     <small>
                       {p.speaking ? 'Speaking · ' : ''}
+                      {raised.has(p.identity) ? 'Hand raised · ' : ''}
                       {p.local
                         ? microphone
                           ? 'Microphone on'
@@ -835,6 +1276,206 @@ export default function MeetingMediaConnection({
               </label>
             ))}
           </div>
+          <div className="room-panel-tabs" role="group" aria-label="Meeting side panel">
+            <button
+              type="button"
+              aria-pressed={panelTab === 'participants'}
+              onClick={() => setPanelTab('participants')}
+            >
+              Participants
+            </button>
+            <button
+              type="button"
+              aria-pressed={panelTab === 'chat'}
+              onClick={() => {
+                setPanelTab('chat');
+                setUnreadChat(0);
+              }}
+            >
+              Chat{unreadChat ? ` (${unreadChat} new)` : ''}
+            </button>
+          </div>
+          <div className={`room-engagement room-engagement-${panelTab}`}>
+            <section className="room-participant-panel" aria-label="Participants and raised hands">
+              <h3>
+                Participants ({admittedParticipants.length} admitted, {participants.length}{' '}
+                connected)
+              </h3>
+              <label>
+                Search participants
+                <input
+                  type="search"
+                  value={participantSearch}
+                  onChange={(event) => setParticipantSearch(event.target.value)}
+                />
+              </label>
+              <button
+                type="button"
+                className="text-button"
+                disabled={engagementBusy || view.connection !== 'connected'}
+                aria-pressed={hands.some(
+                  (item) => item.identity === currentRoom?.localParticipant.identity,
+                )}
+                onClick={() =>
+                  currentRoom &&
+                  void toggleHand(
+                    currentRoom.localParticipant.identity,
+                    !hands.some((item) => item.identity === currentRoom.localParticipant.identity),
+                  )
+                }
+              >
+                {hands.some((item) => item.identity === currentRoom?.localParticipant.identity)
+                  ? 'Lower hand'
+                  : 'Raise hand'}
+              </button>
+              {(role === 'HOST' || role === 'CO_HOST') && waiting.length > 0 && (
+                <div aria-label="Waiting room">
+                  <h4>Waiting room ({waiting.length})</h4>
+                  <ul>
+                    {waiting.map((item) => (
+                      <li key={`${item.kind}:${item.id}`}>
+                        {item.name} · {item.kind === 'guest' ? 'Guest' : 'Registered'}
+                        <button
+                          type="button"
+                          className="text-button"
+                          disabled={engagementBusy}
+                          onClick={() => void decideWaiting(item, 'admit')}
+                        >
+                          Admit
+                        </button>
+                        <button
+                          type="button"
+                          className="text-button"
+                          disabled={engagementBusy}
+                          onClick={() => void decideWaiting(item, 'deny')}
+                        >
+                          Deny
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              <h4>Raised hands ({hands.length})</h4>
+              <ol>
+                {hands.map((item) => (
+                  <li key={item.identity}>
+                    {admittedParticipants.find(
+                      (participant) => participant.identity === item.identity,
+                    )?.name ?? 'Participant'}{' '}
+                    · Hand raised
+                    {(role === 'HOST' || role === 'CO_HOST') &&
+                      item.identity !== currentRoom?.localParticipant.identity && (
+                        <button
+                          type="button"
+                          className="text-button"
+                          disabled={engagementBusy}
+                          onClick={() => void toggleHand(item.identity, false, true)}
+                        >
+                          Lower hand
+                        </button>
+                      )}
+                  </li>
+                ))}
+              </ol>
+              <ul>
+                {admitted.map((item) => (
+                  <li key={item.identity}>
+                    {item.name}
+                    {item.local ? ' (you)' : ''}
+                    {` · ${item.role === 'HOST' ? 'Host' : item.role === 'CO_HOST' ? 'Co-host' : item.role === 'GUEST' ? 'Guest' : 'Participant'}`}
+                    {item.connected ? ' · Connected' : ' · Not connected'}
+                    {item.speaking ? ' · Speaking' : ''}
+                    {item.hand ? ' · Hand raised' : ''}
+                    {(role === 'HOST' || role === 'CO_HOST') &&
+                      !item.local &&
+                      (item.identity.startsWith('a_') || item.identity.startsWith('g_')) && (
+                        <button
+                          type="button"
+                          className="text-button"
+                          disabled={engagementBusy}
+                          onClick={() => void removeParticipant(item)}
+                        >
+                          Remove
+                        </button>
+                      )}
+                  </li>
+                ))}
+              </ul>
+              {admitted.length === 0 && <p>No matching participants.</p>}
+            </section>
+            <section className="room-chat-panel" aria-label="Meeting chat">
+              <h3>Meeting chat</h3>
+              {olderAvailable && messages.length > 0 && (
+                <button
+                  type="button"
+                  className="text-button"
+                  disabled={engagementBusy}
+                  onClick={() => void loadOlderMessages()}
+                >
+                  Load older
+                </button>
+              )}
+              <ol className="room-chat-history">
+                {messages.map((item) => (
+                  <li key={item.id}>
+                    <strong>
+                      {admittedParticipants.find(
+                        (participant) => participant.identity === item.authorIdentity,
+                      )?.name ??
+                        view.participants[item.authorIdentity]?.name ??
+                        'Participant'}
+                    </strong>{' '}
+                    <time dateTime={item.createdAt}>
+                      {new Date(item.createdAt).toLocaleTimeString([], {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    </time>
+                    <p>{item.body}</p>
+                  </li>
+                ))}
+              </ol>
+              <form onSubmit={(event) => void sendMessage(event)}>
+                <label htmlFor="meeting-chat-draft">Message</label>
+                <textarea
+                  id="meeting-chat-draft"
+                  maxLength={2000}
+                  value={chatDraft}
+                  onChange={(event) => {
+                    setChatDraft(event.target.value);
+                    if (chatSendState === 'failed') setChatSendState('idle');
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing)
+                      return;
+                    event.preventDefault();
+                    if (!engagementBusy && chatDraft.trim())
+                      event.currentTarget.form?.requestSubmit();
+                  }}
+                />
+                <p className="text-sm" role="status">
+                  {chatSendState === 'sending'
+                    ? 'Sending message…'
+                    : chatSendState === 'failed'
+                      ? 'Send failed. Retry will use the same request.'
+                      : `${chatDraft.length}/2000 characters`}
+                </p>
+                <button
+                  type="submit"
+                  className="text-button"
+                  disabled={engagementBusy || !chatDraft.trim() || view.connection !== 'connected'}
+                >
+                  {chatSendState === 'failed' ? 'Retry send' : 'Send'}
+                </button>
+              </form>
+            </section>
+          </div>
+          {engagementError && (
+            <p role="alert" className="form-error">
+              {engagementError}
+            </p>
+          )}
           {sharing && (
             <p className="room-sharing-status" role="status">
               You are sharing your screen with meeting participants.

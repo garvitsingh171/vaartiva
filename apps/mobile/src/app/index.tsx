@@ -4,9 +4,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { MeetingRoom } from '../components/meeting-room';
 import {
   getAdmission,
+  HandoffRequired,
   hasRoomAccess,
   hasSession,
   mediaCredential,
+  newMediaConnection,
+  confirmMediaHandoff,
+  releaseMediaConnection,
   requestAdmission,
   signIn,
   signOut,
@@ -23,6 +27,9 @@ export default function HomeScreen() {
   const [passcode, setPasscode] = useState('');
   const [admission, setAdmission] = useState<Admission | null>(null);
   const [credential, setCredential] = useState<MediaCredential | null>(null);
+  const [handoffRevision, setHandoffRevision] = useState<string | null>(null);
+  const [activeConnectionId, setActiveConnectionId] = useState<string | null>(null);
+  const connectionId = useRef<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const request = useRef<AbortController | null>(null);
@@ -40,8 +47,12 @@ export default function HomeScreen() {
     generation.current++;
     request.current?.abort();
     request.current = null;
+    if (connectionId.current && meetingId)
+      void releaseMediaConnection(meetingId, connectionId.current).catch(() => {});
+    connectionId.current = null;
+    setActiveConnectionId(null);
     setCredential(null);
-  }, []);
+  }, [meetingId]);
 
   const admissionId = admission?.id;
   const admissionMeetingId = admission?.meetingId;
@@ -132,21 +143,58 @@ export default function HomeScreen() {
     setBusy(true);
     setError('');
     try {
-      const result = await mediaCredential(meetingId.trim(), controller.signal);
-      if (generation.current === id && !controller.signal.aborted) setCredential(result);
+      connectionId.current ??= (await newMediaConnection(meetingId.trim())).connectionId;
+      const result = await mediaCredential(
+        meetingId.trim(),
+        connectionId.current,
+        controller.signal,
+      );
+      if (generation.current === id && !controller.signal.aborted) {
+        setActiveConnectionId(connectionId.current);
+        setCredential(result);
+      }
     } catch (cause) {
-      if (generation.current === id)
+      if (generation.current === id) {
+        if (cause instanceof HandoffRequired) setHandoffRevision(cause.revision);
         setError(cause instanceof Error ? cause.message : 'Could not connect.');
+      }
     } finally {
       if (request.current === controller) request.current = null;
+      setBusy(false);
+    }
+  }
+  async function switchDevice() {
+    if (!handoffRevision || !connectionId.current || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      await confirmMediaHandoff(meetingId.trim(), connectionId.current, handoffRevision);
+      setHandoffRevision(null);
+      const controller = new AbortController();
+      const result = await mediaCredential(
+        meetingId.trim(),
+        connectionId.current,
+        controller.signal,
+      );
+      setActiveConnectionId(connectionId.current);
+      setCredential(result);
+    } catch (cause) {
+      setHandoffRevision(null);
+      setError(cause instanceof Error ? cause.message : 'Could not switch devices. Retry joining.');
+    } finally {
       setBusy(false);
     }
   }
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: '#f7f8fa' }}>
-      {credential ? (
-        <MeetingRoom meetingId={meetingId} credential={credential} onLeave={leave} />
+      {credential && activeConnectionId ? (
+        <MeetingRoom
+          meetingId={meetingId}
+          credential={credential}
+          connectionId={activeConnectionId}
+          onLeave={leave}
+        />
       ) : (
         <ScrollView contentContainerStyle={{ padding: 24, gap: 14 }}>
           <Text
@@ -217,15 +265,37 @@ export default function HomeScreen() {
                 placeholder="Meeting ID"
                 style={{ borderWidth: 1, padding: 12 }}
               />
-              <Button
-                title="Connect to meeting"
-                disabled={
-                  busy ||
-                  !meetingId.trim() ||
-                  (admission !== null && admission.status !== 'ADMITTED')
-                }
-                onPress={() => void join()}
-              />
+              {handoffRevision ? (
+                <>
+                  <Text>
+                    This meeting is connected on another device. Switch it to this device?
+                  </Text>
+                  <Button
+                    title="Switch to this device"
+                    disabled={busy}
+                    onPress={() => void switchDevice()}
+                  />
+                  <Button
+                    title="Cancel"
+                    disabled={busy}
+                    onPress={() => {
+                      setHandoffRevision(null);
+                      connectionId.current = null;
+                      setError('');
+                    }}
+                  />
+                </>
+              ) : (
+                <Button
+                  title="Connect to meeting"
+                  disabled={
+                    busy ||
+                    !meetingId.trim() ||
+                    (admission !== null && admission.status !== 'ADMITTED')
+                  }
+                  onPress={() => void join()}
+                />
+              )}
               <Button
                 title="Sign out"
                 onPress={() => {

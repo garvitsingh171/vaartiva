@@ -64,6 +64,7 @@ export async function business<T>(
   method: 'GET' | 'POST' = 'GET',
   body?: unknown,
   signal?: AbortSignal,
+  connectionId?: string,
 ): Promise<T> {
   const token = await SecureStore.getItemAsync(key);
   if (!token) throw new Error('Sign in to continue.');
@@ -73,11 +74,21 @@ export async function business<T>(
     headers: {
       Authorization: `Bearer ${token}`,
       Origin: 'vaartiva://',
+      ...(connectionId ? { 'X-Meeting-Connection': connectionId } : {}),
       ...(method === 'POST' ? { 'Content-Type': 'application/json' } : {}),
     },
     ...(method === 'POST' ? { body: JSON.stringify(body ?? {}) } : {}),
     signal,
   });
+  if (response.status === 409) {
+    const payload = (await response.json()) as {
+      handoffRequired?: boolean;
+      revision?: string;
+      error?: { code?: string };
+    };
+    if (payload.handoffRequired && payload.revision) throw new HandoffRequired(payload.revision);
+    if (payload.error?.code === 'OBSOLETE_CONNECTION') throw new ObsoleteConnection();
+  }
   if (!response.ok)
     throw new Error(
       response.status === 401
@@ -87,6 +98,17 @@ export async function business<T>(
           : 'Request failed. Retry.',
     );
   return response.json() as Promise<T>;
+}
+
+export class HandoffRequired extends Error {
+  constructor(public readonly revision: string) {
+    super('This meeting is already connected elsewhere.');
+  }
+}
+export class ObsoleteConnection extends Error {
+  constructor() {
+    super('This meeting moved to another device.');
+  }
 }
 
 export type Admission = {
@@ -121,10 +143,44 @@ export async function hasRoomAccess(meetingId: string, admissionId?: string) {
   const meeting = await business<{ status: string }>(`/meetings/${encodeURIComponent(meetingId)}`);
   return meeting.status === 'IN_PROGRESS';
 }
-export const mediaCredential = (meetingId: string, signal: AbortSignal) =>
+export const newMediaConnection = (meetingId: string) =>
+  business<{ connectionId: string }>(
+    `/meetings/${encodeURIComponent(meetingId)}/media-connection/new`,
+    'POST',
+  );
+export const confirmMediaHandoff = (
+  meetingId: string,
+  connectionId: string,
+  expectedRevision: string,
+) =>
+  business<{ transferred: boolean }>(
+    `/meetings/${encodeURIComponent(meetingId)}/media-handoff`,
+    'POST',
+    { expectedRevision },
+    undefined,
+    connectionId,
+  );
+export const releaseMediaConnection = (meetingId: string, connectionId: string) =>
+  business(
+    `/meetings/${encodeURIComponent(meetingId)}/media-connection/release`,
+    'POST',
+    {},
+    undefined,
+    connectionId,
+  );
+export const heartbeatMediaConnection = (meetingId: string, connectionId: string) =>
+  business(
+    `/meetings/${encodeURIComponent(meetingId)}/media-connection/heartbeat`,
+    'POST',
+    {},
+    undefined,
+    connectionId,
+  );
+export const mediaCredential = (meetingId: string, connectionId: string, signal: AbortSignal) =>
   business<MediaCredential>(
     `/meetings/${encodeURIComponent(meetingId)}/media-token`,
     'POST',
     {},
     signal,
+    connectionId,
   );
