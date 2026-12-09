@@ -22,6 +22,7 @@ import {
   orderedParticipants,
   selectedPresentation,
 } from './meeting-layout';
+import { applyMeetingDeviceSelection } from './meeting-device';
 
 type Credential = {
   media: { serverUrl: string; token: string };
@@ -49,7 +50,7 @@ const disabledMedia: InitialMedia = {
   microphoneId: '',
 };
 // Numeric values from the LiveKit protocol TrackSource enum used in ParticipantPermission.
-const publishSource = { microphone: 1, camera: 2, screen: 3 } as const;
+const publishSource = { microphone: 2, camera: 1, screen: 3 } as const;
 
 function RemoteTrackView({
   track,
@@ -313,12 +314,14 @@ export default function MeetingMediaConnection({
         setCamera(next.localParticipant.isCameraEnabled);
         setSharing(next.localParticipant.isScreenShareEnabled);
         setSelectedDevice((old) => ({
-          microphone: next.localParticipant.isMicrophoneEnabled
-            ? (next.getActiveDevice('audioinput') ?? old.microphone)
-            : old.microphone,
-          camera: next.localParticipant.isCameraEnabled
-            ? (next.getActiveDevice('videoinput') ?? old.camera)
-            : old.camera,
+          microphone:
+            next.localParticipant.isMicrophoneEnabled && old.microphone
+              ? (next.getActiveDevice('audioinput') ?? old.microphone)
+              : old.microphone,
+          camera:
+            next.localParticipant.isCameraEnabled && old.camera
+              ? (next.getActiveDevice('videoinput') ?? old.camera)
+              : old.camera,
         }));
         const grant = next.localParticipant.permissions;
         if (grant) {
@@ -480,20 +483,10 @@ export default function MeetingMediaConnection({
   async function switchDevice(kind: 'microphone' | 'camera', deviceId: string) {
     const room = owner.current;
     if (!room || mediaBusy.current || view.connection !== 'connected') return;
-    const enabled = kind === 'microphone' ? microphone : camera;
-    if (!enabled) {
-      setSelectedDevice((old) => ({ ...old, [kind]: deviceId }));
-      return;
-    }
-    if (!deviceId) return;
     mediaBusy.current = true;
     setOperation(kind);
     try {
-      const switched = await room.switchActiveDevice(
-        kind === 'microphone' ? 'audioinput' : 'videoinput',
-        deviceId,
-        true,
-      );
+      const switched = await applyMeetingDeviceSelection(room, kind, deviceId, devices[kind]);
       if (owner.current === room && switched) {
         setSelectedDevice((old) => ({ ...old, [kind]: deviceId }));
         setError('');
