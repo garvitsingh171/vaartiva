@@ -60,7 +60,16 @@ export function requireSameOrigin(publicOrigin: string): RequestHandler {
       next();
       return;
     }
-    if (request.get('origin') !== publicOrigin || request.get('sec-fetch-site') === 'cross-site') {
+    const bearer = /^Bearer [A-Za-z0-9._~-]+$/.test(request.get('authorization') ?? '');
+    const nativeBearer =
+      bearer &&
+      !request.get('cookie') &&
+      !request.get('sec-fetch-site') &&
+      request.get('origin') === 'vaartiva://';
+    if (
+      !nativeBearer &&
+      (request.get('origin') !== publicOrigin || request.get('sec-fetch-site') === 'cross-site')
+    ) {
       response
         .status(403)
         .json({ error: { code: 'FORBIDDEN', message: 'Request origin is not allowed.' } });

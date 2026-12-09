@@ -1,5 +1,72 @@
 # Meeting management (VRT-037–VRT-048)
 
+## Client room state (VRT-051–VRT-053)
+
+`packages/contracts/src/room.ts` owns portable connection, participant, publication, and
+subscription state. The Express API remains authoritative for admission and meeting lifecycle;
+LiveKit owns live media presence and tracks; local UI events own only presentation state. A
+LiveKit identity is the admission or roster identity selected by the API, distinct from the
+account or guest ID. Publications use LiveKit track SIDs, never names or email addresses.
+The meeting UUID identifies the durable business record; the media session and server-generated
+LiveKit room name are scoped to it and never chosen by a client.
+
+The web room in `apps/web/src/components/meeting-media-connection.tsx` requests credentials from
+the existing same-origin media-token route only after admission. It creates one owned SDK room per
+join attempt and uses LiveKit automatic subscription for the current 3–6 participant target.
+The adapter snapshots current remote participants and publications after connect and reconnection,
+so participants already present are rendered. It detaches media elements, removes listeners,
+aborts pending credential requests, and disconnects on leave or unmount. Local microphone and
+camera begin disabled and require explicit user actions. The pre-join preview is released before
+the room becomes available. The host can connect from the active meeting detail page.
+
+```mermaid
+sequenceDiagram
+  participant Client
+  participant API
+  participant LiveKit
+  Client->>API: POST media-token (browser session, admitted participant)
+  API-->>Client: Short-lived room grant
+  Client->>LiveKit: Connect and auto-subscribe
+  LiveKit-->>Client: Current roster and track publications
+  Client->>Client: Reconcile normalized snapshot
+```
+
+The SDK's reconnection does not end the durable meeting. The admission views continue to refresh
+authoritative state and remove a client when admission is revoked or expired. The native client uses
+a Better Auth bearer session stored in Expo Secure Store. Its credential call is accepted only with
+that bearer, the `vaartiva://` origin, and no browser cookie; `requireAuth` still verifies the
+session and the media service still checks admission in the database. The native room uses the
+same normalized snapshot shape, LiveKit auto-subscription, and explicit microphone/camera controls.
+It leaves on background and requires fresh authorization on return. Native restricted guest access
+and complete participant moderation remain outside this change; neither client-side state nor
+deleting a token from memory revokes an already signed LiveKit grant.
+Physical-device and two-browser media verification remain required. Screen-share receiving works
+when another authorized publisher supplies those tracks; browser screen-share publishing and
+advanced device controls are deferred.
+
+### Manual media verification (pending)
+
+All checks below are **Not run** in this change; they require a configured LiveKit server and
+representative devices. Record browser/device, OS, outcome, and sanitized evidence when executed.
+
+| Check | Status |
+|---|---|
+| Two browser sessions join one admitted meeting; presence and remote audio/video work both ways | Not run |
+| Toggle microphone/camera, leave, and rejoin in both browsers | Not run |
+| Browser and native device join the same room; audio/video and track removal work both ways | Not run |
+| Two native devices join; audio/video work both ways | Not run |
+| Interrupt and restore network; roster and tracks reconcile | Not run |
+| Deny microphone/camera access; recover through device settings | Not run |
+| Host removes a participant and ends meeting during another participant's connection | Not run |
+| Navigate away during credential request; background and foreground native application | Not run |
+
+For the currently implemented web path, configure the API's `LIVEKIT_*` settings, start API and web
+with `bun run dev`, create a meeting as a verified host, start it, and admit a second verified
+account or restricted guest from an independent browser session. Open the active meeting detail
+page as host and the admission page as participant, then select **Connect to meeting** in both.
+Inspect the participant grid, audio/video, controls, and leave behavior. Repeat after a network
+interruption and after ending the session. Never paste media tokens into a URL or test report.
+
 ## Lifecycle ledger and terminal media cleanup (VRT-050)
 
 `meetings`, `meeting_occurrences`, and `meeting_media_sessions` remain authoritative. The additive `20261223000000_meeting_lifecycle_cleanup` migration records post-migration creation, schedule and occurrence changes, status transitions, and per-session start/end events in `meeting_lifecycle_events`. Database triggers write the event inside the state-changing transaction. Each event has a source ID, source version and type uniqueness constraint, tenant-scoped foreign keys, server-supplied actor and optional request ID, and no arbitrary metadata or credentials. Prior activity is deliberately not backfilled; existing ended sessions receive cleanup intents so their room state can be verified. The business role cannot insert, change or delete ledger rows. Existing security audits remain separate.

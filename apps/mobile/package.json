@@ -1,0 +1,41 @@
+{
+  "name": "@vaartiva/mobile",
+  "version": "0.1.0",
+  "private": true,
+  "main": "index.js",
+  "scripts": {
+    "dev": "expo start --dev-client",
+    "android": "expo run:android",
+    "ios": "expo run:ios",
+    "lint": "eslint .",
+    "test": "bun test tests/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "build:android": "expo export --platform android --output-dir dist/android",
+    "build:ios": "expo export --platform ios --output-dir dist/ios"
+  },
+  "dependencies": {
+    "@config-plugins/react-native-webrtc": "^15.0.2",
+    "@livekit/react-native": "^3.2.0",
+    "@livekit/react-native-expo-plugin": "^1.2.0",
+    "@livekit/react-native-webrtc": "^150.2.0",
+    "@vaartiva/contracts": "workspace:*",
+    "expo": "~57.0.0",
+    "expo-dev-client": "~57.0.22",
+    "expo-router": "~57.0.32",
+    "expo-secure-store": "~57.0.0",
+    "expo-status-bar": "~57.0.1",
+    "livekit-client": "^2.25.0",
+    "react": "19.2.3",
+    "react-dom": "19.2.3",
+    "react-native": "0.86.3",
+    "react-native-safe-area-context": "~5.7.0"
+  },
+  "devDependencies": {
+    "@types/react": "~19.2.0",
+    "@vaartiva/typescript-config": "workspace:*",
+    "babel-preset-expo": "~57.0.0",
+    "eslint": "^9.37.0",
+    "eslint-config-expo": "~57.0.0",
+    "typescript": "~6.0.3"
+  }
+}

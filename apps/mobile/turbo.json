@@ -1,0 +1,16 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "build": {
+      "env": ["EXPO_NO_TELEMETRY"],
+      "outputs": ["dist/android/**", "dist/ios/**"]
+    },
+    "dev": {
+      "env": ["EXPO_NO_TELEMETRY"]
+    },
+    "typecheck": {
+      "outputs": []
+    }
+  }
+}

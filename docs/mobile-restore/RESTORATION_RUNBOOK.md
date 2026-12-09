@@ -1,5 +1,9 @@
 # Native mobile restoration runbook
 
+> VRT-053 explicitly reactivates a minimal Expo meeting client in `apps/mobile` before the broader
+> web MVP acceptance milestone. The archive below remains the recovery source for the earlier
+> feasibility spike. The default web development and build flow still does not start native tools.
+
 **When:** Only after formal web MVP acceptance (target 2027-01-05). The target for a working web/native
 demonstration is 2027-01-20; it is not a store-release promise.
 
