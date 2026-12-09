@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import supertest from 'supertest';
 import { jwtVerify } from 'jose';
+import { TrackSource } from 'livekit-server-sdk';
 import { createApp } from '../../dist/app.js';
 import { createAuth } from '../../dist/auth/auth.js';
 import { withAuthorizationContext } from '../../dist/database/authorization-context.js';
@@ -1772,6 +1773,13 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
       );
       assert.equal(claims.video.roomJoin, true);
       assert.equal(claims.video.roomAdmin, undefined);
+      assert.deepEqual(claims.video.canPublishSources, [
+        TrackSource.MICROPHONE,
+        TrackSource.CAMERA,
+        TrackSource.SCREEN_SHARE,
+        TrackSource.SCREEN_SHARE_AUDIO,
+      ]);
+      assert.equal(issuedMedia.body.participant.permissions.canShareScreen, true);
 
       const firstLocal = new Date(Date.now() + 20 * 60_000).toISOString();
       const scheduleInput = {
