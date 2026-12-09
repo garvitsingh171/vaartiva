@@ -44,6 +44,7 @@ export type RoomEvent =
   | { type: 'connection'; state: RoomConnection }
   | { type: 'participant.upsert'; participant: RoomParticipant }
   | { type: 'participant.left'; identity: string }
+  | { type: 'speakers.changed'; identities: string[] }
   | { type: 'track.upsert'; track: RoomTrack }
   | { type: 'track.left'; sid: string }
   | { type: 'snapshot'; snapshot: RoomSnapshot }
@@ -92,6 +93,18 @@ export function reduceRoom(state: RoomState, event: RoomEvent): RoomState {
         ),
       );
       return { ...state, participants, tracks };
+    }
+    case 'speakers.changed': {
+      const active = new Set(event.identities);
+      return {
+        ...state,
+        participants: Object.fromEntries(
+          Object.entries(state.participants).map(([identity, participant]) => [
+            identity,
+            { ...participant, speaking: active.has(identity) },
+          ]),
+        ),
+      };
     }
     case 'track.upsert':
       return { ...state, tracks: { ...state.tracks, [event.track.sid]: event.track } };

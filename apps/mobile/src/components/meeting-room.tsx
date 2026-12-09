@@ -89,12 +89,20 @@ function RoomContents({
       RoomEvent.TrackUnsubscribed,
       RoomEvent.TrackMuted,
       RoomEvent.TrackUnmuted,
-      RoomEvent.ActiveSpeakersChanged,
     ];
     for (const event of events) room.on(event, sync);
+    const speakers = (active: { identity: string }[]) =>
+      setState((old) =>
+        reduceRoom(old, {
+          type: 'speakers.changed',
+          identities: active.map((item) => item.identity),
+        }),
+      );
+    room.on(RoomEvent.ActiveSpeakersChanged, speakers);
     sync();
     return () => {
       for (const event of events) room.off(event, sync);
+      room.off(RoomEvent.ActiveSpeakersChanged, speakers);
     };
   }, [room, credential.participant.identity]);
 

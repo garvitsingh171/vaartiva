@@ -2,6 +2,10 @@
 
 ## Web room layout and media controls (VRT-054/VRT-056/VRT-058)
 
+VRT-061's active-speaker adapter now applies LiveKit speaker identity changes to the normalized
+participant state without rebuilding track snapshots. Web and native clients keep participant
+order and media attachment ownership while multiple speaking indicators update.
+
 The existing `MeetingMediaConnection` remains the sole LiveKit room owner. It now measures its
 content container for a bounded gallery (16 visible participants per page), orders the local tile
 first and remote identities consistently, and switches to a contained presentation stage when a

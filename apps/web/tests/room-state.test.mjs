@@ -39,6 +39,22 @@ test('snapshot reconciles stale participants and terminal state cannot be resurr
   );
 });
 
+test('multiple active speakers reconcile without changing tracks or participant order', () => {
+  let state = initialRoomState('meeting');
+  state = reduceRoom(state, {
+    type: 'snapshot',
+    snapshot: { participants: [participant('a'), participant('b')], tracks: [track('video', 'a')] },
+  });
+  const tracks = state.tracks;
+  state = reduceRoom(state, { type: 'speakers.changed', identities: ['a', 'b'] });
+  expect(Object.values(state.participants).map((item) => item.speaking)).toEqual([true, true]);
+  expect(state.tracks).toBe(tracks);
+  state = reduceRoom(state, { type: 'speakers.changed', identities: ['b'] });
+  expect(state.participants.a.speaking).toBe(false);
+  state = reduceRoom(state, { type: 'participant.left', identity: 'b' });
+  expect(Object.keys(state.participants)).toEqual(['a']);
+});
+
 test('connection transitions are bounded and control messages are scoped', () => {
   let state = initialRoomState('meeting');
   state = reduceRoom(state, { type: 'connection', state: 'preparing' });

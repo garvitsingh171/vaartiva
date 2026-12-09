@@ -351,7 +351,13 @@ export default function MeetingMediaConnection({
       next.on(RoomEvent.LocalTrackPublished, update);
       next.on(RoomEvent.LocalTrackUnpublished, update);
       next.on(RoomEvent.ParticipantPermissionsChanged, update);
-      next.on(RoomEvent.ActiveSpeakersChanged, update);
+      next.on(RoomEvent.ActiveSpeakersChanged, (speakers) => {
+        if (valid() && owner.current === next)
+          dispatch({
+            type: 'speakers.changed',
+            identities: speakers.map((speaker) => speaker.identity),
+          });
+      });
       next.on(RoomEvent.TrackSubscriptionFailed, () => {
         if (valid()) {
           dispatch({ type: 'error', error: 'media' });
