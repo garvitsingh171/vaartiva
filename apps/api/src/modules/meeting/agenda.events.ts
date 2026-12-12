@@ -10,6 +10,10 @@ export type AgendaEvent = {
     | 'notes.restored'
     | 'notes.checkpoint'
     | 'decision.changed'
+    | 'task.changed'
+    | 'poll.changed'
+    | 'file.changed'
+    | 'comment.changed'
     | 'meeting.scope.ended';
   occurredAt: string;
   meetingId: string;

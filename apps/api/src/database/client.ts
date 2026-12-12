@@ -62,11 +62,11 @@ export async function assertRestrictedRuntime(database: PrismaClient): Promise<v
             OR privileged.rolcreaterole OR privileged.rolcreatedb
             OR EXISTS (SELECT 1 FROM pg_class owned JOIN pg_namespace ns ON ns.oid = owned.relnamespace
               WHERE ns.nspname = 'public' AND owned.relname IN (
-                'workspaces','workspace_members','workspace_invitations','meetings','meeting_agendas','agenda_items','collaborative_documents','collaborative_document_states',
+                'document_versions','document_recoveries','meeting_decisions','workspace_files','file_comments','comment_mentions','meeting_polls','poll_options','poll_ballots','poll_selections','workspace_tasks','workspaces','workspace_members','workspace_invitations','meetings','meeting_agendas','agenda_items','collaborative_documents','collaborative_document_states',
                 'meeting_participants','admission_requests','meeting_media_sessions','meeting_lifecycle_events','meeting_media_cleanup','guest_invitations','guest_identities','guest_sessions','access_audits','security_events','data_export_requests','privacy_challenges','account_deletion_requests','retention_policies','retention_holds','retention_runs')
                 AND owned.relowner = privileged.oid))) AS owner_access,
       EXISTS (SELECT 1 FROM unnest(ARRAY[
-        'public.workspaces'::regclass,'public.workspace_members'::regclass,
+        'public.document_versions'::regclass,'public.document_recoveries'::regclass,'public.meeting_decisions'::regclass,'public.workspace_files'::regclass,'public.file_comments'::regclass,'public.comment_mentions'::regclass,'public.meeting_polls'::regclass,'public.poll_options'::regclass,'public.poll_ballots'::regclass,'public.poll_selections'::regclass,'public.workspace_tasks'::regclass,'public.workspaces'::regclass,'public.workspace_members'::regclass,
         'public.workspace_invitations'::regclass,'public.meetings'::regclass,
         'public.meeting_agendas'::regclass,'public.agenda_items'::regclass,
         'public.collaborative_documents'::regclass,'public.collaborative_document_states'::regclass,
@@ -80,7 +80,7 @@ export async function assertRestrictedRuntime(database: PrismaClient): Promise<v
       has_table_privilege(current_user, 'public.workspaces', 'SELECT') AS business_read,
       (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
         WHERE n.nspname = 'public' AND c.relname IN (
-          'workspaces','workspace_members','workspace_invitations','meetings','meeting_agendas','agenda_items','collaborative_documents','collaborative_document_states',
+          'document_versions','document_recoveries','meeting_decisions','workspace_files','file_comments','comment_mentions','meeting_polls','poll_options','poll_ballots','poll_selections','workspace_tasks','workspaces','workspace_members','workspace_invitations','meetings','meeting_agendas','agenda_items','collaborative_documents','collaborative_document_states',
           'meeting_participants','admission_requests','meeting_media_sessions','meeting_lifecycle_events','meeting_media_cleanup','guest_invitations','guest_identities','guest_sessions','access_audits','security_events','data_export_requests','privacy_challenges','account_deletion_requests','retention_policies','retention_holds','retention_runs'
         ) AND c.relrowsecurity) AS protected_count
     FROM pg_roles r WHERE r.rolname = current_user
@@ -95,7 +95,7 @@ export async function assertRestrictedRuntime(database: PrismaClient): Promise<v
     role.owner_access ||
     role.truncate ||
     !role.business_read ||
-    role.protected_count !== 24n
+    role.protected_count !== 35n
   ) {
     throw new Error(
       'DATABASE_URL must use the restricted business runtime role with reviewed RLS policies.',
@@ -126,11 +126,11 @@ export async function assertRestrictedAuth(database: PrismaClient): Promise<void
             OR privileged.rolcreaterole OR privileged.rolcreatedb
             OR EXISTS (SELECT 1 FROM pg_class owned JOIN pg_namespace ns ON ns.oid = owned.relnamespace
               WHERE ns.nspname = 'public' AND owned.relname IN (
-                'workspaces','workspace_members','workspace_invitations','meetings','meeting_agendas','agenda_items','collaborative_documents','collaborative_document_states',
+                'document_versions','document_recoveries','meeting_decisions','workspace_files','file_comments','comment_mentions','meeting_polls','poll_options','poll_ballots','poll_selections','workspace_tasks','workspaces','workspace_members','workspace_invitations','meetings','meeting_agendas','agenda_items','collaborative_documents','collaborative_document_states',
                 'meeting_participants','admission_requests','meeting_media_sessions','meeting_lifecycle_events','meeting_media_cleanup','guest_invitations','guest_identities','guest_sessions','access_audits','security_events','data_export_requests','privacy_challenges','account_deletion_requests','retention_policies','retention_holds','retention_runs')
                 AND owned.relowner = privileged.oid))) AS owner_access,
       EXISTS (SELECT 1 FROM unnest(ARRAY[
-        'public.workspaces'::regclass,'public.workspace_members'::regclass,
+        'public.document_versions'::regclass,'public.document_recoveries'::regclass,'public.meeting_decisions'::regclass,'public.workspace_files'::regclass,'public.file_comments'::regclass,'public.comment_mentions'::regclass,'public.meeting_polls'::regclass,'public.poll_options'::regclass,'public.poll_ballots'::regclass,'public.poll_selections'::regclass,'public.workspace_tasks'::regclass,'public.workspaces'::regclass,'public.workspace_members'::regclass,
         'public.workspace_invitations'::regclass,'public.meetings'::regclass,
         'public.meeting_participants'::regclass,'public.admission_requests'::regclass,'public.meeting_media_sessions'::regclass,'public.meeting_lifecycle_events'::regclass,'public.meeting_media_cleanup'::regclass,'public.guest_invitations'::regclass,
         'public.guest_identities'::regclass,'public.guest_sessions'::regclass,

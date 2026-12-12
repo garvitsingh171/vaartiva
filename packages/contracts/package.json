@@ -14,6 +14,22 @@
     "./internal/ai-worker": {
       "types": "./src/generated/ai-worker.ts"
     },
+    "./files": {
+      "types": "./src/files.d.ts",
+      "default": "./src/files.js"
+    },
+    "./canvas": {
+      "types": "./src/canvas.d.ts",
+      "default": "./src/canvas.js"
+    },
+    "./polls": {
+      "types": "./src/polls.d.ts",
+      "default": "./src/polls.js"
+    },
+    "./tasks": {
+      "types": "./src/tasks.d.ts",
+      "default": "./src/tasks.js"
+    },
     "./decisions": {
       "types": "./src/decisions.d.ts",
       "default": "./src/decisions.js"

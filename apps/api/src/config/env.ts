@@ -20,6 +20,7 @@ export interface ApiEnvironment {
   collaborationGrantSecret?: string;
   collaborationControlUrl?: string;
   notesCheckpointIntervalSeconds: number;
+  workspaceFiles: { maxBytes: number; quotaBytes: number; uploadTtlSeconds: number };
 }
 
 function isNodeEnvironment(value: string): value is NodeEnvironment {
@@ -122,8 +123,24 @@ export function parseEnvironment(environment: NodeJS.ProcessEnv = process.env): 
   } else if (environment.LIVEKIT_TOKEN_TTL_SECONDS !== undefined)
     throw new Error('LIVEKIT_TOKEN_TTL_SECONDS requires LiveKit credentials.');
 
+  const bounded = (key: string, fallback: number, min: number, max: number) => {
+    const raw = environment[key];
+    if (raw !== undefined && !/^\d+$/.test(raw)) throw new Error(`${key} must be an integer.`);
+    const value = raw === undefined ? fallback : Number(raw);
+    if (!Number.isSafeInteger(value) || value < min || value > max)
+      throw new Error(`${key} must be ${min} to ${max}.`);
+    return value;
+  };
+  const workspaceFiles = {
+    maxBytes: bounded('WORKSPACE_FILE_MAX_BYTES', 10485760, 1, 20971520),
+    quotaBytes: bounded('WORKSPACE_STORAGE_QUOTA_BYTES', 104857600, 1, 2147483647),
+    uploadTtlSeconds: bounded('WORKSPACE_UPLOAD_TTL_SECONDS', 1800, 60, 3600),
+  };
+  if (workspaceFiles.quotaBytes < workspaceFiles.maxBytes)
+    throw new Error('Workspace quota must accommodate one maximum file.');
   return {
     port,
+    workspaceFiles,
     host,
     notesCheckpointIntervalSeconds,
     nodeEnv: rawNodeEnv,

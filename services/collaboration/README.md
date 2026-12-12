@@ -62,3 +62,12 @@ Persistence considers the active editors' independently scoped grants. Revoking 
 connected editor does not prevent an authorized peer's accepted changes from being saved. No
 snapshot bytes are returned by the internal access check endpoint. The extra round trip per sync
 message is intentional at the current small-room scale; benchmark database capacity before scaling.
+
+## Typed whiteboard documents
+
+WHITEBOARD documents reuse existing API-issued generation grants, per-message authorization,
+Yjs persistence and the single Hocuspocus daemon. Canvas-specific validation and monotonic deletion
+markers live in `src/canvas.ts` and the shared contracts package. Coordinated meeting completion
+also fences/drains/flushes live canvases in that meeting scope. Notes restore remains document-specific.
+See [canvas limits, state semantics and recovery](../../docs/architecture/collaborative-workspace.md).
+No second collaboration backend or multi-daemon synchronization is introduced.

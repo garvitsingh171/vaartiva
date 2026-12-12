@@ -2046,6 +2046,2752 @@ paths:
                   value:
                     status: ok
                     service: vaartiva-api
+  /workspaces/{workspaceId}/files:
+    get:
+      operationId: listWorkspaceFiles
+      summary: List authorized files in one explicit workspace or meeting scope
+      tags:
+        - Workspace files
+      parameters:
+        - in: path
+          name: workspaceId
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: meetingId
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: occurrenceId
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: q
+          schema:
+            type: string
+        - in: query
+          name: offset
+          schema:
+            type: integer
+            minimum: 0
+      responses:
+        '200':
+          description: Authorized resource result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkspaceFilePage'
+        '400':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '413':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /workspaces/{workspaceId}/files/uploads:
+    post:
+      operationId: initializeWorkspaceFile
+      summary: Reserve quota and initialize an idempotent upload
+      tags:
+        - Workspace files
+      parameters:
+        - in: path
+          name: workspaceId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkspaceFileInit'
+      responses:
+        '201':
+          description: Authorized resource result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkspaceFile'
+        '400':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '413':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /workspaces/{workspaceId}/files/{fileId}:
+    get:
+      operationId: getWorkspaceFile
+      summary: Read file metadata without object keys
+      tags:
+        - Workspace files
+      parameters:
+        - in: path
+          name: workspaceId
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: path
+          name: fileId
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: meetingId
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: occurrenceId
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Authorized resource result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkspaceFile'
+        '400':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '413':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+    patch:
+      operationId: renameWorkspaceFile
+      summary: Rename with expected revision
+      tags:
+        - Workspace files
+      parameters:
+        - in: path
+          name: workspaceId
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: path
+          name: fileId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkspaceFileRename'
+      responses:
+        '200':
+          description: Authorized resource result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkspaceFile'
+        '400':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '413':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+    delete:
+      operationId: deleteWorkspaceFile
+      summary: Make a file unavailable and verify or queue object deletion
+      tags:
+        - Workspace files
+      parameters:
+        - in: path
+          name: workspaceId
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: path
+          name: fileId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkspaceFileDelete'
+      responses:
+        '200':
+          description: Authorized resource result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkspaceFile'
+        '202':
+          description: The file is unavailable; object cleanup remains pending.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkspaceFile'
+        '400':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '413':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /workspaces/{workspaceId}/files/{fileId}/content:
+    put:
+      operationId: uploadWorkspaceFileContent
+      summary: Upload one authenticated bounded file without browser storage grants
+      tags:
+        - Workspace files
+      parameters:
+        - in: path
+          name: workspaceId
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: path
+          name: fileId
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: meetingId
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: occurrenceId
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Authorized resource result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkspaceFileUploaded'
+        '400':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '413':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - file
+              properties:
+                file:
+                  type: string
+                  format: binary
+  /workspaces/{workspaceId}/files/{fileId}/finalize:
+    post:
+      operationId: finalizeWorkspaceFile
+      summary: Verify stored size, type and SHA-256 before availability
+      tags:
+        - Workspace files
+      parameters:
+        - in: path
+          name: workspaceId
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: path
+          name: fileId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkspaceFileScope'
+      responses:
+        '200':
+          description: Authorized resource result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkspaceFile'
+        '400':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '413':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /workspaces/{workspaceId}/files/{fileId}/download:
+    get:
+      operationId: downloadWorkspaceFile
+      summary: Authorize and download a verified attachment
+      tags:
+        - Workspace files
+      parameters:
+        - in: path
+          name: workspaceId
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: path
+          name: fileId
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: meetingId
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: occurrenceId
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Verified file bytes with attachment and nosniff headers.
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '400':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '413':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /workspaces/{workspaceId}/files/{fileId}/comments:
+    get:
+      operationId: listFileComments
+      summary: List comments inheriting current file permissions
+      tags:
+        - Workspace files
+      parameters:
+        - in: path
+          name: workspaceId
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: path
+          name: fileId
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: meetingId
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: occurrenceId
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: offset
+          schema:
+            type: integer
+            minimum: 0
+      responses:
+        '200':
+          description: Authorized resource result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FileCommentPage'
+        '400':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '413':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+    post:
+      operationId: createFileComment
+      summary: Create a comment and explicit eligible mention references
+      tags:
+        - Workspace files
+      parameters:
+        - in: path
+          name: workspaceId
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: path
+          name: fileId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FileCommentCreate'
+      responses:
+        '201':
+          description: Authorized resource result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FileComment'
+        '400':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '413':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /workspaces/{workspaceId}/files/{fileId}/comments/{commentId}:
+    patch:
+      operationId: updateFileComment
+      summary: Edit own or managed comment with concurrency protection
+      tags:
+        - Workspace files
+      parameters:
+        - in: path
+          name: workspaceId
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: path
+          name: fileId
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: path
+          name: commentId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FileCommentUpdate'
+      responses:
+        '200':
+          description: Authorized resource result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FileComment'
+        '400':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '413':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+    delete:
+      operationId: deleteFileComment
+      summary: Soft-delete an authorized comment
+      tags:
+        - Workspace files
+      parameters:
+        - in: path
+          name: workspaceId
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: path
+          name: fileId
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: path
+          name: commentId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FileCommentDelete'
+      responses:
+        '200':
+          description: Authorized resource result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FileComment'
+        '400':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '413':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /workspaces/{workspaceId}/files/{fileId}/mentionable-members:
+    get:
+      operationId: listMentionableFileMembers
+      summary: Discover at most 20 members with existing access to this file
+      tags:
+        - Workspace files
+      parameters:
+        - in: path
+          name: workspaceId
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: path
+          name: fileId
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: meetingId
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: occurrenceId
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: q
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 100
+          required: true
+        - in: query
+          name: offset
+          schema:
+            type: integer
+            minimum: 0
+      responses:
+        '200':
+          description: Authorized resource result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FileMentionableMembers'
+        '400':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '413':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /workspaces/{workspaceId}/files/{fileId}/comments/{commentId}/mentions/read:
+    post:
+      operationId: readFileMention
+      summary: Mark only the current recipient’s mention as read
+      tags:
+        - Workspace files
+      parameters:
+        - in: path
+          name: workspaceId
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: path
+          name: fileId
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: path
+          name: commentId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkspaceFileScope'
+      responses:
+        '200':
+          description: Authorized resource result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FileMentionSeen'
+        '400':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '413':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /workspaces/{workspaceId}/mentions:
+    get:
+      operationId: listWorkspaceFileMentions
+      summary: List only currently accessible internal mention indicators
+      tags:
+        - Workspace files
+      parameters:
+        - in: path
+          name: workspaceId
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: meetingId
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: occurrenceId
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: offset
+          schema:
+            type: integer
+            minimum: 0
+      responses:
+        '200':
+          description: Authorized resource result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkspaceFileMentions'
+        '400':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '413':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /workspaces/{workspaceId}/files/events:
+    get:
+      operationId: streamWorkspaceFileEvents
+      summary: Subscribe to authorized file and comment invalidations
+      tags:
+        - Workspace files
+      parameters:
+        - in: path
+          name: workspaceId
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: meetingId
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: occurrenceId
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Best effort resource identifiers and revisions; refetch after reconnect.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '400':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '413':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description:
+            Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage
+            failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /meetings/{meetingId}/whiteboard:
+    get:
+      operationId: getMeetingWhiteboard
+      summary: Resolve the canonical occurrence whiteboard and generation grant
+      tags:
+        - Meeting collaboration
+      parameters:
+        - in: path
+          name: meetingId
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: occurrenceId
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Scoped whiteboard access; history and restoration are unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WhiteboardAccess'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /guest/whiteboard:
+    get:
+      operationId: getGuestWhiteboard
+      summary: Resolve an admitted guest’s read-only current canvas
+      tags:
+        - Meeting collaboration
+      security:
+        - guestCookie: []
+      responses:
+        '200':
+          description: Scoped whiteboard access; history and restoration are unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WhiteboardAccess'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /meetings/{meetingId}/polls:
+    get:
+      operationId: listMeetingPolls
+      summary: List polls, own ballot and permitted aggregates
+      tags:
+        - Meeting polls
+      parameters:
+        - in: path
+          name: meetingId
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: occurrenceId
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: offset
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 100
+      responses:
+        '200':
+          description: Authorized poll result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PollPage'
+        '400':
+          description: Validation, authorization, lifecycle conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: Validation, authorization, lifecycle conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: Validation, authorization, lifecycle conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: Validation, authorization, lifecycle conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description: Validation, authorization, lifecycle conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Validation, authorization, lifecycle conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Validation, authorization, lifecycle conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+    post:
+      operationId: createMeetingPoll
+      summary: Create an idempotent draft poll
+      tags:
+        - Meeting polls
+      parameters:
+        - in: path
+          name: meetingId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PollCreate'
+      responses:
+        '201':
+          description: Authorized poll result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeetingPoll'
+        '400':
+          description: Validation, authorization, lifecycle conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: Validation, authorization, lifecycle conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: Validation, authorization, lifecycle conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: Validation, authorization, lifecycle conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description: Validation, authorization, lifecycle conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Validation, authorization, lifecycle conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Validation, authorization, lifecycle conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /meetings/{meetingId}/polls/{pollId}:
+    patch:
+      operationId: updateMeetingPoll
+      summary: Edit a draft or explicitly transition poll lifecycle
+      tags:
+        - Meeting polls
+      parameters:
+        - in: path
+          name: meetingId
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: path
+          name: pollId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PollUpdate'
+      responses:
+        '200':
+          description: Authorized poll result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeetingPoll'
+        '400':
+          description: Validation, authorization, lifecycle conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: Validation, authorization, lifecycle conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: Validation, authorization, lifecycle conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: Validation, authorization, lifecycle conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description: Validation, authorization, lifecycle conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Validation, authorization, lifecycle conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Validation, authorization, lifecycle conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /meetings/{meetingId}/polls/{pollId}/vote:
+    post:
+      operationId: submitPollBallot
+      summary: Submit one final ballot per registered user
+      tags:
+        - Meeting polls
+      parameters:
+        - in: path
+          name: meetingId
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: path
+          name: pollId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PollVote'
+      responses:
+        '200':
+          description: Authorized poll result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PollSubmitted'
+        '400':
+          description: Validation, authorization, lifecycle conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: Validation, authorization, lifecycle conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: Validation, authorization, lifecycle conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: Validation, authorization, lifecycle conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description: Validation, authorization, lifecycle conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Validation, authorization, lifecycle conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Validation, authorization, lifecycle conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /meetings/{meetingId}/polls/events:
+    get:
+      operationId: streamPollEvents
+      summary: Subscribe to authorized lifecycle invalidations without ballot events
+      tags:
+        - Meeting polls
+      parameters:
+        - in: path
+          name: meetingId
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: occurrenceId
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Best effort invalidations; refetch after reconnect and periodically for deadlines.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '400':
+          description: Validation, authorization, lifecycle conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: Validation, authorization, lifecycle conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: Validation, authorization, lifecycle conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: Validation, authorization, lifecycle conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description: Validation, authorization, lifecycle conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Validation, authorization, lifecycle conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Validation, authorization, lifecycle conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /workspaces/{workspaceId}/tasks:
+    get:
+      operationId: listWorkspaceTasks
+      summary: List one authorized task scope with independent column counts
+      tags:
+        - Workspace tasks
+      parameters:
+        - in: path
+          name: workspaceId
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: meetingId
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: occurrenceId
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: status
+          schema:
+            $ref: '#/components/schemas/TaskStatus'
+        - in: query
+          name: priority
+          schema:
+            $ref: '#/components/schemas/TaskPriority'
+        - in: query
+          name: assigneeMembershipId
+          schema:
+            type: string
+        - in: query
+          name: creatorMembershipId
+          schema:
+            type: string
+        - in: query
+          name: q
+          schema:
+            type: string
+        - in: query
+          name: overdue
+          schema:
+            type: boolean
+        - in: query
+          name: dueFrom
+          schema:
+            type: string
+        - in: query
+          name: dueTo
+          schema:
+            type: string
+        - in: query
+          name: archived
+          schema:
+            type: boolean
+        - in: query
+          name: offset
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 500
+        - in: query
+          name: upcoming
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: Authorized task result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskPage'
+        '400':
+          description: Validation, authorization, conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: Validation, authorization, conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: Validation, authorization, conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: Validation, authorization, conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description: Validation, authorization, conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Validation, authorization, conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Validation, authorization, conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+    post:
+      operationId: createWorkspaceTask
+      summary: create workspace task
+      tags:
+        - Workspace tasks
+      parameters:
+        - in: path
+          name: workspaceId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskCreate'
+      responses:
+        '201':
+          description: Authorized task result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkspaceTask'
+        '400':
+          description: Validation, authorization, conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: Validation, authorization, conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: Validation, authorization, conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: Validation, authorization, conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description: Validation, authorization, conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Validation, authorization, conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Validation, authorization, conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /workspaces/{workspaceId}/tasks/{taskId}:
+    get:
+      operationId: getWorkspaceTask
+      summary: Read a task in its explicit authorized scope
+      tags:
+        - Workspace tasks
+      parameters:
+        - in: path
+          name: workspaceId
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: path
+          name: taskId
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: meetingId
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: occurrenceId
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Authorized task result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkspaceTask'
+        '400':
+          description: Validation, authorization, conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: Validation, authorization, conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: Validation, authorization, conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: Validation, authorization, conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description: Validation, authorization, conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Validation, authorization, conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Validation, authorization, conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+    patch:
+      operationId: updateWorkspaceTask
+      summary: update workspace task
+      tags:
+        - Workspace tasks
+      parameters:
+        - in: path
+          name: workspaceId
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: path
+          name: taskId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskUpdate'
+      responses:
+        '200':
+          description: Authorized task result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkspaceTask'
+        '400':
+          description: Validation, authorization, conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: Validation, authorization, conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: Validation, authorization, conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: Validation, authorization, conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description: Validation, authorization, conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Validation, authorization, conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Validation, authorization, conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /workspaces/{workspaceId}/tasks/events:
+    get:
+      operationId: streamTaskEvents
+      summary: Subscribe to authorized task invalidations; refetch on reconnect
+      tags:
+        - Workspace tasks
+      parameters:
+        - in: path
+          name: workspaceId
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: meetingId
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: occurrenceId
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Best effort occurrence or workspace scoped invalidations; periodically renew authorization.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '400':
+          description: Validation, authorization, conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: Validation, authorization, conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '403':
+          description: Validation, authorization, conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: Validation, authorization, conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '409':
+          description: Validation, authorization, conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Validation, authorization, conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Validation, authorization, conflict, rate limit or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /meetings/{meetingId}/polls/{pollId}/ballots:
+    get:
+      operationId: listNamedPollBallots
+      summary: Read paginated named ballots after closing under the result visibility policy
+      tags:
+        - Meeting polls
+      parameters:
+        - in: path
+          name: meetingId
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: path
+          name: pollId
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: occurrenceId
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: offset
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 10000
+            default: 0
+      responses:
+        '200':
+          description: At most 50 authorized named ballots.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NamedBallotPage'
+        '400':
+          description: Invalid input, inaccessible resource or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: Invalid input, inaccessible resource or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: Invalid input, inaccessible resource or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Invalid input, inaccessible resource or server failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
 components:
   securitySchemes:
     sessionCookie:
@@ -3298,6 +6044,1144 @@ components:
               const: An unexpected error occurred
           additionalProperties: false
       additionalProperties: false
+    WorkspaceFile:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - displayName
+        - contentType
+        - sizeBytes
+        - status
+        - revision
+        - meetingId
+        - occurrenceId
+        - createdAt
+        - finalizedAt
+        - expiresAt
+        - uploader
+        - commentCount
+        - capabilities
+      properties:
+        id:
+          type: string
+          format: uuid
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 200
+        contentType:
+          type: string
+          enum:
+            - text/plain
+            - application/pdf
+            - image/png
+            - image/jpeg
+        sizeBytes:
+          type: integer
+          minimum: 1
+          maximum: 20971520
+        status:
+          type: string
+          enum:
+            - PENDING
+            - UPLOADING
+            - READY
+            - DELETING
+            - DELETED
+        revision:
+          type: integer
+          minimum: 1
+        meetingId:
+          type:
+            - string
+            - 'null'
+          format: uuid
+        occurrenceId:
+          type:
+            - string
+            - 'null'
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        finalizedAt:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+        uploader:
+          type: object
+          additionalProperties: false
+          required:
+            - id
+            - name
+            - active
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+            active:
+              type: boolean
+        commentCount:
+          type: integer
+          minimum: 0
+        capabilities:
+          type: object
+          additionalProperties: false
+          required:
+            - manage
+            - comment
+          properties:
+            manage:
+              type: boolean
+            comment:
+              type: boolean
+    WorkspaceFilePage:
+      type: object
+      additionalProperties: false
+      required:
+        - files
+        - nextOffset
+        - capabilities
+        - maxFileBytes
+      properties:
+        files:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkspaceFile'
+        nextOffset:
+          type:
+            - integer
+            - 'null'
+        capabilities:
+          type: object
+          additionalProperties: false
+          required:
+            - create
+          properties:
+            create:
+              type: boolean
+        maxFileBytes:
+          type: integer
+          minimum: 1
+    WorkspaceFileInit:
+      type: object
+      additionalProperties: false
+      required:
+        - displayName
+        - contentType
+        - sizeBytes
+        - sha256
+        - requestId
+      properties:
+        meetingId:
+          type: string
+          format: uuid
+        occurrenceId:
+          type: string
+          format: uuid
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 200
+        contentType:
+          type: string
+          enum:
+            - text/plain
+            - application/pdf
+            - image/png
+            - image/jpeg
+        sizeBytes:
+          type: integer
+          minimum: 1
+          maximum: 20971520
+        sha256:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+        requestId:
+          type: string
+          format: uuid
+    WorkspaceFileScope:
+      type: object
+      additionalProperties: false
+      required: []
+      properties:
+        meetingId:
+          type: string
+          format: uuid
+        occurrenceId:
+          type: string
+          format: uuid
+    WorkspaceFileRename:
+      type: object
+      additionalProperties: false
+      required:
+        - displayName
+        - expectedRevision
+      properties:
+        meetingId:
+          type: string
+          format: uuid
+        occurrenceId:
+          type: string
+          format: uuid
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 200
+        expectedRevision:
+          type: integer
+          minimum: 1
+    WorkspaceFileDelete:
+      type: object
+      additionalProperties: false
+      required:
+        - expectedRevision
+      properties:
+        meetingId:
+          type: string
+          format: uuid
+        occurrenceId:
+          type: string
+          format: uuid
+        expectedRevision:
+          type: integer
+          minimum: 1
+    WorkspaceFileUploaded:
+      type: object
+      additionalProperties: false
+      required:
+        - uploaded
+      properties:
+        uploaded:
+          const: true
+    FileComment:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - body
+        - revision
+        - createdAt
+        - updatedAt
+        - deletedAt
+        - author
+        - mentions
+        - capabilities
+      properties:
+        id:
+          type: string
+          format: uuid
+        body:
+          type:
+            - string
+            - 'null'
+          maxLength: 2000
+        revision:
+          type: integer
+          minimum: 1
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        deletedAt:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        author:
+          type: object
+          additionalProperties: false
+          required:
+            - id
+            - name
+            - active
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+            active:
+              type: boolean
+        mentions:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+              - membershipId
+              - name
+            properties:
+              membershipId:
+                type: string
+                format: uuid
+              name:
+                type:
+                  - string
+                  - 'null'
+        capabilities:
+          type: object
+          additionalProperties: false
+          required:
+            - update
+          properties:
+            update:
+              type: boolean
+    FileCommentFields:
+      type: object
+      additionalProperties: false
+      required:
+        - body
+        - mentionMembershipIds
+      properties:
+        body:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        mentionMembershipIds:
+          type: array
+          maxItems: 10
+          uniqueItems: true
+          items:
+            type: string
+            format: uuid
+    FileCommentCreate:
+      type: object
+      additionalProperties: false
+      required:
+        - fields
+        - requestId
+      properties:
+        meetingId:
+          type: string
+          format: uuid
+        occurrenceId:
+          type: string
+          format: uuid
+        fields:
+          $ref: '#/components/schemas/FileCommentFields'
+        requestId:
+          type: string
+          format: uuid
+    FileCommentUpdate:
+      type: object
+      additionalProperties: false
+      required:
+        - fields
+        - expectedRevision
+      properties:
+        meetingId:
+          type: string
+          format: uuid
+        occurrenceId:
+          type: string
+          format: uuid
+        fields:
+          $ref: '#/components/schemas/FileCommentFields'
+        expectedRevision:
+          type: integer
+          minimum: 1
+    FileCommentDelete:
+      type: object
+      additionalProperties: false
+      required:
+        - expectedRevision
+      properties:
+        meetingId:
+          type: string
+          format: uuid
+        occurrenceId:
+          type: string
+          format: uuid
+        expectedRevision:
+          type: integer
+          minimum: 1
+    FileCommentPage:
+      type: object
+      additionalProperties: false
+      required:
+        - comments
+        - nextOffset
+      properties:
+        comments:
+          type: array
+          items:
+            $ref: '#/components/schemas/FileComment'
+        nextOffset:
+          type:
+            - integer
+            - 'null'
+    FileMentionableMembers:
+      type: object
+      additionalProperties: false
+      required:
+        - members
+        - nextOffset
+      properties:
+        members:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+              - id
+              - name
+            properties:
+              id:
+                type: string
+                format: uuid
+              name:
+                type: string
+        nextOffset:
+          type:
+            - integer
+            - 'null'
+    WorkspaceFileMentions:
+      type: object
+      additionalProperties: false
+      required:
+        - mentions
+        - nextOffset
+      properties:
+        mentions:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+              - commentId
+              - fileId
+              - fileName
+              - seenAt
+              - createdAt
+            properties:
+              commentId:
+                type: string
+                format: uuid
+              fileId:
+                type: string
+                format: uuid
+              fileName:
+                type: string
+              seenAt:
+                type:
+                  - string
+                  - 'null'
+                format: date-time
+              createdAt:
+                type: string
+                format: date-time
+        nextOffset:
+          type:
+            - integer
+            - 'null'
+    FileMentionSeen:
+      type: object
+      additionalProperties: false
+      required:
+        - seen
+      properties:
+        seen:
+          const: true
+    WhiteboardAccess:
+      type: object
+      required:
+        - documentId
+        - generation
+        - capabilities
+        - documentType
+        - updatedAt
+        - readOnly
+        - grant
+      properties:
+        documentId:
+          type: string
+          format: uuid
+        generation:
+          type: integer
+          minimum: 1
+        capabilities:
+          type: object
+          required:
+            - history
+            - createVersion
+            - restore
+          properties:
+            history:
+              type: boolean
+            createVersion:
+              type: boolean
+            restore:
+              type: boolean
+        documentType:
+          type: string
+          const: WHITEBOARD
+        updatedAt:
+          type: string
+          format: date-time
+        readOnly:
+          type: boolean
+        grant:
+          type: string
+          minLength: 1
+    PollStatus:
+      type: string
+      enum:
+        - DRAFT
+        - OPEN
+        - CLOSED
+        - CANCELED
+    PollFields:
+      type: object
+      additionalProperties: false
+      required:
+        - question
+        - selectionMode
+        - anonymous
+        - resultVisibility
+        - minSelections
+        - maxSelections
+        - options
+      properties:
+        question:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type:
+            - string
+            - 'null'
+          maxLength: 2000
+        selectionMode:
+          type: string
+          enum:
+            - SINGLE
+            - MULTIPLE
+        anonymous:
+          type: boolean
+        resultVisibility:
+          type: string
+          enum:
+            - AFTER_CLOSE
+            - HOST_ONLY
+        minSelections:
+          type: integer
+          minimum: 1
+          maximum: 10
+        maxSelections:
+          type: integer
+          minimum: 1
+          maximum: 10
+        closesAt:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        options:
+          type: array
+          minItems: 2
+          maxItems: 10
+          items:
+            type: string
+            minLength: 1
+            maxLength: 200
+    MeetingPoll:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - question
+        - description
+        - selectionMode
+        - anonymous
+        - resultVisibility
+        - minSelections
+        - maxSelections
+        - closesAt
+        - options
+        - status
+        - revision
+        - openedAt
+        - closedAt
+        - myVote
+        - results
+        - capabilities
+      properties:
+        id:
+          type: string
+          format: uuid
+        question:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type:
+            - string
+            - 'null'
+          maxLength: 2000
+        selectionMode:
+          type: string
+          enum:
+            - SINGLE
+            - MULTIPLE
+        anonymous:
+          type: boolean
+        resultVisibility:
+          type: string
+          enum:
+            - AFTER_CLOSE
+            - HOST_ONLY
+        minSelections:
+          type: integer
+          minimum: 1
+          maximum: 10
+        maxSelections:
+          type: integer
+          minimum: 1
+          maximum: 10
+        closesAt:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        options:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+              - id
+              - label
+              - position
+            properties:
+              id:
+                type: string
+                format: uuid
+              label:
+                type: string
+              position:
+                type: integer
+        status:
+          $ref: '#/components/schemas/PollStatus'
+        revision:
+          type: integer
+          minimum: 1
+        openedAt:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        closedAt:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        myVote:
+          type:
+            - object
+            - 'null'
+          additionalProperties: false
+          required:
+            - optionIds
+            - submittedAt
+          properties:
+            optionIds:
+              type: array
+              items:
+                type: string
+                format: uuid
+            submittedAt:
+              type: string
+              format: date-time
+        results:
+          type:
+            - object
+            - 'null'
+          additionalProperties: false
+          required:
+            - ballotCount
+            - selectionCount
+            - options
+          properties:
+            ballotCount:
+              type: integer
+              minimum: 0
+            selectionCount:
+              type: integer
+              minimum: 0
+            options:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                required:
+                  - optionId
+                  - count
+                properties:
+                  optionId:
+                    type: string
+                    format: uuid
+                  count:
+                    type: integer
+                    minimum: 0
+        capabilities:
+          type: object
+          additionalProperties: false
+          required:
+            - manage
+            - vote
+          properties:
+            manage:
+              type: boolean
+            vote:
+              type: boolean
+    PollCreate:
+      type: object
+      additionalProperties: false
+      required:
+        - fields
+        - requestId
+      properties:
+        fields:
+          $ref: '#/components/schemas/PollFields'
+        requestId:
+          type: string
+          format: uuid
+        occurrenceId:
+          type: string
+          format: uuid
+    PollUpdate:
+      type: object
+      additionalProperties: false
+      required:
+        - expectedRevision
+      properties:
+        fields:
+          $ref: '#/components/schemas/PollFields'
+        status:
+          $ref: '#/components/schemas/PollStatus'
+        expectedRevision:
+          type: integer
+          minimum: 1
+        occurrenceId:
+          type: string
+          format: uuid
+    PollVote:
+      type: object
+      additionalProperties: false
+      required:
+        - optionIds
+        - requestId
+      properties:
+        optionIds:
+          type: array
+          minItems: 1
+          maxItems: 10
+          uniqueItems: true
+          items:
+            type: string
+            format: uuid
+        requestId:
+          type: string
+          format: uuid
+        occurrenceId:
+          type: string
+          format: uuid
+    PollSubmitted:
+      type: object
+      additionalProperties: false
+      required:
+        - submitted
+      properties:
+        submitted:
+          const: true
+    PollPage:
+      type: object
+      additionalProperties: false
+      required:
+        - polls
+        - nextOffset
+        - capabilities
+      properties:
+        polls:
+          type: array
+          items:
+            $ref: '#/components/schemas/MeetingPoll'
+        nextOffset:
+          type:
+            - integer
+            - 'null'
+        capabilities:
+          type: object
+          additionalProperties: false
+          required:
+            - create
+          properties:
+            create:
+              type: boolean
+    TaskStatus:
+      type: string
+      enum:
+        - TODO
+        - IN_PROGRESS
+        - DONE
+        - CANCELED
+    TaskPriority:
+      type: string
+      enum:
+        - LOW
+        - MEDIUM
+        - HIGH
+        - URGENT
+    WorkspaceTask:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - workspaceId
+        - meetingId
+        - occurrenceId
+        - title
+        - description
+        - priority
+        - assigneeMembershipId
+        - decisionId
+        - agendaItemId
+        - dueAt
+        - status
+        - creatorMembershipId
+        - assignee
+        - position
+        - revision
+        - completedAt
+        - archivedAt
+        - createdAt
+        - updatedAt
+        - capabilities
+      properties:
+        id:
+          type: string
+          format: uuid
+        workspaceId:
+          type: string
+          format: uuid
+        meetingId:
+          type:
+            - string
+            - 'null'
+          format: uuid
+        occurrenceId:
+          type:
+            - string
+            - 'null'
+          format: uuid
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type:
+            - string
+            - 'null'
+          maxLength: 2000
+        priority:
+          $ref: '#/components/schemas/TaskPriority'
+        assigneeMembershipId:
+          type:
+            - string
+            - 'null'
+          format: uuid
+        decisionId:
+          type:
+            - string
+            - 'null'
+          format: uuid
+        agendaItemId:
+          type:
+            - string
+            - 'null'
+          format: uuid
+        dueAt:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        status:
+          $ref: '#/components/schemas/TaskStatus'
+        creatorMembershipId:
+          type: string
+          format: uuid
+        assignee:
+          type:
+            - object
+            - 'null'
+          additionalProperties: false
+          required:
+            - id
+            - name
+            - active
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+            active:
+              type: boolean
+        position:
+          type: integer
+          minimum: 0
+        revision:
+          type: integer
+          minimum: 1
+        completedAt:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        archivedAt:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        capabilities:
+          type: object
+          additionalProperties: false
+          required:
+            - update
+            - manage
+            - transition
+          properties:
+            update:
+              type: boolean
+            manage:
+              type: boolean
+            transition:
+              type: boolean
+    TaskCreate:
+      type: object
+      additionalProperties: false
+      required:
+        - title
+        - requestId
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type:
+            - string
+            - 'null'
+          maxLength: 2000
+        priority:
+          $ref: '#/components/schemas/TaskPriority'
+        assigneeMembershipId:
+          type:
+            - string
+            - 'null'
+          format: uuid
+        decisionId:
+          type:
+            - string
+            - 'null'
+          format: uuid
+        agendaItemId:
+          type:
+            - string
+            - 'null'
+          format: uuid
+        dueAt:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        requestId:
+          type: string
+          format: uuid
+        meetingId:
+          type: string
+          format: uuid
+        occurrenceId:
+          type: string
+          format: uuid
+    TaskUpdate:
+      type: object
+      additionalProperties: false
+      required:
+        - expectedRevision
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type:
+            - string
+            - 'null'
+          maxLength: 2000
+        priority:
+          $ref: '#/components/schemas/TaskPriority'
+        assigneeMembershipId:
+          type:
+            - string
+            - 'null'
+          format: uuid
+        decisionId:
+          type:
+            - string
+            - 'null'
+          format: uuid
+        agendaItemId:
+          type:
+            - string
+            - 'null'
+          format: uuid
+        dueAt:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        meetingId:
+          type: string
+          format: uuid
+        occurrenceId:
+          type: string
+          format: uuid
+        expectedRevision:
+          type: integer
+          minimum: 1
+        status:
+          $ref: '#/components/schemas/TaskStatus'
+        archive:
+          const: true
+        beforeTaskId:
+          type:
+            - string
+            - 'null'
+          format: uuid
+        expectedTargetRevision:
+          type: integer
+          minimum: 1
+    TaskPage:
+      type: object
+      additionalProperties: false
+      required:
+        - tasks
+        - counts
+        - nextOffset
+        - capabilities
+        - members
+        - myMembershipId
+      properties:
+        tasks:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkspaceTask'
+        counts:
+          type: object
+          additionalProperties: false
+          required:
+            - TODO
+            - IN_PROGRESS
+            - DONE
+            - CANCELED
+          properties:
+            TODO:
+              type: integer
+              minimum: 0
+            IN_PROGRESS:
+              type: integer
+              minimum: 0
+            DONE:
+              type: integer
+              minimum: 0
+            CANCELED:
+              type: integer
+              minimum: 0
+        nextOffset:
+          type:
+            - integer
+            - 'null'
+        capabilities:
+          type: object
+          additionalProperties: false
+          required:
+            - create
+            - manage
+          properties:
+            create:
+              type: boolean
+            manage:
+              type: boolean
+        members:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+              - id
+              - name
+            properties:
+              id:
+                type: string
+                format: uuid
+              name:
+                type: string
+        myMembershipId:
+          type: string
+          format: uuid
+    NamedBallotPage:
+      type: object
+      required:
+        - ballots
+        - nextOffset
+      properties:
+        ballots:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            required:
+              - membershipId
+              - name
+              - submittedAt
+              - optionIds
+            properties:
+              membershipId:
+                type: string
+                format: uuid
+              name:
+                type: string
+              submittedAt:
+                type: string
+                format: date-time
+              optionIds:
+                type: array
+                minItems: 1
+                maxItems: 10
+                items:
+                  type: string
+                  format: uuid
+        nextOffset:
+          type:
+            - integer
+            - 'null'
   responses:
     MeetingCredentialUnavailable:
       description: Unique meeting credentials could not be issued after bounded retries.

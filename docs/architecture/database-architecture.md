@@ -138,3 +138,10 @@ The API owns the remaining planned entities below. Guest invitations, identities
 | Retention/deletion record | Policy basis, hold, purge work and verification across raw/derived data and storage. | Privacy implementation |
 
 All tenant-scoped tables should carry explicit workspace ownership, suitable composite relationships and query indexes justified by actual access paths. Database constraints enforce integrity; API checks enforce identity, role, resource audience and consent. Choose cascade, restriction, or soft deletion only after the retention schedule and legal-hold behavior are approved.
+
+## Structured collaborative artifacts
+
+Forward migrations `20270104000000` through `20270108000000` add tasks, controlled polls,
+WHITEBOARD document support, private files/comments/mentions and requester-only privacy export
+metadata. All business persistence remains in `apps/api`; RLS, constraints, narrow SECURITY DEFINER
+functions and transaction-scoped locks protect these resources. See [the detailed domain design](./collaborative-workspace.md).

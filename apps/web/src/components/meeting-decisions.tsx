@@ -35,11 +35,13 @@ export function DecisionCard({
   busy = false,
   onEdit,
   onChange,
+  onCreateTask,
 }: {
   decision: Decision;
   canManage: boolean;
   busy?: boolean;
   onEdit?: (decision: Decision) => void;
+  onCreateTask?: (decision: Decision) => void;
   onChange?: (decision: Decision, change: { status?: DecisionStatus; archive?: true }) => void;
 }) {
   return (
@@ -70,6 +72,16 @@ export function DecisionCard({
           <summary>Rationale</summary>
           <p className="whitespace-pre-wrap break-words">{decision.rationale}</p>
         </details>
+      )}
+      {onCreateTask && !decision.archivedAt && (
+        <button
+          type="button"
+          className="text-button mt-2"
+          disabled={busy}
+          onClick={() => onCreateTask(decision)}
+        >
+          Create linked task
+        </button>
       )}
       {canManage && !decision.archivedAt && (
         <div className="mt-3 flex flex-wrap gap-3" aria-label={`Actions for ${decision.title}`}>
@@ -537,6 +549,18 @@ export function MeetingDecisions({
           canManage={page.capabilities.manage}
           busy={busy || !fresh}
           onEdit={edit}
+          onCreateTask={
+            page.capabilities.create && !guest
+              ? (decision) => {
+                  window.dispatchEvent(
+                    new CustomEvent('vaartiva:create-decision-task', {
+                      detail: { meetingId, decisionId: decision.id, title: decision.title },
+                    }),
+                  );
+                  document.getElementById('tasks')?.scrollIntoView({ block: 'start' });
+                }
+              : undefined
+          }
           onChange={change}
         />
       ))}

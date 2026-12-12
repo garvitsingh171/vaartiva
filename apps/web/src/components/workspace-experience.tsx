@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { authClient } from '../lib/auth-client';
+import { WorkspaceCollaboration } from './workspace-collaboration';
 import { MeetingExperience } from './meeting-experience';
 import { accountRequest, type Profile } from '../lib/account-api';
 import {
@@ -279,6 +280,7 @@ export function WorkspaceExperience({ mode, workspaceId }: { mode: Mode; workspa
                   Workspace settings
                 </Link>
               </div>
+              <WorkspaceCollaboration key={current.id} workspaceId={current.id} />
               <MeetingExperience
                 key={current.id}
                 workspaceId={current.id}

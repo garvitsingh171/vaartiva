@@ -97,6 +97,7 @@ model User {
   deletionRequestedAt DateTime?               @map("deletion_requested_at") @db.Timestamptz(6)
   createdAt           DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt           DateTime                @default(now()) @map("updated_at") @db.Timestamptz(6)
+  pollBallots         PollBallot[]
   memberships         WorkspaceMember[]
   sessions            Session[]
   accounts            Account[]
@@ -173,6 +174,8 @@ model Workspace {
   type              WorkspaceType         @default(ORGANIZATION)
   createdAt         DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt         DateTime              @default(now()) @map("updated_at") @db.Timestamptz(6)
+  files             WorkspaceFile[]
+  tasks             WorkspaceTask[]
   members           WorkspaceMember[]
   meetings          Meeting[]
   invitations       WorkspaceInvitation[]
@@ -197,6 +200,13 @@ model WorkspaceMember {
   user                        User                  @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "workspace_members_user_fk")
   createdMeetings             Meeting[]             @relation("MeetingCreator")
   meetingParticipation        MeetingParticipant[]  @relation("ParticipantMembership")
+  uploadedFiles               WorkspaceFile[]
+  fileComments                FileComment[]
+  commentMentions             CommentMention[]
+  createdPolls                MeetingPoll[]         @relation("PollCreator")
+  pollBallots                 PollBallot[]
+  createdTasks                WorkspaceTask[]       @relation("TaskCreator")
+  assignedTasks               WorkspaceTask[]       @relation("TaskAssignee")
   createdDecisions            MeetingDecision[]     @relation("DecisionCreator")
   ownedDecisions              MeetingDecision[]     @relation("DecisionOwner")
   finalizedDecisions          MeetingDecision[]     @relation("DecisionFinalizer")
@@ -407,6 +417,9 @@ model Meeting {
   occurrences            MeetingOccurrence[]
   agendas                MeetingAgenda[]
   decisions              MeetingDecision[]
+  polls                  MeetingPoll[]
+  files                  WorkspaceFile[]
+  tasks                  WorkspaceTask[]
   collaborativeDocuments CollaborativeDocument[]
 
   @@unique([workspaceId, id], map: "meetings_workspace_id_id_uq")
@@ -460,6 +473,9 @@ model MeetingOccurrence {
   lifecycleEvents        MeetingLifecycleEvent[]
   agendas                MeetingAgenda[]
   decisions              MeetingDecision[]
+  polls                  MeetingPoll[]
+  files                  WorkspaceFile[]
+  tasks                  WorkspaceTask[]
   collaborativeDocuments CollaborativeDocument[]
 
   @@unique([scheduleId, recurrenceKey], map: "meeting_occurrences_recurrence_uq")
@@ -503,6 +519,7 @@ model AgendaItem {
   agenda              MeetingAgenda     @relation(fields: [workspaceId, meetingId, agendaId], references: [workspaceId, meetingId, id], onDelete: Restrict, onUpdate: NoAction, map: "agenda_items_agenda_fk")
   decisions           MeetingDecision[]
   creator             WorkspaceMember   @relation("AgendaItemCreator", fields: [workspaceId, creatorMembershipId], references: [workspaceId, id], onDelete: Restrict, onUpdate: NoAction, map: "agenda_items_creator_fk")
+  tasks               WorkspaceTask[]
 
   @@unique([agendaId, position], map: "agenda_items_position_uq")
   @@index([workspaceId, meetingId, agendaId, position], map: "agenda_items_list_idx")
@@ -825,8 +842,195 @@ model MeetingDecision {
   owner               WorkspaceMember?   @relation("DecisionOwner", fields: [workspaceId, ownerMembershipId], references: [workspaceId, id], onDelete: Restrict, onUpdate: NoAction, map: "meeting_decisions_owner_fk")
   finalizer           WorkspaceMember?   @relation("DecisionFinalizer", fields: [workspaceId, finalizedById], references: [workspaceId, id], onDelete: Restrict, onUpdate: NoAction, map: "meeting_decisions_finalizer_fk")
   agendaItem          AgendaItem?        @relation(fields: [agendaItemId], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "meeting_decisions_agenda_fk")
+  tasks               WorkspaceTask[]
 
   @@unique([meetingId, requestId], map: "meeting_decisions_request_uq")
   @@index([workspaceId, meetingId, occurrenceId, createdAt(sort: Desc), id(sort: Desc)], map: "meeting_decisions_list_idx")
   @@map("meeting_decisions")
+}
+
+model WorkspaceTask {
+  id                   String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId          String             @map("workspace_id") @db.Uuid
+  meetingId            String?            @map("meeting_id") @db.Uuid
+  occurrenceId         String?            @map("occurrence_id") @db.Uuid
+  creatorMembershipId  String             @map("creator_membership_id") @db.Uuid
+  assigneeMembershipId String?            @map("assignee_membership_id") @db.Uuid
+  decisionId           String?            @map("decision_id") @db.Uuid
+  agendaItemId         String?            @map("agenda_item_id") @db.Uuid
+  requestId            String             @map("request_id") @db.Uuid
+  requestDigest        String             @map("request_digest") @db.VarChar(64)
+  title                String             @db.VarChar(200)
+  description          String?            @db.VarChar(2000)
+  status               String             @default("TODO") @db.VarChar(16)
+  priority             String             @default("MEDIUM") @db.VarChar(8)
+  position             Int                @default(0)
+  revision             Int                @default(1)
+  dueAt                DateTime?          @map("due_at") @db.Timestamptz(6)
+  completedAt          DateTime?          @map("completed_at") @db.Timestamptz(6)
+  archivedAt           DateTime?          @map("archived_at") @db.Timestamptz(6)
+  createdAt            DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime           @default(now()) @map("updated_at") @db.Timestamptz(6)
+  workspace            Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "workspace_tasks_workspace_fk")
+  meeting              Meeting?           @relation(fields: [workspaceId, meetingId], references: [workspaceId, id], onDelete: Restrict, onUpdate: NoAction, map: "workspace_tasks_meeting_fk")
+  occurrence           MeetingOccurrence? @relation(fields: [workspaceId, meetingId, occurrenceId], references: [workspaceId, meetingId, id], onDelete: Restrict, onUpdate: NoAction, map: "workspace_tasks_occurrence_fk")
+  creator              WorkspaceMember    @relation("TaskCreator", fields: [workspaceId, creatorMembershipId], references: [workspaceId, id], onDelete: Restrict, onUpdate: NoAction, map: "workspace_tasks_creator_fk")
+  assignee             WorkspaceMember?   @relation("TaskAssignee", fields: [workspaceId, assigneeMembershipId], references: [workspaceId, id], onDelete: Restrict, onUpdate: NoAction, map: "workspace_tasks_assignee_fk")
+  decision             MeetingDecision?   @relation(fields: [decisionId], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "workspace_tasks_decision_fk")
+  agendaItem           AgendaItem?        @relation(fields: [agendaItemId], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "workspace_tasks_agenda_fk")
+
+  @@unique([workspaceId, requestId], map: "workspace_tasks_request_uq")
+  @@index([workspaceId, meetingId, occurrenceId, status, position, id], map: "workspace_tasks_board_idx")
+  @@index([workspaceId, assigneeMembershipId, dueAt], map: "workspace_tasks_assignee_idx")
+  @@map("workspace_tasks")
+}
+
+model MeetingPoll {
+  id                  String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId         String             @map("workspace_id") @db.Uuid
+  meetingId           String             @map("meeting_id") @db.Uuid
+  occurrenceId        String?            @map("occurrence_id") @db.Uuid
+  creatorMembershipId String             @map("creator_membership_id") @db.Uuid
+  requestId           String             @map("request_id") @db.Uuid
+  requestDigest       String             @map("request_digest") @db.VarChar(64)
+  question            String             @db.VarChar(200)
+  description         String?            @db.VarChar(2000)
+  selectionMode       String             @map("selection_mode") @db.VarChar(8)
+  anonymous           Boolean            @default(true)
+  resultVisibility    String             @default("AFTER_CLOSE") @map("result_visibility") @db.VarChar(16)
+  minSelections       Int                @default(1) @map("min_selections")
+  maxSelections       Int                @default(1) @map("max_selections")
+  status              String             @default("DRAFT") @db.VarChar(12)
+  closesAt            DateTime?          @map("closes_at") @db.Timestamptz(6)
+  openedAt            DateTime?          @map("opened_at") @db.Timestamptz(6)
+  closedAt            DateTime?          @map("closed_at") @db.Timestamptz(6)
+  revision            Int                @default(1)
+  createdAt           DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime           @default(now()) @map("updated_at") @db.Timestamptz(6)
+  meeting             Meeting            @relation(fields: [workspaceId, meetingId], references: [workspaceId, id], onDelete: Restrict, onUpdate: NoAction, map: "meeting_polls_meeting_fk")
+  occurrence          MeetingOccurrence? @relation(fields: [workspaceId, meetingId, occurrenceId], references: [workspaceId, meetingId, id], onDelete: Restrict, onUpdate: NoAction, map: "meeting_polls_occurrence_fk")
+  creator             WorkspaceMember    @relation("PollCreator", fields: [workspaceId, creatorMembershipId], references: [workspaceId, id], onDelete: Restrict, onUpdate: NoAction, map: "meeting_polls_creator_fk")
+  options             PollOption[]
+  ballots             PollBallot[]
+
+  @@unique([meetingId, requestId], map: "meeting_polls_request_uq")
+  @@unique([workspaceId, id], map: "meeting_polls_workspace_uq")
+  @@index([workspaceId, meetingId, occurrenceId, createdAt, id], map: "meeting_polls_list_idx")
+  @@map("meeting_polls")
+}
+
+model PollOption {
+  id         String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  pollId     String          @map("poll_id") @db.Uuid
+  label      String          @db.VarChar(200)
+  position   Int
+  poll       MeetingPoll     @relation(fields: [pollId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "poll_options_poll_fk")
+  selections PollSelection[]
+
+  @@unique([pollId, id], map: "poll_options_scope_uq")
+  @@unique([pollId, position], map: "poll_options_position_uq")
+  @@map("poll_options")
+}
+
+model PollBallot {
+  id                String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId       String          @map("workspace_id") @db.Uuid
+  pollId            String          @map("poll_id") @db.Uuid
+  voterUserId       String          @map("voter_user_id") @db.Uuid
+  voterMembershipId String          @map("voter_membership_id") @db.Uuid
+  requestId         String          @map("request_id") @db.Uuid
+  submittedAt       DateTime        @default(now()) @map("submitted_at") @db.Timestamptz(6)
+  poll              MeetingPoll     @relation(fields: [workspaceId, pollId], references: [workspaceId, id], onDelete: Restrict, onUpdate: NoAction, map: "poll_ballots_poll_fk")
+  voter             WorkspaceMember @relation(fields: [workspaceId, voterMembershipId], references: [workspaceId, id], onDelete: Restrict, onUpdate: NoAction, map: "poll_ballots_voter_fk")
+  selections        PollSelection[]
+
+  voterUser User @relation(fields: [voterUserId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "poll_ballots_user_fk")
+
+  @@unique([pollId, voterUserId], map: "poll_ballots_voter_uq")
+  @@unique([pollId, id], map: "poll_ballots_scope_uq")
+  @@map("poll_ballots")
+}
+
+model PollSelection {
+  pollId   String     @map("poll_id") @db.Uuid
+  ballotId String     @map("ballot_id") @db.Uuid
+  optionId String     @map("option_id") @db.Uuid
+  ballot   PollBallot @relation(fields: [pollId, ballotId], references: [pollId, id], onDelete: Restrict, onUpdate: NoAction, map: "poll_selections_ballot_fk")
+  option   PollOption @relation(fields: [pollId, optionId], references: [pollId, id], onDelete: Restrict, onUpdate: NoAction, map: "poll_selections_option_fk")
+
+  @@id([ballotId, optionId])
+  @@map("poll_selections")
+}
+
+model WorkspaceFile {
+  id                   String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId          String             @map("workspace_id") @db.Uuid
+  meetingId            String?            @map("meeting_id") @db.Uuid
+  occurrenceId         String?            @map("occurrence_id") @db.Uuid
+  uploaderMembershipId String             @map("uploader_membership_id") @db.Uuid
+  displayName          String             @map("display_name") @db.VarChar(200)
+  objectKey            String             @unique(map: "workspace_files_key_uq") @map("object_key") @db.VarChar(250)
+  contentType          String             @map("content_type") @db.VarChar(100)
+  sizeBytes            Int                @map("size_bytes")
+  sha256               String             @db.VarChar(64)
+  requestId            String             @map("request_id") @db.Uuid
+  requestDigest        String             @map("request_digest") @db.VarChar(64)
+  status               String             @default("PENDING") @db.VarChar(12)
+  revision             Int                @default(1)
+  expiresAt            DateTime           @map("expires_at") @db.Timestamptz(6)
+  finalizedAt          DateTime?          @map("finalized_at") @db.Timestamptz(6)
+  deletedAt            DateTime?          @map("deleted_at") @db.Timestamptz(6)
+  leaseToken           String?            @map("lease_token") @db.Uuid
+  leaseUntil           DateTime?          @map("lease_until") @db.Timestamptz(6)
+  nextAttemptAt        DateTime           @default(now()) @map("next_attempt_at") @db.Timestamptz(6)
+  cleanupAttempts      Int                @default(0) @map("cleanup_attempts")
+  createdAt            DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime           @default(now()) @map("updated_at") @db.Timestamptz(6)
+  workspace            Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "workspace_files_workspace_fk")
+  meeting              Meeting?           @relation(fields: [workspaceId, meetingId], references: [workspaceId, id], onDelete: Restrict, onUpdate: NoAction, map: "workspace_files_meeting_fk")
+  occurrence           MeetingOccurrence? @relation(fields: [workspaceId, meetingId, occurrenceId], references: [workspaceId, meetingId, id], onDelete: Restrict, onUpdate: NoAction, map: "workspace_files_occurrence_fk")
+  uploader             WorkspaceMember    @relation(fields: [workspaceId, uploaderMembershipId], references: [workspaceId, id], onDelete: Restrict, onUpdate: NoAction, map: "workspace_files_uploader_fk")
+  comments             FileComment[]
+
+  @@unique([workspaceId, id], map: "workspace_files_scope_uq")
+  @@unique([workspaceId, requestId], map: "workspace_files_request_uq")
+  @@index([workspaceId, meetingId, occurrenceId, createdAt, id], map: "workspace_files_list_idx")
+  @@index([status, nextAttemptAt, leaseUntil], map: "workspace_files_cleanup_idx")
+  @@map("workspace_files")
+}
+
+model FileComment {
+  id                 String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId        String           @map("workspace_id") @db.Uuid
+  fileId             String           @map("file_id") @db.Uuid
+  authorMembershipId String           @map("author_membership_id") @db.Uuid
+  body               String           @db.VarChar(2000)
+  revision           Int              @default(1)
+  requestId          String           @map("request_id") @db.Uuid
+  requestDigest      String           @map("request_digest") @db.VarChar(64)
+  deletedAt          DateTime?        @map("deleted_at") @db.Timestamptz(6)
+  createdAt          DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime         @default(now()) @map("updated_at") @db.Timestamptz(6)
+  file               WorkspaceFile    @relation(fields: [workspaceId, fileId], references: [workspaceId, id], onDelete: Restrict, onUpdate: NoAction, map: "file_comments_file_fk")
+  author             WorkspaceMember  @relation(fields: [workspaceId, authorMembershipId], references: [workspaceId, id], onDelete: Restrict, onUpdate: NoAction, map: "file_comments_author_fk")
+  mentions           CommentMention[]
+
+  @@unique([workspaceId, id], map: "file_comments_scope_uq")
+  @@unique([fileId, requestId], map: "file_comments_request_uq")
+  @@index([fileId, createdAt, id], map: "file_comments_list_idx")
+  @@map("file_comments")
+}
+
+model CommentMention {
+  workspaceId  String          @map("workspace_id") @db.Uuid
+  commentId    String          @map("comment_id") @db.Uuid
+  membershipId String          @map("membership_id") @db.Uuid
+  seenAt       DateTime?       @map("seen_at") @db.Timestamptz(6)
+  createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  comment      FileComment     @relation(fields: [workspaceId, commentId], references: [workspaceId, id], onDelete: Restrict, onUpdate: NoAction, map: "comment_mentions_comment_fk")
+  member       WorkspaceMember @relation(fields: [workspaceId, membershipId], references: [workspaceId, id], onDelete: Restrict, onUpdate: NoAction, map: "comment_mentions_member_fk")
+
+  @@id([commentId, membershipId])
+  @@index([membershipId, seenAt], map: "comment_mentions_inbox_idx")
+  @@map("comment_mentions")
 }

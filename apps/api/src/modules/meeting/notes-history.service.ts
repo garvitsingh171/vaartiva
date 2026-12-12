@@ -138,7 +138,11 @@ async function withHistory<T>(
         action,
       );
       const document = await tx.collaborativeDocument.findFirst({
-        where: { meetingId: scope.meetingId, occurrenceId: scope.occurrenceId ?? null },
+        where: {
+          meetingId: scope.meetingId,
+          occurrenceId: scope.occurrenceId ?? null,
+          documentType: 'MEETING_NOTES',
+        },
         select: { id: true, generation: true },
       });
       if (!document) throw missing();
@@ -306,6 +310,11 @@ export async function commitNotesCommand(
     command.type === 'restore' ? 'document.version.restore' : 'document.version.create',
     async (tx) => {
       if (grant.kind !== 'registered') throw missing();
+      const type = await tx.collaborativeDocument.findUniqueOrThrow({
+        where: { id: grant.documentId },
+        select: { documentType: true },
+      });
+      if (type.documentType !== 'MEETING_NOTES') throw missing();
       if (command.type === 'checkpoint') {
         const version = await checkpointState(
           tx,

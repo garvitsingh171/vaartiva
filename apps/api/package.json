@@ -28,6 +28,7 @@
     "storage:smoke:r2": "node --env-file-if-exists=.env --import tsx scripts/smoke-r2.ts",
     "privacy:exports:process": "node --env-file-if-exists=.env --import tsx scripts/process-privacy-exports.ts",
     "privacy:deletions:process": "node --env-file-if-exists=.env --import tsx scripts/process-privacy-deletions.ts",
+    "files:cleanup": "node --env-file-if-exists=.env --import tsx scripts/process-workspace-files.ts",
     "privacy:retention": "node --env-file-if-exists=.env --import tsx scripts/run-retention.ts",
     "meetings:cleanup": "node --env-file-if-exists=.env --import tsx scripts/process-meeting-cleanup.ts"
   },

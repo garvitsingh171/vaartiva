@@ -38,7 +38,16 @@ export function createExportArchive(
     ['meeting-chat-authored.json', snapshot.meetingChat ?? []],
     [
       'collaboration-activity.json',
-      snapshot.collaborationActivity ?? { noteCheckpoints: [], decisionAttribution: [] },
+      snapshot.collaborationActivity ?? {
+        noteCheckpoints: [],
+        decisionAttribution: [],
+        taskAttribution: [],
+        createdPolls: [],
+        pollParticipation: [],
+        fileUploads: [],
+        authoredFileComments: [],
+        receivedFileMentions: [],
+      },
     ],
     ['invitations.json', snapshot.invitations],
     ['privacy-requests.json', snapshot.privacyRequests],
@@ -53,8 +62,8 @@ export function createExportArchive(
     omitted: [
       'passwords, session tokens, OAuth credentials, and invitation secrets',
       'other members’ private information',
-      'shared notes, historical note contents, and shared decision contents (require shared-content review)',
-      'future files, recordings, transcripts, summaries, and AI data',
+      'shared notes, canvas bytes, task/decision/poll/comment bodies and workspace file bytes (require shared-content review)',
+      'individual ballot selections, future recordings, transcripts, summaries, and AI data',
     ],
     files: files.map((file) => ({
       name: file.name,

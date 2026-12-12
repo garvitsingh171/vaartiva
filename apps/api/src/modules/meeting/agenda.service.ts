@@ -25,6 +25,10 @@ export type CollaborativeAction =
   | 'document.version.read'
   | 'document.version.create'
   | 'document.version.restore'
+  | 'poll.read'
+  | 'poll.create'
+  | 'poll.manage'
+  | 'poll.vote'
   | 'decision.read'
   | 'decision.create'
   | 'decision.manage';
@@ -107,6 +111,7 @@ export async function contextFor(
     action !== 'agenda.read' &&
     action !== 'document.read' &&
     action !== 'document.version.read' &&
+    action !== 'poll.read' &&
     action !== 'decision.read'
   )
     throw unavailable();
@@ -564,6 +569,7 @@ export async function getMeetingNotesDocument(
   database: PrismaClient,
   principal: AuthPrincipal,
   request: Request,
+  documentType: 'MEETING_NOTES' | 'WHITEBOARD' = 'MEETING_NOTES',
 ) {
   return run(() =>
     withAuthorizationContext(
@@ -577,16 +583,21 @@ export async function getMeetingNotesDocument(
           request.occurrenceId,
           'document.read',
         );
-        const lockKey = `notes:${request.meetingId}:${request.occurrenceId ?? 'meeting'}`;
+        const lockKey = `${documentType}:${request.meetingId}:${request.occurrenceId ?? 'meeting'}`;
         await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}, 0)) IS NULL AS locked`;
         let document = await tx.collaborativeDocument.findFirst({
-          where: { meetingId: request.meetingId, occurrenceId: request.occurrenceId ?? null },
+          where: {
+            meetingId: request.meetingId,
+            occurrenceId: request.occurrenceId ?? null,
+            documentType,
+          },
           select: { id: true, documentType: true, updatedAt: true, generation: true },
         });
         if (!document)
           document = await tx.collaborativeDocument.create({
             data: {
               id: randomUUID(),
+              documentType,
               workspaceId: meeting.workspaceId,
               meetingId: request.meetingId,
               occurrenceId: request.occurrenceId ?? null,
@@ -619,9 +630,10 @@ export async function getMeetingNotesDocument(
           updatedAt: document.updatedAt.toISOString(),
           readOnly,
           capabilities: {
-            history: Boolean(membership && role),
-            createVersion: !readOnly,
+            history: documentType === 'MEETING_NOTES' && Boolean(membership && role),
+            createVersion: documentType === 'MEETING_NOTES' && !readOnly,
             restore:
+              documentType === 'MEETING_NOTES' &&
               !readOnly &&
               evaluatePolicy({
                 action: 'document.version.restore',
@@ -649,7 +661,11 @@ export async function getMeetingNotesDocument(
   );
 }
 
-export function getGuestMeetingNotesDocument(database: PrismaClient, principal: GuestPrincipal) {
+export function getGuestMeetingNotesDocument(
+  database: PrismaClient,
+  principal: GuestPrincipal,
+  documentType: 'MEETING_NOTES' | 'WHITEBOARD' = 'MEETING_NOTES',
+) {
   if (principal.status !== 'ADMITTED') throw unavailable();
   authorize(
     {
@@ -665,16 +681,21 @@ export function getGuestMeetingNotesDocument(database: PrismaClient, principal: 
   );
   return run(() =>
     withAuthorizationContext(database, { kind: 'guest', principal }, async (tx) => {
-      const lockKey = `notes:${principal.meetingId}:${principal.occurrenceId ?? 'meeting'}`;
+      const lockKey = `${documentType}:${principal.meetingId}:${principal.occurrenceId ?? 'meeting'}`;
       await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}, 0)) IS NULL AS locked`;
       let document = await tx.collaborativeDocument.findFirst({
-        where: { meetingId: principal.meetingId, occurrenceId: principal.occurrenceId },
+        where: {
+          meetingId: principal.meetingId,
+          occurrenceId: principal.occurrenceId,
+          documentType,
+        },
         select: { id: true, documentType: true, updatedAt: true, generation: true },
       });
       if (!document)
         document = await tx.collaborativeDocument.create({
           data: {
             id: randomUUID(),
+            documentType,
             workspaceId: principal.workspaceId,
             meetingId: principal.meetingId,
             occurrenceId: principal.occurrenceId,
@@ -805,7 +826,12 @@ export function loadCollaborativeSnapshot(database: PrismaClient, grant: Collabo
           }),
     ]);
     if (!participant) throw unavailable();
+    const metadata = await tx.collaborativeDocument.findUniqueOrThrow({
+      where: { id: grant.documentId },
+      select: { documentType: true },
+    });
     return {
+      documentType: metadata.documentType,
       snapshot: Buffer.from(state?.snapshot ?? new Uint8Array()),
       revision: Number(state?.revision ?? 0),
       participant: {
@@ -824,17 +850,26 @@ export async function storeCollaborativeSnapshot(
 ) {
   if (snapshot.byteLength > 5 * 1024 * 1024)
     throw new AppError(413, 'PAYLOAD_TOO_LARGE', 'Collaborative document exceeds 5 MiB.');
-  const { snapshotPreview } = await import('./notes-history.service.js');
-  snapshotPreview(snapshot);
   return authorizeDocumentGrant(database, grant, 'document.connect', async (tx) => {
+    const metadata = await tx.collaborativeDocument.findUniqueOrThrow({
+      where: { id: grant.documentId },
+      select: { documentType: true },
+    });
     const key = `collaborative-state:${grant.documentId}`;
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0)) IS NULL AS locked`;
     const current = await tx.collaborativeDocumentState.findUnique({
       where: { documentId: grant.documentId },
-      select: { revision: true },
+      select: { revision: true, snapshot: true },
     });
     if (Number(current?.revision ?? 0) !== expectedRevision)
       throw new AppError(409, 'CONFLICT', 'Collaborative state changed; reconnect to recover it.');
+    if (metadata.documentType === 'WHITEBOARD') {
+      const { validateCanvasSnapshot } = await import('./whiteboard.service.js');
+      validateCanvasSnapshot(snapshot, current?.snapshot ?? undefined);
+    } else {
+      const { snapshotPreview } = await import('./notes-history.service.js');
+      snapshotPreview(snapshot);
+    }
     const revision = expectedRevision + 1;
     await tx.collaborativeDocumentState.upsert({
       where: { documentId: grant.documentId },
@@ -850,15 +885,16 @@ export async function storeCollaborativeSnapshot(
       where: { id: grant.meetingId },
       select: { status: true },
     });
-    await checkpointState(
-      tx,
-      grant.documentId,
-      grant.generation,
-      meeting?.status === 'ENDED' ? 'MEETING_END' : 'AUTOMATIC',
-      null,
-      null,
-      true,
-    );
+    if (metadata.documentType === 'MEETING_NOTES')
+      await checkpointState(
+        tx,
+        grant.documentId,
+        grant.generation,
+        meeting?.status === 'ENDED' ? 'MEETING_END' : 'AUTOMATIC',
+        null,
+        null,
+        true,
+      );
     return { revision };
   });
 }

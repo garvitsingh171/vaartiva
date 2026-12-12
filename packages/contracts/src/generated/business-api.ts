@@ -323,6 +323,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/guest/whiteboard': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Resolve an admitted guest’s read-only current canvas */
+    get: operations['getGuestWhiteboard'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/health': {
     parameters: {
       query?: never;
@@ -1309,6 +1326,92 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/meetings/{meetingId}/polls': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List polls, own ballot and permitted aggregates */
+    get: operations['listMeetingPolls'];
+    put?: never;
+    /** Create an idempotent draft poll */
+    post: operations['createMeetingPoll'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/meetings/{meetingId}/polls/{pollId}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Edit a draft or explicitly transition poll lifecycle */
+    patch: operations['updateMeetingPoll'];
+    trace?: never;
+  };
+  '/meetings/{meetingId}/polls/{pollId}/ballots': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read paginated named ballots after closing under the result visibility policy */
+    get: operations['listNamedPollBallots'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/meetings/{meetingId}/polls/{pollId}/vote': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Submit one final ballot per registered user */
+    post: operations['submitPollBallot'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/meetings/{meetingId}/polls/events': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Subscribe to authorized lifecycle invalidations without ballot events */
+    get: operations['streamPollEvents'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/meetings/{meetingId}/schedule': {
     parameters: {
       query?: never;
@@ -1327,6 +1430,23 @@ export interface paths {
     head?: never;
     /** Replace future series schedule while retaining history and exceptions */
     patch: operations['updateMeetingSchedule'];
+    trace?: never;
+  };
+  '/meetings/{meetingId}/whiteboard': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Resolve the canonical occurrence whiteboard and generation grant */
+    get: operations['getMeetingWhiteboard'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
     trace?: never;
   };
   '/meetings/schedule-preview': {
@@ -1433,6 +1553,197 @@ export interface paths {
     head?: never;
     /** Rename a personal workspace as OWNER or an organization as OWNER or ADMIN */
     patch: operations['renameMyWorkspace'];
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/files': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List authorized files in one explicit workspace or meeting scope */
+    get: operations['listWorkspaceFiles'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/files/{fileId}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read file metadata without object keys */
+    get: operations['getWorkspaceFile'];
+    put?: never;
+    post?: never;
+    /** Make a file unavailable and verify or queue object deletion */
+    delete: operations['deleteWorkspaceFile'];
+    options?: never;
+    head?: never;
+    /** Rename with expected revision */
+    patch: operations['renameWorkspaceFile'];
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/files/{fileId}/comments': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List comments inheriting current file permissions */
+    get: operations['listFileComments'];
+    put?: never;
+    /** Create a comment and explicit eligible mention references */
+    post: operations['createFileComment'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/files/{fileId}/comments/{commentId}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Soft-delete an authorized comment */
+    delete: operations['deleteFileComment'];
+    options?: never;
+    head?: never;
+    /** Edit own or managed comment with concurrency protection */
+    patch: operations['updateFileComment'];
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/files/{fileId}/comments/{commentId}/mentions/read': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Mark only the current recipient’s mention as read */
+    post: operations['readFileMention'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/files/{fileId}/content': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Upload one authenticated bounded file without browser storage grants */
+    put: operations['uploadWorkspaceFileContent'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/files/{fileId}/download': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Authorize and download a verified attachment */
+    get: operations['downloadWorkspaceFile'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/files/{fileId}/finalize': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Verify stored size, type and SHA-256 before availability */
+    post: operations['finalizeWorkspaceFile'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/files/{fileId}/mentionable-members': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Discover at most 20 members with existing access to this file */
+    get: operations['listMentionableFileMembers'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/files/events': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Subscribe to authorized file and comment invalidations */
+    get: operations['streamWorkspaceFileEvents'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/files/uploads': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Reserve quota and initialize an idempotent upload */
+    post: operations['initializeWorkspaceFile'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
     trace?: never;
   };
   '/workspaces/{workspaceId}/invitations': {
@@ -1575,6 +1886,76 @@ export interface paths {
     head?: never;
     /** OWNER changes another MEMBER or ADMIN role */
     patch: operations['changeOrganizationMemberRole'];
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/mentions': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List only currently accessible internal mention indicators */
+    get: operations['listWorkspaceFileMentions'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/tasks': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List one authorized task scope with independent column counts */
+    get: operations['listWorkspaceTasks'];
+    put?: never;
+    /** create workspace task */
+    post: operations['createWorkspaceTask'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/tasks/{taskId}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read a task in its explicit authorized scope */
+    get: operations['getWorkspaceTask'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** update workspace task */
+    patch: operations['updateWorkspaceTask'];
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/tasks/events': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Subscribe to authorized task invalidations; refetch on reconnect */
+    get: operations['streamTaskEvents'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
     trace?: never;
   };
 }
@@ -1852,6 +2233,76 @@ export interface components {
     ExpectedScheduleVersion: {
       expectedVersion: number;
     };
+    FileComment: {
+      author: {
+        active: boolean;
+        /** Format: uuid */
+        id: string;
+        name: string;
+      };
+      body: string | null;
+      capabilities: {
+        update: boolean;
+      };
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: date-time */
+      deletedAt: string | null;
+      /** Format: uuid */
+      id: string;
+      mentions: {
+        /** Format: uuid */
+        membershipId: string;
+        name: string | null;
+      }[];
+      revision: number;
+      /** Format: date-time */
+      updatedAt: string;
+    };
+    FileCommentCreate: {
+      fields: components['schemas']['FileCommentFields'];
+      /** Format: uuid */
+      meetingId?: string;
+      /** Format: uuid */
+      occurrenceId?: string;
+      /** Format: uuid */
+      requestId: string;
+    };
+    FileCommentDelete: {
+      expectedRevision: number;
+      /** Format: uuid */
+      meetingId?: string;
+      /** Format: uuid */
+      occurrenceId?: string;
+    };
+    FileCommentFields: {
+      body: string;
+      mentionMembershipIds: string[];
+    };
+    FileCommentPage: {
+      comments: components['schemas']['FileComment'][];
+      nextOffset: number | null;
+    };
+    FileCommentUpdate: {
+      expectedRevision: number;
+      fields: components['schemas']['FileCommentFields'];
+      /** Format: uuid */
+      meetingId?: string;
+      /** Format: uuid */
+      occurrenceId?: string;
+    };
+    FileMentionableMembers: {
+      members: {
+        /** Format: uuid */
+        id: string;
+        name: string;
+      }[];
+      nextOffset: number | null;
+    };
+    FileMentionSeen: {
+      /** @constant */
+      seen: true;
+    };
     GuestIdentity: {
       /** Format: date-time */
       admittedAt: string | null;
@@ -2074,6 +2525,51 @@ export interface components {
     };
     /** @enum {string} */
     MeetingParticipantRole: 'HOST' | 'CO_HOST' | 'PARTICIPANT';
+    MeetingPoll: {
+      anonymous: boolean;
+      capabilities: {
+        manage: boolean;
+        vote: boolean;
+      };
+      /** Format: date-time */
+      closedAt: string | null;
+      /** Format: date-time */
+      closesAt: string | null;
+      description: string | null;
+      /** Format: uuid */
+      id: string;
+      maxSelections: number;
+      minSelections: number;
+      myVote: {
+        optionIds: string[];
+        /** Format: date-time */
+        submittedAt: string;
+      } | null;
+      /** Format: date-time */
+      openedAt: string | null;
+      options: {
+        /** Format: uuid */
+        id: string;
+        label: string;
+        position: number;
+      }[];
+      question: string;
+      results: {
+        ballotCount: number;
+        options: {
+          count: number;
+          /** Format: uuid */
+          optionId: string;
+        }[];
+        selectionCount: number;
+      } | null;
+      /** @enum {string} */
+      resultVisibility: 'AFTER_CLOSE' | 'HOST_ONLY';
+      revision: number;
+      /** @enum {string} */
+      selectionMode: 'SINGLE' | 'MULTIPLE';
+      status: components['schemas']['PollStatus'];
+    };
     MeetingRecurrence: {
       daysOfWeek?: ('MO' | 'TU' | 'WE' | 'TH' | 'FR' | 'SA' | 'SU')[];
       end:
@@ -2135,6 +2631,17 @@ export interface components {
       members: components['schemas']['Member'][];
       /** Format: uuid */
       nextCursor: string | null;
+    };
+    NamedBallotPage: {
+      ballots: {
+        /** Format: uuid */
+        membershipId: string;
+        name: string;
+        optionIds: string[];
+        /** Format: date-time */
+        submittedAt: string;
+      }[];
+      nextOffset: number | null;
     };
     NewMeetingConnection: {
       /** Format: uuid */
@@ -2213,6 +2720,54 @@ export interface components {
         message: 'Request body is too large';
       };
     };
+    PollCreate: {
+      fields: components['schemas']['PollFields'];
+      /** Format: uuid */
+      occurrenceId?: string;
+      /** Format: uuid */
+      requestId: string;
+    };
+    PollFields: {
+      anonymous: boolean;
+      /** Format: date-time */
+      closesAt?: string | null;
+      description?: string | null;
+      maxSelections: number;
+      minSelections: number;
+      options: string[];
+      question: string;
+      /** @enum {string} */
+      resultVisibility: 'AFTER_CLOSE' | 'HOST_ONLY';
+      /** @enum {string} */
+      selectionMode: 'SINGLE' | 'MULTIPLE';
+    };
+    PollPage: {
+      capabilities: {
+        create: boolean;
+      };
+      nextOffset: number | null;
+      polls: components['schemas']['MeetingPoll'][];
+    };
+    /** @enum {string} */
+    PollStatus: 'DRAFT' | 'OPEN' | 'CLOSED' | 'CANCELED';
+    PollSubmitted: {
+      /** @constant */
+      submitted: true;
+    };
+    PollUpdate: {
+      expectedRevision: number;
+      fields?: components['schemas']['PollFields'];
+      /** Format: uuid */
+      occurrenceId?: string;
+      status?: components['schemas']['PollStatus'];
+    };
+    PollVote: {
+      /** Format: uuid */
+      occurrenceId?: string;
+      optionIds: string[];
+      /** Format: uuid */
+      requestId: string;
+    };
     Profile: {
       avatarUrl: string | null;
       /** Format: date-time */
@@ -2288,6 +2843,74 @@ export interface components {
       theme: 'LIGHT' | 'DARK' | 'SYSTEM';
       timezone: string;
     };
+    TaskCreate: {
+      /** Format: uuid */
+      agendaItemId?: string | null;
+      /** Format: uuid */
+      assigneeMembershipId?: string | null;
+      /** Format: uuid */
+      decisionId?: string | null;
+      description?: string | null;
+      /** Format: date-time */
+      dueAt?: string | null;
+      /** Format: uuid */
+      meetingId?: string;
+      /** Format: uuid */
+      occurrenceId?: string;
+      priority?: components['schemas']['TaskPriority'];
+      /** Format: uuid */
+      requestId: string;
+      title: string;
+    };
+    TaskPage: {
+      capabilities: {
+        create: boolean;
+        manage: boolean;
+      };
+      counts: {
+        CANCELED: number;
+        DONE: number;
+        IN_PROGRESS: number;
+        TODO: number;
+      };
+      members: {
+        /** Format: uuid */
+        id: string;
+        name: string;
+      }[];
+      /** Format: uuid */
+      myMembershipId: string;
+      nextOffset: number | null;
+      tasks: components['schemas']['WorkspaceTask'][];
+    };
+    /** @enum {string} */
+    TaskPriority: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
+    /** @enum {string} */
+    TaskStatus: 'TODO' | 'IN_PROGRESS' | 'DONE' | 'CANCELED';
+    TaskUpdate: {
+      /** Format: uuid */
+      agendaItemId?: string | null;
+      /** @constant */
+      archive?: true;
+      /** Format: uuid */
+      assigneeMembershipId?: string | null;
+      /** Format: uuid */
+      beforeTaskId?: string | null;
+      /** Format: uuid */
+      decisionId?: string | null;
+      description?: string | null;
+      /** Format: date-time */
+      dueAt?: string | null;
+      expectedRevision: number;
+      expectedTargetRevision?: number;
+      /** Format: uuid */
+      meetingId?: string;
+      /** Format: uuid */
+      occurrenceId?: string;
+      priority?: components['schemas']['TaskPriority'];
+      status?: components['schemas']['TaskStatus'];
+      title?: string;
+    };
     UpcomingOccurrences: {
       /** Format: uuid */
       nextCursor: string | null;
@@ -2339,6 +2962,22 @@ export interface components {
       expectedVersion: number;
       schedule: components['schemas']['MeetingScheduleInput'];
     };
+    WhiteboardAccess: {
+      capabilities: {
+        createVersion: boolean;
+        history: boolean;
+        restore: boolean;
+      };
+      /** Format: uuid */
+      documentId: string;
+      /** @constant */
+      documentType: 'WHITEBOARD';
+      generation: number;
+      grant: string;
+      readOnly: boolean;
+      /** Format: date-time */
+      updatedAt: string;
+    };
     Workspace: {
       /** Format: date-time */
       createdAt: string;
@@ -2349,6 +2988,98 @@ export interface components {
       type: components['schemas']['WorkspaceType'];
       /** Format: date-time */
       updatedAt: string;
+    };
+    WorkspaceFile: {
+      capabilities: {
+        comment: boolean;
+        manage: boolean;
+      };
+      commentCount: number;
+      /** @enum {string} */
+      contentType: 'text/plain' | 'application/pdf' | 'image/png' | 'image/jpeg';
+      /** Format: date-time */
+      createdAt: string;
+      displayName: string;
+      /** Format: date-time */
+      expiresAt: string;
+      /** Format: date-time */
+      finalizedAt: string | null;
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      meetingId: string | null;
+      /** Format: uuid */
+      occurrenceId: string | null;
+      revision: number;
+      sizeBytes: number;
+      /** @enum {string} */
+      status: 'PENDING' | 'UPLOADING' | 'READY' | 'DELETING' | 'DELETED';
+      uploader: {
+        active: boolean;
+        /** Format: uuid */
+        id: string;
+        name: string;
+      };
+    };
+    WorkspaceFileDelete: {
+      expectedRevision: number;
+      /** Format: uuid */
+      meetingId?: string;
+      /** Format: uuid */
+      occurrenceId?: string;
+    };
+    WorkspaceFileInit: {
+      /** @enum {string} */
+      contentType: 'text/plain' | 'application/pdf' | 'image/png' | 'image/jpeg';
+      displayName: string;
+      /** Format: uuid */
+      meetingId?: string;
+      /** Format: uuid */
+      occurrenceId?: string;
+      /** Format: uuid */
+      requestId: string;
+      sha256: string;
+      sizeBytes: number;
+    };
+    WorkspaceFileMentions: {
+      mentions: {
+        /** Format: uuid */
+        commentId: string;
+        /** Format: date-time */
+        createdAt: string;
+        /** Format: uuid */
+        fileId: string;
+        fileName: string;
+        /** Format: date-time */
+        seenAt: string | null;
+      }[];
+      nextOffset: number | null;
+    };
+    WorkspaceFilePage: {
+      capabilities: {
+        create: boolean;
+      };
+      files: components['schemas']['WorkspaceFile'][];
+      maxFileBytes: number;
+      nextOffset: number | null;
+    };
+    WorkspaceFileRename: {
+      displayName: string;
+      expectedRevision: number;
+      /** Format: uuid */
+      meetingId?: string;
+      /** Format: uuid */
+      occurrenceId?: string;
+    };
+    WorkspaceFileScope: {
+      /** Format: uuid */
+      meetingId?: string;
+      /** Format: uuid */
+      occurrenceId?: string;
+    };
+    WorkspaceFileUploaded: {
+      /** @constant */
+      uploaded: true;
     };
     WorkspaceInvitation: {
       /** Format: date-time */
@@ -2404,6 +3135,51 @@ export interface components {
     };
     /** @enum {string} */
     WorkspaceRole: 'OWNER' | 'ADMIN' | 'MEMBER';
+    WorkspaceTask: {
+      /** Format: uuid */
+      agendaItemId: string | null;
+      /** Format: date-time */
+      archivedAt: string | null;
+      assignee: {
+        active: boolean;
+        /** Format: uuid */
+        id: string;
+        name: string;
+      } | null;
+      /** Format: uuid */
+      assigneeMembershipId: string | null;
+      capabilities: {
+        manage: boolean;
+        transition: boolean;
+        update: boolean;
+      };
+      /** Format: date-time */
+      completedAt: string | null;
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: uuid */
+      creatorMembershipId: string;
+      /** Format: uuid */
+      decisionId: string | null;
+      description: string | null;
+      /** Format: date-time */
+      dueAt: string | null;
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      meetingId: string | null;
+      /** Format: uuid */
+      occurrenceId: string | null;
+      position: number;
+      priority: components['schemas']['TaskPriority'];
+      revision: number;
+      status: components['schemas']['TaskStatus'];
+      title: string;
+      /** Format: date-time */
+      updatedAt: string;
+      /** Format: uuid */
+      workspaceId: string;
+    };
     /** @enum {string} */
     WorkspaceType: 'PERSONAL' | 'ORGANIZATION';
   };
@@ -3125,6 +3901,30 @@ export interface operations {
         };
       };
       401: components['responses']['GuestUnauthenticated'];
+    };
+  };
+  getGuestWhiteboard: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Scoped whiteboard access; history and restoration are unavailable. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['WhiteboardAccess'];
+        };
+      };
+      401: components['responses']['Unauthenticated'];
+      403: components['responses']['Forbidden'];
+      404: components['responses']['NotFound'];
+      500: components['responses']['InternalServerError'];
     };
   };
   getBusinessApiHealth: {
@@ -5218,6 +6018,512 @@ export interface operations {
       };
     };
   };
+  listMeetingPolls: {
+    parameters: {
+      query?: {
+        occurrenceId?: string;
+        offset?: number;
+      };
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Authorized poll result. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PollPage'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle conflict, rate limit or server failure. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle conflict, rate limit or server failure. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle conflict, rate limit or server failure. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle conflict, rate limit or server failure. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle conflict, rate limit or server failure. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle conflict, rate limit or server failure. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle conflict, rate limit or server failure. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+    };
+  };
+  createMeetingPoll: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PollCreate'];
+      };
+    };
+    responses: {
+      /** @description Authorized poll result. */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MeetingPoll'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle conflict, rate limit or server failure. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle conflict, rate limit or server failure. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle conflict, rate limit or server failure. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle conflict, rate limit or server failure. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle conflict, rate limit or server failure. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle conflict, rate limit or server failure. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle conflict, rate limit or server failure. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+    };
+  };
+  updateMeetingPoll: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+        pollId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PollUpdate'];
+      };
+    };
+    responses: {
+      /** @description Authorized poll result. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MeetingPoll'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle conflict, rate limit or server failure. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle conflict, rate limit or server failure. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle conflict, rate limit or server failure. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle conflict, rate limit or server failure. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle conflict, rate limit or server failure. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle conflict, rate limit or server failure. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle conflict, rate limit or server failure. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+    };
+  };
+  listNamedPollBallots: {
+    parameters: {
+      query?: {
+        occurrenceId?: string;
+        offset?: number;
+      };
+      header?: never;
+      path: {
+        meetingId: string;
+        pollId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description At most 50 authorized named ballots. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['NamedBallotPage'];
+        };
+      };
+      /** @description Invalid input, inaccessible resource or server failure. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Invalid input, inaccessible resource or server failure. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Invalid input, inaccessible resource or server failure. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Invalid input, inaccessible resource or server failure. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+    };
+  };
+  submitPollBallot: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+        pollId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PollVote'];
+      };
+    };
+    responses: {
+      /** @description Authorized poll result. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PollSubmitted'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle conflict, rate limit or server failure. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle conflict, rate limit or server failure. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle conflict, rate limit or server failure. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle conflict, rate limit or server failure. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle conflict, rate limit or server failure. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle conflict, rate limit or server failure. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle conflict, rate limit or server failure. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+    };
+  };
+  streamPollEvents: {
+    parameters: {
+      query?: {
+        occurrenceId?: string;
+      };
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Best effort invalidations; refetch after reconnect and periodically for deadlines. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'text/event-stream': string;
+        };
+      };
+      /** @description Validation, authorization, lifecycle conflict, rate limit or server failure. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle conflict, rate limit or server failure. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle conflict, rate limit or server failure. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle conflict, rate limit or server failure. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle conflict, rate limit or server failure. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle conflict, rate limit or server failure. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle conflict, rate limit or server failure. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+    };
+  };
   cancelMeetingSchedule: {
     parameters: {
       query?: never;
@@ -5272,6 +6578,34 @@ export interface operations {
       401: components['responses']['Unauthenticated'];
       404: components['responses']['AccountNotFound'];
       409: components['responses']['Conflict'];
+    };
+  };
+  getMeetingWhiteboard: {
+    parameters: {
+      query?: {
+        occurrenceId?: string;
+      };
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Scoped whiteboard access; history and restoration are unavailable. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['WhiteboardAccess'];
+        };
+      };
+      401: components['responses']['Unauthenticated'];
+      403: components['responses']['Forbidden'];
+      404: components['responses']['NotFound'];
+      500: components['responses']['InternalServerError'];
     };
   };
   previewMeetingSchedule: {
@@ -5490,6 +6824,1775 @@ export interface operations {
       401: components['responses']['Unauthenticated'];
       403: components['responses']['Forbidden'];
       404: components['responses']['AccountNotFound'];
+    };
+  };
+  listWorkspaceFiles: {
+    parameters: {
+      query?: {
+        meetingId?: string;
+        occurrenceId?: string;
+        offset?: number;
+        q?: string;
+      };
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Authorized resource result. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['WorkspaceFilePage'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+    };
+  };
+  getWorkspaceFile: {
+    parameters: {
+      query?: {
+        meetingId?: string;
+        occurrenceId?: string;
+      };
+      header?: never;
+      path: {
+        fileId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Authorized resource result. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['WorkspaceFile'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+    };
+  };
+  deleteWorkspaceFile: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        fileId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['WorkspaceFileDelete'];
+      };
+    };
+    responses: {
+      /** @description Authorized resource result. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['WorkspaceFile'];
+        };
+      };
+      /** @description The file is unavailable; object cleanup remains pending. */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['WorkspaceFile'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+    };
+  };
+  renameWorkspaceFile: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        fileId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['WorkspaceFileRename'];
+      };
+    };
+    responses: {
+      /** @description Authorized resource result. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['WorkspaceFile'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+    };
+  };
+  listFileComments: {
+    parameters: {
+      query?: {
+        meetingId?: string;
+        occurrenceId?: string;
+        offset?: number;
+      };
+      header?: never;
+      path: {
+        fileId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Authorized resource result. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['FileCommentPage'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+    };
+  };
+  createFileComment: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        fileId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['FileCommentCreate'];
+      };
+    };
+    responses: {
+      /** @description Authorized resource result. */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['FileComment'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+    };
+  };
+  deleteFileComment: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        commentId: string;
+        fileId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['FileCommentDelete'];
+      };
+    };
+    responses: {
+      /** @description Authorized resource result. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['FileComment'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+    };
+  };
+  updateFileComment: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        commentId: string;
+        fileId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['FileCommentUpdate'];
+      };
+    };
+    responses: {
+      /** @description Authorized resource result. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['FileComment'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+    };
+  };
+  readFileMention: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        commentId: string;
+        fileId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['WorkspaceFileScope'];
+      };
+    };
+    responses: {
+      /** @description Authorized resource result. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['FileMentionSeen'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+    };
+  };
+  uploadWorkspaceFileContent: {
+    parameters: {
+      query?: {
+        meetingId?: string;
+        occurrenceId?: string;
+      };
+      header?: never;
+      path: {
+        fileId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'multipart/form-data': {
+          /** Format: binary */
+          file: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Authorized resource result. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['WorkspaceFileUploaded'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+    };
+  };
+  downloadWorkspaceFile: {
+    parameters: {
+      query?: {
+        meetingId?: string;
+        occurrenceId?: string;
+      };
+      header?: never;
+      path: {
+        fileId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Verified file bytes with attachment and nosniff headers. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/octet-stream': string;
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+    };
+  };
+  finalizeWorkspaceFile: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        fileId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['WorkspaceFileScope'];
+      };
+    };
+    responses: {
+      /** @description Authorized resource result. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['WorkspaceFile'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+    };
+  };
+  listMentionableFileMembers: {
+    parameters: {
+      query: {
+        meetingId?: string;
+        occurrenceId?: string;
+        offset?: number;
+        q: string;
+      };
+      header?: never;
+      path: {
+        fileId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Authorized resource result. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['FileMentionableMembers'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+    };
+  };
+  streamWorkspaceFileEvents: {
+    parameters: {
+      query?: {
+        meetingId?: string;
+        occurrenceId?: string;
+      };
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Best effort resource identifiers and revisions; refetch after reconnect. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'text/event-stream': string;
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+    };
+  };
+  initializeWorkspaceFile: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['WorkspaceFileInit'];
+      };
+    };
+    responses: {
+      /** @description Authorized resource result. */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['WorkspaceFile'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
     };
   };
   listWorkspaceInvitations: {
@@ -5795,6 +8898,577 @@ export interface operations {
       };
       403: components['responses']['Forbidden'];
       409: components['responses']['Conflict'];
+    };
+  };
+  listWorkspaceFileMentions: {
+    parameters: {
+      query?: {
+        meetingId?: string;
+        occurrenceId?: string;
+        offset?: number;
+      };
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Authorized resource result. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['WorkspaceFileMentions'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, lifecycle/conflict, size, integrity, throttling or storage failure. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+    };
+  };
+  listWorkspaceTasks: {
+    parameters: {
+      query?: {
+        archived?: boolean;
+        assigneeMembershipId?: string;
+        creatorMembershipId?: string;
+        dueFrom?: string;
+        dueTo?: string;
+        meetingId?: string;
+        occurrenceId?: string;
+        offset?: number;
+        overdue?: boolean;
+        priority?: components['schemas']['TaskPriority'];
+        q?: string;
+        status?: components['schemas']['TaskStatus'];
+        upcoming?: boolean;
+      };
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Authorized task result. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TaskPage'];
+        };
+      };
+      /** @description Validation, authorization, conflict, rate limit or server failure. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, conflict, rate limit or server failure. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, conflict, rate limit or server failure. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, conflict, rate limit or server failure. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, conflict, rate limit or server failure. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, conflict, rate limit or server failure. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, conflict, rate limit or server failure. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+    };
+  };
+  createWorkspaceTask: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TaskCreate'];
+      };
+    };
+    responses: {
+      /** @description Authorized task result. */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['WorkspaceTask'];
+        };
+      };
+      /** @description Validation, authorization, conflict, rate limit or server failure. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, conflict, rate limit or server failure. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, conflict, rate limit or server failure. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, conflict, rate limit or server failure. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, conflict, rate limit or server failure. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, conflict, rate limit or server failure. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, conflict, rate limit or server failure. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+    };
+  };
+  getWorkspaceTask: {
+    parameters: {
+      query?: {
+        meetingId?: string;
+        occurrenceId?: string;
+      };
+      header?: never;
+      path: {
+        taskId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Authorized task result. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['WorkspaceTask'];
+        };
+      };
+      /** @description Validation, authorization, conflict, rate limit or server failure. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, conflict, rate limit or server failure. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, conflict, rate limit or server failure. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, conflict, rate limit or server failure. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, conflict, rate limit or server failure. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, conflict, rate limit or server failure. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, conflict, rate limit or server failure. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+    };
+  };
+  updateWorkspaceTask: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        taskId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TaskUpdate'];
+      };
+    };
+    responses: {
+      /** @description Authorized task result. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['WorkspaceTask'];
+        };
+      };
+      /** @description Validation, authorization, conflict, rate limit or server failure. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, conflict, rate limit or server failure. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, conflict, rate limit or server failure. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, conflict, rate limit or server failure. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, conflict, rate limit or server failure. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, conflict, rate limit or server failure. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, conflict, rate limit or server failure. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+    };
+  };
+  streamTaskEvents: {
+    parameters: {
+      query?: {
+        meetingId?: string;
+        occurrenceId?: string;
+      };
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Best effort occurrence or workspace scoped invalidations; periodically renew authorization. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'text/event-stream': string;
+        };
+      };
+      /** @description Validation, authorization, conflict, rate limit or server failure. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, conflict, rate limit or server failure. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, conflict, rate limit or server failure. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, conflict, rate limit or server failure. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, conflict, rate limit or server failure. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, conflict, rate limit or server failure. */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Validation, authorization, conflict, rate limit or server failure. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
     };
   };
 }

@@ -6,6 +6,7 @@ import LocalDevicePreview from '../../components/local-device-preview';
 import MeetingMediaConnection from '../../components/meeting-media-connection';
 import { MeetingAgenda } from '../../components/meeting-agenda';
 import { MeetingDecisions } from '../../components/meeting-decisions';
+import { MeetingWhiteboard } from '../../components/meeting-whiteboard';
 import { MeetingNotes } from '../../components/meeting-notes';
 import { admissionNeedsRefresh } from '../../lib/admission-api';
 import RegisteredMeetingJoin from '../../components/registered-meeting-join';
@@ -284,6 +285,11 @@ export default function GuestJoinPage() {
             <>
               <MeetingAgenda meetingId={session.meetingId} canManage={false} guest />
               <MeetingDecisions key={session.meetingId} meetingId={session.meetingId} guest />
+              <MeetingWhiteboard
+                meetingId={session.meetingId}
+                guestId={session.guestId}
+                guestName={session.displayName}
+              />
               <MeetingNotes
                 meetingId={session.meetingId}
                 guestId={session.guestId}
