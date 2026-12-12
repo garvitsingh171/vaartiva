@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { existsSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright';
 import AxeBuilder from '@axe-core/playwright';
@@ -13,6 +14,7 @@ export async function assertMeetingBrowser({
   workspaceId,
   origin,
   admissionId,
+  seedDecision,
 }) {
   const started = Date.now();
   const web = spawn(
@@ -139,6 +141,82 @@ export async function assertMeetingBrowser({
       await second.getByRole('article', { name: 'Decision: Browser verified decision' }).count(),
       1,
     );
+    const fixtures = [];
+    for (let index = 0; index < 22; index++) {
+      // Authorized service fixtures keep this pagination test independent of the
+      // route's per-user mutation quota, which is exercised by the surrounding suite.
+      fixtures.push(await seedDecision(`Pagination fixture ${index}`));
+    }
+    await register.getByLabel('Search decisions').fill('Pagination fixture');
+    await register.getByRole('button', { name: 'Search', exact: true }).click();
+    await first.waitForFunction(
+      () =>
+        document.querySelectorAll('[aria-label="Meeting decision register"] article').length === 20,
+    );
+    // Hold the older page while a heartbeat invalidates it. The next reconciliation
+    // must retain the requested depth instead of publishing just the newest page.
+    let releaseOlder;
+    const atOlder = first.waitForRequest(
+      (request) =>
+        request.url().includes(`/meetings/${meetingId}/decisions?`) &&
+        new URL(request.url()).searchParams.has('before'),
+    );
+    const olderReleased = new Promise((resolve) => {
+      releaseOlder = resolve;
+    });
+    let heldOlder = false;
+    const decisionRoute = `**/api/business/meetings/${meetingId}/decisions?*`;
+    await first.route(decisionRoute, async (route) => {
+      if (!heldOlder && new URL(route.request().url()).searchParams.has('before')) {
+        heldOlder = true;
+        await olderReleased;
+      }
+      await route.continue();
+    });
+    await register.getByRole('button', { name: 'Load older decisions' }).click();
+    await atOlder;
+    await first.evaluate(() => window.dispatchEvent(new Event('vaartiva:meeting-reconcile')));
+    releaseOlder();
+    await first.waitForFunction(
+      () =>
+        document.querySelectorAll('[aria-label="Meeting decision register"] article').length === 22,
+    );
+    await first.unroute(decisionRoute);
+    const olderDecision = fixtures[0];
+    const updated = await contexts[0].request.patch(
+      `${origin}/api/business/meetings/${meetingId}/decisions/${olderDecision.id}`,
+      {
+        headers: { Origin: origin },
+        data: { expectedRevision: olderDecision.revision, description: 'Older page revalidated' },
+      },
+    );
+    assert.equal(updated.status(), 200, await updated.text());
+    await first.evaluate(() => window.dispatchEvent(new Event('vaartiva:meeting-reconcile')));
+    await register.getByText('Older page revalidated', { exact: true }).waitFor();
+    assert.equal(await register.getByRole('article').count(), 22);
+    const arrival = await contexts[0].request.post(
+      `${origin}/api/business/meetings/${meetingId}/decisions`,
+      {
+        headers: { Origin: origin },
+        data: { title: 'Pagination fixture newest', requestId: randomUUID() },
+      },
+    );
+    assert.equal(arrival.status(), 201, await arrival.text());
+    await first.evaluate(() => window.dispatchEvent(new Event('vaartiva:meeting-reconcile')));
+    await register
+      .getByRole('article', { name: 'Decision: Pagination fixture newest', exact: true })
+      .waitFor();
+    assert.equal(await register.getByRole('article').count(), 23);
+    await register.getByText('Older page revalidated', { exact: true }).waitFor();
+    // Filtering changes scope and intentionally resets pagination to the first page.
+    await register.getByRole('combobox', { name: /^Status/ }).selectOption('PROPOSED');
+    await first.waitForFunction(
+      () =>
+        document.querySelectorAll('[aria-label="Meeting decision register"] article').length === 20,
+    );
+    await register.getByRole('combobox', { name: /^Status/ }).selectOption('');
+    await register.getByLabel('Search decisions').fill('');
+    await register.getByRole('button', { name: 'Search', exact: true }).click();
     // Real text editing and history UI, with both editors connected to the actual daemon.
     const notes = first.getByRole('textbox', { name: 'Shared meeting notes' });
     await notes.fill('Browser historical notes');

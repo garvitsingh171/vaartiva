@@ -13,6 +13,7 @@ type CollaborationContext = {
 
 const config = parseConfig();
 const frozen = new Set<string>();
+const commands = new Set<string>();
 const mutations = new WeakMap<Y.Doc, number>();
 const durableMutations = new WeakMap<Y.Doc, number>();
 const handling = new Map<string, number>();
@@ -289,6 +290,7 @@ const server = new Server<CollaborationContext>({
     let restoring = false;
     let flushed = false;
     let ownsFence = false;
+    let releaseDocument: (() => void) | undefined;
     try {
       const chunks: Buffer[] = [];
       let length = 0;
@@ -317,13 +319,19 @@ const server = new Server<CollaborationContext>({
       // Revalidate before freezing or flushing. The API also revalidates at the commit boundary.
       await apiRequest(name, body.grant);
       restoring = body.command.type === 'restore';
-      if (restoring) {
+      if (restoring || body.command.type === 'complete') {
         if (frozen.has(name)) {
           response.writeHead(409).end();
           throw null;
         }
         frozen.add(name);
+        commands.add(name);
         ownsFence = true;
+        // The SDK mutex also pins the live Y.Doc against disconnect-driven unload.
+        // Acquire before awaiting the drain, so accepted bytes cannot disappear from
+        // the document registry while a completion or restore command is running.
+        const live = server.hocuspocus.documents.get(name);
+        if (live) releaseDocument = await live.saveMutex.acquire();
         if (handling.has(name))
           await new Promise<void>((resolve, reject) => {
             const key = name!;
@@ -338,16 +346,12 @@ const server = new Server<CollaborationContext>({
           });
       }
       const document = server.hocuspocus.documents.get(name);
-      if (document) await saveDocument(name, document, body.grant);
+      if (document && !(await saveDocument(name, document, body.grant)))
+        throw new Error('Notes changed during the command flush.');
       flushed = true;
-      if (body.command.type === 'flush') {
-        response.writeHead(200, {
-          'Content-Type': 'application/json',
-          'Cache-Control': 'no-store',
-        });
-        response.end(JSON.stringify({ flushed: true }));
-        throw null;
-      }
+      // Completion, like restore, commits through the API while inbound writes remain
+      // fenced. A flush acknowledgement followed by a separate lifecycle request leaves
+      // a window in which accepted edits can outlive their persistence authorization.
       const result = await fetch(
         `${config.apiUrl}/internal/collaboration/documents/${body.documentId}/command`,
         {
@@ -376,12 +380,19 @@ const server = new Server<CollaborationContext>({
           )
           .end(JSON.stringify({ error: { code: 'COLLABORATION_UNAVAILABLE' } }));
     } finally {
-      if (name && ownsFence && !flushed) frozen.delete(name);
-      if (name && ownsFence && flushed) {
-        server.hocuspocus.closeConnections(name);
-        // Frozen documents never flush a delayed old-generation store on unload. New auth
-        // must query the API again. A process restart loses only this optimization, not the DB fence.
-        if (!server.hocuspocus.documents.has(name)) frozen.delete(name);
+      if (name && ownsFence) {
+        commands.delete(name);
+        if (!flushed) frozen.delete(name);
+        else server.hocuspocus.closeConnections(name);
+        releaseDocument?.();
+        const live = server.hocuspocus.documents.get(name);
+        if (flushed && live) await server.hocuspocus.unloadDocument(live);
+        // Frozen documents skip delayed stores on unload. New auth must query the API
+        // again, where the committed generation or ended lifecycle rejects stale writes.
+        if (!server.hocuspocus.documents.has(name)) {
+          frozen.delete(name);
+          revisions.delete(name);
+        }
       }
     }
     throw null;
@@ -420,8 +431,11 @@ const server = new Server<CollaborationContext>({
     }
   },
   async afterUnloadDocument({ documentName }) {
-    revisions.delete(documentName);
-    frozen.delete(documentName);
+    // Disconnect/unload must not release a command's fence before its API commit.
+    if (!commands.has(documentName)) {
+      revisions.delete(documentName);
+      frozen.delete(documentName);
+    }
     writableGrants.delete(documentName);
     writes.delete(documentName);
     for (const lease of leases.get(documentName) ?? []) clearTimeout(lease);

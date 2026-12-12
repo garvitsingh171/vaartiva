@@ -70,7 +70,10 @@ loading the binary snapshots.
 
 Every accepted current-state save considers an automatic checkpoint: at most one per configured interval (60 seconds by default, NOTES_CHECKPOINT_INTERVAL_SECONDS accepts 30..3600),
 only after a change. A manual command flushes the daemon's live document before creating a version.
-Meeting end first requests a live daemon flush when configured, then checkpoints durable state inside the lifecycle transaction before resetting a
+Meeting end requests a coordinated daemon completion command when configured. It fences and drains
+inbound messages, waits for serialized persistence, and rejects a snapshot that no longer covers
+the accepted mutation counter. While still fenced, it calls the API to checkpoint durable state and
+commit the lifecycle transaction before resetting a
 recurring series to SCHEDULED. Its boundary is durable state, not a guarantee that every browser's
 unsent keystroke has reached the daemon. A failed/unconfigured flush still allows ending media; the API returns DURABLE_ONLY and the host UI reports that recent notes may not have reached the server. Current state remains limited to 5 MiB; preview is limited
 to 100,000 UTF-16 code units; history pages contain 20 entries. History has 50 slots per document;
@@ -153,7 +156,10 @@ after commit. The process-local event bus is best effort, with authoritative ref
 notification, foreground and online. Multi-API fanout still needs a broker before horizontal rollout.
 
 The API returns 20 records per page, ordered by immutable createdAt descending with UUID tie-breaker.
-The before cursor is an authorized record ID. Filters include status, owner, agenda item, archived,
+The before cursor is an authorized record ID. Background reconciliation refetches the loaded page
+range, including its oldest displayed boundary when new records arrive. Loading older records uses
+the same cancellable reconciliation path; only scope/filter changes reset pagination depth.
+Filters include status, owner, agenda item, archived,
 and a bounded title/description search. A register accepts at most 500 records, including archived.
 There is no external search engine. Returned capabilities drive UI affordances; the backend remains
 the authority. The shared lifecycle lives in `packages/contracts/src/decisions.js` with declarations

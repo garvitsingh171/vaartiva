@@ -209,7 +209,7 @@ export async function notesCommand(
   principal: AuthPrincipal,
   scope: Scope,
   command:
-    | { type: 'flush' }
+    | { type: 'complete' }
     | { type: 'checkpoint'; label: string | null }
     | { type: 'restore'; versionId: string; expectedGeneration: number; requestId: string },
 ) {
@@ -217,7 +217,9 @@ export async function notesCommand(
     database,
     principal,
     scope,
-    command.type === 'restore' ? 'document.version.restore' : 'document.version.create',
+    command.type === 'restore' || command.type === 'complete'
+      ? 'document.version.restore'
+      : 'document.version.create',
     async (tx, document) => {
       if (command.type !== 'restore') return null;
       const recovery = await tx.documentRecovery.findFirst({

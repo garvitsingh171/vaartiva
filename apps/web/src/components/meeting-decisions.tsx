@@ -154,6 +154,12 @@ export function MeetingDecisions({
     ...(filter.archived ? { archived: 'true' } : {}),
   });
   const url = `${path}?${params}`;
+  const loadedRange = useRef<{
+    url: string;
+    scope: string;
+    pages: number;
+    oldest?: Pick<Decision, 'id' | 'createdAt'>;
+  }>({ url, scope, pages: 1 });
   useEffect(() => {
     mountedScope.current = scope;
     return () => {
@@ -162,6 +168,11 @@ export function MeetingDecisions({
     };
   }, [scope]);
   useEffect(() => {
+    if (loadedRange.current.url !== url || loadedRange.current.scope !== scope) {
+      loadedRange.current = { url, scope, pages: 1 };
+      setPage(null);
+      setLoading(true);
+    }
     let active = true,
       working = false,
       again = false;
@@ -175,9 +186,31 @@ export function MeetingDecisions({
       working = true;
       setFresh(false);
       try {
-        const data = await businessRequest<Page>(url, { signal: controller.signal });
+        const range = loadedRange.current;
+        const decisions: Decision[] = [];
+        let data: Page;
+        let cursor: string | null = null;
+        let pages = 0;
+        do {
+          data = await businessRequest<Page>(
+            cursor ? `${url}&before=${encodeURIComponent(cursor)}` : url,
+            { signal: controller.signal },
+          );
+          decisions.push(...data.decisions);
+          pages++;
+          cursor = data.nextBefore;
+          const last = decisions.at(-1);
+          // Include new arrivals without pushing the oldest loaded cards out of view.
+          const reachedOldest =
+            !range.oldest ||
+            (last &&
+              (last.createdAt < range.oldest.createdAt ||
+                (last.createdAt === range.oldest.createdAt && last.id <= range.oldest.id)));
+          if (pages >= range.pages && reachedOldest) break;
+        } while (cursor);
         if (active && !again) {
-          setPage(data);
+          loadedRange.current = { url, scope, pages, oldest: decisions.at(-1) };
+          setPage({ ...data, decisions });
           if (!mutationFailure.current) setError('');
           setFresh(true);
           setLoading(false);
@@ -211,7 +244,7 @@ export function MeetingDecisions({
       window.removeEventListener('online', reconcileEvent);
       document.removeEventListener('visibilitychange', visible);
     };
-  }, [url, refresh]);
+  }, [url, scope, refresh]);
   useEffect(() => {
     if (!page?.capabilities.manage || guest) return;
     let active = true;
@@ -513,31 +546,10 @@ export function MeetingDecisions({
           className="text-button"
           disabled={busy || !fresh}
           onClick={() => {
-            if (pending.current) return;
-            pending.current = true;
-            setBusy(true);
-            void businessRequest<Page>(`${url}&before=${page.nextBefore}`)
-              .then((next) => {
-                if (mountedScope.current === scope)
-                  setPage({
-                    ...next,
-                    decisions: [
-                      ...new Map(
-                        [...page.decisions, ...next.decisions].map((item) => [item.id, item]),
-                      ).values(),
-                    ],
-                  });
-              })
-              .catch((cause: unknown) => {
-                if (mountedScope.current === scope)
-                  setError(
-                    cause instanceof Error ? cause.message : 'Could not load older decisions.',
-                  );
-              })
-              .finally(() => {
-                pending.current = false;
-                if (mountedScope.current === scope) setBusy(false);
-              });
+            if (pending.current || !fresh) return;
+            loadedRange.current.pages++;
+            setFresh(false);
+            setRefresh((value) => value + 1);
           }}
         >
           Load older decisions

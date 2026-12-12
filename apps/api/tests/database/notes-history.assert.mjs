@@ -17,6 +17,19 @@ async function until(check) {
   }
   assert.fail('Collaboration condition did not converge within 10 seconds.');
 }
+async function barrier(promise) {
+  let timer;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error('Notes command barrier timed out.')), 10000);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 async function port() {
   const socket = createServer().listen(0, '127.0.0.1');
   await once(socket, 'listening');
@@ -40,6 +53,7 @@ export async function assertNotesHistory({
 }) {
   const oldControl = process.env.COLLABORATION_CONTROL_URL;
   let beforeCommit;
+  let beforeSnapshot;
   let dropSaveResponse = false;
   let droppedSaveResponses = 0;
   const api = createHttpServer((req, res) => {
@@ -55,6 +69,10 @@ export async function assertNotesHistory({
         return end(...args);
       };
       app(req, res);
+    } else if (beforeSnapshot && req.method === 'PUT' && req.url?.endsWith('/snapshot')) {
+      const pause = beforeSnapshot;
+      beforeSnapshot = null;
+      pause(req, res);
     } else if (beforeCommit && req.url?.endsWith('/command')) {
       const pause = beforeCommit;
       beforeCommit = null;
@@ -91,7 +109,7 @@ export async function assertNotesHistory({
   };
   let service;
   const clients = [];
-  const open = async (access) => {
+  const open = async (access, authenticateOnly = false) => {
     const document = new Y.Doc();
     let resolve, reject;
     const synced = new Promise((yes, no) => {
@@ -104,6 +122,9 @@ export async function assertNotesHistory({
       document,
       token: access.grant,
       maxAttempts: 1,
+      onAuthenticated: () => {
+        if (authenticateOnly) resolve();
+      },
       onSynced: ({ state }) => {
         if (state) resolve();
       },
@@ -272,6 +293,22 @@ export async function assertNotesHistory({
       workspaceId,
       origin,
       admissionId,
+      seedDecision: async (title) => {
+        const { createDecision } = await import('../../dist/modules/meeting/decision.service.js');
+        return createDecision(
+          appDb,
+          { kind: 'registered', userId: crashGrant.userId, sessionId: crashGrant.sessionId },
+          { meetingId },
+          {
+            title,
+            description: null,
+            rationale: null,
+            ownerMembershipId: null,
+            agendaItemId: null,
+          },
+          randomUUID(),
+        );
+      },
     });
     const concurrentAccess = (await host.get(notesPath)).body;
     const recover = () =>
@@ -569,11 +606,57 @@ export async function assertNotesHistory({
     const completionAccess = (await host.get(`/meetings/${completionId}/notes`)).body;
     const completionWriter = await open(completionAccess);
     const completionReader = await open(completionAccess);
+    let reachedSave;
+    const atSave = new Promise((resolve) => {
+      reachedSave = resolve;
+    });
+    beforeSnapshot = (req, res) => reachedSave({ req, res });
     completionWriter.document.getText('notes').insert(0, 'Final accepted notes');
     await until(
       () => completionReader.document.getText('notes').toString() === 'Final accepted notes',
     );
-    const completed = await request(`/meetings/${completionId}/media-session/end`, {});
+    const backgroundSave = await barrier(atSave);
+    // This edit is accepted and broadcast while an older snapshot is in flight.
+    completionWriter.document.getText('notes').insert(20, ' during save');
+    const acceptedText = 'Final accepted notes during save';
+    await until(() => completionReader.document.getText('notes').toString() === acceptedText);
+    let reachedFinalSave, reachedCompletion;
+    const atFinalSave = new Promise((resolve) => {
+      reachedFinalSave = resolve;
+    });
+    const atCompletion = new Promise((resolve) => {
+      reachedCompletion = resolve;
+    });
+    beforeSnapshot = (req, res) => reachedFinalSave({ req, res });
+    beforeCommit = (req, res) => reachedCompletion({ req, res });
+    const completing = request(`/meetings/${completionId}/media-session/end`, {}).then((r) => r);
+    // Keep the background store paused until the command has installed its fence.
+    // Successful probes are closed; rejection while the meeting is still open proves
+    // the daemon fence, without assuming a timing gap between its API preflight and save.
+    await until(async () => {
+      try {
+        const probe = await open(completionAccess, true);
+        probe.provider.destroy();
+        return false;
+      } catch (error) {
+        if (error.message === 'auth denied') return true;
+        throw error;
+      }
+    });
+    app(backgroundSave.req, backgroundSave.res);
+    const finalSave = await barrier(atFinalSave);
+    completionWriter.document.getText('notes').insert(0, 'Rejected during flush: ');
+    await until(() => !completionWriter.provider.isAuthenticated);
+    assert.equal(completionReader.document.getText('notes').toString(), acceptedText);
+    app(finalSave.req, finalSave.res);
+    const transition = await barrier(atCompletion);
+    // Completion still has not committed. A second edit and a fresh connection must
+    // remain fenced even when the last client disconnects and requests document unload.
+    completionReader.document.getText('notes').insert(0, 'Rejected before commit: ');
+    await until(() => !completionReader.provider.isAuthenticated);
+    await assert.rejects(open(completionAccess), /auth denied/);
+    app(transition.req, transition.res);
+    const completed = await completing;
     assert.equal(completed.status, 200, JSON.stringify(completed.body));
     assert.equal(completed.body.notesCheckpoint, 'FLUSHED');
     const endedGrant = await fetch(
@@ -598,8 +681,21 @@ export async function assertNotesHistory({
     assert.ok(finalCheckpoint);
     assert.equal(
       (await host.get(`/meetings/${completionId}/notes/versions/${finalCheckpoint.id}`)).body.text,
-      'Final accepted notes',
+      acceptedText,
     );
+    const completedAccess = (await host.get(`/meetings/${completionId}/notes`)).body;
+    assert.equal(completedAccess.readOnly, true);
+    let reloadedCompletion;
+    await until(async () => {
+      try {
+        reloadedCompletion = await open(completedAccess);
+        return true;
+      } catch (error) {
+        if (error.message === 'auth denied') return false;
+        throw error;
+      }
+    });
+    assert.equal(reloadedCompletion.document.getText('notes').toString(), acceptedText);
     const completionDecisions = await host.get(`/meetings/${completionId}/decisions`);
     assert.equal(completionDecisions.status, 200);
     assert.deepEqual(completionDecisions.body.capabilities, { create: false, manage: false });

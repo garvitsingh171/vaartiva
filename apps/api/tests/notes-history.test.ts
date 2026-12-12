@@ -18,6 +18,7 @@ test('a full historical Yjs update independently reconstructs deleted content', 
   document.destroy();
 });
 test('decision and history commands reject identity mass assignment and ambiguous bodies', () => {
+  assert.throws(() => parseNotesCommand({ type: 'complete' }), /Invalid notes command/);
   assert.throws(() => decisionFields({ title: 'Proposal', workspaceId: 'forged' }), /Unsupported/);
   assert.throws(() => decisionFields({ title: ' ' }), /Title/);
   assert.throws(

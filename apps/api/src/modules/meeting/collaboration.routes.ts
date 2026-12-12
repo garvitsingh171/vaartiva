@@ -10,6 +10,8 @@ import {
 import { commitNotesCommand } from './notes-history.service.js';
 import { parseNotesCommand } from './notes-history.routes.js';
 import { verifyCollaborationGrant } from './collaboration-grant.js';
+import { commitMediaSessionEnd } from './media.service.js';
+import { object } from './agenda.routes.js';
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -34,9 +36,21 @@ export function createCollaborationRouter(database: PrismaClient) {
     const grant = checkedGrant(bearer(req.get('authorization')));
     if (grant.documentId !== req.params.documentId)
       throw new AppError(403, 'FORBIDDEN', 'Document grant does not match.');
-    res
-      .set('Cache-Control', 'no-store')
-      .json(await commitNotesCommand(database, grant, parseNotesCommand(req.body)));
+    const body = object(req.body, [
+      'type',
+      'versionId',
+      'expectedGeneration',
+      'requestId',
+      'label',
+    ]);
+    if (body.type === 'complete') {
+      object(body, ['type']);
+      res.set('Cache-Control', 'no-store').json(await commitMediaSessionEnd(database, grant));
+    } else {
+      res
+        .set('Cache-Control', 'no-store')
+        .json(await commitNotesCommand(database, grant, parseNotesCommand(body)));
+    }
   });
   router.get('/documents/:documentId/access', async (req, res) => {
     if (!uuid.test(req.params.documentId))

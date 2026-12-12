@@ -42,7 +42,11 @@ Native UI remains deferred under accepted ADR-0001; proposed ADR-0005 is not sil
 
 For this implementation, per-sync API authorization supersedes ADR-0006's bounded post-end edit
 lease: completed meetings reject writes from existing grants as well as new grants. Completion
-flushes accepted state before transition. The daemon checks read authority every five seconds and
+fences inbound notes messages, drains admitted handlers, and flushes accepted state before transition.
+The daemon then invokes the API's authorized completion transaction through its private command
+callback while retaining that fence through commit. Disconnecting/unloading the live document does
+not release an active command fence. Only this coordinated command can report `FLUSHED`; an
+unconfirmed command retains the existing `DURABLE_ONLY` outage fallback. The daemon checks read authority every five seconds and
 closes bindings whose authority cannot be renewed. Snapshot persistence can use any currently
 connected authorized editor grant, preventing a revoked editor from blocking valid peers. The
 service receives only a 204 authorization result from the access endpoint, not snapshot contents.
