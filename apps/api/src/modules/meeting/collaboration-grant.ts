@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 
 type CollaborationGrantBase = {
   documentId: string;
+  generation: number;
   meetingId: string;
   occurrenceId: string | null;
   sessionId: string;
@@ -66,6 +67,8 @@ export function verifyCollaborationGrant(token: string | undefined): Collaborati
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   if (
     !uuid.test(grant.documentId) ||
+    !Number.isSafeInteger(grant.generation) ||
+    grant.generation < 1 ||
     !uuid.test(grant.meetingId) ||
     !uuid.test(grant.sessionId) ||
     (grant.kind === 'registered' && !uuid.test(grant.userId)) ||

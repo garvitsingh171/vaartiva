@@ -15,6 +15,314 @@ security:
   - sessionCookie: []
   - nativeBearer: []
 paths:
+  /meetings/{meetingId}/decisions:
+    get:
+      operationId: listMeetingDecisions
+      summary: List meeting decisions
+      tags:
+        - Meeting collaboration
+      security:
+        - sessionCookie: []
+        - nativeBearer: []
+      parameters:
+        - in: path
+          name: meetingId
+          required: true
+          schema: &a1
+            type: string
+            format: uuid
+        - &a3
+          in: query
+          name: occurrenceId
+          schema: *a1
+        - in: query
+          name: status
+          schema:
+            $ref: '#/components/schemas/DecisionStatus'
+        - in: query
+          name: ownerMembershipId
+          schema: *a1
+        - in: query
+          name: agendaItemId
+          schema: *a1
+        - in: query
+          name: before
+          schema: *a1
+        - in: query
+          name: q
+          schema:
+            type: string
+            maxLength: 100
+        - in: query
+          name: archived
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: Authorized result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DecisionPage'
+        '400': &a2
+          description: The request is invalid, inaccessible, stale, or temporarily
+            unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401': *a2
+        '404': *a2
+        '409': *a2
+        '503': *a2
+    post:
+      operationId: createMeetingDecision
+      summary: Create meeting decision
+      tags:
+        - Meeting collaboration
+      security:
+        - sessionCookie: []
+        - nativeBearer: []
+      parameters:
+        - in: path
+          name: meetingId
+          required: true
+          schema: *a1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateDecision'
+      responses:
+        '201':
+          description: Authorized result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Decision'
+        '400': *a2
+        '401': *a2
+        '404': *a2
+        '409': *a2
+        '503': *a2
+  /meetings/{meetingId}/decisions/{decisionId}:
+    get:
+      operationId: getMeetingDecision
+      summary: Get meeting decision
+      tags:
+        - Meeting collaboration
+      security:
+        - sessionCookie: []
+        - nativeBearer: []
+      parameters:
+        - in: path
+          name: meetingId
+          required: true
+          schema: *a1
+        - in: path
+          name: decisionId
+          required: true
+          schema: *a1
+        - *a3
+      responses:
+        '200':
+          description: Authorized result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Decision'
+        '400': *a2
+        '401': *a2
+        '404': *a2
+        '409': *a2
+        '503': *a2
+    patch:
+      operationId: updateMeetingDecision
+      summary: Update meeting decision
+      tags:
+        - Meeting collaboration
+      security:
+        - sessionCookie: []
+        - nativeBearer: []
+      parameters:
+        - in: path
+          name: meetingId
+          required: true
+          schema: *a1
+        - in: path
+          name: decisionId
+          required: true
+          schema: *a1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateDecision'
+      responses:
+        '200':
+          description: Authorized result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Decision'
+        '400': *a2
+        '401': *a2
+        '404': *a2
+        '409': *a2
+        '503': *a2
+  /guest/decisions:
+    get:
+      operationId: listGuestMeetingDecisions
+      summary: List guest meeting decisions
+      tags:
+        - Meeting collaboration
+      security:
+        - guestCookie: []
+      parameters: []
+      responses:
+        '200':
+          description: Authorized result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DecisionPage'
+        '400': *a2
+        '401': *a2
+        '404': *a2
+        '409': *a2
+        '503': *a2
+  /meetings/{meetingId}/notes/versions:
+    get:
+      operationId: listMeetingNotesVersions
+      summary: List meeting notes versions
+      tags:
+        - Meeting collaboration
+      security:
+        - sessionCookie: []
+        - nativeBearer: []
+      parameters:
+        - in: path
+          name: meetingId
+          required: true
+          schema: *a1
+        - *a3
+        - in: query
+          name: before
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: Authorized result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotesVersionPage'
+        '400': *a2
+        '401': *a2
+        '404': *a2
+        '409': *a2
+        '503': *a2
+    post:
+      operationId: createMeetingNotesVersion
+      summary: Create meeting notes version
+      tags:
+        - Meeting collaboration
+      security:
+        - sessionCookie: []
+        - nativeBearer: []
+      parameters:
+        - in: path
+          name: meetingId
+          required: true
+          schema: *a1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateNotesVersion'
+      responses:
+        '201':
+          description: Authorized result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotesVersion'
+        '400': *a2
+        '401': *a2
+        '404': *a2
+        '409': *a2
+        '503': *a2
+  /meetings/{meetingId}/notes/versions/{versionId}:
+    get:
+      operationId: previewMeetingNotesVersion
+      summary: Preview meeting notes version
+      tags:
+        - Meeting collaboration
+      security:
+        - sessionCookie: []
+        - nativeBearer: []
+      parameters:
+        - in: path
+          name: meetingId
+          required: true
+          schema: *a1
+        - in: path
+          name: versionId
+          required: true
+          schema: *a1
+        - *a3
+      responses:
+        '200':
+          description: Authorized result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotesVersionPreview'
+        '400': *a2
+        '401': *a2
+        '404': *a2
+        '409': *a2
+        '503': *a2
+  /meetings/{meetingId}/notes/versions/{versionId}/restore:
+    post:
+      operationId: restoreMeetingNotesVersion
+      summary: Restore meeting notes version
+      tags:
+        - Meeting collaboration
+      security:
+        - sessionCookie: []
+        - nativeBearer: []
+      parameters:
+        - in: path
+          name: meetingId
+          required: true
+          schema: *a1
+        - in: path
+          name: versionId
+          required: true
+          schema: *a1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RestoreNotesVersion'
+      responses:
+        '200':
+          description: Authorized result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotesRecovery'
+        '400': *a2
+        '401': *a2
+        '404': *a2
+        '409': *a2
+        '503': *a2
   /meetings/{meetingId}/agenda:
     parameters:
       - { name: meetingId, in: path, required: true, schema: { type: string, format: uuid } }
@@ -1760,6 +2068,308 @@ components:
       description: Opaque client connection attempt ID; server verifies current ownership for writes.
       schema: { type: string, format: uuid }
   schemas:
+    DecisionStatus:
+      type: string
+      enum:
+        - PROPOSED
+        - ACCEPTED
+        - REJECTED
+        - DEFERRED
+        - SUPERSEDED
+    Decision:
+      type: object
+      required:
+        - id
+        - title
+        - description
+        - rationale
+        - status
+        - revision
+        - creatorMembershipId
+        - ownerMembershipId
+        - owner
+        - agendaItemId
+        - agendaItem
+        - finalizedById
+        - decidedAt
+        - archivedAt
+        - createdAt
+        - updatedAt
+      properties:
+        id: &a2
+          type: string
+          format: uuid
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description: &a1
+          type:
+            - string
+            - 'null'
+          maxLength: 2000
+        rationale: *a1
+        status:
+          $ref: '#/components/schemas/DecisionStatus'
+        revision:
+          type: integer
+          minimum: 1
+        creatorMembershipId: *a2
+        ownerMembershipId: &a3
+          type:
+            - string
+            - 'null'
+          format: uuid
+        owner:
+          anyOf:
+            - type: object
+              required:
+                - id
+                - name
+                - active
+              properties:
+                id: *a2
+                name:
+                  type: string
+                active:
+                  type: boolean
+              additionalProperties: false
+            - type: 'null'
+        agendaItemId: *a3
+        agendaItem:
+          anyOf:
+            - type: object
+              required:
+                - id
+                - title
+              properties:
+                id: *a2
+                title:
+                  type: string
+              additionalProperties: false
+            - type: 'null'
+        finalizedById: *a3
+        decidedAt: &a4
+          type:
+            - string
+            - 'null'
+          format: date-time
+        archivedAt: *a4
+        createdAt: &a5
+          type: string
+          format: date-time
+        updatedAt: *a5
+      additionalProperties: false
+    DecisionPage:
+      type: object
+      required:
+        - decisions
+        - nextBefore
+        - capabilities
+        - owners
+      properties:
+        decisions:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/Decision'
+        nextBefore: *a3
+        capabilities:
+          type: object
+          required:
+            - create
+            - manage
+          properties:
+            create:
+              type: boolean
+            manage:
+              type: boolean
+          additionalProperties: false
+        owners:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            required:
+              - id
+              - name
+            properties:
+              id: *a2
+              name:
+                type: string
+            additionalProperties: false
+      additionalProperties: false
+    CreateDecision:
+      type: object
+      required:
+        - title
+        - requestId
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description: *a1
+        rationale: *a1
+        ownerMembershipId: *a3
+        agendaItemId: *a3
+        requestId: *a2
+        occurrenceId: *a2
+      additionalProperties: false
+    UpdateDecision:
+      type: object
+      required:
+        - expectedRevision
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description: *a1
+        rationale: *a1
+        ownerMembershipId: *a3
+        agendaItemId: *a3
+        expectedRevision:
+          type: integer
+          minimum: 1
+        status:
+          $ref: '#/components/schemas/DecisionStatus'
+        archive:
+          type: boolean
+          const: true
+        occurrenceId: *a2
+      additionalProperties: false
+    NotesVersion:
+      type: object
+      required:
+        - id
+        - number
+        - generation
+        - revision
+        - reason
+        - label
+        - creatorId
+        - createdAt
+        - sizeBytes
+      properties:
+        id: *a2
+        number: &a6
+          type: integer
+          minimum: 1
+        generation: &a7
+          type: integer
+          minimum: 1
+        revision: &a8
+          type: string
+          pattern: ^[0-9]+$
+        reason: &a9
+          type: string
+          enum:
+            - AUTOMATIC
+            - MANUAL
+            - PRE_RESTORE
+            - MEETING_END
+        label: &a10
+          type:
+            - string
+            - 'null'
+          maxLength: 120
+        creatorName:
+          type: [string, 'null']
+        creatorId: *a3
+        createdAt: *a5
+        sizeBytes: &a11
+          type: integer
+          minimum: 0
+          maximum: 5242880
+      additionalProperties: false
+    NotesVersionPage:
+      type: object
+      required:
+        - documentId
+        - generation
+        - versions
+        - nextBefore
+      properties:
+        documentId: *a2
+        generation:
+          type: integer
+          minimum: 1
+        versions:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/NotesVersion'
+        nextBefore:
+          type:
+            - integer
+            - 'null'
+          minimum: 1
+      additionalProperties: false
+    NotesVersionPreview:
+      type: object
+      required:
+        - id
+        - number
+        - generation
+        - revision
+        - reason
+        - label
+        - creatorId
+        - createdAt
+        - sizeBytes
+        - text
+        - truncated
+      properties:
+        id: *a2
+        number: *a6
+        generation: *a7
+        revision: *a8
+        reason: *a9
+        label: *a10
+        creatorId: *a3
+        createdAt: *a5
+        sizeBytes: *a11
+        text:
+          type: string
+          maxLength: 100000
+        truncated:
+          type: boolean
+      additionalProperties: false
+    CreateNotesVersion:
+      type: object
+      required: []
+      properties:
+        label:
+          type:
+            - string
+            - 'null'
+          maxLength: 120
+        occurrenceId: *a2
+      additionalProperties: false
+    RestoreNotesVersion:
+      type: object
+      required:
+        - expectedGeneration
+        - requestId
+      properties:
+        expectedGeneration:
+          type: integer
+          minimum: 1
+        requestId: *a2
+        occurrenceId: *a2
+      additionalProperties: false
+    NotesRecovery:
+      type: object
+      required:
+        - generation
+        - requestId
+      properties:
+        generation:
+          type: integer
+          minimum: 1
+        requestId: *a2
+      additionalProperties: false
     AgendaRevisionRequest:
       type: object
       additionalProperties: false
@@ -1828,9 +2438,17 @@ components:
         items: { type: array, maxItems: 100, items: { $ref: '#/components/schemas/AgendaItem' } }
     MeetingNotesAccess:
       type: object
-      required: [documentId, documentType, updatedAt, readOnly, grant]
+      required: [documentId, generation, capabilities, documentType, updatedAt, readOnly, grant]
       properties:
         documentId: { type: string, format: uuid }
+        generation: { type: integer, minimum: 1 }
+        capabilities:
+          type: object
+          required: [history, createVersion, restore]
+          properties:
+            history: { type: boolean }
+            createVersion: { type: boolean }
+            restore: { type: boolean }
         documentType: { type: string, const: MEETING_NOTES }
         updatedAt: { type: string, format: date-time }
         readOnly: { type: boolean }
@@ -1923,6 +2541,7 @@ components:
         sessionId: { type: string, format: uuid }
         meetingId: { type: string, format: uuid }
         status: { type: string, enum: [IN_PROGRESS, ENDED] }
+        notesCheckpoint: { type: string, enum: [NONE, FLUSHED, DURABLE_ONLY] }
     MediaCredentialResponse:
       type: object
       required: [media, participant]

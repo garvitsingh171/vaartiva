@@ -1866,6 +1866,31 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
         403,
         'admitted attendees receive a read-only collaboration grant',
       );
+      const { assertNotesHistory } = await import('./notes-history.assert.mjs');
+      await assertNotesHistory({
+        app,
+        host: host.browser,
+        viewer: bob.browser,
+        meetingId: mediaId,
+        origin: config.publicOrigin,
+        workspaceId: personalRoom.body.id,
+        admissionId: pending.body.id,
+        ownerDb,
+        appDb,
+        otherMeetingId: createdMeeting.body.id,
+        worker,
+      });
+      const { assertDecisions } = await import('./decision.assert.mjs');
+      await assertDecisions({
+        host: host.browser,
+        viewer: bob.browser,
+        stranger: alice.browser,
+        meetingId: mediaId,
+        otherMeetingId: createdMeeting.body.id,
+        origin: config.publicOrigin,
+        ownerDb,
+        appDb,
+      });
       const issuedMedia = await bob.browser
         .post(`/meetings/${mediaId}/media-token`)
         .set('X-Meeting-Connection', mediaConnection)
@@ -2102,6 +2127,9 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
         404,
       );
       assert.equal((await bob.browser.get(`/meetings/${randomUUID()}/chat`)).status, 404);
+      assert.equal((await bob.browser.get(`/meetings/${mediaId}/decisions`)).status, 404);
+      assert.equal((await bob.browser.get(`/meetings/${mediaId}/notes/versions`)).status, 404);
+      assert.equal((await bob.browser.get(`/meetings/${mediaId}/notes`)).status, 404);
 
       const firstLocal = new Date(Date.now() + 20 * 60_000).toISOString();
       const scheduleInput = {

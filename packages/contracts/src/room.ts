@@ -5,6 +5,7 @@ export type RoomConnection =
   | 'connecting'
   | 'connected'
   | 'reconnecting'
+  | 'recovering'
   | 'disconnecting'
   | 'disconnected'
   | 'failed';
@@ -38,6 +39,7 @@ export type RoomState = {
   participants: Record<string, RoomParticipant>;
   tracks: Record<string, RoomTrack>;
   ended: boolean;
+  terminal?: 'access' | 'replaced';
   error?: 'access' | 'network' | 'media' | 'unknown';
 };
 export type RoomEvent =
@@ -49,14 +51,16 @@ export type RoomEvent =
   | { type: 'track.left'; sid: string }
   | { type: 'snapshot'; snapshot: RoomSnapshot }
   | { type: 'meeting.ended' }
+  | { type: 'access.revoked'; reason: 'access' | 'replaced' }
   | { type: 'error'; error: NonNullable<RoomState['error']> };
 
 const transitions: Record<RoomConnection, readonly RoomConnection[]> = {
   idle: ['preparing', 'disconnected'],
   preparing: ['connecting', 'disconnecting', 'failed'],
   connecting: ['connected', 'reconnecting', 'disconnecting', 'disconnected', 'failed'],
-  connected: ['reconnecting', 'disconnecting', 'disconnected', 'failed'],
-  reconnecting: ['connected', 'disconnecting', 'disconnected', 'failed'],
+  connected: ['recovering', 'reconnecting', 'disconnecting', 'disconnected', 'failed'],
+  reconnecting: ['recovering', 'connected', 'disconnecting', 'disconnected', 'failed'],
+  recovering: ['connected', 'reconnecting', 'disconnecting', 'disconnected', 'failed'],
   disconnecting: ['disconnected'],
   disconnected: ['preparing'],
   failed: ['preparing', 'disconnecting', 'disconnected'],
@@ -70,7 +74,15 @@ export function initialRoomState(meetingId: string): RoomState {
 export function reduceRoom(state: RoomState, event: RoomEvent): RoomState {
   if (event.type === 'meeting.ended')
     return { ...state, ended: true, connection: 'disconnected', participants: {}, tracks: {} };
-  if (state.ended) return state;
+  if (event.type === 'access.revoked')
+    return {
+      ...state,
+      terminal: event.reason,
+      connection: 'disconnected',
+      participants: {},
+      tracks: {},
+    };
+  if (state.ended || state.terminal) return state;
   switch (event.type) {
     case 'connection':
       if (state.connection === event.state || !transitions[state.connection].includes(event.state))

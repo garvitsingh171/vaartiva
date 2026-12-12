@@ -73,6 +73,7 @@ export function MeetingAgenda({
     let refreshing = false;
     let refreshAgain = false;
     const reconcile = () => {
+      window.dispatchEvent(new Event('vaartiva:meeting-reconcile'));
       if (refreshing) {
         refreshAgain = true;
         return;

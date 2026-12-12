@@ -13,6 +13,10 @@
     },
     "./internal/ai-worker": {
       "types": "./src/generated/ai-worker.ts"
+    },
+    "./decisions": {
+      "types": "./src/decisions.d.ts",
+      "default": "./src/decisions.js"
     }
   },
   "scripts": {

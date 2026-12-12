@@ -62,6 +62,8 @@ export type MeetingAgenda = {
 };
 export type MeetingNotesAccess = {
   documentId: string;
+  generation: number;
+  capabilities: { history: boolean; createVersion: boolean; restore: boolean };
   documentType: string;
   updatedAt: string;
   readOnly: boolean;

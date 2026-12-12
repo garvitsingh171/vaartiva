@@ -7,6 +7,7 @@ import {
   type RoomTrack,
 } from '@vaartiva/contracts';
 import {
+  DisconnectReason,
   Room,
   RoomEvent,
   Track,
@@ -24,6 +25,7 @@ import {
   selectedPresentation,
   type AdmittedParticipant,
 } from './meeting-layout';
+import { recoverMeetingAccess } from '../lib/meeting-recovery';
 import { applyMeetingDeviceSelection } from './meeting-device';
 
 type Credential = {
@@ -157,11 +159,15 @@ export default function MeetingMediaConnection({
   const generation = useRef(0);
   const pending = useRef<AbortController | null>(null);
   const mediaBusy = useRef(false);
+  const joinedBefore = useRef(false);
   const shareBusy = useRef(false);
   const stage = useRef<HTMLDivElement>(null);
   const [view, setView] = useState(() => initialRoomState(meetingId));
   const [media, setMedia] = useState<Record<string, Media>>({});
   const [error, setError] = useState('');
+  const [recoveryAttempt, setRecoveryAttempt] = useState(0);
+  const [businessRecovery, setBusinessRecovery] = useState('');
+  const [offline, setOffline] = useState(false);
   const [handoffRevision, setHandoffRevision] = useState<string | null>(null);
   const [microphone, setMicrophone] = useState(false);
   const [camera, setCamera] = useState(false);
@@ -217,7 +223,7 @@ export default function MeetingMediaConnection({
           'X-Meeting-Connection': connectionId.current,
         },
         body: '{}',
-      }).catch(() => {});
+      }).catch(() => console.warn('Meeting connection release could not be confirmed.'));
       connectionId.current = null;
     }
     generation.current++;
@@ -413,35 +419,80 @@ export default function MeetingMediaConnection({
     };
   }, [currentRoom, view.connection, engagementPath, role, panelTab]);
   useEffect(() => {
-    if (!currentRoom || view.connection !== 'connected') return;
-    let live = true;
+    if (!currentRoom) return;
+    const controller = new AbortController();
+    let working = false;
+    let exhausted = false;
     const heartbeat = async () => {
-      if (!connectionId.current) return;
-      try {
+      if (working || exhausted || !connectionId.current) return;
+      working = true;
+      const result = await recoverMeetingAccess(async () => {
         const response = await fetch(`${engagementPath}/media-connection/heartbeat`, {
           method: 'POST',
           credentials: 'same-origin',
           cache: 'no-store',
           headers: {
             'Content-Type': 'application/json',
-            'X-Meeting-Connection': connectionId.current,
+            'X-Meeting-Connection': connectionId.current ?? '',
           },
           body: '{}',
+          signal: controller.signal,
         });
-        if (live && response.status === 409) {
-          release();
-          setError('This meeting moved to another device. Connect again to request a new handoff.');
-        }
-      } catch {
-        /* A brief outage is handled by the SDK reconnect path. */
+        return response.status;
+      }, controller.signal);
+      working = false;
+      if (controller.signal.aborted) return;
+      if (result === 'revoked' || result === 'replaced') {
+        release();
+        dispatch({ type: 'access.revoked', reason: result === 'replaced' ? 'replaced' : 'access' });
+        setError(
+          result === 'replaced'
+            ? 'Your meeting is open on another device.'
+            : 'Your access to this meeting has changed or the meeting has ended.',
+        );
+      } else if (result === 'ready') {
+        setBusinessRecovery('');
+        if (currentRoom.state === 'connected') dispatch({ type: 'connection', state: 'connected' });
+        window.dispatchEvent(new Event('vaartiva:meeting-reconcile'));
+      } else if (result === 'exhausted') {
+        exhausted = true;
+        setBusinessRecovery('Meeting access could not be verified. Retry recovery.');
+        dispatch({ type: 'connection', state: 'recovering' });
       }
     };
-    const timer = setInterval(() => void heartbeat(), 10000);
-    return () => {
-      live = false;
-      clearInterval(timer);
+    const reconcile = () => {
+      setBusinessRecovery('Restoring meeting state…');
+      void heartbeat();
     };
-  }, [currentRoom, view.connection, engagementPath, release]);
+    const online = () => {
+      setOffline(false);
+      reconcile();
+    };
+    const offline = () => {
+      setOffline(true);
+      setBusinessRecovery('You’re offline.');
+    };
+    const visible = () => {
+      if (document.visibilityState === 'visible') reconcile();
+    };
+    currentRoom.on(RoomEvent.Reconnected, reconcile);
+    window.addEventListener('online', online);
+    window.addEventListener('offline', offline);
+    document.addEventListener('visibilitychange', visible);
+    void heartbeat();
+    // A healthy connection renews the existing device lease. Failed recovery stops until manual retry.
+    const timer = setInterval(() => {
+      if (!working) void heartbeat();
+    }, 10000);
+    return () => {
+      controller.abort();
+      clearInterval(timer);
+      currentRoom.off(RoomEvent.Reconnected, reconcile);
+      window.removeEventListener('online', online);
+      window.removeEventListener('offline', offline);
+      document.removeEventListener('visibilitychange', visible);
+    };
+  }, [currentRoom, engagementPath, release, dispatch, recoveryAttempt]);
   async function engagementPost(path: string, body: object) {
     const response = await fetch(`${engagementPath}/${path}`, {
       method: 'POST',
@@ -579,7 +630,7 @@ export default function MeetingMediaConnection({
   }
 
   async function connect() {
-    if (!active || owner.current || pending.current) return;
+    if (!active || view.terminal || view.ended || owner.current || pending.current) return;
     connectionId.current ??= crypto.randomUUID();
     const id = ++generation.current;
     const controller = new AbortController();
@@ -611,6 +662,11 @@ export default function MeetingMediaConnection({
           dispatch({ type: 'connection', state: 'disconnected' });
           return;
         }
+      }
+      if ([401, 403, 404, 410].includes(response.status)) {
+        dispatch({ type: 'access.revoked', reason: 'access' });
+        setError('Meeting access is unavailable or the meeting has ended.');
+        return;
       }
       if (!response.ok)
         throw new Error(
@@ -741,10 +797,10 @@ export default function MeetingMediaConnection({
       next.on(RoomEvent.Reconnected, () => {
         if (valid()) {
           sync();
-          dispatch({ type: 'connection', state: 'connected' });
+          dispatch({ type: 'connection', state: 'recovering' });
         }
       });
-      next.on(RoomEvent.Disconnected, () => {
+      next.on(RoomEvent.Disconnected, (reason) => {
         if (valid()) {
           owner.current = null;
           next.removeAllListeners();
@@ -754,7 +810,24 @@ export default function MeetingMediaConnection({
           setCamera(false);
           setSharing(false);
           dispatch({ type: 'connection', state: 'disconnected' });
-          setError('Meeting media disconnected. Connect again to retry.');
+          if (reason === DisconnectReason.ROOM_DELETED) dispatch({ type: 'meeting.ended' });
+          if (
+            reason === DisconnectReason.PARTICIPANT_REMOVED ||
+            reason === DisconnectReason.DUPLICATE_IDENTITY
+          )
+            dispatch({
+              type: 'access.revoked',
+              reason: reason === DisconnectReason.DUPLICATE_IDENTITY ? 'replaced' : 'access',
+            });
+          setError(
+            reason === DisconnectReason.ROOM_DELETED
+              ? 'This meeting has ended.'
+              : reason === DisconnectReason.DUPLICATE_IDENTITY
+                ? 'Your meeting is open on another device.'
+                : reason === DisconnectReason.PARTICIPANT_REMOVED
+                  ? 'Your access to this meeting has changed.'
+                  : 'Meeting media disconnected. Connect again to retry.',
+          );
           if (connectionId.current) {
             void fetch(`${engagementPath}/media-connection/heartbeat`, {
               method: 'POST',
@@ -769,12 +842,16 @@ export default function MeetingMediaConnection({
               .then((response) => {
                 if (valid() && response.status === 409) {
                   release();
+                  dispatch({ type: 'access.revoked', reason: 'replaced' });
                   setError(
                     'This meeting moved to another device. Connect again to request a new handoff.',
                   );
                 }
               })
-              .catch(() => {});
+              .catch(() => {
+                if (valid())
+                  setBusinessRecovery('Meeting access could not be verified. Retry recovery.');
+              });
           }
         }
       });
@@ -790,7 +867,13 @@ export default function MeetingMediaConnection({
       sync();
       void refreshDevices();
       dispatch({ type: 'connection', state: 'connected' });
-      if (initialMedia.microphone && credential.participant.permissions.canPublishMicrophone) {
+      const firstJoin = !joinedBefore.current;
+      joinedBefore.current = true;
+      if (
+        firstJoin &&
+        initialMedia.microphone &&
+        credential.participant.permissions.canPublishMicrophone
+      ) {
         try {
           await next.localParticipant.setMicrophoneEnabled(
             true,
@@ -802,7 +885,12 @@ export default function MeetingMediaConnection({
             setError('Could not enable microphone. Check device permission and availability.');
         }
       }
-      if (initialMedia.camera && credential.participant.permissions.canPublishCamera && valid()) {
+      if (
+        firstJoin &&
+        initialMedia.camera &&
+        credential.participant.permissions.canPublishCamera &&
+        valid()
+      ) {
         try {
           await next.localParticipant.setCameraEnabled(
             true,
@@ -857,7 +945,7 @@ export default function MeetingMediaConnection({
 
   async function setDevice(kind: 'microphone' | 'camera', enabled: boolean) {
     const room = owner.current;
-    if (!room || view.connection !== 'connected' || mediaBusy.current) return;
+    if (!room || (enabled && view.connection !== 'connected') || mediaBusy.current) return;
     if (!(kind === 'microphone' ? permissions.canPublishMicrophone : permissions.canPublishCamera))
       return;
     mediaBusy.current = true;
@@ -996,7 +1084,7 @@ export default function MeetingMediaConnection({
   const chosen = selectedPresentation(presentations, selectedScreen);
   return (
     <section
-      className={`room-shell mt-6${view.connection === 'connected' || view.connection === 'reconnecting' ? ' room-shell-connected' : ''}`}
+      className={`room-shell mt-6${view.connection === 'connected' || view.connection === 'reconnecting' || view.connection === 'recovering' ? ' room-shell-connected' : ''}`}
       aria-label="Meeting room"
     >
       <header className="room-header">
@@ -1006,15 +1094,23 @@ export default function MeetingMediaConnection({
         <p role="status" aria-live="polite">
           {view.connection === 'preparing'
             ? 'Requesting access…'
-            : view.connection === 'reconnecting'
-              ? 'Reconnecting…'
-              : view.connection === 'connected'
-                ? 'Connected'
-                : view.connection === 'failed'
-                  ? 'Connection failed'
-                  : view.connection === 'connecting'
-                    ? 'Connecting…'
-                    : 'Ready to connect'}
+            : view.terminal
+              ? view.terminal === 'replaced'
+                ? 'Meeting open on another device'
+                : 'Meeting access changed'
+              : view.ended
+                ? 'Meeting ended'
+                : view.connection === 'recovering'
+                  ? 'Restoring meeting state…'
+                  : view.connection === 'reconnecting'
+                    ? 'Reconnecting…'
+                    : view.connection === 'connected'
+                      ? 'Connected'
+                      : view.connection === 'failed'
+                        ? 'Connection failed'
+                        : view.connection === 'connecting'
+                          ? 'Connecting…'
+                          : 'Ready to connect'}
         </p>
       </header>
       {handoffRevision && (
@@ -1049,6 +1145,9 @@ export default function MeetingMediaConnection({
           className="primary-button mt-4"
           disabled={
             !active ||
+            !!view.terminal ||
+            view.ended ||
+            !!currentRoom ||
             view.connection === 'preparing' ||
             view.connection === 'connecting' ||
             view.connection === 'reconnecting'
@@ -1058,7 +1157,9 @@ export default function MeetingMediaConnection({
           Connect to meeting
         </button>
       )}
-      {(view.connection === 'connected' || view.connection === 'reconnecting') && (
+      {(view.connection === 'connected' ||
+        view.connection === 'reconnecting' ||
+        view.connection === 'recovering') && (
         <>
           <div
             ref={stage}
@@ -1218,7 +1319,9 @@ export default function MeetingMediaConnection({
               type="button"
               aria-pressed={microphone}
               disabled={
-                !permissions.canPublishMicrophone || !!operation || view.connection !== 'connected'
+                !permissions.canPublishMicrophone ||
+                !!operation ||
+                (!microphone && view.connection !== 'connected')
               }
               onClick={() => void setDevice('microphone', !microphone)}
             >
@@ -1233,7 +1336,9 @@ export default function MeetingMediaConnection({
               type="button"
               aria-pressed={camera}
               disabled={
-                !permissions.canPublishCamera || !!operation || view.connection !== 'connected'
+                !permissions.canPublishCamera ||
+                !!operation ||
+                (!camera && view.connection !== 'connected')
               }
               onClick={() => void setDevice('camera', !camera)}
             >
@@ -1523,6 +1628,20 @@ export default function MeetingMediaConnection({
             </p>
           )}
         </>
+      )}
+      {(businessRecovery || offline) && (
+        <div role="status" aria-live="polite">
+          <p>{offline ? 'You’re offline.' : businessRecovery}</p>
+          {!offline && (
+            <button
+              type="button"
+              className="text-button"
+              onClick={() => setRecoveryAttempt((attempt) => attempt + 1)}
+            >
+              Retry recovery
+            </button>
+          )}
+        </div>
       )}
       {error && (
         <p className="form-error mt-3" role="alert">

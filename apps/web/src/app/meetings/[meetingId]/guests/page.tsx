@@ -127,7 +127,11 @@ function MeetingGuestsExperience({ meetingId }: { meetingId: string }) {
           onClick={() =>
             void run(async () => {
               const result = await endMediaSession(meetingId);
-              setNotice(`Media session ${result.status.toLowerCase()}.`);
+              setNotice(
+                result.notesCheckpoint === 'DURABLE_ONLY'
+                  ? 'Meeting ended. Some recent notes may not have reached the server.'
+                  : 'Meeting ended.',
+              );
             })
           }
         >

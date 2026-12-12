@@ -78,9 +78,10 @@ export const startMediaSession = (meetingId: string) =>
     post({}),
   );
 export const endMediaSession = (meetingId: string) =>
-  businessRequest<{ sessionId: string; status: 'ENDED' }>(
-    `${meeting(meetingId)}/media-session/end`,
-    post({}),
-  );
+  businessRequest<{
+    sessionId: string;
+    status: 'ENDED';
+    notesCheckpoint: 'NONE' | 'FLUSHED' | 'DURABLE_ONLY';
+  }>(`${meeting(meetingId)}/media-session/end`, post({}));
 export const participantAdmissionEventsUrl = (meetingId: string, admissionId: string) =>
   `${meeting(meetingId)}/admissions/${encodeURIComponent(admissionId)}/events`;

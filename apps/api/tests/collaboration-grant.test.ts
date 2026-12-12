@@ -7,6 +7,7 @@ import {
 
 const grant = {
   kind: 'registered' as const,
+  generation: 1,
   documentId: 'd5f6a0a0-2184-4985-85e8-2555a38d2d32',
   meetingId: 'b3bf861b-90e7-487f-a99e-79f8d86fc832',
   occurrenceId: null,
@@ -25,6 +26,10 @@ test('collaboration grants are signed, scoped and expire quickly', () => {
       expiresAt: assertIsFuture(token),
     });
     assert.throws(() => verifyCollaborationGrant(`${token.slice(0, -1)}x`), /Invalid/);
+    assert.throws(
+      () => verifyCollaborationGrant(issueCollaborationGrant({ ...grant, generation: 0 })),
+      /invalid/,
+    );
   } finally {
     if (oldSecret === undefined) delete process.env.COLLABORATION_GRANT_SECRET;
     else process.env.COLLABORATION_GRANT_SECRET = oldSecret;

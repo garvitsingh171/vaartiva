@@ -50,6 +50,12 @@ test('MotoServer stores and removes an account export through the privacy proces
         };
       if (sql.includes('vaartiva_export_authored_meeting_chat('))
         return { rows: [{ messages: [{ body: 'Own meeting message' }] }] };
+      if (sql.includes('vaartiva_export_collaboration_activity('))
+        return {
+          rows: [
+            { activity: { noteCheckpoints: [{ id: 'own-checkpoint' }], decisionAttribution: [] } },
+          ],
+        };
       if (sql.includes('vaartiva_finish_export(')) {
         ready = true;
         return { rows: [{ accepted: true }] };
@@ -70,6 +76,8 @@ test('MotoServer stores and removes an account export through the privacy proces
     assert.equal(bytes.readUInt32LE(0), 0x04034b50);
     assert.equal(bytes.includes(Buffer.from('synthetic@example.test')), true);
     assert.equal(bytes.includes(Buffer.from('Own meeting message')), true);
+    assert.equal(bytes.includes(Buffer.from('collaboration-activity.json')), true);
+    assert.equal(bytes.includes(Buffer.from('own-checkpoint')), true);
     assert.equal(await cleanOneExpiredExport(database, storage, config.bucket), 'processed');
     assert.equal(cleaned, true);
     await assert.rejects(

@@ -43,6 +43,7 @@ jobs:
     env:
       DATABASE_URL: postgresql://vaartiva_test:ci-only-test-password@127.0.0.1:5432/vaartiva_test
       TEST_DATABASE_URL: postgresql://vaartiva_test:ci-only-test-password@127.0.0.1:5432/vaartiva_test
+      LIVEKIT_TEST_IMAGE: livekit/livekit-server:v1.13.10
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -56,6 +57,9 @@ jobs:
           bun-version: 1.3.14
       - name: Install locked JavaScript dependencies
         run: bun install --frozen-lockfile
+      - name: Install Chromium for real meeting browser tests
+        working-directory: apps/web
+        run: bunx playwright install --with-deps chromium
       - name: Provision PostgreSQL test grant groups
         run: node apps/api/scripts/provision-test-roles.mjs
       - name: Validate Prisma schema and PostgreSQL migrations

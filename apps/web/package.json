@@ -23,6 +23,7 @@
     "yjs": "13"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@next/eslint-plugin-next": "16.4.6",
     "@tailwindcss/postcss": "4.3.5",
     "@types/node": "24.19.2",
@@ -31,6 +32,7 @@
     "@vaartiva/typescript-config": "workspace:*",
     "eslint": "10.11.0",
     "eslint-plugin-react-hooks": "7.1.1",
+    "playwright": "1.66.0",
     "tailwindcss": "4.3.5",
     "typescript": "5.9.3",
     "typescript-eslint": "8.74.0"

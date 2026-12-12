@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import LocalDevicePreview from './local-device-preview';
 import MeetingMediaConnection from './meeting-media-connection';
 import { MeetingAgenda } from './meeting-agenda';
+import { MeetingDecisions } from './meeting-decisions';
 import { MeetingNotes } from './meeting-notes';
 import {
   admissionNeedsRefresh,
@@ -243,6 +244,11 @@ export default function RegisteredMeetingJoin({
             meetingId={admission.meetingId}
             occurrenceId={admission.occurrenceId ?? undefined}
             canManage={false}
+          />
+          <MeetingDecisions
+            key={`${admission.meetingId}:${admission.occurrenceId ?? 'meeting'}`}
+            meetingId={admission.meetingId}
+            occurrenceId={admission.occurrenceId ?? undefined}
           />
           <MeetingNotes
             meetingId={admission.meetingId}
