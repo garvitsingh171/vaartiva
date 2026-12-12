@@ -77,6 +77,12 @@ export async function processOneExport(
     snapshot.collaborationActivity = collaborationRows.rows[0]?.activity ?? {
       noteCheckpoints: [],
       decisionAttribution: [],
+      taskAttribution: [],
+      createdPolls: [],
+      pollParticipation: [],
+      fileUploads: [],
+      authoredFileComments: [],
+      receivedFileMentions: [],
     };
     let avatar: Buffer | undefined;
     if (snapshot.avatarObjectKey) {

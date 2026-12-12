@@ -5,6 +5,7 @@ import LocalDevicePreview from './local-device-preview';
 import MeetingMediaConnection from './meeting-media-connection';
 import { MeetingAgenda } from './meeting-agenda';
 import { MeetingDecisions } from './meeting-decisions';
+import { MeetingWhiteboard } from './meeting-whiteboard';
 import { MeetingNotes } from './meeting-notes';
 import {
   admissionNeedsRefresh,
@@ -247,6 +248,10 @@ export default function RegisteredMeetingJoin({
           />
           <MeetingDecisions
             key={`${admission.meetingId}:${admission.occurrenceId ?? 'meeting'}`}
+            meetingId={admission.meetingId}
+            occurrenceId={admission.occurrenceId ?? undefined}
+          />
+          <MeetingWhiteboard
             meetingId={admission.meetingId}
             occurrenceId={admission.occurrenceId ?? undefined}
           />

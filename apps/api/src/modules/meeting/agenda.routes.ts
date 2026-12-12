@@ -67,6 +67,7 @@ export function streamAgendaEvents(
   response: Response,
   key: string,
   verify: () => Promise<unknown>,
+  includeTasks = false,
 ) {
   response.set({
     'Content-Type': 'text/event-stream',
@@ -79,6 +80,11 @@ export function streamAgendaEvents(
   response.write('retry: 3000\n\nevent: agenda.reconcile\ndata: {}\n\n');
   let active = true;
   const send = (event: AgendaEvent) => {
+    if (
+      ['task.changed', 'poll.changed', 'file.changed', 'comment.changed'].includes(event.type) &&
+      !includeTasks
+    )
+      return;
     void verify()
       .then(() => {
         if (active) response.write(`id: ${event.id}\ndata: ${JSON.stringify(event)}\n\n`);

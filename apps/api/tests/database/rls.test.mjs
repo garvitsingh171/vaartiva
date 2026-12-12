@@ -6,6 +6,14 @@ import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import supertest from 'supertest';
 import { jwtVerify } from 'jose';
+import {
+  CreateBucketCommand,
+  DeleteBucketCommand,
+  ListObjectsV2Command,
+  DeleteObjectCommand,
+} from '@aws-sdk/client-s3';
+import { createObjectStorageClient } from '../../dist/integrations/object-storage/client.js';
+import { parseEnvironment } from '../../dist/config/env.js';
 import { createApp } from '../../dist/app.js';
 import { createAuth } from '../../dist/auth/auth.js';
 import { withAuthorizationContext } from '../../dist/database/authorization-context.js';
@@ -31,9 +39,11 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
   const name = `vrt032_rls_${suffix}`;
   const appRole = `vrt032_app_${suffix}`;
   const authRole = `vrt032_auth_${suffix}`;
+  const fileWorkerRole = `vrt084_privacy_${suffix}`;
   const workerRole = `vrt050_worker_${suffix}`;
   const appPassword = randomBytes(24).toString('hex');
   const authPassword = randomBytes(24).toString('hex');
+  const fileWorkerPassword = randomBytes(24).toString('hex');
   const workerPassword = randomBytes(24).toString('hex');
   const isolated = new URL(base);
   isolated.pathname = `/${name}`;
@@ -46,12 +56,18 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
   const workerUrl = new URL(isolated);
   workerUrl.username = workerRole;
   workerUrl.password = workerPassword;
+  const fileWorkerUrl = new URL(isolated);
+  fileWorkerUrl.username = fileWorkerRole;
+  fileWorkerUrl.password = fileWorkerPassword;
   const admin = new pg.Client({ connectionString: base.toString() });
   let ownerDb;
   let appDb;
   let authDb;
   let raw;
   let worker;
+  let fileStorage;
+  let fileWorker;
+  const testBucket = `vaartiva-collab-${suffix}`;
   await admin.connect();
   try {
     await admin.query(`CREATE ROLE "${appRole}" LOGIN PASSWORD '${appPassword}'`);
@@ -60,6 +76,8 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
     await admin.query(`GRANT vaartiva_app TO "${appRole}"`);
     await admin.query(`GRANT vaartiva_auth TO "${authRole}"`);
     await admin.query(`GRANT vaartiva_meeting_worker TO "${workerRole}"`);
+    await admin.query(`CREATE ROLE "${fileWorkerRole}" LOGIN PASSWORD '${fileWorkerPassword}'`);
+    await admin.query(`GRANT vaartiva_privacy TO "${fileWorkerRole}"`);
     await admin.query(`CREATE DATABASE "${name}"`);
     const migration = spawnSync('bun', ['run', 'db:migrate:deploy'], {
       cwd: new URL('../../../..', import.meta.url),
@@ -75,7 +93,7 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
       const diagnostic = new pg.Client({ connectionString: isolated.toString() });
       await diagnostic.connect();
       const failures = await diagnostic.query(
-        'SELECT logs FROM _prisma_migrations WHERE finished_at IS NULL',
+        'SELECT migration_name,logs FROM _prisma_migrations WHERE finished_at IS NULL',
       );
       await diagnostic.end();
       const sql = spawnSync(
@@ -94,7 +112,7 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
           '-f',
           fileURLToPath(
             new URL(
-              '../../prisma/migrations/20261205000000_authorization_policy_engine_rls/migration.sql',
+              `../../prisma/migrations/${failures.rows[0]?.migration_name ?? '20261205000000_authorization_policy_engine_rls'}/migration.sql`,
               import.meta.url,
             ),
           ),
@@ -111,6 +129,7 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
         ),
       );
     }
+    fileWorker = new pg.Pool({ connectionString: fileWorkerUrl.toString() });
     ownerDb = createDatabaseClient(isolated.toString());
     appDb = createDatabaseClient(appUrl.toString());
     authDb = createDatabaseClient(authUrl.toString());
@@ -178,6 +197,14 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
     const auth = createAuth(config, authDb, async (_kind, email, url) =>
       verification.set(email, url),
     );
+    const storageConfig = parseEnvironment().objectStorage;
+    assert.equal(
+      storageConfig?.provider,
+      'moto',
+      'Database/browser file tests require local Moto; never R2.',
+    );
+    fileStorage = createObjectStorageClient(storageConfig);
+    await fileStorage.send(new CreateBucketCommand({ Bucket: testBucket }));
     const app = createApp({
       auth,
       database: appDb,
@@ -191,9 +218,7 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
           });
         }
       },
-      storage: () => {
-        throw new Error('Storage is not used by this test.');
-      },
+      storage: () => ({ client: fileStorage, bucket: testBucket }),
       sendPrivacyConfirmation: async (email, purpose, code) => {
         privacyCodes.set(`${email}:${purpose}`, code);
       },
@@ -1866,6 +1891,32 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
         403,
         'admitted attendees receive a read-only collaboration grant',
       );
+      const { assertPolls } = await import('./poll.assert.mjs');
+      const fileFixture = await assertPolls({
+        host: host.browser,
+        participant: bob.browser,
+        stranger: alice.browser,
+        hostPrincipal: host.principal,
+        participantPrincipal: bob.principal,
+        origin: config.publicOrigin,
+        ownerDb,
+        appDb,
+      });
+      const { assertFiles } = await import('./file.assert.mjs');
+      await assertFiles({
+        ...fileFixture,
+        host: host.browser,
+        participant: bob.browser,
+        stranger: alice.browser,
+        hostPrincipal: host.principal,
+        participantPrincipal: bob.principal,
+        strangerPrincipal: alice.principal,
+        origin: config.publicOrigin,
+        ownerDb,
+        appDb,
+        fileWorker,
+        storage: { client: fileStorage, bucket: testBucket },
+      });
       const { assertNotesHistory } = await import('./notes-history.assert.mjs');
       await assertNotesHistory({
         app,
@@ -1890,6 +1941,16 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
         origin: config.publicOrigin,
         ownerDb,
         appDb,
+      });
+      const { assertTasks } = await import('./task.assert.mjs');
+      await assertTasks({
+        host: host.browser,
+        viewer: bob.browser,
+        stranger: alice.browser,
+        workspaceId: personalRoom.body.id,
+        meetingId: mediaId,
+        origin: config.publicOrigin,
+        ownerDb,
       });
       const issuedMedia = await bob.browser
         .post(`/meetings/${mediaId}/media-token`)
@@ -2603,6 +2664,26 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
       else process.env.COLLABORATION_GRANT_SECRET = savedCollaborationSecret;
     }
   } finally {
+    if (fileStorage) {
+      try {
+        let cursor;
+        do {
+          const objects = await fileStorage.send(
+            new ListObjectsV2Command({ Bucket: testBucket, ContinuationToken: cursor }),
+          );
+          for (const item of objects.Contents ?? [])
+            if (item.Key)
+              await fileStorage.send(
+                new DeleteObjectCommand({ Bucket: testBucket, Key: item.Key }),
+              );
+          cursor = objects.NextContinuationToken;
+        } while (cursor);
+        await fileStorage.send(new DeleteBucketCommand({ Bucket: testBucket }));
+      } finally {
+        fileStorage.destroy();
+      }
+    }
+    if (fileWorker) await fileWorker.end();
     if (worker) await worker.end();
     if (raw) await raw.end();
     if (appDb) await appDb.$disconnect();
@@ -2612,6 +2693,7 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
     await admin.query(`DROP ROLE IF EXISTS "${appRole}"`);
     await admin.query(`DROP ROLE IF EXISTS "${authRole}"`);
     await admin.query(`DROP ROLE IF EXISTS "${workerRole}"`);
+    await admin.query(`DROP ROLE IF EXISTS "${fileWorkerRole}"`);
     await admin.end();
   }
 });

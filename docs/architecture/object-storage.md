@@ -50,3 +50,11 @@ No checked-in configuration or code establishes that a real Amazon S3 bucket or 
 ## Cost and operational checks
 
 R2 Standard currently lists 10 GB-month storage, 1 million Class A operations, and 10 million Class B operations in its monthly free allowance, with no direct R2 internet egress charge; these are not hard caps. Check current prices before enabling production. Track bytes, operation classes, large downloads, failed/retried writes, and abandoned objects. Alert on forecast over the storage allocation in the [cost budget](../operations/cost-budgets.md). Avoid automatic recording, object polling, and unbounded files. [R2 pricing](https://developers.cloudflare.com/r2/pricing/).
+
+## Private collaboration files
+
+Workspace files reuse this R2/Moto foundation and the existing restricted privacy maintenance
+identity. They use authenticated API multipart uploads, conditional immutable object writes, stored-byte
+verification, reauthorized attachment downloads, durable cleanup leases and retention holds. There
+are no browser presigned file-write grants or permanent download links. Files are not malware-scanned.
+See [the lifecycle, configuration and limits](./collaborative-workspace.md#workspace-files-comments-and-mentions-vrt-084).

@@ -12,8 +12,12 @@ import {
 } from '../lib/meeting-api';
 import { getWorkspace } from '../lib/workspace-api';
 import MeetingMediaConnection from './meeting-media-connection';
+import { MeetingPolls } from './meeting-polls';
+import { TaskBoard } from './task-board';
 import { MeetingAgenda } from './meeting-agenda';
 import { MeetingDecisions } from './meeting-decisions';
+import { WorkspaceFiles } from './workspace-files';
+import { MeetingWhiteboard } from './meeting-whiteboard';
 import { MeetingNotes } from './meeting-notes';
 
 export function MeetingDetail({
@@ -151,6 +155,25 @@ export function MeetingDetail({
                   occurrence?.status !== 'CANCELLED'
                 }
               />
+              <MeetingPolls
+                workspaceId={workspaceId}
+                key={`polls:${meeting.id}:${occurrenceId ?? 'meeting'}`}
+                meetingId={meeting.id}
+                occurrenceId={occurrenceId}
+              />
+              <TaskBoard
+                key={`tasks:${meeting.id}:${occurrenceId ?? 'meeting'}`}
+                workspaceId={workspaceId}
+                meetingId={meeting.id}
+                occurrenceId={occurrenceId}
+              />
+              <WorkspaceFiles
+                key={`files:${meeting.id}:${occurrenceId ?? 'meeting'}`}
+                workspaceId={workspaceId}
+                meetingId={meeting.id}
+                occurrenceId={occurrenceId}
+              />
+              <MeetingWhiteboard meetingId={meeting.id} occurrenceId={occurrenceId} />
               <MeetingNotes meetingId={meeting.id} occurrenceId={occurrenceId} />
               <MeetingDecisions
                 key={`${meeting.id}:${occurrenceId ?? 'meeting'}`}

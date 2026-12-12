@@ -78,3 +78,6 @@ Any future PR changing service responsibilities, trust boundaries, or critical c
 - [Meeting recovery, notes history and decisions](./meeting-recovery-and-decisions.md)
 - [ADR-0007: Generation recovery and separate decisions](./adr/ADR-0007-notes-recovery-and-decision-register.md)
 - [Implementation evidence and remaining work](./resilience-implementation-report.md)
+
+- [Collaborative workspace: tasks, controlled polls, whiteboard and private files](./collaborative-workspace.md)
+- [Collaborative workspace validation and implementation report](./collaborative-workspace-implementation-report.md)

@@ -157,3 +157,13 @@ check before application; live connections also revalidate every five seconds. R
 bounded by that interval plus the access request deadline. Existing edit grants cannot write after
 meeting completion. Personal exports include collaboration attribution metadata through
 `vaartiva_export_collaboration_activity`, callable only by the leased privacy processor.
+
+## Tasks, polls and private workspace files
+
+The API owns relational tasks, transactional polls, canvas snapshots and private file metadata,
+comments and mentions. See [the domain and operating guide](../../docs/architecture/collaborative-workspace.md)
+for permissions, routes, limits, deployment and retention. Prisma remains solely in this runtime.
+Run `bun run files:cleanup` with the existing restricted `PRIVACY_DATABASE_URL` and private storage
+configuration to recover expired uploads and retry deletions. Configure all three WORKSPACE file
+settings from `.env.example`; no browser storage credentials or presigned upload grants are used.
+Database/browser tests now require isolated Moto storage as well as PostgreSQL.

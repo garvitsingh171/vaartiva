@@ -32,6 +32,27 @@ export type PolicyInput =
       principal: Principal;
       accountId: string;
     }
+  | {
+      action:
+        | 'task.read'
+        | 'task.create'
+        | 'task.update'
+        | 'task.manage'
+        | 'task.transition'
+        | 'file.read'
+        | 'file.create'
+        | 'file.manage'
+        | 'file.comment'
+        | 'comment.update';
+      principal: Principal;
+      workspaceId: string;
+      membership: { userId: string; id: string; role: Role; active: boolean } | null;
+      meetingId: string | null;
+      meetingRole: 'HOST' | 'CO_HOST' | 'PARTICIPANT' | null;
+      creatorMembershipId?: string;
+      assigneeMembershipId?: string | null;
+      taskStatus?: string;
+    }
   | { action: 'workspace.initialize' | 'workspace.create' | 'workspace.list'; principal: Principal }
   | {
       action: 'meeting.create' | 'meeting.list';
@@ -64,6 +85,10 @@ export type PolicyInput =
         | 'document.version.read'
         | 'document.version.create'
         | 'document.version.restore'
+        | 'poll.read'
+        | 'poll.create'
+        | 'poll.manage'
+        | 'poll.vote'
         | 'decision.read'
         | 'decision.create'
         | 'decision.manage';
@@ -181,6 +206,48 @@ export function evaluatePolicy(input: PolicyInput): PolicyDecision {
     case 'account.export.download':
     case 'account.deletion.request':
       return principal.kind === 'registered' && principal.userId === input.accountId ? allow : deny;
+    case 'file.read':
+    case 'file.create':
+    case 'file.manage':
+    case 'file.comment':
+    case 'comment.update':
+    case 'task.read':
+    case 'task.create':
+    case 'task.update':
+    case 'task.manage':
+    case 'task.transition': {
+      if (
+        principal.kind !== 'registered' ||
+        !input.workspaceId ||
+        !input.membership?.active ||
+        input.membership.userId !== principal.userId ||
+        !roles.includes(input.membership.role) ||
+        (input.meetingId !== null &&
+          !['HOST', 'CO_HOST', 'PARTICIPANT'].includes(input.meetingRole ?? ''))
+      )
+        return deny;
+      if (
+        ['task.read', 'task.create', 'file.read', 'file.create', 'file.comment'].includes(
+          input.action,
+        )
+      )
+        return allow;
+      const manager =
+        input.meetingId === null
+          ? ['OWNER', 'ADMIN'].includes(input.membership.role)
+          : ['HOST', 'CO_HOST'].includes(input.meetingRole ?? '');
+      if (manager) return allow;
+      if (input.action === 'file.manage' || input.action === 'comment.update')
+        return input.creatorMembershipId === input.membership.id ? allow : deny;
+      if (input.action === 'task.update')
+        return input.creatorMembershipId === input.membership.id ? allow : deny;
+      if (input.action === 'task.transition')
+        return input.assigneeMembershipId === input.membership.id &&
+          !['DONE', 'CANCELED'].includes(input.taskStatus ?? '')
+          ? allow
+          : deny;
+      return deny;
+    }
     case 'workspace.initialize':
     case 'workspace.create':
     case 'workspace.list':
@@ -222,6 +289,10 @@ export function evaluatePolicy(input: PolicyInput): PolicyDecision {
         (input.meetingRole === 'HOST' || input.meetingRole === 'CO_HOST')
         ? allow
         : deny;
+    case 'poll.read':
+    case 'poll.create':
+    case 'poll.manage':
+    case 'poll.vote':
     case 'agenda.read':
     case 'agenda.create':
     case 'agenda.update':
@@ -267,7 +338,18 @@ export function evaluatePolicy(input: PolicyInput): PolicyDecision {
         !['HOST', 'CO_HOST', 'PARTICIPANT'].includes(input.meetingRole ?? '')
       )
         return deny;
-      if (readOnlyAction || input.action === 'document.version.read') return allow;
+      if (
+        readOnlyAction ||
+        input.action === 'document.version.read' ||
+        input.action === 'poll.read'
+      )
+        return allow;
+      if (input.action === 'poll.vote') return input.status === 'IN_PROGRESS' ? allow : deny;
+      if (input.action === 'poll.create' || input.action === 'poll.manage')
+        return ['SCHEDULED', 'IN_PROGRESS'].includes(input.status) &&
+          ['HOST', 'CO_HOST'].includes(input.meetingRole ?? '')
+          ? allow
+          : deny;
       if (input.action === 'document.version.restore')
         return input.status === 'IN_PROGRESS' &&
           (input.meetingRole === 'HOST' || input.meetingRole === 'CO_HOST')

@@ -43,6 +43,13 @@ jobs:
     env:
       DATABASE_URL: postgresql://vaartiva_test:ci-only-test-password@127.0.0.1:5432/vaartiva_test
       TEST_DATABASE_URL: postgresql://vaartiva_test:ci-only-test-password@127.0.0.1:5432/vaartiva_test
+      OBJECT_STORAGE_PROVIDER: moto
+      OBJECT_STORAGE_ENDPOINT: http://127.0.0.1:55433
+      OBJECT_STORAGE_REGION: us-east-1
+      OBJECT_STORAGE_BUCKET: vaartiva-ci
+      OBJECT_STORAGE_ACCESS_KEY_ID: test
+      OBJECT_STORAGE_SECRET_ACCESS_KEY: test
+      OBJECT_STORAGE_FORCE_PATH_STYLE: 'true'
       LIVEKIT_TEST_IMAGE: livekit/livekit-server:v1.13.10
     steps:
       - name: Check out repository

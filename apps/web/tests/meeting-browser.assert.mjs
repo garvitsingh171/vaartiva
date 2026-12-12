@@ -141,6 +141,150 @@ export async function assertMeetingBrowser({
       await second.getByRole('article', { name: 'Decision: Browser verified decision' }).count(),
       1,
     );
+    const board = first.getByRole('region', { name: 'Meeting task board' });
+    const remoteBoard = second.getByRole('region', { name: 'Meeting task board' });
+    await card.getByRole('button', { name: 'Create linked task', exact: true }).click();
+    const taskForm = board.getByRole('form', { name: 'Create task' });
+    await taskForm.getByLabel('Task title').fill('Browser verified task');
+    await taskForm.getByLabel('Assignee', { exact: true }).selectOption({ index: 1 });
+    await taskForm.getByRole('button', { name: 'Save task', exact: true }).click();
+    const task = board.getByRole('article', { name: 'Task: Browser verified task' });
+    await task.waitFor();
+    const remoteTask = remoteBoard.getByRole('article', { name: 'Task: Browser verified task' });
+    await remoteTask.waitFor();
+    await task
+      .getByLabel('Move Browser verified task', { exact: true })
+      .selectOption('IN_PROGRESS');
+    await second.waitForFunction(
+      () =>
+        document.querySelector('[aria-label="Move Browser verified task"]')?.value ===
+        'IN_PROGRESS',
+    );
+    assert.equal(await viewer.getByRole('region', { name: 'Meeting task board' }).count(), 0);
+    await board.getByLabel('Search tasks').fill('No matching task');
+    await task.waitFor({ state: 'hidden' });
+    await board.getByLabel('Search tasks').fill('');
+    await task.waitFor();
+    const files = first.getByRole('region', { name: 'Meeting files' });
+    const remoteFiles = second.getByRole('region', { name: 'Meeting files' });
+    await files.getByLabel('Choose file', { exact: true }).setInputFiles({
+      name: 'Browser resource.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('Real browser workspace file\n'),
+    });
+    await files.getByRole('button', { name: 'Upload file', exact: true }).click();
+    const resource = files.getByRole('article', { name: 'File: Browser resource.txt' });
+    await resource.getByRole('button', { name: 'Download file', exact: true }).waitFor();
+    await remoteFiles.getByRole('article', { name: 'File: Browser resource.txt' }).waitFor();
+    const download = first.waitForEvent('download');
+    await resource.getByRole('button', { name: 'Download file', exact: true }).click();
+    assert.equal((await download).suggestedFilename(), 'Browser resource.txt');
+    await resource.getByRole('button', { name: 'View comments', exact: true }).click();
+    const discussion = files.getByRole('region', { name: 'Comments on Browser resource.txt' });
+    await discussion
+      .getByLabel('Comment', { exact: true })
+      .fill('Browser verified file discussion');
+    await discussion
+      .getByLabel('Find members to mention (at least 2 characters)', { exact: true })
+      .fill('Meet');
+    const suggestion = discussion
+      .getByRole('group', { name: 'Authorized mention suggestions' })
+      .getByRole('checkbox')
+      .first();
+    await suggestion.waitFor();
+    await suggestion.check();
+    const posting = first.waitForResponse(
+      (response) => response.request().method() === 'POST' && response.url().includes('/comments'),
+    );
+    await discussion.getByRole('button', { name: 'Post comment', exact: true }).click();
+    const posted = await posting;
+    assert.equal(posted.status(), 201, await posted.text());
+    await discussion
+      .getByRole('article')
+      .getByText('Browser verified file discussion', { exact: true })
+      .waitFor();
+    await remoteFiles
+      .getByRole('article', { name: 'File: Browser resource.txt' })
+      .getByRole('button', { name: 'View comments', exact: true })
+      .click();
+    await remoteFiles.getByText('Browser verified file discussion', { exact: true }).waitFor();
+    await files.getByRole('complementary', { name: 'File mention indicators' }).waitFor();
+    await resource.getByRole('button', { name: 'Rename file', exact: true }).click();
+    const rename = files.getByRole('form', { name: 'Rename workspace file' });
+    await rename.getByLabel('New file name', { exact: true }).fill('Renamed browser resource.txt');
+    await rename.getByRole('button', { name: 'Save file name', exact: true }).click();
+    await remoteFiles
+      .getByRole('article', { name: 'File: Renamed browser resource.txt' })
+      .waitFor();
+    const whiteboard = first.getByRole('region', { name: 'Meeting whiteboard' });
+    const remoteWhiteboard = second.getByRole('region', { name: 'Meeting whiteboard' });
+    const viewerWhiteboard = viewer.getByRole('region', { name: 'Meeting whiteboard' });
+    await whiteboard.getByRole('button', { name: 'Open whiteboard', exact: true }).click();
+    await remoteWhiteboard.getByRole('button', { name: 'Open whiteboard', exact: true }).click();
+    await viewerWhiteboard.getByRole('button', { name: 'Open whiteboard', exact: true }).click();
+    await viewerWhiteboard.getByText('Read-only whiteboard.', { exact: true }).waitFor();
+    const surface = whiteboard.getByRole('img', { name: 'Shared whiteboard drawing surface' });
+    await surface.waitFor();
+    await surface.scrollIntoViewIfNeeded();
+    await first.waitForFunction(
+      () =>
+        !document.querySelector('[aria-label="Meeting whiteboard"] [aria-label="Drawing color"]')
+          ?.disabled,
+    );
+    await whiteboard.getByLabel('Drawing tool', { exact: true }).selectOption('rectangle');
+    const box = await surface.boundingBox();
+    assert.ok(box);
+    const before = await surface.locator('[data-object]').count();
+    await first.mouse.move(box.x + 50, box.y + 50);
+    await first.mouse.down();
+    await first.mouse.move(box.x + 140, box.y + 120, { steps: 4 });
+    await first.mouse.up();
+    await second.waitForFunction(
+      (count) =>
+        document.querySelectorAll('[aria-label="Meeting whiteboard"] [data-object]').length ===
+        count,
+      before + 1,
+    );
+    await whiteboard.getByRole('button', { name: 'Move Right', exact: true }).click();
+    await whiteboard.getByRole('button', { name: 'Delete selected object', exact: true }).click();
+    await second.waitForFunction(
+      (count) =>
+        document.querySelectorAll('[aria-label="Meeting whiteboard"] [data-object]').length ===
+        count,
+      before,
+    );
+    await whiteboard.getByLabel('Drawing tool', { exact: true }).selectOption('text');
+    await whiteboard.getByLabel('Canvas text', { exact: true }).fill('Canvas browser text');
+    await surface.click({ position: { x: 180, y: 140 } });
+    await remoteWhiteboard.locator('svg text').filter({ hasText: 'Canvas browser text' }).waitFor();
+    await whiteboard.getByText('Saved to server', { exact: true }).waitFor();
+    const polls = first.getByRole('region', { name: 'Meeting polls' });
+    await polls.getByRole('button', { name: 'Create poll', exact: true }).click();
+    const pollForm = polls.getByRole('form', { name: 'Create poll' });
+    await pollForm.getByLabel('Question', { exact: true }).fill('Browser verified poll');
+    await pollForm
+      .getByLabel('Options (one per line, 2–10)', { exact: true })
+      .fill('Option alpha\nOption beta');
+    await pollForm.getByRole('button', { name: 'Save draft poll', exact: true }).click();
+    const poll = polls.getByRole('article', { name: 'Poll: Browser verified poll' });
+    await poll.getByRole('button', { name: 'Open poll', exact: true }).click();
+    await poll.getByLabel('Option alpha', { exact: true }).check();
+    await poll.getByRole('button', { name: 'Submit final vote', exact: true }).click();
+    await poll
+      .getByText('Your final vote was submitted. It cannot be changed.', { exact: true })
+      .waitFor();
+    const remotePoll = second.getByRole('article', { name: 'Poll: Browser verified poll' });
+    await remotePoll
+      .getByText('Your final vote was submitted. It cannot be changed.', { exact: true })
+      .waitFor();
+    assert.equal(await remotePoll.getByRole('button', { name: 'Submit final vote' }).count(), 0);
+    await poll.getByRole('button', { name: 'Close poll', exact: true }).click();
+    await remotePoll.getByLabel('Poll results', { exact: true }).waitFor();
+    assert.ok(
+      (await remotePoll.getByLabel('Poll results', { exact: true }).textContent()).includes(
+        '1 ballots',
+      ),
+    );
     const fixtures = [];
     for (let index = 0; index < 22; index++) {
       // Authorized service fixtures keep this pagination test independent of the
@@ -248,6 +392,10 @@ export async function assertMeetingBrowser({
       .getByText('Browser historical notes', { exact: true })
       .waitFor();
     const a11y = await new AxeBuilder({ page: first })
+      .include('[aria-label="Meeting tasks"]')
+      .include('[aria-label="Meeting polls"]')
+      .include('[aria-label="Meeting whiteboard"]')
+      .include('[aria-label="Meeting files"]')
       .include('[aria-label="Meeting decision register"]')
       .include('[aria-label="Collaborative meeting notes"]')
       .withTags(['wcag2a', 'wcag2aa', 'wcag21aa'])
@@ -255,7 +403,7 @@ export async function assertMeetingBrowser({
     assert.deepEqual(
       a11y.violations.map(({ id, nodes }) => ({ id, targets: nodes.map((node) => node.target) })),
       [],
-      'notes/history/decision interfaces pass WCAG automated checks',
+      'meeting artifacts pass WCAG automated checks',
     );
     first.once('dialog', (dialog) => dialog.accept());
     await first.getByRole('button', { name: 'Restore this version', exact: true }).click();

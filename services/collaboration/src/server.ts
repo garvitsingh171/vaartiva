@@ -1,6 +1,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import { Server } from '@hocuspocus/server';
 import * as Y from 'yjs';
+import { applyCanvasUpdate, validateCanvasDocument, allowCanvasPresence } from './canvas.js';
 import { authorizeDevelopmentSession, parseConfig } from './config.js';
 
 type CollaborationContext = {
@@ -9,6 +10,7 @@ type CollaborationContext = {
   participantId?: string;
   participantName?: string;
   generation?: number;
+  documentType?: string;
 };
 
 const config = parseConfig();
@@ -21,6 +23,7 @@ const drained = new Map<string, () => void>();
 const writes = new Map<string, Promise<unknown>>();
 const writableGrants = new Map<string, Map<string, string>>();
 const revisions = new Map<string, number>();
+const documentScopes = new Map<string, string>();
 const accessChecks = new Map<string, ReturnType<typeof setInterval>>();
 const leases = new Map<string, Set<ReturnType<typeof setTimeout>>>();
 
@@ -135,9 +138,16 @@ const server = new Server<CollaborationContext>({
     const verifiedScope = JSON.parse(Buffer.from(token.split('.')[0]!, 'base64url').toString()) as {
       documentId: string;
       generation: number;
+      meetingId: string;
+      occurrenceId: string | null;
     };
     if (`${verifiedScope.documentId}:${verifiedScope.generation}` !== documentName)
       throw new Error('Retired document generation.');
+    context.documentType = response.headers.get('x-document-type') ?? 'MEETING_NOTES';
+    documentScopes.set(
+      documentName,
+      `${verifiedScope.meetingId}:${verifiedScope.occurrenceId ?? 'meeting'}`,
+    );
     context.grant = token;
     context.initialSnapshot = new Uint8Array(await response.arrayBuffer());
     context.participantId = response.headers.get('x-participant-id') ?? undefined;
@@ -176,6 +186,7 @@ const server = new Server<CollaborationContext>({
         throw new Error('Collaborative document exceeds 5 MiB.');
       if (context.initialSnapshot.byteLength > 0)
         Y.applyUpdate(document, context.initialSnapshot, 'persistence-load');
+      if (context.documentType === 'WHITEBOARD') validateCanvasDocument(document);
       delete context.initialSnapshot;
     }
     durableMutations.set(document, mutations.get(document) ?? 0);
@@ -183,6 +194,14 @@ const server = new Server<CollaborationContext>({
   },
   async beforeHandleAwareness({ awareness, context, states, removedClients }) {
     if (!config.usesApiGrants || !context?.participantId || !context.participantName) return;
+    if (
+      context.documentType === 'WHITEBOARD' &&
+      !allowCanvasPresence(context, states.keys(), removedClients)
+    ) {
+      states.clear();
+      removedClients.clear();
+      return;
+    }
     const user = {
       id: context.participantId,
       name: context.participantName,
@@ -207,7 +226,23 @@ const server = new Server<CollaborationContext>({
         Number(cursor.head) <= 5 * 1024 * 1024
           ? { anchor: Number(cursor.anchor), head: Number(cursor.head) }
           : undefined;
-      states.set(clientId, { user, ...(safeCursor ? { cursor: safeCursor } : {}) });
+      const drawing = state.drawing as { x?: unknown; y?: unknown } | undefined;
+      const safeDrawing =
+        context.documentType === 'WHITEBOARD' &&
+        drawing &&
+        typeof drawing.x === 'number' &&
+        typeof drawing.y === 'number' &&
+        Number.isFinite(drawing.x) &&
+        Number.isFinite(drawing.y) &&
+        Math.abs(drawing.x) <= 100000 &&
+        Math.abs(drawing.y) <= 100000
+          ? { x: drawing.x, y: drawing.y }
+          : undefined;
+      states.set(clientId, {
+        user,
+        ...(safeCursor ? { cursor: safeCursor } : {}),
+        ...(safeDrawing ? { drawing: safeDrawing } : {}),
+      });
     }
     for (const clientId of removedClients) {
       const existing = awareness.getStates().get(clientId) as
@@ -248,7 +283,7 @@ const server = new Server<CollaborationContext>({
     if (timer) clearInterval(timer);
     accessChecks.delete(socketId);
   },
-  async beforeSync({ documentName, context, connection, type }) {
+  async beforeSync({ documentName, document, context, connection, type, payload }) {
     if (!config.usesApiGrants) return;
     if (!context.grant || frozen.has(documentName)) throw new Error('Document access unavailable.');
     // SyncStep1 only reads. SyncStep2 and Update can upload pending offline edits;
@@ -256,6 +291,7 @@ const server = new Server<CollaborationContext>({
     const writes = !connection.readOnly && (type === 1 || type === 2);
     await apiRequest(documentName, context.grant, undefined, writes ? 'access?write=1' : 'access');
     if (frozen.has(documentName)) throw new Error('Document generation is recovering.');
+    if (writes && context.documentType === 'WHITEBOARD') applyCanvasUpdate(document, payload);
   },
   async beforeHandleMessage({ documentName, context }) {
     if (context.grant && (tokenExpiresAtHint(context.grant) ?? 0) <= Date.now())
@@ -291,6 +327,7 @@ const server = new Server<CollaborationContext>({
     let flushed = false;
     let ownsFence = false;
     let releaseDocument: (() => void) | undefined;
+    const related: { name: string; release?: () => void }[] = [];
     try {
       const chunks: Buffer[] = [];
       let length = 0;
@@ -345,6 +382,49 @@ const server = new Server<CollaborationContext>({
             });
           });
       }
+      if (body.command.type === 'complete') {
+        const binding = JSON.parse(
+          Buffer.from(body.grant.split('.')[0]!, 'base64url').toString(),
+        ) as { meetingId: string; occurrenceId: string | null };
+        const scope = `${binding.meetingId}:${binding.occurrenceId ?? 'meeting'}`;
+        for (const relatedName of [...server.hocuspocus.documents.keys()].sort()) {
+          if (relatedName === name || documentScopes.get(relatedName) !== scope) continue;
+          if (frozen.has(relatedName)) throw new Error('Another document operation is active.');
+          frozen.add(relatedName);
+          commands.add(relatedName);
+          const entry: { name: string; release?: () => void } = { name: relatedName };
+          related.push(entry);
+          const live = server.hocuspocus.documents.get(relatedName);
+          if (live) entry.release = await live.saveMutex.acquire();
+          if (handling.has(relatedName))
+            await new Promise<void>((resolve, reject) => {
+              const timer = setTimeout(() => {
+                drained.delete(relatedName);
+                reject(new Error('Canvas writes did not drain.'));
+              }, 10000);
+              drained.set(relatedName, () => {
+                clearTimeout(timer);
+                resolve();
+              });
+            });
+          if (live && durableMutations.get(live) !== mutations.get(live)) {
+            let saved = false;
+            for (const grant of new Set(writableGrants.get(relatedName)?.values() ?? [])) {
+              try {
+                saved = await saveDocument(relatedName, live, grant);
+                if (saved) break;
+              } catch (error) {
+                if (
+                  !(error instanceof CollaborationApiError) ||
+                  ![401, 403, 404].includes(error.status)
+                )
+                  throw error;
+              }
+            }
+            if (!saved) throw new Error('Canvas persistence could not be confirmed.');
+          }
+        }
+      }
       const document = server.hocuspocus.documents.get(name);
       if (document && !(await saveDocument(name, document, body.grant)))
         throw new Error('Notes changed during the command flush.');
@@ -380,6 +460,19 @@ const server = new Server<CollaborationContext>({
           )
           .end(JSON.stringify({ error: { code: 'COLLABORATION_UNAVAILABLE' } }));
     } finally {
+      for (const entry of related) {
+        commands.delete(entry.name);
+        if (!flushed) frozen.delete(entry.name);
+        else server.hocuspocus.closeConnections(entry.name);
+        entry.release?.();
+        const live = server.hocuspocus.documents.get(entry.name);
+        if (flushed && live) await server.hocuspocus.unloadDocument(live);
+        if (!server.hocuspocus.documents.has(entry.name)) {
+          frozen.delete(entry.name);
+          revisions.delete(entry.name);
+          documentScopes.delete(entry.name);
+        }
+      }
       if (name && ownsFence) {
         commands.delete(name);
         if (!flushed) frozen.delete(name);
@@ -434,6 +527,7 @@ const server = new Server<CollaborationContext>({
     // Disconnect/unload must not release a command's fence before its API commit.
     if (!commands.has(documentName)) {
       revisions.delete(documentName);
+      documentScopes.delete(documentName);
       frozen.delete(documentName);
     }
     writableGrants.delete(documentName);

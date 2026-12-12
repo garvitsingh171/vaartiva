@@ -80,6 +80,7 @@ export function createCollaborationRouter(database: PrismaClient) {
     const state = await loadCollaborativeSnapshot(database, grant);
     res
       .set('Cache-Control', 'no-store')
+      .set('X-Document-Type', state.documentType)
       .set('X-Document-Revision', String(state.revision))
       .set('X-Participant-Id', state.participant.id)
       .set('X-Participant-Name', encodeURIComponent(state.participant.displayName));

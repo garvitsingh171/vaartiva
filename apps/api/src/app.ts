@@ -28,6 +28,10 @@ import { createNotesHistoryRouter } from './modules/meeting/notes-history.routes
 import { createAgendaRouter } from './modules/meeting/agenda.routes.js';
 import { createCollaborationRouter } from './modules/meeting/collaboration.routes.js';
 import { createWorkspaceRouters } from './modules/workspace/workspace.routes.js';
+import { createFileRouter } from './modules/file/file.routes.js';
+import { createWhiteboardRouters } from './modules/meeting/whiteboard.routes.js';
+import { createPollRouter } from './modules/meeting/poll.routes.js';
+import { createTaskRouter } from './modules/task/task.routes.js';
 import { healthRouter } from './routes/health.routes.js';
 
 interface AppDependencies {
@@ -41,7 +45,8 @@ interface AppDependencies {
 
 function defaultStorage() {
   const config = parseEnvironment().objectStorage;
-  if (!config) throw new AppError(503, 'STORAGE_UNAVAILABLE', 'Avatar storage is unavailable.');
+  if (!config)
+    throw new AppError(503, 'STORAGE_UNAVAILABLE', 'Private object storage is unavailable.');
   return { client: getObjectStorageClient(), bucket: config.bucket };
 }
 
@@ -254,6 +259,72 @@ export function createApp(dependencies?: AppDependencies) {
   app.use('/workspaces', (request, response, next) => {
     try {
       meetingRoutes().workspace(request, response, next);
+    } catch (error) {
+      next(error);
+    }
+  });
+  let whiteboardRouters: ReturnType<typeof createWhiteboardRouters> | undefined;
+  const whiteboards = () =>
+    (whiteboardRouters ??= createWhiteboardRouters({
+      auth: dependencies?.auth ?? getAuth(),
+      database: dependencies?.database ?? getDatabaseClient(),
+    }));
+  app.use('/meetings', (request, response, next) => {
+    try {
+      whiteboards().meeting(request, response, next);
+    } catch (error) {
+      next(error);
+    }
+  });
+  app.use('/guest', (request, response, next) => {
+    try {
+      whiteboards().guest(request, response, next);
+    } catch (error) {
+      next(error);
+    }
+  });
+  let pollRouter: ReturnType<typeof createPollRouter> | undefined;
+  app.use('/meetings', (request, response, next) => {
+    try {
+      pollRouter ??= createPollRouter({
+        auth: dependencies?.auth ?? getAuth(),
+        database: dependencies?.database ?? getDatabaseClient(),
+        publicOrigin:
+          dependencies?.authConfig.publicOrigin ??
+          parseAuthConfig(process.env, parseEnvironment().nodeEnv).publicOrigin,
+      });
+      pollRouter(request, response, next);
+    } catch (error) {
+      next(error);
+    }
+  });
+  let fileRouter: ReturnType<typeof createFileRouter> | undefined;
+  app.use('/workspaces', (request, response, next) => {
+    try {
+      fileRouter ??= createFileRouter({
+        auth: dependencies?.auth ?? getAuth(),
+        database: dependencies?.database ?? getDatabaseClient(),
+        publicOrigin:
+          dependencies?.authConfig.publicOrigin ??
+          parseAuthConfig(process.env, parseEnvironment().nodeEnv).publicOrigin,
+        storage: dependencies?.storage ?? defaultStorage,
+      });
+      fileRouter(request, response, next);
+    } catch (error) {
+      next(error);
+    }
+  });
+  let taskRouter: ReturnType<typeof createTaskRouter> | undefined;
+  app.use('/workspaces', (request, response, next) => {
+    try {
+      taskRouter ??= createTaskRouter({
+        auth: dependencies?.auth ?? getAuth(),
+        database: dependencies?.database ?? getDatabaseClient(),
+        publicOrigin:
+          dependencies?.authConfig.publicOrigin ??
+          parseAuthConfig(process.env, parseEnvironment().nodeEnv).publicOrigin,
+      });
+      taskRouter(request, response, next);
     } catch (error) {
       next(error);
     }

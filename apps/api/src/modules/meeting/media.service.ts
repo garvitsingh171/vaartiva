@@ -223,7 +223,11 @@ async function endMediaSessionState(
   const notes = !media[0]
     ? []
     : await tx.collaborativeDocument.findMany({
-        where: { meetingId, occurrenceId: scope[0]?.occurrence_id ?? null },
+        where: {
+          meetingId,
+          occurrenceId: scope[0]?.occurrence_id ?? null,
+          documentType: 'MEETING_NOTES',
+        },
         select: { id: true, generation: true },
       });
   for (const document of notes) {
@@ -294,7 +298,7 @@ export async function endMediaSession(
       >`SELECT id FROM vaartiva_active_occurrences(${meetingId}::uuid)`;
       const occurrenceId = occurrences[0]?.id ?? null;
       const document = await tx.collaborativeDocument.findFirst({
-        where: { meetingId, occurrenceId },
+        where: { meetingId, occurrenceId, documentType: 'MEETING_NOTES' },
         select: { id: true },
       });
       return document ? { meetingId, occurrenceId } : null;

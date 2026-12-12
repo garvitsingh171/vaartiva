@@ -29,6 +29,7 @@
     "db:diff:check": "bun run --cwd apps/api diff:check",
     "db:studio": "bun run --cwd apps/api studio",
     "db:test": "bun run --cwd apps/api db:test",
+    "files:cleanup": "bun run --cwd apps/api files:cleanup",
     "storage:bootstrap": "bun run --cwd apps/api storage:bootstrap",
     "storage:test": "bun run --cwd apps/api storage:test",
     "storage:smoke:r2": "bun run --cwd apps/api storage:smoke:r2",

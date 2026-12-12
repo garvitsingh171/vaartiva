@@ -83,3 +83,12 @@ account API client, token-backed styling, theme controls, error and not-found pa
 selection uses account-scoped browser storage and is checked against the API's active-membership list;
 the Express API remains authoritative. Organization management is at `/workspaces/:id/members`, invitation acceptance at `/invitations/accept`, guest joining at `/join`, and host admission at `/meetings/:id/guests`. See [workspace architecture](../../docs/architecture/workspaces.md) and [guest access](../../docs/architecture/guest-access.md).
 Deferred: meeting creation and media, analytics, and production deployment.
+
+## Shared workspace artifacts
+
+Workspace detail exposes scoped Tasks and Files views; meeting detail integrates tasks, controlled
+polls, a lazy-loaded whiteboard and private file discussions. Changes reconcile through shared
+EventSource subscriptions plus reconnect/foreground checks. See the [domain and operating guide](../../docs/architecture/collaborative-workspace.md)
+and [verification report](../../docs/architecture/collaborative-workspace-implementation-report.md).
+New native UI remains deferred under ADR-0001. The web business proxy accepts up to 21 MiB; deploy
+matching reverse-proxy body limits when enabling the API’s maximum 20 MiB file size.

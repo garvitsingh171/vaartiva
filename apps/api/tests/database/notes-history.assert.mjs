@@ -274,6 +274,107 @@ export async function assertNotesHistory({
       (await host.get(`${notesPath}/versions/${pre.id}`)).body.text,
       'historical notes newer work',
     );
+    const canvasPath = `/meetings/${meetingId}/whiteboard`;
+    const [canvasGrantA, canvasGrantB] = await Promise.all([
+      host.get(canvasPath),
+      host.get(canvasPath),
+    ]);
+    assert.equal(canvasGrantA.status, 200, JSON.stringify(canvasGrantA.body));
+    assert.equal(canvasGrantA.body.documentType, 'WHITEBOARD');
+    assert.equal(
+      canvasGrantA.body.documentId,
+      canvasGrantB.body.documentId,
+      'initialization is canonical',
+    );
+    assert.notEqual(
+      canvasGrantA.body.documentId,
+      access.documentId,
+      'notes and canvas are isolated',
+    );
+    assert.equal(canvasGrantA.body.capabilities.history, false);
+    const canvasA = await open(canvasGrantA.body),
+      canvasB = await open(canvasGrantB.body);
+    const shapeId = randomUUID(),
+      otherShapeId = randomUUID();
+    const makeShape = () =>
+      new Y.Map(
+        Object.entries({
+          kind: 'rectangle',
+          x: 20,
+          y: 30,
+          width: 60,
+          height: 50,
+          color: '#805ad5',
+          stroke: 3,
+        }),
+      );
+    canvasA.document.getMap('canvas').set(shapeId, makeShape());
+    canvasB.document.getMap('canvas').set(otherShapeId, makeShape());
+    await until(
+      () =>
+        canvasA.document.getMap('canvas').size === 2 &&
+        canvasB.document.getMap('canvas').size === 2,
+    );
+    canvasA.document.getMap('canvas').get(shapeId).set('x', 40);
+    canvasB.document.getMap('canvas').get(shapeId).set('y', 50);
+    await until(
+      () =>
+        canvasA.document.getMap('canvas').get(shapeId).get('y') === 50 &&
+        canvasB.document.getMap('canvas').get(shapeId).get('x') === 40,
+    );
+    const readOnlyAccess = await viewer.get(canvasPath);
+    assert.equal(readOnlyAccess.body.readOnly, true);
+    const canvasReader = await open(readOnlyAccess.body);
+    const blockedId = randomUUID();
+    canvasReader.document.getMap('canvas').set(blockedId, makeShape());
+    const marker = randomUUID();
+    canvasA.document.getMap('canvas').set(marker, makeShape());
+    await until(
+      () =>
+        canvasB.document.getMap('canvas').has(marker) &&
+        canvasReader.document.getMap('canvas').has(marker),
+    );
+    assert.equal(
+      canvasA.document.getMap('canvas').has(blockedId),
+      false,
+      'raw read-only messages cannot mutate canvas',
+    );
+    canvasA.document.transact(() => {
+      canvasA.document.getMap('deleted').set(shapeId, true);
+      canvasA.document.getMap('canvas').delete(shapeId);
+    });
+    await until(() => canvasB.document.getMap('deleted').get(shapeId) === true);
+    const wrongGrant = await supertest(app)
+      .get(`/internal/collaboration/documents/${canvasGrantA.body.documentId}/snapshot`)
+      .set({
+        'X-Collaboration-Service-Key': process.env.COLLABORATION_GRANT_SECRET,
+        Authorization: `Bearer ${access.grant}`,
+      });
+    assert.equal(wrongGrant.status, 403);
+    const historyAttempt = await supertest(app)
+      .post(`/internal/collaboration/documents/${canvasGrantA.body.documentId}/command`)
+      .set({
+        'X-Collaboration-Service-Key': process.env.COLLABORATION_GRANT_SECRET,
+        Authorization: `Bearer ${canvasGrantA.body.grant}`,
+      })
+      .send({ type: 'checkpoint', label: 'Not notes' });
+    assert.equal(historyAttempt.status, 404, 'notes history commands reject whiteboard grants');
+    await until(async () => {
+      const state = await ownerDb.collaborativeDocumentState.findUnique({
+        where: { documentId: canvasGrantA.body.documentId },
+      });
+      if (!state?.snapshot) return false;
+      const persisted = new Y.Doc();
+      try {
+        Y.applyUpdate(persisted, state.snapshot);
+        return (
+          persisted.getMap('deleted').get(shapeId) === true &&
+          persisted.getMap('canvas').has(otherShapeId)
+        );
+      } finally {
+        persisted.destroy();
+      }
+    });
     const exited = once(service, 'exit');
     service.kill('SIGKILL');
     await exited;
@@ -285,6 +386,12 @@ export async function assertNotesHistory({
       'historical notes',
       'restore survives a real service restart',
     );
+    const recoveredCanvas = await open((await host.get(canvasPath)).body);
+    assert.ok(
+      recoveredCanvas.document.getMap('canvas').has(otherShapeId),
+      'canvas survives a real collaboration restart',
+    );
+    assert.equal(recoveredCanvas.document.getMap('deleted').get(shapeId), true);
     const { assertMeetingBrowser } = await import('../../../web/tests/meeting-browser.assert.mjs');
     await assertMeetingBrowser({
       apiUrl: `http://127.0.0.1:${api.address().port}`,
@@ -425,7 +532,13 @@ export async function assertNotesHistory({
       (tx) =>
         tx.$queryRaw`SELECT vaartiva_export_collaboration_activity(${outsiderExport.id}::uuid,${outsiderExport.leaseToken}::uuid) AS activity`,
     );
-    assert.deepEqual(outsideActivity[0].activity, { noteCheckpoints: [], decisionAttribution: [] });
+    assert.deepEqual(
+      {
+        noteCheckpoints: outsideActivity[0].activity.noteCheckpoints,
+        decisionAttribution: outsideActivity[0].activity.decisionAttribution,
+      },
+      { noteCheckpoints: [], decisionAttribution: [] },
+    );
     await assert.rejects(
       asPrivacy(
         (tx) =>
@@ -548,14 +661,67 @@ export async function assertNotesHistory({
       ).status,
       201,
     );
+    const editorCanvasAccess = (await revokedEditor.browser.get(`/meetings/${editorId}/whiteboard`))
+      .body;
+    const editorCanvas = await open(editorCanvasAccess),
+      canvasObserver = await open((await host.get(`/meetings/${editorId}/whiteboard`)).body);
+    const authorizedShape = randomUUID();
+    editorCanvas.document.getMap('canvas').set(authorizedShape, makeShape());
+    await until(() => canvasObserver.document.getMap('canvas').has(authorizedShape));
     const observerBefore = editorObserver.document.getText('notes').toString();
     let revokedClosed;
     const revokedDisconnect = new Promise((resolve) => {
       revokedClosed = resolve;
     });
     editorClient.provider.on('close', revokedClosed);
+    let canvasClosed;
+    const canvasDisconnect = new Promise((resolve) => {
+      canvasClosed = resolve;
+    });
+    editorCanvas.provider.on('close', canvasClosed);
     await ownerDb.session.delete({ where: { id: revokedEditor.principal.sessionId } });
     editorClient.document.getText('notes').insert(0, 'UNAUTHORIZED PENDING UPDATE ');
+    const unauthorizedShape = randomUUID();
+    editorCanvas.document.getMap('canvas').set(unauthorizedShape, makeShape());
+    await Promise.race([
+      canvasDisconnect,
+      delay(10000).then(() => {
+        throw new Error('Revoked canvas remained connected');
+      }),
+    ]);
+    assert.equal(canvasObserver.document.getMap('canvas').has(unauthorizedShape), false);
+    const continuationShape = randomUUID();
+    canvasObserver.document.getMap('canvas').set(continuationShape, makeShape());
+    await until(async () => {
+      const state = await ownerDb.collaborativeDocumentState.findUnique({
+        where: { documentId: editorCanvasAccess.documentId },
+      });
+      if (!state) return false;
+      const doc = new Y.Doc();
+      try {
+        Y.applyUpdate(doc, state.snapshot);
+        assert.equal(
+          doc.getMap('canvas').has(unauthorizedShape),
+          false,
+          'revoked canvas bytes never persist',
+        );
+        return doc.getMap('canvas').has(continuationShape);
+      } finally {
+        doc.destroy();
+      }
+    });
+    assert.equal(
+      (
+        await supertest(api)
+          .get(`/internal/collaboration/documents/${editorCanvasAccess.documentId}/access`)
+          .set({
+            Authorization: `Bearer ${editorCanvasAccess.grant}`,
+            'X-Collaboration-Service-Key': process.env.COLLABORATION_GRANT_SECRET,
+          })
+      ).status,
+      404,
+      'reusing an old canvas grant cannot restore access',
+    );
     await Promise.race([
       revokedDisconnect,
       delay(10000).then(() => {
@@ -591,7 +757,7 @@ export async function assertNotesHistory({
       content.destroy();
       return text === observerBefore + ' Authorized continuation';
     });
-    for (const suffix of ['notes', 'notes/versions', 'decisions'])
+    for (const suffix of ['notes', 'notes/versions', 'decisions', 'whiteboard'])
       assert.equal(
         (await revokedEditor.browser.get(`/meetings/${editorId}/${suffix}`)).status,
         401,
