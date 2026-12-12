@@ -15,6 +15,108 @@ security:
   - sessionCookie: []
   - nativeBearer: []
 paths:
+  /meetings/{meetingId}/agenda:
+    parameters:
+      - { name: meetingId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: occurrenceId, in: query, required: false, schema: { type: string, format: uuid } }
+    get:
+      operationId: getMeetingAgenda
+      tags: [Meeting]
+      summary: Read the authorized meeting agenda
+      responses:
+        '200':
+          description: Agenda revision and its ordered items.
+          content: { application/json: { schema: { $ref: '#/components/schemas/MeetingAgenda' } } }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
+  /meetings/{meetingId}/agenda/events:
+    parameters:
+      - { name: meetingId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: occurrenceId, in: query, required: false, schema: { type: string, format: uuid } }
+    get:
+      operationId: streamMeetingAgendaEvents
+      tags: [Meeting]
+      summary: Subscribe to authorized agenda change notifications
+      description: Events contain revision metadata only. Re-fetch the agenda after every event and on stream reconnect. Delivery is best-effort and process-local.
+      responses:
+        '200':
+          description: Server-sent event stream; a reconciliation event is sent on each connection.
+          content:
+            text/event-stream:
+              schema: { type: string }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
+  /meetings/{meetingId}/agenda/items:
+    parameters:
+      - { name: meetingId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: createMeetingAgendaItem
+      tags: [Meeting]
+      summary: Add an agenda item as a host or co-host
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CreateAgendaItem' } } }
+      responses:
+        '201': { description: Created agenda item. }
+        '400': { $ref: '#/components/responses/AccountBadRequest' }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /meetings/{meetingId}/agenda/items/{itemId}:
+    parameters:
+      - { name: meetingId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: itemId, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      operationId: updateMeetingAgendaItem
+      tags: [Meeting]
+      summary: Update an agenda item with an expected agenda revision
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/UpdateAgendaItem' } } }
+      responses:
+        '200': { description: Updated agenda item and revision. }
+        '400': { $ref: '#/components/responses/AccountBadRequest' }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      operationId: deleteMeetingAgendaItem
+      tags: [Meeting]
+      summary: Delete an agenda item with an expected agenda revision
+      requestBody:
+        required: true
+        content:
+          { application/json: { schema: { $ref: '#/components/schemas/AgendaRevisionRequest' } } }
+      responses:
+        '200': { description: New agenda revision. }
+        '400': { $ref: '#/components/responses/AccountBadRequest' }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /meetings/{meetingId}/agenda/reorder:
+    parameters:
+      - { name: meetingId, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      operationId: reorderMeetingAgenda
+      tags: [Meeting]
+      summary: Atomically reorder every item using an expected agenda revision
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ReorderAgenda' } } }
+      responses:
+        '200': { description: New agenda revision. }
+        '400': { $ref: '#/components/responses/AccountBadRequest' }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /meetings/{meetingId}/notes:
+    parameters:
+      - { name: meetingId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: occurrenceId, in: query, required: false, schema: { type: string, format: uuid } }
+    get:
+      operationId: getMeetingNotesMetadata
+      tags: [Meeting]
+      summary: Resolve the canonical notes document and short-lived collaboration grant
+      responses:
+        '200':
+          description: Document metadata, editability, and a scoped 90-second collaboration grant.
+          content:
+            { application/json: { schema: { $ref: '#/components/schemas/MeetingNotesAccess' } } }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
   /meetings/{meetingId}/engagement-participants:
     parameters:
       - { name: meetingId, in: path, required: true, schema: { type: string, format: uuid } }
@@ -1157,6 +1259,41 @@ paths:
             description: 'Private, no-store text/event-stream. Refresh /guest/admission on each event.',
           }
         '401': { $ref: '#/components/responses/GuestUnauthenticated' }
+  /guest/agenda:
+    get:
+      operationId: getGuestMeetingAgenda
+      summary: Read the current admitted guest's occurrence-scoped agenda
+      security: [{ guestCookie: [] }]
+      tags: [Guest]
+      responses:
+        '200':
+          description: Read-only agenda state for the guest's current admission scope.
+          content: { application/json: { schema: { $ref: '#/components/schemas/MeetingAgenda' } } }
+        '401': { $ref: '#/components/responses/GuestUnauthenticated' }
+        '403': { $ref: '#/components/responses/GuestNotAdmitted' }
+  /guest/agenda/events:
+    get:
+      operationId: streamGuestMeetingAgendaEvents
+      summary: Subscribe to current admitted guest's agenda change notifications
+      security: [{ guestCookie: [] }]
+      tags: [Guest]
+      responses:
+        '200': { description: 'Private, occurrence-scoped server-sent agenda events.' }
+        '401': { $ref: '#/components/responses/GuestUnauthenticated' }
+        '403': { $ref: '#/components/responses/GuestNotAdmitted' }
+  /guest/notes:
+    get:
+      operationId: getGuestMeetingNotesMetadata
+      summary: Resolve the read-only notes document for the guest's current admission scope
+      security: [{ guestCookie: [] }]
+      tags: [Guest]
+      responses:
+        '200':
+          description: Document metadata and a short-lived read-only collaboration grant.
+          content:
+            { application/json: { schema: { $ref: '#/components/schemas/MeetingNotesAccess' } } }
+        '401': { $ref: '#/components/responses/GuestUnauthenticated' }
+        '403': { $ref: '#/components/responses/GuestNotAdmitted' }
   /guest/sign-out:
     post:
       operationId: signOutGuest
@@ -1623,6 +1760,81 @@ components:
       description: Opaque client connection attempt ID; server verifies current ownership for writes.
       schema: { type: string, format: uuid }
   schemas:
+    AgendaRevisionRequest:
+      type: object
+      additionalProperties: false
+      required: [expectedRevision]
+      properties:
+        expectedRevision: { type: integer, minimum: 1 }
+        occurrenceId: { type: string, format: uuid }
+    CreateAgendaItem:
+      type: object
+      additionalProperties: false
+      required: [title]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        description: { type: [string, 'null'], maxLength: 2000 }
+        estimatedMinutes: { type: [integer, 'null'], minimum: 1, maximum: 1440 }
+        occurrenceId: { type: string, format: uuid }
+    UpdateAgendaItem:
+      allOf:
+        - $ref: '#/components/schemas/AgendaRevisionRequest'
+        - type: object
+          properties:
+            title: { type: string, minLength: 1, maxLength: 200 }
+            description: { type: [string, 'null'], maxLength: 2000 }
+            estimatedMinutes: { type: [integer, 'null'], minimum: 1, maximum: 1440 }
+            status: { type: string, enum: [PENDING, IN_PROGRESS, COMPLETED, SKIPPED] }
+    ReorderAgenda:
+      type: object
+      additionalProperties: false
+      required: [itemIds, expectedRevision]
+      properties:
+        itemIds:
+          { type: array, maxItems: 100, uniqueItems: true, items: { type: string, format: uuid } }
+        expectedRevision: { type: integer, minimum: 1 }
+        occurrenceId: { type: string, format: uuid }
+    AgendaItem:
+      type: object
+      required:
+        [
+          id,
+          title,
+          description,
+          position,
+          estimatedMinutes,
+          status,
+          completedAt,
+          createdAt,
+          updatedAt,
+        ]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        description: { type: [string, 'null'] }
+        position: { type: integer, minimum: 0 }
+        estimatedMinutes: { type: [integer, 'null'] }
+        status: { type: string, enum: [PENDING, IN_PROGRESS, COMPLETED, SKIPPED] }
+        completedAt: { type: [string, 'null'], format: date-time }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    MeetingAgenda:
+      type: object
+      required: [agendaId, revision, readOnly, items]
+      properties:
+        agendaId: { type: [string, 'null'], format: uuid }
+        revision: { type: integer, minimum: 0 }
+        readOnly: { type: boolean }
+        items: { type: array, maxItems: 100, items: { $ref: '#/components/schemas/AgendaItem' } }
+    MeetingNotesAccess:
+      type: object
+      required: [documentId, documentType, updatedAt, readOnly, grant]
+      properties:
+        documentId: { type: string, format: uuid }
+        documentType: { type: string, const: MEETING_NOTES }
+        updatedAt: { type: string, format: date-time }
+        readOnly: { type: boolean }
+        grant: { type: string, minLength: 1 }
     EngagementParticipants:
       type: object
       required: [participants]
@@ -1768,10 +1980,11 @@ components:
     Admission:
       type: object
       additionalProperties: false
-      required: [id, meetingId, status, version, requestedAt, expiresAt, decidedAt]
+      required: [id, meetingId, occurrenceId, status, version, requestedAt, expiresAt, decidedAt]
       properties:
         id: { type: string, format: uuid }
         meetingId: { type: string, format: uuid }
+        occurrenceId: { type: [string, 'null'], format: uuid }
         status: { type: string, enum: [PENDING, ADMITTED, DENIED, REVOKED, CANCELLED, EXPIRED] }
         version: { type: integer, minimum: 1 }
         requestedAt: { type: string, format: date-time }
@@ -2478,6 +2691,9 @@ components:
       content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }
     GuestUnauthenticated:
       description: Restricted guest session is absent, revoked, or expired.
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }
+    GuestNotAdmitted:
+      description: Guest admission is required for shared meeting work.
       content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }
     AccountConflict:
       description: Concurrent avatar update or removal.

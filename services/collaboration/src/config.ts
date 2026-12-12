@@ -3,20 +3,40 @@ import { timingSafeEqual } from 'node:crypto';
 export interface CollaborationConfig {
   host: string;
   port: number;
-  developmentToken: string;
+  developmentToken?: string;
+  apiUrl?: string;
+  grantSecret?: string;
+  production: boolean;
+  usesApiGrants: boolean;
 }
 
 export function parseConfig(env: NodeJS.ProcessEnv = process.env): CollaborationConfig {
-  if ((env.NODE_ENV ?? 'development') !== 'development') {
-    throw new Error(
-      'Collaboration authorization is development-only; production requires API-issued scoped grants.',
-    );
-  }
+  const production = env.NODE_ENV === 'production';
   const developmentToken = env.COLLABORATION_DEV_TOKEN;
-  if (!developmentToken || developmentToken.trim().length < 16) {
-    throw new Error(
-      'COLLABORATION_DEV_TOKEN must contain at least 16 nonblank characters for local development.',
-    );
+  let apiUrl: string | undefined;
+  let grantSecret: string | undefined;
+  if (env.COLLABORATION_API_URL) {
+    const parsed = new URL(env.COLLABORATION_API_URL);
+    if (
+      !['https:', 'http:'].includes(parsed.protocol) ||
+      parsed.username ||
+      parsed.password ||
+      parsed.pathname !== '/' ||
+      parsed.search ||
+      parsed.hash ||
+      (production && parsed.protocol !== 'https:')
+    )
+      throw new Error('COLLABORATION_API_URL must be an HTTP API origin.');
+    apiUrl = parsed.toString().replace(/\/$/, '');
+    grantSecret = env.COLLABORATION_GRANT_SECRET;
+    if (!grantSecret || Buffer.byteLength(grantSecret) < 32)
+      throw new Error('COLLABORATION_GRANT_SECRET must contain at least 32 bytes.');
+  }
+  if (production && !apiUrl) throw new Error('COLLABORATION_API_URL is required.');
+  if (env.NODE_ENV === 'test' && !apiUrl)
+    throw new Error('Development token authorization cannot be used in tests.');
+  if (!apiUrl && (!developmentToken || developmentToken.trim().length < 16)) {
+    throw new Error('COLLABORATION_DEV_TOKEN must contain at least 16 nonblank characters.');
   }
   const port = Number(env.COLLABORATION_PORT ?? '1234');
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
@@ -24,7 +44,15 @@ export function parseConfig(env: NodeJS.ProcessEnv = process.env): Collaboration
   }
   const host = env.COLLABORATION_HOST ?? '127.0.0.1';
   if (!host.trim()) throw new Error('COLLABORATION_HOST must not be empty.');
-  return { host, port, developmentToken };
+  return {
+    host,
+    port,
+    developmentToken,
+    apiUrl,
+    grantSecret,
+    production,
+    usesApiGrants: Boolean(apiUrl),
+  };
 }
 
 export function authorizeDevelopmentSession(
@@ -32,6 +60,7 @@ export function authorizeDevelopmentSession(
   providedToken: string,
   documentName: string,
 ): void {
+  if (!config.developmentToken) throw new Error('Development authorization is not configured.');
   const expected = Buffer.from(config.developmentToken);
   const provided = Buffer.from(providedToken);
   if (

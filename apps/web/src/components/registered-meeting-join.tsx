@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import LocalDevicePreview from './local-device-preview';
 import MeetingMediaConnection from './meeting-media-connection';
+import { MeetingAgenda } from './meeting-agenda';
+import { MeetingNotes } from './meeting-notes';
 import {
   admissionNeedsRefresh,
   cancelRegisteredAdmission,
@@ -234,6 +236,19 @@ export default function RegisteredMeetingJoin({
           {status === 'CANCELLED' && <p>You withdrew your request.</p>}
           {status === 'EXPIRED' && <p>Your request expired or the meeting ended.</p>}
         </div>
+      )}
+      {admission && status === 'ADMITTED' && (
+        <>
+          <MeetingAgenda
+            meetingId={admission.meetingId}
+            occurrenceId={admission.occurrenceId ?? undefined}
+            canManage={false}
+          />
+          <MeetingNotes
+            meetingId={admission.meetingId}
+            occurrenceId={admission.occurrenceId ?? undefined}
+          />
+        </>
       )}
       {status === 'PENDING' && <LocalDevicePreview onPreferenceChange={preference} />}
       {admission && (

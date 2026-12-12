@@ -13,6 +13,7 @@ export interface GuestPrincipal {
   sessionId: string;
   workspaceId: string;
   meetingId: string;
+  occurrenceId: string | null;
   displayName: string;
   status: 'PENDING' | 'ADMITTED' | 'DENIED' | 'REVOKED' | 'CANCELLED' | 'EXPIRED';
 }
@@ -91,6 +92,7 @@ export function requireGuestSession(database: PrismaClient): RequestHandler {
         sessionId: session.row.id,
         workspaceId: guest.workspaceId,
         meetingId: guest.meetingId,
+        occurrenceId: guest.occurrenceId,
         displayName: guest.displayName,
         status,
       };

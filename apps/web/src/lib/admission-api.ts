@@ -3,6 +3,7 @@ import { businessRequest } from './account-api';
 export type Admission = {
   id: string;
   meetingId: string;
+  occurrenceId: string | null;
   status: 'PENDING' | 'ADMITTED' | 'DENIED' | 'REVOKED' | 'CANCELLED' | 'EXPIRED';
   version: number;
   requestedAt: string;

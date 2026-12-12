@@ -17,6 +17,7 @@ export interface ApiEnvironment {
     tokenTtlSeconds: number;
     mode: 'cloud' | 'self_hosted';
   };
+  collaborationGrantSecret?: string;
 }
 
 function isNodeEnvironment(value: string): value is NodeEnvironment {
@@ -49,6 +50,11 @@ export function parseEnvironment(environment: NodeJS.ProcessEnv = process.env): 
   }
 
   const objectStorage = parseObjectStorageConfig(environment, rawNodeEnv);
+  const collaborationGrantSecret = environment.COLLABORATION_GRANT_SECRET;
+  if (collaborationGrantSecret && Buffer.byteLength(collaborationGrantSecret) < 32)
+    throw new Error('COLLABORATION_GRANT_SECRET must contain at least 32 bytes.');
+  if (rawNodeEnv === 'production' && !collaborationGrantSecret)
+    throw new Error('COLLABORATION_GRANT_SECRET is required in production.');
   const livekitFields = [
     environment.LIVEKIT_URL,
     environment.LIVEKIT_API_KEY,
@@ -96,5 +102,6 @@ export function parseEnvironment(environment: NodeJS.ProcessEnv = process.env): 
     nodeEnv: rawNodeEnv,
     ...(objectStorage ? { objectStorage } : {}),
     ...(livekit ? { livekit } : {}),
+    ...(collaborationGrantSecret ? { collaborationGrantSecret } : {}),
   };
 }

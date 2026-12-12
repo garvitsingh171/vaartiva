@@ -14,6 +14,14 @@ import {
   listMeetings,
   listMeetingPage,
   getMeetingDetails,
+  getMeetingAgenda,
+  meetingAgendaEventsUrl,
+  getMeetingNotesAccess,
+  getGuestMeetingAgenda,
+  getGuestMeetingNotesAccess,
+  guestMeetingAgendaEventsUrl,
+  addAgendaItem,
+  reorderAgendaItems,
 } from '../src/lib/meeting-api.ts';
 
 const originalFetch = globalThis.fetch;
@@ -120,6 +128,69 @@ test('failed meeting creation does not fabricate invitation details', async () =
   await expect(createMeeting('workspace-id', 'Planning', false)).rejects.toThrow(
     'Meeting creation is unavailable.',
   );
+});
+
+test('agenda API keeps recurring scope and expected revisions on the same-origin business client', async () => {
+  const calls = [];
+  globalThis.fetch = async (path, init = {}) => {
+    calls.push({ path, init });
+    return Response.json({ agendaId: 'agenda', revision: 2, items: [] });
+  };
+  await getMeetingAgenda('meeting', 'occurrence');
+  await addAgendaItem('meeting', 'occurrence', 'Review', null, 15);
+  await reorderAgendaItems('meeting', 'occurrence', ['item-a', 'item-b'], 2);
+  expect(calls[0].path).toBe('/api/business/meetings/meeting/agenda?occurrenceId=occurrence');
+  expect(JSON.parse(calls[1].init.body)).toEqual({
+    title: 'Review',
+    description: null,
+    estimatedMinutes: 15,
+    occurrenceId: 'occurrence',
+  });
+  expect(JSON.parse(calls[2].init.body)).toEqual({
+    itemIds: ['item-a', 'item-b'],
+    expectedRevision: 2,
+    occurrenceId: 'occurrence',
+  });
+  expect(
+    calls.every(
+      (call) => call.init.credentials === 'same-origin' && call.init.cache === 'no-store',
+    ),
+  ).toBe(true);
+  expect(meetingAgendaEventsUrl('meeting', 'occurrence')).toBe(
+    '/api/business/meetings/meeting/agenda/events?occurrenceId=occurrence',
+  );
+});
+
+test('meeting notes access requests occurrence-scoped API grants without caching', async () => {
+  const calls = [];
+  globalThis.fetch = async (path, init = {}) => {
+    calls.push({ path, init });
+    return Response.json({ documentId: 'document', grant: 'scoped', readOnly: false });
+  };
+  await getMeetingNotesAccess('meeting', 'occurrence');
+  expect(calls[0].path).toBe('/api/business/meetings/meeting/notes?occurrenceId=occurrence');
+  expect(calls[0].init.credentials).toBe('same-origin');
+  expect(calls[0].init.cache).toBe('no-store');
+});
+
+test('admitted guest work uses the guest-session endpoints without exposing meeting IDs', async () => {
+  const calls = [];
+  globalThis.fetch = async (path, init = {}) => {
+    calls.push({ path, init });
+    return Response.json({ agendaId: null, revision: 0, readOnly: true, items: [] });
+  };
+  await getGuestMeetingAgenda();
+  await getGuestMeetingNotesAccess();
+  expect(calls.map((call) => call.path)).toEqual([
+    '/api/business/guest/agenda',
+    '/api/business/guest/notes',
+  ]);
+  expect(guestMeetingAgendaEventsUrl).toBe('/api/business/guest/agenda/events');
+  expect(
+    calls.every(
+      (call) => call.init.credentials === 'same-origin' && call.init.cache === 'no-store',
+    ),
+  ).toBe(true);
 });
 
 test('workspace meeting entry point respects the server supplied role in its initial view', () => {

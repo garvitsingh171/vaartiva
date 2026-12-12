@@ -875,6 +875,91 @@ test('Prisma migrations and PostgreSQL constraints in an isolated database', asy
         [workspaceId, ownerMembershipId],
       )
     ).rows[0].id;
+    const agendaId = (
+      await db.query(
+        'INSERT INTO meeting_agendas (workspace_id,meeting_id) VALUES ($1,$2) RETURNING id',
+        [workspaceId, meetingId],
+      )
+    ).rows[0].id;
+    await rejectsCode(
+      db.query('INSERT INTO meeting_agendas (workspace_id,meeting_id) VALUES ($1,$2)', [
+        workspaceId,
+        meetingId,
+      ]),
+      '23505',
+    );
+    const agendaItemId = randomUUID();
+    await db.query(
+      "INSERT INTO agenda_items (id,workspace_id,meeting_id,agenda_id,creator_membership_id,title,position) VALUES ($1,$2,$3,$4,$5,'Topic',0)",
+      [agendaItemId, workspaceId, meetingId, agendaId, ownerMembershipId],
+    );
+    await rejectsCode(
+      db.query(
+        "INSERT INTO agenda_items (workspace_id,meeting_id,agenda_id,creator_membership_id,title,position) VALUES ($1,$2,$3,$4,'Duplicate position',0)",
+        [workspaceId, meetingId, agendaId, ownerMembershipId],
+      ),
+      '23505',
+    );
+    const documentId = (
+      await db.query(
+        'INSERT INTO collaborative_documents (workspace_id,meeting_id) VALUES ($1,$2) RETURNING id',
+        [workspaceId, meetingId],
+      )
+    ).rows[0].id;
+    await rejectsCode(
+      db.query('INSERT INTO collaborative_documents (workspace_id,meeting_id) VALUES ($1,$2)', [
+        workspaceId,
+        meetingId,
+      ]),
+      '23505',
+    );
+    const snapshot = Buffer.from([0, 1, 2, 253, 254, 255]);
+    await db.query(
+      'INSERT INTO collaborative_document_states (document_id,state_vector,snapshot,revision) VALUES ($1,$2,$2,1)',
+      [documentId, snapshot],
+    );
+    assert.deepEqual(
+      (
+        await db.query('SELECT snapshot FROM collaborative_document_states WHERE document_id=$1', [
+          documentId,
+        ])
+      ).rows[0].snapshot,
+      snapshot,
+    );
+    const scheduleId = (
+      await db.query(
+        "INSERT INTO meeting_schedules (workspace_id,meeting_id,local_date,local_time,timezone,duration_minutes,recurrence) VALUES ($1,$2,'2026-12-11','10:00','Asia/Kolkata',30,'{}'::jsonb) RETURNING id",
+        [workspaceId, meetingId],
+      )
+    ).rows[0].id;
+    const occurrenceIds = [];
+    for (const recurrenceKey of ['2026-12-11', '2026-12-18']) {
+      occurrenceIds.push(
+        (
+          await db.query(
+            "INSERT INTO meeting_occurrences (workspace_id,meeting_id,schedule_id,recurrence_key,starts_at,ends_at) VALUES ($1,$2,$3,$4,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP + interval '30 minutes') RETURNING id",
+            [workspaceId, meetingId, scheduleId, recurrenceKey],
+          )
+        ).rows[0].id,
+      );
+    }
+    for (const occurrenceId of occurrenceIds) {
+      await db.query(
+        'INSERT INTO meeting_agendas (workspace_id,meeting_id,occurrence_id) VALUES ($1,$2,$3)',
+        [workspaceId, meetingId, occurrenceId],
+      );
+      await db.query(
+        'INSERT INTO collaborative_documents (workspace_id,meeting_id,occurrence_id) VALUES ($1,$2,$3)',
+        [workspaceId, meetingId, occurrenceId],
+      );
+    }
+    await rejectsCode(
+      db.query(
+        'INSERT INTO collaborative_documents (workspace_id,meeting_id,occurrence_id) VALUES ($1,$2,$3)',
+        [workspaceId, meetingId, occurrenceIds[0]],
+      ),
+      '23505',
+    );
     await rejectsCode(
       db.query(
         "INSERT INTO meetings (workspace_id,created_by_membership_id,title) VALUES (gen_random_uuid(),$1,'Wrong tenant')",

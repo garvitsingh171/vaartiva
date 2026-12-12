@@ -23,6 +23,8 @@ import { createMeetingRouters } from './modules/meeting/meeting.routes.js';
 import { createAdmissionRouters } from './modules/meeting/admission.routes.js';
 import { createMediaRouters } from './modules/meeting/media.routes.js';
 import { createEngagementRouters } from './modules/meeting/engagement.routes.js';
+import { createAgendaRouter } from './modules/meeting/agenda.routes.js';
+import { createCollaborationRouter } from './modules/meeting/collaboration.routes.js';
 import { createWorkspaceRouters } from './modules/workspace/workspace.routes.js';
 import { healthRouter } from './routes/health.routes.js';
 
@@ -58,6 +60,17 @@ export function createApp(dependencies?: AppDependencies) {
   });
   app.use(express.json({ limit: '1mb' }));
   app.use(healthRouter);
+  let collaborationRouter: ReturnType<typeof createCollaborationRouter> | undefined;
+  app.use('/internal/collaboration', (request, response, next) => {
+    try {
+      collaborationRouter ??= createCollaborationRouter(
+        dependencies?.database ?? getDatabaseClient(),
+      );
+      collaborationRouter(request, response, next);
+    } catch (error) {
+      next(error);
+    }
+  });
   let receiptRouter: ReturnType<typeof createDeletionReceiptRouter> | undefined;
   app.use('/privacy/deletion', (request, response, next) => {
     try {
@@ -163,6 +176,21 @@ export function createApp(dependencies?: AppDependencies) {
     engagementRoutes().meeting(request, response, next),
   );
   app.use('/guest', (request, response, next) => engagementRoutes().guest(request, response, next));
+  let agendaRouter: ReturnType<typeof createAgendaRouter> | undefined;
+  app.use('/meetings', (request, response, next) => {
+    try {
+      const authConfig =
+        dependencies?.authConfig ?? parseAuthConfig(process.env, parseEnvironment().nodeEnv);
+      agendaRouter ??= createAgendaRouter({
+        auth: dependencies?.auth ?? getAuth(),
+        database: dependencies?.database ?? getDatabaseClient(),
+        publicOrigin: authConfig.publicOrigin,
+      });
+      agendaRouter(request, response, next);
+    } catch (error) {
+      next(error);
+    }
+  });
   let meetingRouters: ReturnType<typeof createMeetingRouters> | undefined;
   function meetingRoutes() {
     const authConfig =

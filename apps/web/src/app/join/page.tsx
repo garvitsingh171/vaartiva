@@ -4,6 +4,8 @@ import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import LocalDevicePreview from '../../components/local-device-preview';
 import MeetingMediaConnection from '../../components/meeting-media-connection';
+import { MeetingAgenda } from '../../components/meeting-agenda';
+import { MeetingNotes } from '../../components/meeting-notes';
 import { admissionNeedsRefresh } from '../../lib/admission-api';
 import RegisteredMeetingJoin from '../../components/registered-meeting-join';
 import {
@@ -276,6 +278,16 @@ export default function GuestJoinPage() {
               initialMedia={initialMedia}
               active={session.status === 'ADMITTED'}
             />
+          )}
+          {session.status === 'ADMITTED' && session.meetingId && (
+            <>
+              <MeetingAgenda meetingId={session.meetingId} canManage={false} guest />
+              <MeetingNotes
+                meetingId={session.meetingId}
+                guestId={session.guestId}
+                guestName={session.displayName}
+              />
+            </>
           )}
           {session.status === 'PENDING' && <LocalDevicePreview onPreferenceChange={preference} />}
         </>

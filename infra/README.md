@@ -22,8 +22,12 @@ docker compose --env-file infra/.env -f infra/compose.yaml ps
 ```
 
 The Compose health check waits for the configured main database. On a new data volume, the init
-script also creates the separate `vaartiva_test` database used only by integration tests. If the
-volume was initialized before that script existed, create the test database once:
+script creates the separate `vaartiva_test` database used only by integration tests. The pgvector
+extension is enabled by the initial Prisma migration, keeping schema changes under migration
+authority. Existing volumes that were initialized by an older Compose setup may already have the
+extension; before the first migration, remove it only when the target schema is confirmed empty.
+Never drop the extension from a populated database. If the volume was initialized before the test
+database script existed, create the test database once:
 
 ```bash
 docker compose --env-file infra/.env -f infra/compose.yaml exec postgres \

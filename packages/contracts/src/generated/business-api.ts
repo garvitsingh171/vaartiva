@@ -33,6 +33,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/guest/agenda': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read the current admitted guest's occurrence-scoped agenda */
+    get: operations['getGuestMeetingAgenda'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/guest/agenda/events': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Subscribe to current admitted guest's agenda change notifications */
+    get: operations['streamGuestMeetingAgendaEvents'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/guest/invitations/inspect': {
     parameters: {
       query?: never;
@@ -215,6 +249,23 @@ export interface paths {
     put?: never;
     /** Issue a short-lived room-scoped token after current guest admission checks */
     post: operations['issueGuestMediaToken'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/guest/notes': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Resolve the read-only notes document for the guest's current admission scope */
+    get: operations['getGuestMeetingNotesMetadata'];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -675,6 +726,110 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/meetings/{meetingId}/agenda': {
+    parameters: {
+      query?: {
+        occurrenceId?: string;
+      };
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    /** Read the authorized meeting agenda */
+    get: operations['getMeetingAgenda'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/meetings/{meetingId}/agenda/events': {
+    parameters: {
+      query?: {
+        occurrenceId?: string;
+      };
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    /**
+     * Subscribe to authorized agenda change notifications
+     * @description Events contain revision metadata only. Re-fetch the agenda after every event and on stream reconnect. Delivery is best-effort and process-local.
+     */
+    get: operations['streamMeetingAgendaEvents'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/meetings/{meetingId}/agenda/items': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Add an agenda item as a host or co-host */
+    post: operations['createMeetingAgendaItem'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/meetings/{meetingId}/agenda/items/{itemId}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        itemId: string;
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Delete an agenda item with an expected agenda revision */
+    delete: operations['deleteMeetingAgendaItem'];
+    options?: never;
+    head?: never;
+    /** Update an agenda item with an expected agenda revision */
+    patch: operations['updateMeetingAgendaItem'];
+    trace?: never;
+  };
+  '/meetings/{meetingId}/agenda/reorder': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Atomically reorder every item using an expected agenda revision */
+    patch: operations['reorderMeetingAgenda'];
+    trace?: never;
+  };
   '/meetings/{meetingId}/chat': {
     parameters: {
       query?: never;
@@ -980,6 +1135,27 @@ export interface paths {
     put?: never;
     /** Claim or refresh one meeting connection and issue a short-lived room-scoped token */
     post: operations['issueRegisteredMediaToken'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/meetings/{meetingId}/notes': {
+    parameters: {
+      query?: {
+        occurrenceId?: string;
+      };
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    /** Resolve the canonical notes document and short-lived collaboration grant */
+    get: operations['getMeetingNotesMetadata'];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -1309,11 +1485,34 @@ export interface components {
       id: string;
       /** Format: uuid */
       meetingId: string;
+      /** Format: uuid */
+      occurrenceId: string | null;
       /** Format: date-time */
       requestedAt: string;
       /** @enum {string} */
       status: 'PENDING' | 'ADMITTED' | 'DENIED' | 'REVOKED' | 'CANCELLED' | 'EXPIRED';
       version: number;
+    };
+    AgendaItem: {
+      /** Format: date-time */
+      completedAt: string | null;
+      /** Format: date-time */
+      createdAt: string;
+      description: string | null;
+      estimatedMinutes: number | null;
+      /** Format: uuid */
+      id: string;
+      position: number;
+      /** @enum {string} */
+      status: 'PENDING' | 'IN_PROGRESS' | 'COMPLETED' | 'SKIPPED';
+      title: string;
+      /** Format: date-time */
+      updatedAt: string;
+    };
+    AgendaRevisionRequest: {
+      expectedRevision: number;
+      /** Format: uuid */
+      occurrenceId?: string;
     };
     BadRequestErrorEnvelope: {
       error: {
@@ -1325,6 +1524,13 @@ export interface components {
     };
     ConfirmMeetingHandoff: {
       expectedRevision: string;
+    };
+    CreateAgendaItem: {
+      description?: string | null;
+      estimatedMinutes?: number | null;
+      /** Format: uuid */
+      occurrenceId?: string;
+      title: string;
     };
     CreatedGuestInvitation: {
       /** Format: date-time */
@@ -1626,6 +1832,13 @@ export interface components {
       /** Format: uuid */
       readonly workspaceId: string;
     };
+    MeetingAgenda: {
+      /** Format: uuid */
+      agendaId: string | null;
+      items: components['schemas']['AgendaItem'][];
+      readOnly: boolean;
+      revision: number;
+    };
     MeetingChatMessage: {
       authorIdentity: string;
       body: string;
@@ -1651,6 +1864,16 @@ export interface components {
     MeetingInvitationCredentials: {
       passcode?: string;
       token: string;
+    };
+    MeetingNotesAccess: {
+      /** Format: uuid */
+      documentId: string;
+      /** @constant */
+      documentType: 'MEETING_NOTES';
+      grant: string;
+      readOnly: boolean;
+      /** Format: date-time */
+      updatedAt: string;
     };
     MeetingOccurrenceDetails: {
       /** Format: date-time */
@@ -1779,6 +2002,12 @@ export interface components {
       /** @constant */
       removed: true;
     };
+    ReorderAgenda: {
+      expectedRevision: number;
+      itemIds: string[];
+      /** Format: uuid */
+      occurrenceId?: string;
+    };
     ResolvedMeetingInvitation: {
       /** Format: uuid */
       meetingId: string;
@@ -1840,6 +2069,13 @@ export interface components {
         timezone: string;
         title: string;
       }[];
+    };
+    UpdateAgendaItem: components['schemas']['AgendaRevisionRequest'] & {
+      description?: string | null;
+      estimatedMinutes?: number | null;
+      /** @enum {string} */
+      status?: 'PENDING' | 'IN_PROGRESS' | 'COMPLETED' | 'SKIPPED';
+      title?: string;
     };
     /** @description At least one metadata field is required in addition to expectedVersion. */
     UpdateMeetingRequest: {
@@ -1993,6 +2229,15 @@ export interface components {
         'application/json': components['schemas']['ErrorEnvelope'];
       };
     };
+    /** @description Guest admission is required for shared meeting work. */
+    GuestNotAdmitted: {
+      headers: {
+        [name: string]: unknown;
+      };
+      content: {
+        'application/json': components['schemas']['ErrorEnvelope'];
+      };
+    };
     /** @description Restricted guest session is absent, revoked, or expired. */
     GuestUnauthenticated: {
       headers: {
@@ -2138,6 +2383,48 @@ export interface operations {
         content?: never;
       };
       401: components['responses']['GuestUnauthenticated'];
+    };
+  };
+  getGuestMeetingAgenda: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Read-only agenda state for the guest's current admission scope. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MeetingAgenda'];
+        };
+      };
+      401: components['responses']['GuestUnauthenticated'];
+      403: components['responses']['GuestNotAdmitted'];
+    };
+  };
+  streamGuestMeetingAgendaEvents: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Private, occurrence-scoped server-sent agenda events. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      401: components['responses']['GuestUnauthenticated'];
+      403: components['responses']['GuestNotAdmitted'];
     };
   };
   inspectGuestInvitation: {
@@ -2459,6 +2746,28 @@ export interface operations {
           'application/json': components['schemas']['HandoffRequired'];
         };
       };
+    };
+  };
+  getGuestMeetingNotesMetadata: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Document metadata and a short-lived read-only collaboration grant. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MeetingNotesAccess'];
+        };
+      };
+      401: components['responses']['GuestUnauthenticated'];
+      403: components['responses']['GuestNotAdmitted'];
     };
   };
   getGuestSession: {
@@ -3225,6 +3534,166 @@ export interface operations {
       404: components['responses']['AccountNotFound'];
     };
   };
+  getMeetingAgenda: {
+    parameters: {
+      query?: {
+        occurrenceId?: string;
+      };
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Agenda revision and its ordered items. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MeetingAgenda'];
+        };
+      };
+      404: components['responses']['AccountNotFound'];
+    };
+  };
+  streamMeetingAgendaEvents: {
+    parameters: {
+      query?: {
+        occurrenceId?: string;
+      };
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Server-sent event stream; a reconciliation event is sent on each connection. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'text/event-stream': string;
+        };
+      };
+      404: components['responses']['AccountNotFound'];
+    };
+  };
+  createMeetingAgendaItem: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreateAgendaItem'];
+      };
+    };
+    responses: {
+      /** @description Created agenda item. */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      400: components['responses']['AccountBadRequest'];
+      404: components['responses']['AccountNotFound'];
+      409: components['responses']['Conflict'];
+    };
+  };
+  deleteMeetingAgendaItem: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        itemId: string;
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AgendaRevisionRequest'];
+      };
+    };
+    responses: {
+      /** @description New agenda revision. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      400: components['responses']['AccountBadRequest'];
+      404: components['responses']['AccountNotFound'];
+      409: components['responses']['Conflict'];
+    };
+  };
+  updateMeetingAgendaItem: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        itemId: string;
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateAgendaItem'];
+      };
+    };
+    responses: {
+      /** @description Updated agenda item and revision. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      400: components['responses']['AccountBadRequest'];
+      404: components['responses']['AccountNotFound'];
+      409: components['responses']['Conflict'];
+    };
+  };
+  reorderMeetingAgenda: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ReorderAgenda'];
+      };
+    };
+    responses: {
+      /** @description New agenda revision. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      400: components['responses']['AccountBadRequest'];
+      404: components['responses']['AccountNotFound'];
+      409: components['responses']['Conflict'];
+    };
+  };
   listMeetingChat: {
     parameters: {
       query?: {
@@ -3718,6 +4187,31 @@ export interface operations {
           'application/json': components['schemas']['HandoffRequired'];
         };
       };
+    };
+  };
+  getMeetingNotesMetadata: {
+    parameters: {
+      query?: {
+        occurrenceId?: string;
+      };
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Document metadata, editability, and a scoped 90-second collaboration grant. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MeetingNotesAccess'];
+        };
+      };
+      404: components['responses']['AccountNotFound'];
     };
   };
   getMeetingOccurrence: {

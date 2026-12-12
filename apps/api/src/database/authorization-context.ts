@@ -13,6 +13,7 @@ export type DatabaseContext =
       principal: AuthPrincipal;
       workspaceId?: string;
       meetingId?: string;
+      occurrenceId?: string | null;
       purpose?: 'workspace_create' | 'meeting_create' | 'invitation_accept' | 'meeting_join';
       tokenHash?: string;
     }
@@ -36,6 +37,9 @@ function validateContext(context: DatabaseContext): void {
       !uuid.test(context.principal.sessionId) ||
       !validUuid(context.workspaceId) ||
       !validUuid(context.meetingId) ||
+      (context.occurrenceId !== undefined &&
+        context.occurrenceId !== null &&
+        !uuid.test(context.occurrenceId)) ||
       (context.tokenHash !== undefined && !digest.test(context.tokenHash)) ||
       (context.purpose === 'invitation_accept' && !context.tokenHash) ||
       (context.purpose === 'meeting_join' && (!context.tokenHash || !context.meetingId)) ||
@@ -98,6 +102,12 @@ export async function withAuthorizationContext<T>(
       : context.kind === 'guest'
         ? context.principal.meetingId
         : '';
+  const occurrenceId =
+    context.kind === 'registered'
+      ? (context.occurrenceId ?? '')
+      : context.kind === 'guest'
+        ? (context.principal.occurrenceId ?? '')
+        : '';
   const tokenHash = context.kind === 'guest' ? '' : (context.tokenHash ?? '');
   const purpose = context.kind === 'guest' ? '' : (context.purpose ?? '');
   const bootstrapGuestId = context.kind === 'token' ? (context.bootstrapGuestId ?? '') : '';
@@ -110,6 +120,7 @@ export async function withAuthorizationContext<T>(
         set_config('vaartiva.session_id', ${sessionId}, true),
         set_config('vaartiva.workspace_id', ${workspaceId}, true),
         set_config('vaartiva.meeting_id', ${meetingId}, true),
+        set_config('vaartiva.occurrence_id', ${occurrenceId}, true),
         set_config('vaartiva.token_hash', ${tokenHash}, true),
         set_config('vaartiva.purpose', ${purpose}, true),
         set_config('vaartiva.bootstrap_guest_id', ${bootstrapGuestId}, true),
