@@ -11,11 +11,21 @@ test('environment defaults are suitable for local development', () => {
 });
 
 test('valid environment values allow an explicit public bind address', () => {
-  assert.deepEqual(parseEnvironment({ PORT: '8080', HOST: '0.0.0.0', NODE_ENV: 'production' }), {
-    port: 8080,
-    host: '0.0.0.0',
-    nodeEnv: 'production',
-  });
+  assert.deepEqual(
+    parseEnvironment({
+      PORT: '8080',
+      HOST: '0.0.0.0',
+      NODE_ENV: 'production',
+      COLLABORATION_GRANT_SECRET: 'a-production-grant-secret-with-at-least-32-bytes',
+    }),
+    {
+      port: 8080,
+      host: '0.0.0.0',
+      nodeEnv: 'production',
+      collaborationGrantSecret: 'a-production-grant-secret-with-at-least-32-bytes',
+    },
+  );
+  assert.throws(() => parseEnvironment({ NODE_ENV: 'production' }), /COLLABORATION_GRANT_SECRET/);
 });
 
 test('invalid ports are rejected', () => {
@@ -31,6 +41,7 @@ test('empty hosts and unsupported environments are rejected', () => {
 
 test('LiveKit signing configuration is complete, bounded and secure in production', () => {
   const valid = {
+    COLLABORATION_GRANT_SECRET: 'a-production-grant-secret-with-at-least-32-bytes',
     LIVEKIT_URL: 'wss://media.example.test',
     LIVEKIT_API_KEY: 'key',
     LIVEKIT_API_SECRET: 'secret',

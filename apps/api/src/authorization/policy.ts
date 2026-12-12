@@ -50,6 +50,26 @@ export type PolicyInput =
       status: 'SCHEDULED' | 'IN_PROGRESS' | 'ENDED' | 'CANCELLED';
     }
   | {
+      action:
+        | 'agenda.read'
+        | 'agenda.create'
+        | 'agenda.update'
+        | 'agenda.delete'
+        | 'agenda.reorder'
+        | 'agenda.manageStatus'
+        | 'document.read'
+        | 'document.edit'
+        | 'document.manage'
+        | 'document.connect';
+      principal: Principal;
+      workspaceId: string;
+      meetingId: string;
+      membership: { userId: string; active: boolean } | null;
+      meetingRole: 'HOST' | 'CO_HOST' | 'PARTICIPANT' | null;
+      status: 'SCHEDULED' | 'IN_PROGRESS' | 'ENDED' | 'CANCELLED';
+      admission?: { active: boolean };
+    }
+  | {
       action: 'workspace.read' | 'workspace.rename';
       principal: Principal;
       workspaceId: string;
@@ -196,6 +216,61 @@ export function evaluatePolicy(input: PolicyInput): PolicyDecision {
         (input.meetingRole === 'HOST' || input.meetingRole === 'CO_HOST')
         ? allow
         : deny;
+    case 'agenda.read':
+    case 'agenda.create':
+    case 'agenda.update':
+    case 'agenda.delete':
+    case 'agenda.reorder':
+    case 'agenda.manageStatus':
+    case 'document.read':
+    case 'document.edit':
+    case 'document.manage':
+    case 'document.connect': {
+      const readOnlyAction = input.action === 'agenda.read' || input.action === 'document.read';
+      if (
+        principal.kind === 'guest' &&
+        readOnlyAction &&
+        principal.status === 'ADMITTED' &&
+        principal.workspaceId === input.workspaceId &&
+        principal.meetingId === input.meetingId
+      )
+        return allow;
+      if (
+        principal.kind === 'registered' &&
+        readOnlyAction &&
+        input.admission?.active === true &&
+        input.workspaceId &&
+        input.meetingId
+      )
+        return allow;
+      if (
+        principal.kind !== 'registered' ||
+        !input.workspaceId ||
+        !input.meetingId ||
+        !input.membership?.active ||
+        input.membership.userId !== principal.userId ||
+        !['HOST', 'CO_HOST', 'PARTICIPANT'].includes(input.meetingRole ?? '')
+      )
+        return deny;
+      if (readOnlyAction) return allow;
+      if (
+        input.action === 'agenda.create' ||
+        input.action === 'agenda.update' ||
+        input.action === 'agenda.delete' ||
+        input.action === 'agenda.reorder' ||
+        input.action === 'agenda.manageStatus' ||
+        input.action === 'document.manage'
+      )
+        return ['SCHEDULED', 'IN_PROGRESS'].includes(input.status) &&
+          (input.meetingRole === 'HOST' || input.meetingRole === 'CO_HOST')
+          ? allow
+          : deny;
+      return input.action === 'document.connect' && input.status === 'ENDED'
+        ? allow
+        : input.status === 'IN_PROGRESS'
+          ? allow
+          : deny;
+    }
     case 'workspace.read':
     case 'workspace.rename': {
       if (

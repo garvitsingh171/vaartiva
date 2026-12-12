@@ -24,7 +24,7 @@ flowchart TB
         WORKER["FastAPI / Python Workers"]
     end
 
-    COLLAB["Hocuspocus / Yjs collaboration (development only)"]
+    COLLAB["Hocuspocus / Yjs collaboration"]
 
     subgraph EXTERNAL["Separate Media / Provider Boundary"]
         LK["LiveKit"]
@@ -118,6 +118,8 @@ flowchart TB
 |---|---|
 | User and organization membership | Business API + PostgreSQL |
 | Meeting lifecycle | Business API + PostgreSQL |
+| Structured meeting agenda | Business API + PostgreSQL; occurrence scoped and revision guarded |
+| Collaborative notes metadata and Yjs snapshots | API-owned PostgreSQL tables; Hocuspocus accesses them only through scoped API grants |
 | Permission and consent records | Business API + PostgreSQL |
 | Current media connection | LiveKit |
 | Durable knowledge and embeddings | PostgreSQL |
@@ -145,6 +147,12 @@ Target pattern for expensive AI operations. The dispatch mechanism is not select
 Web/mobile client -> LiveKit
 
 Used for authorized audio/video transport.
+
+The collaboration service handles Yjs synchronization and ephemeral awareness. It requests document
+authorization and binary snapshots from the business API using short-lived signed grants; it has no
+database credentials. One collaboration process is supported per document set, with five-second
+snapshot debounce and a bounded recent-edit loss window. LiveKit data channels are not the persistence
+path for notes.
 
 ### Event-driven
 

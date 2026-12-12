@@ -15,9 +15,17 @@ import {
   revokeGuestInvitation,
   signOutGuest,
 } from './guest.service.js';
-import { clearGuestCookie, requireGuestSession, setGuestCookie } from './guest.session.js';
+import {
+  clearGuestCookie,
+  requireAdmittedGuest,
+  requireGuestSession,
+  setGuestCookie,
+} from './guest.session.js';
 import { withAuthorizationContext } from '../../database/authorization-context.js';
 import { streamAdmissionEvents } from '../meeting/admission.routes.js';
+import { getGuestAgenda, getGuestMeetingNotesDocument } from '../meeting/agenda.service.js';
+import { agendaEventKey } from '../meeting/agenda.events.js';
+import { streamAgendaEvents } from '../meeting/agenda.routes.js';
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function id(value: string) {
@@ -203,6 +211,39 @@ export function createGuestRouters(dependencies: {
     });
     response.json(snapshot(request));
   });
+  guest.get(
+    '/agenda',
+    requireGuestSession(dependencies.database),
+    requireAdmittedGuest,
+    async (request, response) => {
+      response.json(await getGuestAgenda(dependencies.database, request.guestPrincipal!));
+    },
+  );
+  guest.get(
+    '/agenda/events',
+    requireGuestSession(dependencies.database),
+    requireAdmittedGuest,
+    async (request, response) => {
+      const principal = request.guestPrincipal!;
+      const verify = () => getGuestAgenda(dependencies.database, principal);
+      await verify();
+      streamAgendaEvents(
+        response,
+        agendaEventKey(principal.meetingId, principal.occurrenceId),
+        verify,
+      );
+    },
+  );
+  guest.get(
+    '/notes',
+    requireGuestSession(dependencies.database),
+    requireAdmittedGuest,
+    async (request, response) => {
+      response.json(
+        await getGuestMeetingNotesDocument(dependencies.database, request.guestPrincipal!),
+      );
+    },
+  );
   guest.get(
     '/admission/events',
     requireGuestSession(dependencies.database),

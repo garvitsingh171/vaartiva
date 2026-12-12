@@ -31,7 +31,14 @@ test('storage remains optional for API startup without configuration', () => {
 });
 
 test('Moto and R2 have explicit endpoint, region, credentials and addressing', async () => {
-  for (const environment of [moto, { ...r2, NODE_ENV: 'production' }]) {
+  for (const environment of [
+    moto,
+    {
+      ...r2,
+      NODE_ENV: 'production',
+      COLLABORATION_GRANT_SECRET: 'a-production-grant-secret-with-at-least-32-bytes',
+    },
+  ]) {
     const config = parseEnvironment(environment).objectStorage;
     assert.ok(config);
     const client = createObjectStorageClient(config);
@@ -94,7 +101,14 @@ test('unsafe or invalid storage settings fail at startup', () => {
     [{ ...moto, OBJECT_STORAGE_FORCE_PATH_STYLE: 'yes' }, /FORCE_PATH_STYLE/],
     [{ ...moto, OBJECT_STORAGE_SIGNED_URL_TTL_SECONDS: '0' }, /SIGNED_URL_TTL/],
     [{ ...moto, OBJECT_STORAGE_SIGNED_URL_TTL_SECONDS: '901' }, /SIGNED_URL_TTL/],
-    [{ ...moto, NODE_ENV: 'production' }, /cannot use MotoServer/],
+    [
+      {
+        ...moto,
+        NODE_ENV: 'production',
+        COLLABORATION_GRANT_SECRET: 'a-production-grant-secret-with-at-least-32-bytes',
+      },
+      /cannot use MotoServer/,
+    ],
     [{ ...r2, OBJECT_STORAGE_ENDPOINT: 'http://127.0.0.1:55433' }, /HTTPS/],
     [{ ...r2, OBJECT_STORAGE_ENDPOINT: 'https://r2.dev' }, /account S3 API hostname/],
     [{ ...r2, OBJECT_STORAGE_ACCESS_KEY_ID: 'test' }, /real bucket-scoped/],

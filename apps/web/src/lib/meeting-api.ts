@@ -43,6 +43,111 @@ const mutation = (method: string, body: unknown) => ({
   headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify(body),
 });
+export type AgendaItem = {
+  id: string;
+  title: string;
+  description: string | null;
+  position: number;
+  estimatedMinutes: number | null;
+  status: 'PENDING' | 'IN_PROGRESS' | 'COMPLETED' | 'SKIPPED';
+  completedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+export type MeetingAgenda = {
+  agendaId: string | null;
+  revision: number;
+  readOnly: boolean;
+  items: AgendaItem[];
+};
+export type MeetingNotesAccess = {
+  documentId: string;
+  documentType: string;
+  updatedAt: string;
+  readOnly: boolean;
+  grant: string;
+};
+export function getMeetingNotesAccess(id: string, occurrenceId?: string) {
+  const query = occurrenceId ? `?occurrenceId=${encodeURIComponent(occurrenceId)}` : '';
+  return businessRequest<MeetingNotesAccess>(`${meetingPath(id)}/notes${query}`);
+}
+export function getGuestMeetingNotesAccess() {
+  return businessRequest<MeetingNotesAccess>('/api/business/guest/notes');
+}
+export function getGuestMeetingAgenda() {
+  return businessRequest<MeetingAgenda>('/api/business/guest/agenda');
+}
+export const guestMeetingAgendaEventsUrl = '/api/business/guest/agenda/events';
+const agendaPath = (id: string, occurrenceId?: string) => {
+  const query = occurrenceId ? `?occurrenceId=${encodeURIComponent(occurrenceId)}` : '';
+  return `${meetingPath(id)}/agenda${query}`;
+};
+export function meetingAgendaEventsUrl(id: string, occurrenceId?: string) {
+  const query = occurrenceId ? `?occurrenceId=${encodeURIComponent(occurrenceId)}` : '';
+  return `${meetingPath(id)}/agenda/events${query}`;
+}
+export function getMeetingAgenda(id: string, occurrenceId?: string) {
+  return businessRequest<MeetingAgenda>(agendaPath(id, occurrenceId));
+}
+export function addAgendaItem(
+  id: string,
+  occurrenceId: string | undefined,
+  title: string,
+  description: string | null = null,
+  estimatedMinutes: number | null = null,
+) {
+  return businessRequest<{ revision: number; item: AgendaItem }>(
+    `${meetingPath(id)}/agenda/items`,
+    mutation('POST', {
+      title,
+      description,
+      estimatedMinutes,
+      ...(occurrenceId ? { occurrenceId } : {}),
+    }),
+  );
+}
+export function changeAgendaItem(
+  id: string,
+  occurrenceId: string | undefined,
+  itemId: string,
+  revision: number,
+  patch: Partial<Pick<AgendaItem, 'title' | 'description' | 'estimatedMinutes' | 'status'>>,
+) {
+  return businessRequest<{ revision: number; item: AgendaItem }>(
+    `${meetingPath(id)}/agenda/items/${encodeURIComponent(itemId)}`,
+    mutation('PATCH', {
+      ...patch,
+      expectedRevision: revision,
+      ...(occurrenceId ? { occurrenceId } : {}),
+    }),
+  );
+}
+export function removeAgendaItem(
+  id: string,
+  occurrenceId: string | undefined,
+  itemId: string,
+  revision: number,
+) {
+  return businessRequest<{ revision: number }>(
+    `${meetingPath(id)}/agenda/items/${encodeURIComponent(itemId)}`,
+    mutation('DELETE', { expectedRevision: revision, ...(occurrenceId ? { occurrenceId } : {}) }),
+  );
+}
+export function reorderAgendaItems(
+  id: string,
+  occurrenceId: string | undefined,
+  itemIds: string[],
+  revision: number,
+) {
+  return businessRequest<{ revision: number }>(
+    `${meetingPath(id)}/agenda/reorder`,
+    mutation('PATCH', {
+      itemIds,
+      expectedRevision: revision,
+      ...(occurrenceId ? { occurrenceId } : {}),
+    }),
+  );
+}
 
 export function createScheduledMeeting(
   workspaceId: string,

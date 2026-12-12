@@ -392,6 +392,84 @@ test('authorization denies unknown actions and malformed principals at runtime',
   );
 });
 
+test('agenda and document policy is meeting-scoped and read-only after a meeting ends', () => {
+  const base = {
+    principal: owner,
+    workspaceId: 'workspace-a',
+    meetingId: 'meeting-a',
+    membership: { userId: owner.userId, active: true },
+    meetingRole: 'HOST' as const,
+    status: 'IN_PROGRESS' as const,
+  };
+  assert.equal(evaluatePolicy({ action: 'agenda.reorder', ...base }).allowed, true);
+  assert.equal(evaluatePolicy({ action: 'document.edit', ...base }).allowed, true);
+  assert.equal(
+    evaluatePolicy({ action: 'agenda.reorder', ...base, status: 'ENDED' }).allowed,
+    false,
+  );
+  assert.equal(
+    evaluatePolicy({ action: 'document.edit', ...base, status: 'ENDED' }).allowed,
+    false,
+  );
+  assert.equal(evaluatePolicy({ action: 'document.read', ...base, status: 'ENDED' }).allowed, true);
+  assert.equal(evaluatePolicy({ action: 'document.connect', ...base }).allowed, true);
+  assert.equal(
+    evaluatePolicy({ action: 'document.connect', ...base, status: 'ENDED' }).allowed,
+    true,
+  );
+  assert.equal(
+    evaluatePolicy({ action: 'document.connect', ...base, status: 'SCHEDULED' }).allowed,
+    false,
+  );
+  assert.equal(
+    evaluatePolicy({ action: 'agenda.read', ...base, meetingRole: null }).allowed,
+    false,
+  );
+  assert.equal(
+    evaluatePolicy({ action: 'agenda.create', ...base, meetingRole: 'PARTICIPANT' }).allowed,
+    false,
+  );
+});
+
+test('currently admitted attendees and guests can only read their meeting work', () => {
+  const admittedRegistered = {
+    action: 'agenda.read' as const,
+    principal: other,
+    workspaceId: 'workspace-a',
+    meetingId: 'meeting-a',
+    membership: null,
+    meetingRole: null,
+    status: 'IN_PROGRESS' as const,
+    admission: { active: true },
+  };
+  assert.equal(evaluatePolicy(admittedRegistered).allowed, true);
+  assert.equal(evaluatePolicy({ ...admittedRegistered, action: 'document.read' }).allowed, true);
+  assert.equal(evaluatePolicy({ ...admittedRegistered, action: 'agenda.create' }).allowed, false);
+  assert.equal(
+    evaluatePolicy({ ...admittedRegistered, admission: { active: false } }).allowed,
+    false,
+  );
+
+  const admittedGuest: Principal = { ...guest, status: 'ADMITTED' };
+  const guestRead = {
+    action: 'document.read' as const,
+    principal: admittedGuest,
+    workspaceId: 'workspace-a',
+    meetingId: 'meeting-a',
+    membership: null,
+    meetingRole: null,
+    status: 'IN_PROGRESS' as const,
+  };
+  assert.equal(evaluatePolicy(guestRead).allowed, true);
+  assert.equal(evaluatePolicy({ ...guestRead, action: 'agenda.read' }).allowed, true);
+  assert.equal(evaluatePolicy({ ...guestRead, action: 'document.connect' }).allowed, false);
+  assert.equal(evaluatePolicy({ ...guestRead, meetingId: 'meeting-b' }).allowed, false);
+  assert.equal(
+    evaluatePolicy({ ...guestRead, principal: { ...guest, status: 'REVOKED' } }).allowed,
+    false,
+  );
+});
+
 test('every implemented policy action has an explicit registered or guest boundary', () => {
   const inventory: PolicyInput[] = [
     ...(

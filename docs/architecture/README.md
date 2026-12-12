@@ -66,6 +66,9 @@ supersedes its package location and assigns Prisma to `apps/api`. Account, works
 guest admission and meeting management routes now use that client. Meeting lifecycle, media, and other product policies still need implementation and approval.
 
 The S3-compatible object storage foundation is recorded in [ADR-0004](./adr/ADR-0004-object-storage-r2.md).
+The agenda and occurrence-scoped collaborative notes domain foundation is recorded in
+[ADR-0006](./adr/ADR-0006-agenda-and-collaborative-notes.md); its durable Yjs server integration is
+supported by scoped API grants and binary snapshots, with mobile and real-time agenda events still pending.
 Durable job dispatch, recording integration, retention enforcement, and external model providers still require implementation decisions.
 
 ## Documentation Maintenance

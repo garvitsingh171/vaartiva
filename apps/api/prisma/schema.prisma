@@ -39,6 +39,15 @@ enum MeetingParticipantRole {
   @@map("meeting_participant_role")
 }
 
+enum AgendaItemStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  SKIPPED
+
+  @@map("agenda_item_status")
+}
+
 enum ThemePreference {
   LIGHT
   DARK
@@ -188,6 +197,7 @@ model WorkspaceMember {
   user                        User                  @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "workspace_members_user_fk")
   createdMeetings             Meeting[]             @relation("MeetingCreator")
   meetingParticipation        MeetingParticipant[]  @relation("ParticipantMembership")
+  createdAgendaItems          AgendaItem[]          @relation("AgendaItemCreator")
   issuedWorkspaceInvitations  WorkspaceInvitation[] @relation("WorkspaceInvitationIssuer")
   revokedWorkspaceInvitations WorkspaceInvitation[] @relation("WorkspaceInvitationRevoker")
   issuedGuestInvitations      GuestInvitation[]     @relation("GuestInvitationIssuer")
@@ -366,32 +376,34 @@ model RetentionRun {
 }
 
 model Meeting {
-  id                    String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  publicMeetingId       String?                 @unique(map: "meetings_public_meeting_id_uq") @map("public_meeting_id") @db.VarChar(12)
-  invitationTokenDigest String?                 @unique(map: "meetings_invitation_token_digest_uq") @map("invitation_token_digest") @db.VarChar(64)
-  requiresPasscode      Boolean                 @default(false) @map("requires_passcode")
-  passcodeHash          String?                 @map("passcode_hash")
-  workspaceId           String                  @map("workspace_id") @db.Uuid
-  createdByMembershipId String                  @map("created_by_membership_id") @db.Uuid
-  title                 String
-  description           String?
-  status                MeetingStatus           @default(SCHEDULED)
-  version               Int                     @default(1)
-  scheduledAt           DateTime?               @map("scheduled_at") @db.Timestamptz(6)
-  startedAt             DateTime?               @map("started_at") @db.Timestamptz(6)
-  endedAt               DateTime?               @map("ended_at") @db.Timestamptz(6)
-  createdAt             DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt             DateTime                @default(now()) @map("updated_at") @db.Timestamptz(6)
-  workspace             Workspace               @relation(fields: [workspaceId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "meetings_workspace_fk")
-  createdByMembership   WorkspaceMember         @relation("MeetingCreator", fields: [workspaceId, createdByMembershipId], references: [workspaceId, id], onDelete: Restrict, onUpdate: NoAction, map: "meetings_creator_membership_fk")
-  participants          MeetingParticipant[]
-  guestInvitations      GuestInvitation[]
-  guests                GuestIdentity[]
-  admissionRequests     AdmissionRequest[]
-  mediaSessions         MeetingMediaSession[]
-  lifecycleEvents       MeetingLifecycleEvent[]
-  schedule              MeetingSchedule?
-  occurrences           MeetingOccurrence[]
+  id                     String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  publicMeetingId        String?                 @unique(map: "meetings_public_meeting_id_uq") @map("public_meeting_id") @db.VarChar(12)
+  invitationTokenDigest  String?                 @unique(map: "meetings_invitation_token_digest_uq") @map("invitation_token_digest") @db.VarChar(64)
+  requiresPasscode       Boolean                 @default(false) @map("requires_passcode")
+  passcodeHash           String?                 @map("passcode_hash")
+  workspaceId            String                  @map("workspace_id") @db.Uuid
+  createdByMembershipId  String                  @map("created_by_membership_id") @db.Uuid
+  title                  String
+  description            String?
+  status                 MeetingStatus           @default(SCHEDULED)
+  version                Int                     @default(1)
+  scheduledAt            DateTime?               @map("scheduled_at") @db.Timestamptz(6)
+  startedAt              DateTime?               @map("started_at") @db.Timestamptz(6)
+  endedAt                DateTime?               @map("ended_at") @db.Timestamptz(6)
+  createdAt              DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime                @default(now()) @map("updated_at") @db.Timestamptz(6)
+  workspace              Workspace               @relation(fields: [workspaceId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "meetings_workspace_fk")
+  createdByMembership    WorkspaceMember         @relation("MeetingCreator", fields: [workspaceId, createdByMembershipId], references: [workspaceId, id], onDelete: Restrict, onUpdate: NoAction, map: "meetings_creator_membership_fk")
+  participants           MeetingParticipant[]
+  guestInvitations       GuestInvitation[]
+  guests                 GuestIdentity[]
+  admissionRequests      AdmissionRequest[]
+  mediaSessions          MeetingMediaSession[]
+  lifecycleEvents        MeetingLifecycleEvent[]
+  schedule               MeetingSchedule?
+  occurrences            MeetingOccurrence[]
+  agendas                MeetingAgenda[]
+  collaborativeDocuments CollaborativeDocument[]
 
   @@unique([workspaceId, id], map: "meetings_workspace_id_id_uq")
   @@index([workspaceId, createdByMembershipId], map: "meetings_creator_membership_fk_idx")
@@ -423,31 +435,100 @@ model MeetingSchedule {
 }
 
 model MeetingOccurrence {
-  id              String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  workspaceId     String                  @map("workspace_id") @db.Uuid
-  meetingId       String                  @map("meeting_id") @db.Uuid
-  scheduleId      String                  @map("schedule_id") @db.Uuid
-  recurrenceKey   String                  @map("recurrence_key") @db.VarChar(16)
-  startsAt        DateTime                @map("starts_at") @db.Timestamptz(6)
-  endsAt          DateTime                @map("ends_at") @db.Timestamptz(6)
-  status          String                  @default("SCHEDULED") @db.VarChar(12)
-  overriddenAt    DateTime?               @map("overridden_at") @db.Timestamptz(6)
-  cancelledAt     DateTime?               @map("cancelled_at") @db.Timestamptz(6)
-  version         Int                     @default(1)
-  createdAt       DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt       DateTime                @default(now()) @map("updated_at") @db.Timestamptz(6)
-  meeting         Meeting                 @relation(fields: [workspaceId, meetingId], references: [workspaceId, id], onDelete: Restrict, onUpdate: NoAction, map: "meeting_occurrences_meeting_fk")
-  schedule        MeetingSchedule         @relation(fields: [workspaceId, meetingId, scheduleId], references: [workspaceId, meetingId, id], onDelete: Restrict, onUpdate: NoAction, map: "meeting_occurrences_schedule_fk")
-  admissions      AdmissionRequest[]
-  guests          GuestIdentity[]
-  mediaSessions   MeetingMediaSession[]
-  lifecycleEvents MeetingLifecycleEvent[]
+  id                     String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId            String                  @map("workspace_id") @db.Uuid
+  meetingId              String                  @map("meeting_id") @db.Uuid
+  scheduleId             String                  @map("schedule_id") @db.Uuid
+  recurrenceKey          String                  @map("recurrence_key") @db.VarChar(16)
+  startsAt               DateTime                @map("starts_at") @db.Timestamptz(6)
+  endsAt                 DateTime                @map("ends_at") @db.Timestamptz(6)
+  status                 String                  @default("SCHEDULED") @db.VarChar(12)
+  overriddenAt           DateTime?               @map("overridden_at") @db.Timestamptz(6)
+  cancelledAt            DateTime?               @map("cancelled_at") @db.Timestamptz(6)
+  version                Int                     @default(1)
+  createdAt              DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime                @default(now()) @map("updated_at") @db.Timestamptz(6)
+  meeting                Meeting                 @relation(fields: [workspaceId, meetingId], references: [workspaceId, id], onDelete: Restrict, onUpdate: NoAction, map: "meeting_occurrences_meeting_fk")
+  schedule               MeetingSchedule         @relation(fields: [workspaceId, meetingId, scheduleId], references: [workspaceId, meetingId, id], onDelete: Restrict, onUpdate: NoAction, map: "meeting_occurrences_schedule_fk")
+  admissions             AdmissionRequest[]
+  guests                 GuestIdentity[]
+  mediaSessions          MeetingMediaSession[]
+  lifecycleEvents        MeetingLifecycleEvent[]
+  agendas                MeetingAgenda[]
+  collaborativeDocuments CollaborativeDocument[]
 
   @@unique([scheduleId, recurrenceKey], map: "meeting_occurrences_recurrence_uq")
   @@unique([workspaceId, meetingId, id], map: "meeting_occurrences_scope_uq")
   @@index([workspaceId, startsAt, id], map: "meeting_occurrences_upcoming_idx")
   @@index([meetingId, startsAt, id], map: "meeting_occurrences_meeting_time_idx")
   @@map("meeting_occurrences")
+}
+
+model MeetingAgenda {
+  id           String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId  String             @map("workspace_id") @db.Uuid
+  meetingId    String             @map("meeting_id") @db.Uuid
+  occurrenceId String?            @map("occurrence_id") @db.Uuid
+  revision     Int                @default(1)
+  createdAt    DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime           @default(now()) @map("updated_at") @db.Timestamptz(6)
+  meeting      Meeting            @relation(fields: [workspaceId, meetingId], references: [workspaceId, id], onDelete: Restrict, onUpdate: NoAction, map: "meeting_agendas_meeting_fk")
+  occurrence   MeetingOccurrence? @relation(fields: [workspaceId, meetingId, occurrenceId], references: [workspaceId, meetingId, id], onDelete: Restrict, onUpdate: NoAction, map: "meeting_agendas_occurrence_fk")
+  items        AgendaItem[]
+
+  @@unique([workspaceId, meetingId, id], map: "meeting_agendas_scope_uq")
+  @@index([workspaceId, meetingId, occurrenceId], map: "meeting_agendas_scope_idx")
+  @@map("meeting_agendas")
+}
+
+model AgendaItem {
+  id                  String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId         String           @map("workspace_id") @db.Uuid
+  meetingId           String           @map("meeting_id") @db.Uuid
+  agendaId            String           @map("agenda_id") @db.Uuid
+  creatorMembershipId String           @map("creator_membership_id") @db.Uuid
+  title               String           @db.VarChar(200)
+  description         String?          @db.VarChar(2000)
+  position            Int
+  estimatedMinutes    Int?             @map("estimated_minutes")
+  status              AgendaItemStatus @default(PENDING)
+  completedAt         DateTime?        @map("completed_at") @db.Timestamptz(6)
+  createdAt           DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime         @default(now()) @map("updated_at") @db.Timestamptz(6)
+  agenda              MeetingAgenda    @relation(fields: [workspaceId, meetingId, agendaId], references: [workspaceId, meetingId, id], onDelete: Restrict, onUpdate: NoAction, map: "agenda_items_agenda_fk")
+  creator             WorkspaceMember  @relation("AgendaItemCreator", fields: [workspaceId, creatorMembershipId], references: [workspaceId, id], onDelete: Restrict, onUpdate: NoAction, map: "agenda_items_creator_fk")
+
+  @@unique([agendaId, position], map: "agenda_items_position_uq")
+  @@index([workspaceId, meetingId, agendaId, position], map: "agenda_items_list_idx")
+  @@map("agenda_items")
+}
+
+model CollaborativeDocument {
+  id           String                      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId  String                      @map("workspace_id") @db.Uuid
+  meetingId    String                      @map("meeting_id") @db.Uuid
+  occurrenceId String?                     @map("occurrence_id") @db.Uuid
+  documentType String                      @default("MEETING_NOTES") @map("document_type") @db.VarChar(32)
+  createdAt    DateTime                    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime                    @default(now()) @map("updated_at") @db.Timestamptz(6)
+  meeting      Meeting                     @relation(fields: [workspaceId, meetingId], references: [workspaceId, id], onDelete: Restrict, onUpdate: NoAction, map: "collaborative_documents_meeting_fk")
+  occurrence   MeetingOccurrence?          @relation(fields: [workspaceId, meetingId, occurrenceId], references: [workspaceId, meetingId, id], onDelete: Restrict, onUpdate: NoAction, map: "collaborative_documents_occurrence_fk")
+  state        CollaborativeDocumentState?
+
+  @@unique([workspaceId, meetingId, id], map: "collaborative_documents_scope_uq")
+  @@map("collaborative_documents")
+}
+
+model CollaborativeDocumentState {
+  documentId    String                @id @map("document_id") @db.Uuid
+  stateVector   Bytes?                @map("state_vector")
+  snapshot      Bytes?
+  formatVersion Int                   @default(1) @map("format_version")
+  revision      BigInt                @default(0)
+  updatedAt     DateTime              @default(now()) @map("updated_at") @db.Timestamptz(6)
+  document      CollaborativeDocument @relation(fields: [documentId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "collaborative_document_state_document_fk")
+
+  @@map("collaborative_document_states")
 }
 
 model MeetingMediaSession {

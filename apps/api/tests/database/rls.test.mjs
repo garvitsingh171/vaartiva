@@ -11,6 +11,7 @@ import { createAuth } from '../../dist/auth/auth.js';
 import { withAuthorizationContext } from '../../dist/database/authorization-context.js';
 import { digestToken } from '../../dist/modules/access/opaque-token.js';
 import { verifyPasscode } from '../../dist/modules/meeting/meeting-credentials.js';
+import { agendaEventKey, subscribeAgenda } from '../../dist/modules/meeting/agenda.events.js';
 import {
   assertRestrictedAuth,
   assertRestrictedRuntime,
@@ -926,6 +927,29 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
     assert.equal(createdMeeting.body.status, 'SCHEDULED');
     assert.equal(createdMeeting.body.version, 1);
     assert.equal(createdMeeting.body.myRole, 'HOST');
+    const agendaEvents = [];
+    const unsubscribeAgenda = subscribeAgenda(agendaEventKey(createdMeeting.body.id), (event) =>
+      agendaEvents.push(event),
+    );
+    try {
+      const agendaCreated = await host.browser
+        .post(`/meetings/${createdMeeting.body.id}/agenda/items`)
+        .set('Origin', config.publicOrigin)
+        .send({ title: 'Review decisions' });
+      assert.equal(agendaCreated.status, 201, JSON.stringify(agendaCreated.body));
+      assert.equal(agendaEvents.length, 1);
+      assert.equal(agendaEvents[0].type, 'agenda.item.created');
+      assert.equal(agendaEvents[0].revision, agendaCreated.body.revision);
+      assert.equal(agendaEvents[0].itemId, agendaCreated.body.item.id);
+      const staleAgendaMutation = await host.browser
+        .patch(`/meetings/${createdMeeting.body.id}/agenda/items/${agendaCreated.body.item.id}`)
+        .set('Origin', config.publicOrigin)
+        .send({ expectedRevision: agendaCreated.body.revision - 1, title: 'Stale update' });
+      assert.equal(staleAgendaMutation.status, 409);
+      assert.equal(agendaEvents.length, 1, 'failed mutations publish no agenda event');
+    } finally {
+      unsubscribeAgenda();
+    }
     assert.match(createdMeeting.body.meetingId, /^\d{12}$/);
     assert.equal(createdMeeting.body.requiresPasscode, true);
     assert.match(
@@ -1231,6 +1255,39 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
       .set('Origin', config.publicOrigin)
       .send({});
     assert.equal(admittedCreatedGuest.status, 200, JSON.stringify(admittedCreatedGuest.body));
+    const admittedGuestCookie = guest.headers['set-cookie'][0].split(';')[0];
+    const guestAgenda = await supertest(app)
+      .get('/guest/agenda')
+      .set('Cookie', admittedGuestCookie);
+    assert.equal(guestAgenda.status, 200, JSON.stringify(guestAgenda.body));
+    assert.equal(guestAgenda.body.readOnly, true);
+    const previousGrantSecret = process.env.COLLABORATION_GRANT_SECRET;
+    process.env.COLLABORATION_GRANT_SECRET = 'test-collaboration-service-secret-at-least-32-bytes';
+    try {
+      const guestNotes = await supertest(app)
+        .get('/guest/notes')
+        .set('Cookie', admittedGuestCookie);
+      assert.equal(guestNotes.status, 200, JSON.stringify(guestNotes.body));
+      assert.equal(guestNotes.body.readOnly, true);
+      assert.equal(
+        (
+          await supertest(app)
+            .put(`/internal/collaboration/documents/${guestNotes.body.documentId}/snapshot`)
+            .set({
+              Authorization: `Bearer ${guestNotes.body.grant}`,
+              'X-Collaboration-Service-Key': process.env.COLLABORATION_GRANT_SECRET,
+              'If-Match': '0',
+              'Content-Type': 'application/octet-stream',
+            })
+            .send(Buffer.from([0, 0]))
+        ).status,
+        403,
+        'admitted guests receive a read-only collaboration grant',
+      );
+    } finally {
+      if (previousGrantSecret === undefined) delete process.env.COLLABORATION_GRANT_SECRET;
+      else process.env.COLLABORATION_GRANT_SECRET = previousGrantSecret;
+    }
     assert.equal(
       await ownerDb.meetingParticipant.count({
         where: {
@@ -1730,10 +1787,12 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
       process.env.LIVEKIT_API_SECRET,
       process.env.LIVEKIT_DEPLOYMENT_MODE,
     ];
+    const savedCollaborationSecret = process.env.COLLABORATION_GRANT_SECRET;
     process.env.LIVEKIT_URL = 'ws://localhost:7880';
     process.env.LIVEKIT_API_KEY = 'test-media-key';
     process.env.LIVEKIT_API_SECRET = 'test-media-secret-at-least-32-characters';
     process.env.LIVEKIT_DEPLOYMENT_MODE = 'self_hosted';
+    process.env.COLLABORATION_GRANT_SECRET = 'test-collaboration-service-secret-at-least-32-bytes';
     try {
       assert.equal(
         (
@@ -1753,6 +1812,59 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
             .send({})
         ).status,
         200,
+      );
+      const hostNotes = await host.browser.get(`/meetings/${mediaId}/notes`);
+      const participantNotes = await bob.browser.get(`/meetings/${mediaId}/notes`);
+      assert.equal(hostNotes.status, 200, JSON.stringify(hostNotes.body));
+      assert.equal(participantNotes.status, 200, JSON.stringify(participantNotes.body));
+      assert.equal(participantNotes.body.readOnly, true);
+      assert.equal(hostNotes.body.readOnly, false);
+      const participantAgenda = await bob.browser.get(`/meetings/${mediaId}/agenda`);
+      assert.equal(participantAgenda.status, 200, JSON.stringify(participantAgenda.body));
+      assert.equal(participantAgenda.body.readOnly, true);
+      const snapshotPath = `/internal/collaboration/documents/${hostNotes.body.documentId}/snapshot`;
+      assert.equal(
+        (
+          await supertest(app)
+            .get(snapshotPath)
+            .set('Authorization', `Bearer ${hostNotes.body.grant}`)
+        ).status,
+        403,
+        'a user grant alone cannot access the service-only persistence endpoint',
+      );
+      const serviceHeaders = {
+        Authorization: `Bearer ${hostNotes.body.grant}`,
+        'X-Collaboration-Service-Key': process.env.COLLABORATION_GRANT_SECRET,
+      };
+      const initialSnapshot = await supertest(app).get(snapshotPath).set(serviceHeaders);
+      assert.equal(initialSnapshot.status, 200);
+      assert.equal(initialSnapshot.headers['x-document-revision'], '0');
+      assert.equal(initialSnapshot.body.length, 0);
+      const persisted = await supertest(app)
+        .put(snapshotPath)
+        .set(serviceHeaders)
+        .set('If-Match', '0')
+        .set('Content-Type', 'application/octet-stream')
+        .send(Buffer.from([0, 0]));
+      assert.equal(persisted.status, 200, JSON.stringify(persisted.body));
+      assert.equal(persisted.body.revision, 1);
+      const recoveredSnapshot = await supertest(app).get(snapshotPath).set(serviceHeaders);
+      assert.deepEqual(recoveredSnapshot.body, Buffer.from([0, 0]));
+      assert.equal(recoveredSnapshot.headers['x-document-revision'], '1');
+      assert.equal(
+        (
+          await supertest(app)
+            .put(`/internal/collaboration/documents/${participantNotes.body.documentId}/snapshot`)
+            .set({
+              Authorization: `Bearer ${participantNotes.body.grant}`,
+              'X-Collaboration-Service-Key': process.env.COLLABORATION_GRANT_SECRET,
+              'If-Match': '1',
+              'Content-Type': 'application/octet-stream',
+            })
+            .send(Buffer.from([0, 0]))
+        ).status,
+        403,
+        'admitted attendees receive a read-only collaboration grant',
       );
       const issuedMedia = await bob.browser
         .post(`/meetings/${mediaId}/media-token`)
@@ -2459,6 +2571,8 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
         process.env.LIVEKIT_API_SECRET,
         process.env.LIVEKIT_DEPLOYMENT_MODE,
       ] = savedLivekit;
+      if (savedCollaborationSecret === undefined) delete process.env.COLLABORATION_GRANT_SECRET;
+      else process.env.COLLABORATION_GRANT_SECRET = savedCollaborationSecret;
     }
   } finally {
     if (worker) await worker.end();

@@ -43,6 +43,7 @@ function view(row: AdmissionRow, meetingAvailable = true) {
   return {
     id: row.id,
     meetingId: row.meetingId,
+    occurrenceId: row.occurrenceId ?? null,
     status:
       ['PENDING', 'ADMITTED'].includes(row.status) &&
       (!meetingAvailable || row.expiresAt <= new Date())

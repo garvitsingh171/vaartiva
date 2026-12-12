@@ -1,9 +1,43 @@
-# Collaboration development server
+# Collaboration service
 
-This independent Hocuspocus/Yjs WebSocket process currently supports ephemeral development documents only. It does not implement durable document storage or production access control.
+The Hocuspocus process serves occurrence-scoped Yjs meeting notes. The Express API remains the only
+service with Prisma access: it issues signed 90-second document grants, rechecks the meeting role on
+snapshot reads and writes, and stores binary Yjs snapshots in PostgreSQL. Set
+`COLLABORATION_GRANT_SECRET` to the same random value of at least 32 bytes in the API and this
+process. It signs scoped grants and authenticates service-only snapshot calls; never expose it to the
+browser. Set `COLLABORATION_API_URL` in this process. Configure `NEXT_PUBLIC_COLLABORATION_URL` in the web app
+with the browser-reachable `ws://` or `wss://` endpoint. Production requires TLS for the API and
+browser WebSocket endpoint.
 
-Copy `.env.example` to ignored `.env`, replace the token with a random local value, and run `bun run dev:collaboration` from the root. Development access requires the token and a `dev-` document name containing only letters, numbers, `_`, and `-`. The default listener is `127.0.0.1:1234`; set `COLLABORATION_HOST=0.0.0.0` only when intentionally serving a container network. `NODE_ENV=production` and `NODE_ENV=test` refuse startup with this shared-token mechanism.
+For local development, copy `.env.example` to the ignored `.env`, configure the same API grant/service secret in both processes,
+and run `bun run dev:collaboration` from the repository root. Without `COLLABORATION_API_URL`, the
+service falls back to the bounded `dev-` document names and shared development token; that mode is
+ephemeral and must not be used for meeting notes. Use `COLLABORATION_HOST=0.0.0.0` only when the
+service needs to accept connections from another container.
 
-Run `bun run lint --filter=@vaartiva/collaboration`, `bun run typecheck --filter=@vaartiva/collaboration`, `bun run test --filter=@vaartiva/collaboration`, and `bun run build --filter=@vaartiva/collaboration`. `SIGINT` and `SIGTERM` close the server.
+The daemon has a 5 MiB document/frame bound, a 1 MiB pre-authentication queue bound, a five-second
+maximum snapshot debounce, graceful unload/shutdown flushing, and closes connections at grant
+expiry. The API uses a database advisory lock plus revision compare-and-swap so concurrent stale
+snapshots fail rather than overwrite newer state. Run one collaboration process per document set:
+multi-process document fan-out is not configured, and revision conflicts require a reconnect. Notes
+remain visible only to principals with current meeting read access. The active meeting role may edit
+through the Hocuspocus read-only protocol gate. Ended meetings are read-only to newly issued grants;
+an already-issued edit grant can flush for at most its remaining 90-second lease.
 
-Before production use, the API must issue short-lived, document-scoped authorization tied to current meeting and resource permissions, including guest grants and revocation. The service must validate those grants and must not infer access from document names. Persistence and reconnection semantics need their own reviewed implementation.
+Awareness is ephemeral. The service replaces client-supplied identity with the authorized API
+principal, limits cursor values, rejects attempts to replace another client's awareness state, and
+lets Hocuspocus clear presence on disconnect. The web editor distinguishes unsaved changes, server
+confirmation, and persistence errors. Snapshots are debounced by up to five seconds, so a process
+crash can lose edits that have not yet reached the API.
+
+Admitted restricted guests and registered attendees without a durable meeting role receive
+read-only notes grants scoped to their admitted meeting occurrence. The API rechecks the active
+guest session or registered admission for each snapshot operation. Native UI remains deferred
+under the web-first decision. Agenda changes publish process-local, occurrence-scoped reconciliation
+events after successful database commits; web clients refetch canonical state on events and reconnect.
+Deployments with multiple API replicas need shared event fanout for prompt cross-replica updates.
+
+Run `bun run lint --filter=@vaartiva/collaboration`,
+`bun run typecheck --filter=@vaartiva/collaboration`,
+`bun run test --filter=@vaartiva/collaboration`, and
+`bun run build --filter=@vaartiva/collaboration`.

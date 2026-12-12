@@ -11,6 +11,7 @@
     "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {
+    "@hocuspocus/provider": "4",
     "@livekit/components-react": "2.9.26",
     "@vaartiva/contracts": "workspace:*",
     "@vaartiva/design-tokens": "workspace:*",
@@ -18,7 +19,8 @@
     "livekit-client": "^2.25.0",
     "next": "16.4.6",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "yjs": "13"
   },
   "devDependencies": {
     "@next/eslint-plugin-next": "16.4.6",
