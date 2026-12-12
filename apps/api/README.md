@@ -127,3 +127,33 @@ not be treated as trusted sources of identity or permissions.
 
 Prisma and migrations are owned here; see [DATABASE.md](./DATABASE.md). The API still has no
 media or AI business routes. Meeting management endpoints and restricted database requirements are documented in [meeting management](../../docs/architecture/meeting-management.md). The client is lazy and is disconnected on server shutdown.
+
+## Resilient meeting artifacts
+
+Notes history and structured decisions reuse the meeting module, current policy engine and
+transaction-local RLS context. The API remains the only Prisma owner. Configure
+`COLLABORATION_CONTROL_URL` for live checkpoints/restores and `NOTES_CHECKPOINT_INTERVAL_SECONDS`
+(default 60, range 30..3600). The existing daemon has no database credential. Apply the forward
+artifact migrations through the normal explicit migration workflow; deploy API, daemon and web
+together because document grants and provider bindings now require a generation.
+
+`bun run db:test` also starts the actual daemon and Next.js development server on the configured
+localhost test origin (port 3000) and drives three Chrome contexts through Playwright. Keep that port
+free. Install a browser with `bunx playwright install chromium` inside `apps/web`; an installed `/usr/bin/google-chrome` or
+`PLAYWRIGHT_CHROMIUM_EXECUTABLE` can be used locally. Tests use disposable databases and restricted
+roles and clean up their processes. Screenshots are written to `/tmp/vaartiva-browser-failure-*.png`
+on failure. See the [operating contract](../../docs/architecture/meeting-recovery-and-decisions.md)
+and [implementation report](../../docs/architecture/resilience-implementation-report.md).
+
+For the supplemental real-SFU recovery check, set
+`LIVEKIT_TEST_IMAGE=livekit/livekit-server:v1.13.10` when running `bun run db:test` with the isolated
+`TEST_DATABASE_URL`. This requires Docker and free loopback ports 7880–7882. The fixture uses only
+synthetic devices, owns a labeled disposable SFU, restarts it, and verifies SDK recovery, muted/off
+preferences and two participant identities. CI enables this check. The normal application stack is
+not started or stopped by this fixture.
+
+Notes sync messages now pass through the service-only `/internal/collaboration/documents/:id/access`
+check before application; live connections also revalidate every five seconds. Read revocation is
+bounded by that interval plus the access request deadline. Existing edit grants cannot write after
+meeting completion. Personal exports include collaboration attribution metadata through
+`vaartiva_export_collaboration_activity`, callable only by the leased privacy processor.

@@ -5,6 +5,7 @@ const categories = [
   'AUTH_VERIFICATION',
   'PRIVACY_CHALLENGE',
   'SECURITY_EVENT',
+  'DOCUMENT_VERSION',
 ] as const;
 
 function option(name: string): string | undefined {

@@ -575,3 +575,50 @@ body {
     margin-top: 2rem;
   }
 }
+
+.decision-status {
+  border-radius: var(--radius-md, 0.5rem);
+  padding: 0.25rem 0.5rem;
+  font-size: 0.875rem;
+  background: var(--v-bg-raised);
+}
+.decision-status-accepted {
+  color: var(--v-status-success);
+  border: 1px solid currentColor;
+}
+.decision-status-rejected {
+  color: var(--v-status-danger);
+  border: 1px solid currentColor;
+}
+.decision-status-deferred {
+  border: 1px dashed currentColor;
+}
+.decision-status-superseded {
+  opacity: 0.75;
+}
+.form-stack textarea,
+.artifact-filter input[type='search'],
+.artifact-filter select {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--v-border-interactive);
+  background: var(--v-bg-canvas);
+  color: var(--v-text-primary);
+  border-radius: 0.65rem;
+  padding: 0.8rem 0.9rem;
+  font: inherit;
+}
+.artifact-filter label {
+  display: grid;
+  gap: 0.5rem;
+  max-width: 100%;
+}
+.artifact-filter label:has(input[type='checkbox']) {
+  display: flex;
+  align-items: center;
+}
+.meeting-decision-register .text-button,
+.notes-history .text-button {
+  min-height: 44px;
+  padding: 0.5rem 0.25rem;
+}

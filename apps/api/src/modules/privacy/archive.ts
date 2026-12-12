@@ -22,6 +22,7 @@ export function createExportArchive(
     memberships: unknown;
     meetings: unknown;
     meetingChat?: unknown;
+    collaborationActivity?: unknown;
     invitations: unknown;
     privacyRequests: unknown;
     securityActivity: unknown;
@@ -35,20 +36,25 @@ export function createExportArchive(
     ['memberships.json', snapshot.memberships],
     ['meetings.json', snapshot.meetings],
     ['meeting-chat-authored.json', snapshot.meetingChat ?? []],
+    [
+      'collaboration-activity.json',
+      snapshot.collaborationActivity ?? { noteCheckpoints: [], decisionAttribution: [] },
+    ],
     ['invitations.json', snapshot.invitations],
     ['privacy-requests.json', snapshot.privacyRequests],
     ['security-activity.json', snapshot.securityActivity],
   ].map(([name, value]) => ({ name: name as string, bytes: Buffer.from(JSON.stringify(value)) }));
   if (avatar) files.push({ name: 'files/avatar.webp', bytes: avatar });
   const manifest = {
-    schemaVersion: 2,
+    schemaVersion: 3,
     policyVersion: 'VRT-036-DRAFT-1',
     generatedAt: new Date().toISOString(),
     included: files.map((file) => file.name),
     omitted: [
       'passwords, session tokens, OAuth credentials, and invitation secrets',
       'other members’ private information',
-      'future notes, files, recordings, transcripts, summaries, and AI data',
+      'shared notes, historical note contents, and shared decision contents (require shared-content review)',
+      'future files, recordings, transcripts, summaries, and AI data',
     ],
     files: files.map((file) => ({
       name: file.name,

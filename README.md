@@ -316,3 +316,11 @@ remain trackable. Generated Android/iOS directories are ignored for future mobil
 If frozen installation fails, first verify that `bun --version` is exactly `1.3.14`, then rerun
 `bun install` after an intentional manifest change and commit the resulting `bun.lock` update. A `bun run check` failure may come from any configured JavaScript validation task. It does not
 exercise PostgreSQL integration tests or the independent Python worker.
+
+### Meeting reliability and durable artifacts
+
+Web recovery, generation-scoped notes history and recovery, and an API-owned decision register are
+implemented in the existing runtimes. See the [operating contract](docs/architecture/meeting-recovery-and-decisions.md)
+and [validation/remaining-work report](docs/architecture/resilience-implementation-report.md) for
+configuration, permissions, migrations, test evidence and production limitations. Native artifact
+UI remains deferred under the accepted web-first ADR; this does not accept proposed ADR-0005.

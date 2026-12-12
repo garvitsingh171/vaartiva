@@ -15,31 +15,31 @@ import { agendaEventKey, subscribeAgenda, type AgendaEvent } from './agenda.even
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const statuses = ['PENDING', 'IN_PROGRESS', 'COMPLETED', 'SKIPPED'] as const;
-function id(value: string | string[] | undefined, label: string) {
+export function id(value: string | string[] | undefined, label: string) {
   if (typeof value !== 'string' || !uuid.test(value))
     throw new AppError(400, 'BAD_REQUEST', `Invalid ${label}.`);
   return value;
 }
-function object(value: unknown, allowed: string[]) {
+export function object(value: unknown, allowed: string[]) {
   if (!value || typeof value !== 'object' || Array.isArray(value))
     throw new AppError(400, 'BAD_REQUEST', 'Request body must be an object.');
   const data = value as Record<string, unknown>;
   if (Object.keys(data).some((key) => !allowed.includes(key)))
-    throw new AppError(400, 'BAD_REQUEST', 'Unsupported agenda field.');
+    throw new AppError(400, 'BAD_REQUEST', 'Unsupported request field.');
   return data;
 }
-function revision(value: unknown) {
+export function revision(value: unknown) {
   if (!Number.isSafeInteger(value) || (value as number) < 1 || (value as number) > 2_147_483_647)
     throw new AppError(400, 'BAD_REQUEST', 'A valid expectedRevision is required.');
   return value as number;
 }
-function title(value: unknown) {
+export function title(value: unknown) {
   const clean = typeof value === 'string' ? value.trim() : '';
   if (!clean || Array.from(clean).length > 200 || /[\p{Cc}]/u.test(clean))
     throw new AppError(400, 'BAD_REQUEST', 'Title must be 1 to 200 characters.');
   return clean;
 }
-function description(value: unknown) {
+export function description(value: unknown) {
   if (value === null) return null;
   if (
     typeof value !== 'string' ||
@@ -55,7 +55,7 @@ function duration(value: unknown) {
     throw new AppError(400, 'BAD_REQUEST', 'Duration must be between 1 and 1,440 minutes.');
   return value as number;
 }
-function occurrence(value: unknown) {
+export function occurrence(value: unknown) {
   if (value === undefined) return undefined;
   return id(value as string, 'occurrence ID');
 }
@@ -70,7 +70,8 @@ export function streamAgendaEvents(
 ) {
   response.set({
     'Content-Type': 'text/event-stream',
-    'Cache-Control': 'private, no-store',
+    'Cache-Control': 'private, no-store, no-transform',
+    'Content-Encoding': 'identity',
     Connection: 'keep-alive',
     'X-Accel-Buffering': 'no',
   });

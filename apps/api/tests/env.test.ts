@@ -7,6 +7,7 @@ test('environment defaults are suitable for local development', () => {
     port: 5000,
     host: '127.0.0.1',
     nodeEnv: 'development',
+    notesCheckpointIntervalSeconds: 60,
   });
 });
 
@@ -22,6 +23,7 @@ test('valid environment values allow an explicit public bind address', () => {
       port: 8080,
       host: '0.0.0.0',
       nodeEnv: 'production',
+      notesCheckpointIntervalSeconds: 60,
       collaborationGrantSecret: 'a-production-grant-secret-with-at-least-32-bytes',
     },
   );
@@ -63,4 +65,30 @@ test('LiveKit signing configuration is complete, bounded and secure in productio
       parseEnvironment({ ...valid, LIVEKIT_URL: 'ws:\/\/localhost:7880', NODE_ENV: 'production' }),
     /must use WSS/,
   );
+});
+
+test('notes checkpoint intervals and private control origins are bounded', () => {
+  assert.equal(
+    parseEnvironment({ NOTES_CHECKPOINT_INTERVAL_SECONDS: '120' }).notesCheckpointIntervalSeconds,
+    120,
+  );
+  for (const value of ['0', '29', '3601', 'NaN', '30.5'])
+    assert.throws(
+      () => parseEnvironment({ NOTES_CHECKPOINT_INTERVAL_SECONDS: value }),
+      /NOTES_CHECKPOINT_INTERVAL_SECONDS/,
+    );
+  assert.equal(
+    parseEnvironment({ COLLABORATION_CONTROL_URL: 'http://127.0.0.1:1234' })
+      .collaborationControlUrl,
+    'http://127.0.0.1:1234',
+  );
+  for (const url of [
+    'ws://localhost:1234',
+    'http://user:password@localhost:1234',
+    'http://localhost:1234/path',
+  ])
+    assert.throws(
+      () => parseEnvironment({ COLLABORATION_CONTROL_URL: url }),
+      /COLLABORATION_CONTROL_URL/,
+    );
 });

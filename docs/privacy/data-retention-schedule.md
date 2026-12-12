@@ -96,3 +96,13 @@ All numbers below are **product proposals requiring sign-off**; they are not sta
 | Provider and backup capability | Backend/Operations | Deletion test evidence and exceptions |
 | Organization override limits | Product + Security | No weakening of protected participant rights |
 | Response times for rights requests | Privacy/legal reviewer | Jurisdiction-specific service targets |
+
+## Notes history extension
+
+VRT-077 adds the DOCUMENT_VERSION category to the existing policy/hold maintenance boundary.
+Its installed VRT-077-DRAFT-1 policy approves no expiry. Historical notes have a 50-version capacity;
+automatic checkpointing pauses at capacity while current-state persistence continues. Approved,
+bounded maintenance preserves the latest version and current pre-restore recovery checkpoint,
+respects holds, and records existing retention-run evidence. Version numbering remains monotonic.
+Whole-artifact deletion/redaction and full shared-content exports remain review-gated; personal checkpoint/decision-attribution metadata is included in the existing leased export processor. see
+[the operating contract](../architecture/meeting-recovery-and-decisions.md#retention-and-deletion).

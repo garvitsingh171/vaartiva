@@ -42,7 +42,7 @@ async function startApi() {
     }
     const url = new URL(request.url ?? '/', 'http://localhost');
     const id = decodeURIComponent(url.pathname.split('/').at(-2) ?? '');
-    if (!url.pathname.endsWith('/snapshot') || id !== documentId) {
+    if (!['snapshot', 'access'].includes(url.pathname.split('/').at(-1)) || id !== documentId) {
       response.writeHead(404).end();
       return;
     }
@@ -53,6 +53,10 @@ async function startApi() {
     if (!Number.isSafeInteger(grant?.expiresAt) || grant.expiresAt <= Date.now()) {
       expiredRequests += 1;
       response.writeHead(401).end();
+      return;
+    }
+    if (url.pathname.endsWith('/access')) {
+      response.writeHead(url.searchParams.has('write') && grant.readOnly ? 403 : 204).end();
       return;
     }
     const current = persisted.get(id) ?? { snapshot: Buffer.alloc(0), revision: 0 };
@@ -132,7 +136,10 @@ async function startCollaboration(apiUrl) {
 }
 
 function token(readOnly = false, expiresAt = Date.now() + 90_000) {
-  const header = Buffer.from(JSON.stringify({ readOnly, expiresAt }), 'utf8').toString('base64url');
+  const header = Buffer.from(
+    JSON.stringify({ documentId, generation: 1, readOnly, expiresAt }),
+    'utf8',
+  ).toString('base64url');
   return `${header}.integration-signature`;
 }
 
@@ -151,7 +158,7 @@ async function connect(
   });
   const provider = new HocuspocusProvider({
     url: serverUrl,
-    name: documentId,
+    name: `${documentId}:1`,
     document,
     token: token(readOnly, expiresAt),
     onSynced: ({ state }) => {

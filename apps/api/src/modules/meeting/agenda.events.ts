@@ -2,7 +2,15 @@ import { randomUUID } from 'node:crypto';
 
 export type AgendaEvent = {
   id: string;
-  type: 'agenda.item.created' | 'agenda.item.updated' | 'agenda.item.deleted' | 'agenda.reordered';
+  type:
+    | 'agenda.item.created'
+    | 'agenda.item.updated'
+    | 'agenda.item.deleted'
+    | 'agenda.reordered'
+    | 'notes.restored'
+    | 'notes.checkpoint'
+    | 'decision.changed'
+    | 'meeting.scope.ended';
   occurredAt: string;
   meetingId: string;
   occurrenceId: string | null;

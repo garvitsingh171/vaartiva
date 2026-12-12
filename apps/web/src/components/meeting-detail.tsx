@@ -13,6 +13,7 @@ import {
 import { getWorkspace } from '../lib/workspace-api';
 import MeetingMediaConnection from './meeting-media-connection';
 import { MeetingAgenda } from './meeting-agenda';
+import { MeetingDecisions } from './meeting-decisions';
 import { MeetingNotes } from './meeting-notes';
 
 export function MeetingDetail({
@@ -135,16 +136,29 @@ export function MeetingDetail({
               </div>
             </dl>
           </section>
-          <MeetingAgenda
-            meetingId={meeting.id}
-            occurrenceId={occurrenceId}
-            canManage={
-              (meeting.myRole === 'HOST' || meeting.myRole === 'CO_HOST') &&
-              (meeting.status === 'SCHEDULED' || meeting.status === 'IN_PROGRESS') &&
-              occurrence?.status !== 'CANCELLED'
-            }
-          />
-          <MeetingNotes meetingId={meeting.id} occurrenceId={occurrenceId} />
+          {meeting.schedule && !occurrenceId ? (
+            <p className="settings-card mt-5">
+              Choose an occurrence below to view its agenda, notes, and decisions.
+            </p>
+          ) : (
+            <>
+              <MeetingAgenda
+                meetingId={meeting.id}
+                occurrenceId={occurrenceId}
+                canManage={
+                  (meeting.myRole === 'HOST' || meeting.myRole === 'CO_HOST') &&
+                  (meeting.status === 'SCHEDULED' || meeting.status === 'IN_PROGRESS') &&
+                  occurrence?.status !== 'CANCELLED'
+                }
+              />
+              <MeetingNotes meetingId={meeting.id} occurrenceId={occurrenceId} />
+              <MeetingDecisions
+                key={`${meeting.id}:${occurrenceId ?? 'meeting'}`}
+                meetingId={meeting.id}
+                occurrenceId={occurrenceId}
+              />
+            </>
+          )}
           <section className="settings-card mt-5" aria-label="Meeting schedule">
             <h2 className="text-xl font-semibold">Schedule</h2>
             {meeting.schedule ? (

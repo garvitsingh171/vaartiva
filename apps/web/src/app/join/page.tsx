@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import LocalDevicePreview from '../../components/local-device-preview';
 import MeetingMediaConnection from '../../components/meeting-media-connection';
 import { MeetingAgenda } from '../../components/meeting-agenda';
+import { MeetingDecisions } from '../../components/meeting-decisions';
 import { MeetingNotes } from '../../components/meeting-notes';
 import { admissionNeedsRefresh } from '../../lib/admission-api';
 import RegisteredMeetingJoin from '../../components/registered-meeting-join';
@@ -282,6 +283,7 @@ export default function GuestJoinPage() {
           {session.status === 'ADMITTED' && session.meetingId && (
             <>
               <MeetingAgenda meetingId={session.meetingId} canManage={false} guest />
+              <MeetingDecisions key={session.meetingId} meetingId={session.meetingId} guest />
               <MeetingNotes
                 meetingId={session.meetingId}
                 guestId={session.guestId}

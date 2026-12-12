@@ -5,6 +5,7 @@ import type { GuestPrincipal } from '../guest/guest.session.js';
 import { withAuthorizationContext } from '../../database/authorization-context.js';
 import { parseEnvironment } from '../../config/env.js';
 import { AppError } from '../../middleware/app-error.js';
+import { publishAgendaEvent } from './agenda.events.js';
 import { recordAccessChange } from '../access/audit.js';
 
 type MediaState = {
@@ -34,6 +35,10 @@ export async function heartbeatMediaConnection(
   connectionId: string,
 ) {
   return withAuthorizationContext(database, connectionContext(principal, meetingId), async (tx) => {
+    const eligibility = await tx.$queryRaw<
+      { identity: string }[]
+    >`SELECT identity FROM vaartiva_media_credential_state(${meetingId}::uuid)`;
+    if (!eligibility.length) throw unavailable();
     const rows = await tx.$queryRaw<{ owned: boolean }[]>`
       SELECT vaartiva_heartbeat_meeting_connection(${meetingId}::uuid,${connectionId}::uuid) AS owned`;
     if (!rows[0]?.owned)
@@ -186,6 +191,44 @@ export async function endMediaSession(
   principal: AuthPrincipal,
   meetingId: string,
 ) {
+  let notesCheckpoint: 'NONE' | 'FLUSHED' | 'DURABLE_ONLY' = 'NONE';
+  const notesScope = await withAuthorizationContext(
+    database,
+    { kind: 'registered', principal, meetingId },
+    async (tx) => {
+      const authority = await tx.$queryRaw<
+        { allowed: boolean }[]
+      >`SELECT vaartiva_can_manage_meeting(${meetingId}::uuid) AS allowed`;
+      if (!authority[0]?.allowed) throw unavailable();
+      const media = await tx.$queryRaw<
+        MediaState[]
+      >`SELECT * FROM vaartiva_media_credential_state(${meetingId}::uuid)`;
+      if (!media.length) return null;
+      const occurrences = await tx.$queryRaw<
+        { id: string }[]
+      >`SELECT id FROM vaartiva_active_occurrences(${meetingId}::uuid)`;
+      const occurrenceId = occurrences[0]?.id ?? null;
+      const document = await tx.collaborativeDocument.findFirst({
+        where: { meetingId, occurrenceId },
+        select: { id: true },
+      });
+      return document ? { meetingId, occurrenceId } : null;
+    },
+  );
+  if (notesScope) {
+    notesCheckpoint = 'DURABLE_ONLY';
+    if (parseEnvironment().collaborationControlUrl) {
+      try {
+        const { notesCommand } = await import('./notes-history.service.js');
+        await notesCommand(database, principal, notesScope, { type: 'flush' });
+        notesCheckpoint = 'FLUSHED';
+      } catch {
+        // Ending media must remain available during a collaboration outage. The lifecycle
+        // transaction still checkpoints durable state and reports the reduced guarantee.
+        console.warn(JSON.stringify({ event: 'notes.completion.flush_failed', meetingId }));
+      }
+    }
+  }
   const result = await withAuthorizationContext(
     database,
     { kind: 'registered', principal, meetingId },
@@ -197,6 +240,33 @@ export async function endMediaSession(
       const media = await tx.$queryRaw<
         MediaState[]
       >`SELECT * FROM vaartiva_media_credential_state(${meetingId}::uuid)`;
+      const scope = await tx.$queryRaw<
+        { occurrence_id: string | null }[]
+      >`SELECT id AS occurrence_id FROM vaartiva_active_occurrences(${meetingId}::uuid)`;
+      const notes = !media[0]
+        ? []
+        : await tx.collaborativeDocument.findMany({
+            where: { meetingId, occurrenceId: scope[0]?.occurrence_id ?? null },
+            select: { id: true, generation: true },
+          });
+      for (const document of notes) {
+        const key = `collaborative-state:${document.id}`;
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key},0)) IS NULL AS locked`;
+        const { checkpointState } = await import('./notes-history.service.js');
+        const fresh = await tx.collaborativeDocument.findUniqueOrThrow({
+          where: { id: document.id },
+          select: { generation: true },
+        });
+        await checkpointState(
+          tx,
+          document.id,
+          fresh.generation,
+          'MEETING_END',
+          principal.userId,
+          null,
+          true,
+        );
+      }
       const rows = await tx.$queryRaw<
         { vaartiva_end_media_session: string }[]
       >`SELECT vaartiva_end_media_session(${meetingId}::uuid)`;
@@ -214,9 +284,21 @@ export async function endMediaSession(
         targetType: 'meeting_media_session',
         targetId: sessionId,
       });
-      return { sessionId, meetingId, status: 'ENDED' as const, roomName: media[0]?.room_name };
+      return {
+        sessionId,
+        meetingId,
+        status: 'ENDED' as const,
+        roomName: media[0]?.room_name,
+        occurrenceId: scope[0]?.occurrence_id ?? null,
+      };
     },
   );
+  publishAgendaEvent({
+    type: 'meeting.scope.ended',
+    meetingId,
+    occurrenceId: result.occurrenceId,
+    revision: 0,
+  });
   const config = parseEnvironment().livekit;
   if (config && result.roomName) {
     try {
@@ -229,7 +311,7 @@ export async function endMediaSession(
       /* The durable meeting state still blocks fresh application tokens. */
     }
   }
-  return { sessionId: result.sessionId, meetingId, status: result.status };
+  return { sessionId: result.sessionId, meetingId, status: result.status, notesCheckpoint };
 }
 
 export async function issueMediaToken(

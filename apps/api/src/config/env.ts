@@ -18,6 +18,8 @@ export interface ApiEnvironment {
     mode: 'cloud' | 'self_hosted';
   };
   collaborationGrantSecret?: string;
+  collaborationControlUrl?: string;
+  notesCheckpointIntervalSeconds: number;
 }
 
 function isNodeEnvironment(value: string): value is NodeEnvironment {
@@ -55,6 +57,30 @@ export function parseEnvironment(environment: NodeJS.ProcessEnv = process.env): 
     throw new Error('COLLABORATION_GRANT_SECRET must contain at least 32 bytes.');
   if (rawNodeEnv === 'production' && !collaborationGrantSecret)
     throw new Error('COLLABORATION_GRANT_SECRET is required in production.');
+  const notesCheckpointIntervalSeconds = Number(
+    environment.NOTES_CHECKPOINT_INTERVAL_SECONDS ?? '60',
+  );
+  if (
+    !Number.isInteger(notesCheckpointIntervalSeconds) ||
+    notesCheckpointIntervalSeconds < 30 ||
+    notesCheckpointIntervalSeconds > 3600
+  )
+    throw new Error('NOTES_CHECKPOINT_INTERVAL_SECONDS must be 30 to 3600.');
+  let collaborationControlUrl: string | undefined;
+  if (environment.COLLABORATION_CONTROL_URL) {
+    const url = new URL(environment.COLLABORATION_CONTROL_URL);
+    if (
+      !['http:', 'https:'].includes(url.protocol) ||
+      url.username ||
+      url.password ||
+      url.pathname !== '/' ||
+      url.search ||
+      url.hash ||
+      (rawNodeEnv === 'production' && url.protocol !== 'https:')
+    )
+      throw new Error('COLLABORATION_CONTROL_URL must be an HTTP origin (HTTPS in production).');
+    collaborationControlUrl = url.origin;
+  }
   const livekitFields = [
     environment.LIVEKIT_URL,
     environment.LIVEKIT_API_KEY,
@@ -99,9 +125,11 @@ export function parseEnvironment(environment: NodeJS.ProcessEnv = process.env): 
   return {
     port,
     host,
+    notesCheckpointIntervalSeconds,
     nodeEnv: rawNodeEnv,
     ...(objectStorage ? { objectStorage } : {}),
     ...(livekit ? { livekit } : {}),
+    ...(collaborationControlUrl ? { collaborationControlUrl } : {}),
     ...(collaborationGrantSecret ? { collaborationGrantSecret } : {}),
   };
 }

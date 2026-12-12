@@ -2,7 +2,13 @@ import express, { Router } from 'express';
 import { timingSafeEqual } from 'node:crypto';
 import type { PrismaClient } from '../../database/client.js';
 import { AppError } from '../../middleware/app-error.js';
-import { loadCollaborativeSnapshot, storeCollaborativeSnapshot } from './agenda.service.js';
+import {
+  authorizeDocumentGrant,
+  loadCollaborativeSnapshot,
+  storeCollaborativeSnapshot,
+} from './agenda.service.js';
+import { commitNotesCommand } from './notes-history.service.js';
+import { parseNotesCommand } from './notes-history.routes.js';
 import { verifyCollaborationGrant } from './collaboration-grant.js';
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -23,10 +29,38 @@ export function createCollaborationRouter(database: PrismaClient) {
     }
     next();
   });
+  router.use(express.json({ limit: '16kb' }));
+  router.post('/documents/:documentId/command', async (req, res) => {
+    const grant = checkedGrant(bearer(req.get('authorization')));
+    if (grant.documentId !== req.params.documentId)
+      throw new AppError(403, 'FORBIDDEN', 'Document grant does not match.');
+    res
+      .set('Cache-Control', 'no-store')
+      .json(await commitNotesCommand(database, grant, parseNotesCommand(req.body)));
+  });
+  router.get('/documents/:documentId/access', async (req, res) => {
+    if (!uuid.test(req.params.documentId))
+      throw new AppError(404, 'NOT_FOUND', 'Document unavailable.');
+    if (
+      Object.keys(req.query).some((key) => key !== 'write') ||
+      (req.query.write !== undefined && req.query.write !== '1')
+    )
+      throw new AppError(400, 'BAD_REQUEST', 'Invalid document access query.');
+    const grant = checkedGrant(bearer(req.get('authorization')));
+    if (grant.documentId !== req.params.documentId)
+      throw new AppError(403, 'FORBIDDEN', 'Document grant does not match.');
+    await authorizeDocumentGrant(
+      database,
+      grant,
+      req.query.write === '1' ? 'document.connect' : 'document.read',
+      async () => undefined,
+    );
+    res.set('Cache-Control', 'no-store').status(204).end();
+  });
   router.get('/documents/:documentId/snapshot', async (req, res) => {
     if (!uuid.test(req.params.documentId))
       throw new AppError(404, 'NOT_FOUND', 'Document unavailable.');
-    const grant = verifyCollaborationGrant(bearer(req.get('authorization')));
+    const grant = checkedGrant(bearer(req.get('authorization')));
     if (grant.documentId !== req.params.documentId)
       throw new AppError(403, 'FORBIDDEN', 'Document grant does not match.');
     const state = await loadCollaborativeSnapshot(database, grant);
@@ -40,7 +74,7 @@ export function createCollaborationRouter(database: PrismaClient) {
   router.put('/documents/:documentId/snapshot', async (req, res) => {
     if (!uuid.test(req.params.documentId))
       throw new AppError(404, 'NOT_FOUND', 'Document unavailable.');
-    const grant = verifyCollaborationGrant(bearer(req.get('authorization')));
+    const grant = checkedGrant(bearer(req.get('authorization')));
     if (grant.documentId !== req.params.documentId)
       throw new AppError(403, 'FORBIDDEN', 'Document grant does not match.');
     if (req.get('content-type') !== 'application/octet-stream' || !Buffer.isBuffer(req.body))
@@ -63,4 +97,12 @@ export function createCollaborationRouter(database: PrismaClient) {
 function bearer(value: string | undefined): string | undefined {
   const match = /^Bearer ([A-Za-z0-9_.-]+)$/.exec(value ?? '');
   return match?.[1];
+}
+
+function checkedGrant(token: string | undefined) {
+  try {
+    return verifyCollaborationGrant(token);
+  } catch {
+    throw new AppError(401, 'UNAUTHENTICATED', 'The document grant is expired or invalid.');
+  }
 }

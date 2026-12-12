@@ -23,6 +23,8 @@ import { createMeetingRouters } from './modules/meeting/meeting.routes.js';
 import { createAdmissionRouters } from './modules/meeting/admission.routes.js';
 import { createMediaRouters } from './modules/meeting/media.routes.js';
 import { createEngagementRouters } from './modules/meeting/engagement.routes.js';
+import { createDecisionRouters } from './modules/meeting/decision.routes.js';
+import { createNotesHistoryRouter } from './modules/meeting/notes-history.routes.js';
 import { createAgendaRouter } from './modules/meeting/agenda.routes.js';
 import { createCollaborationRouter } from './modules/meeting/collaboration.routes.js';
 import { createWorkspaceRouters } from './modules/workspace/workspace.routes.js';
@@ -176,6 +178,46 @@ export function createApp(dependencies?: AppDependencies) {
     engagementRoutes().meeting(request, response, next),
   );
   app.use('/guest', (request, response, next) => engagementRoutes().guest(request, response, next));
+  let decisionRouters: ReturnType<typeof createDecisionRouters> | undefined;
+  function decisions() {
+    decisionRouters ??= createDecisionRouters({
+      auth: dependencies?.auth ?? getAuth(),
+      database: dependencies?.database ?? getDatabaseClient(),
+      publicOrigin:
+        dependencies?.authConfig.publicOrigin ??
+        parseAuthConfig(process.env, parseEnvironment().nodeEnv).publicOrigin,
+    });
+    return decisionRouters;
+  }
+  app.use('/meetings', (request, response, next) => {
+    try {
+      decisions().meeting(request, response, next);
+    } catch (error) {
+      next(error);
+    }
+  });
+  app.use('/guest', (request, response, next) => {
+    try {
+      decisions().guest(request, response, next);
+    } catch (error) {
+      next(error);
+    }
+  });
+  let historyRouter: ReturnType<typeof createNotesHistoryRouter> | undefined;
+  app.use('/meetings', (request, response, next) => {
+    try {
+      historyRouter ??= createNotesHistoryRouter({
+        auth: dependencies?.auth ?? getAuth(),
+        database: dependencies?.database ?? getDatabaseClient(),
+        publicOrigin:
+          dependencies?.authConfig.publicOrigin ??
+          parseAuthConfig(process.env, parseEnvironment().nodeEnv).publicOrigin,
+      });
+      historyRouter(request, response, next);
+    } catch (error) {
+      next(error);
+    }
+  });
   let agendaRouter: ReturnType<typeof createAgendaRouter> | undefined;
   app.use('/meetings', (request, response, next) => {
     try {

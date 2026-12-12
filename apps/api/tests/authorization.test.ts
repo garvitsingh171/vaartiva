@@ -415,7 +415,7 @@ test('agenda and document policy is meeting-scoped and read-only after a meeting
   assert.equal(evaluatePolicy({ action: 'document.connect', ...base }).allowed, true);
   assert.equal(
     evaluatePolicy({ action: 'document.connect', ...base, status: 'ENDED' }).allowed,
-    true,
+    false,
   );
   assert.equal(
     evaluatePolicy({ action: 'document.connect', ...base, status: 'SCHEDULED' }).allowed,
@@ -548,4 +548,52 @@ test('every implemented policy action has an explicit registered or guest bounda
       input.action,
     );
   }
+});
+
+test('notes history and decisions preserve distinct durable, admitted and manager audiences', () => {
+  const facts = {
+    principal: owner,
+    workspaceId: 'workspace-a',
+    meetingId: 'meeting-a',
+    membership: { userId: 'user-a', active: true },
+    meetingRole: 'PARTICIPANT' as const,
+    status: 'IN_PROGRESS' as const,
+  };
+  for (const action of [
+    'document.version.read',
+    'document.version.create',
+    'decision.read',
+    'decision.create',
+  ] as const)
+    assert.equal(evaluatePolicy({ ...facts, action }).allowed, true, action);
+  for (const action of ['document.version.restore', 'decision.manage'] as const)
+    assert.equal(evaluatePolicy({ ...facts, action }).allowed, false, action);
+  const admitted = { ...facts, membership: null, meetingRole: null, admission: { active: true } };
+  assert.equal(evaluatePolicy({ ...admitted, action: 'decision.read' }).allowed, true);
+  assert.equal(evaluatePolicy({ ...admitted, action: 'document.version.read' }).allowed, false);
+  assert.equal(evaluatePolicy({ ...admitted, action: 'decision.create' }).allowed, false);
+  const restricted = {
+    ...facts,
+    principal: { ...guest, status: 'ADMITTED' as const },
+    membership: null,
+    meetingRole: null,
+  };
+  assert.equal(evaluatePolicy({ ...restricted, action: 'decision.read' }).allowed, true);
+  assert.equal(evaluatePolicy({ ...restricted, action: 'document.version.read' }).allowed, false);
+  assert.equal(
+    evaluatePolicy({ ...facts, meetingRole: 'HOST', action: 'document.version.restore' }).allowed,
+    true,
+  );
+  for (const status of ['SCHEDULED', 'ENDED', 'CANCELLED'] as const)
+    assert.equal(
+      evaluatePolicy({ ...facts, meetingRole: 'HOST', status, action: 'document.version.restore' })
+        .allowed,
+      false,
+      status,
+    );
+  assert.equal(
+    evaluatePolicy({ ...facts, meetingRole: 'HOST', status: 'ENDED', action: 'decision.manage' })
+      .allowed,
+    false,
+  );
 });

@@ -43,6 +43,14 @@ separate export flow yet. Meeting chat is shared durable content: account closur
 minimizes the account record and revokes future access, but does not erase shared
 messages. A reviewed shared-content deletion and retention policy is still required.
 
+The collaboration extension adds `collaboration-activity.json` to archive schema version 3.
+It contains only checkpoint metadata created by the requesting account and decision attribution
+(created/owned/finalized by that account), under the existing active-account export lease and a
+10,000-record-per-category bound. Shared note bytes, version contents, decision text, labels and
+other participants' identities are excluded. A requesting account does not acquire rights to
+export all shared material merely because it created a checkpoint or decision. The manifest
+explicitly identifies shared content as requiring the existing review process.
+
 The authenticated download endpoint checks owner, READY state, account lifecycle,
 expiration, code consumption, object size and SHA-256. Archives have no public
 URL. Development availability defaults to 24 hours after generation; production

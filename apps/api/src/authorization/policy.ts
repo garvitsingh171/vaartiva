@@ -60,7 +60,13 @@ export type PolicyInput =
         | 'document.read'
         | 'document.edit'
         | 'document.manage'
-        | 'document.connect';
+        | 'document.connect'
+        | 'document.version.read'
+        | 'document.version.create'
+        | 'document.version.restore'
+        | 'decision.read'
+        | 'decision.create'
+        | 'decision.manage';
       principal: Principal;
       workspaceId: string;
       meetingId: string;
@@ -225,8 +231,17 @@ export function evaluatePolicy(input: PolicyInput): PolicyDecision {
     case 'document.read':
     case 'document.edit':
     case 'document.manage':
+    case 'document.version.read':
+    case 'document.version.create':
+    case 'document.version.restore':
+    case 'decision.read':
+    case 'decision.create':
+    case 'decision.manage':
     case 'document.connect': {
-      const readOnlyAction = input.action === 'agenda.read' || input.action === 'document.read';
+      const readOnlyAction =
+        input.action === 'agenda.read' ||
+        input.action === 'document.read' ||
+        input.action === 'decision.read';
       if (
         principal.kind === 'guest' &&
         readOnlyAction &&
@@ -252,24 +267,28 @@ export function evaluatePolicy(input: PolicyInput): PolicyDecision {
         !['HOST', 'CO_HOST', 'PARTICIPANT'].includes(input.meetingRole ?? '')
       )
         return deny;
-      if (readOnlyAction) return allow;
+      if (readOnlyAction || input.action === 'document.version.read') return allow;
+      if (input.action === 'document.version.restore')
+        return input.status === 'IN_PROGRESS' &&
+          (input.meetingRole === 'HOST' || input.meetingRole === 'CO_HOST')
+          ? allow
+          : deny;
       if (
         input.action === 'agenda.create' ||
         input.action === 'agenda.update' ||
         input.action === 'agenda.delete' ||
         input.action === 'agenda.reorder' ||
         input.action === 'agenda.manageStatus' ||
-        input.action === 'document.manage'
+        input.action === 'document.manage' ||
+        input.action === 'decision.manage'
       )
         return ['SCHEDULED', 'IN_PROGRESS'].includes(input.status) &&
           (input.meetingRole === 'HOST' || input.meetingRole === 'CO_HOST')
           ? allow
           : deny;
-      return input.action === 'document.connect' && input.status === 'ENDED'
-        ? allow
-        : input.status === 'IN_PROGRESS'
-          ? allow
-          : deny;
+      if (input.action === 'decision.create')
+        return ['SCHEDULED', 'IN_PROGRESS'].includes(input.status) ? allow : deny;
+      return input.status === 'IN_PROGRESS' ? allow : deny;
     }
     case 'workspace.read':
     case 'workspace.rename': {

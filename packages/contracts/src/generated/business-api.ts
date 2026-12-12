@@ -67,6 +67,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/guest/decisions': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List guest meeting decisions */
+    get: operations['listGuestMeetingDecisions'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/guest/invitations/inspect': {
     parameters: {
       query?: never;
@@ -850,6 +867,42 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/meetings/{meetingId}/decisions': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List meeting decisions */
+    get: operations['listMeetingDecisions'];
+    put?: never;
+    /** Create meeting decision */
+    post: operations['createMeetingDecision'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/meetings/{meetingId}/decisions/{decisionId}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get meeting decision */
+    get: operations['getMeetingDecision'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Update meeting decision */
+    patch: operations['updateMeetingDecision'];
+    trace?: never;
+  };
   '/meetings/{meetingId}/engagement-participants': {
     parameters: {
       query?: never;
@@ -1156,6 +1209,58 @@ export interface paths {
     get: operations['getMeetingNotesMetadata'];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/meetings/{meetingId}/notes/versions': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List meeting notes versions */
+    get: operations['listMeetingNotesVersions'];
+    put?: never;
+    /** Create meeting notes version */
+    post: operations['createMeetingNotesVersion'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/meetings/{meetingId}/notes/versions/{versionId}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Preview meeting notes version */
+    get: operations['previewMeetingNotesVersion'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/meetings/{meetingId}/notes/versions/{versionId}/restore': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Restore meeting notes version */
+    post: operations['restoreMeetingNotesVersion'];
     delete?: never;
     options?: never;
     head?: never;
@@ -1532,6 +1637,19 @@ export interface components {
       occurrenceId?: string;
       title: string;
     };
+    CreateDecision: {
+      /** Format: uuid */
+      agendaItemId?: string | null;
+      description?: string | null;
+      /** Format: uuid */
+      occurrenceId?: string;
+      /** Format: uuid */
+      ownerMembershipId?: string | null;
+      rationale?: string | null;
+      /** Format: uuid */
+      requestId: string;
+      title: string;
+    };
     CreatedGuestInvitation: {
       /** Format: date-time */
       createdAt: string;
@@ -1593,6 +1711,11 @@ export interface components {
       scheduledAt?: string | null;
       title: string;
     };
+    CreateNotesVersion: {
+      label?: string | null;
+      /** Format: uuid */
+      occurrenceId?: string;
+    };
     DataExportRequest: {
       /** Format: date-time */
       completedAt: string | null;
@@ -1607,6 +1730,58 @@ export interface components {
       /** @enum {string} */
       status: 'REQUESTED' | 'PROCESSING' | 'READY' | 'FAILED' | 'EXPIRED' | 'CANCELLED';
     };
+    Decision: {
+      agendaItem: {
+        /** Format: uuid */
+        id: string;
+        title: string;
+      } | null;
+      /** Format: uuid */
+      agendaItemId: string | null;
+      /** Format: date-time */
+      archivedAt: string | null;
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: uuid */
+      creatorMembershipId: string;
+      /** Format: date-time */
+      decidedAt: string | null;
+      description: string | null;
+      /** Format: uuid */
+      finalizedById: string | null;
+      /** Format: uuid */
+      id: string;
+      owner: {
+        active: boolean;
+        /** Format: uuid */
+        id: string;
+        name: string;
+      } | null;
+      /** Format: uuid */
+      ownerMembershipId: string | null;
+      rationale: string | null;
+      revision: number;
+      status: components['schemas']['DecisionStatus'];
+      title: string;
+      /** Format: date-time */
+      updatedAt: string;
+    };
+    DecisionPage: {
+      capabilities: {
+        create: boolean;
+        manage: boolean;
+      };
+      decisions: components['schemas']['Decision'][];
+      /** Format: uuid */
+      nextBefore: string | null;
+      owners: {
+        /** Format: uuid */
+        id: string;
+        name: string;
+      }[];
+    };
+    /** @enum {string} */
+    DecisionStatus: 'PROPOSED' | 'ACCEPTED' | 'REJECTED' | 'DEFERRED' | 'SUPERSEDED';
     DeletionAcceptance: {
       /** Format: uuid */
       id: string;
@@ -1797,6 +1972,8 @@ export interface components {
     MediaSessionState: {
       /** Format: uuid */
       meetingId: string;
+      /** @enum {string} */
+      notesCheckpoint?: 'NONE' | 'FLUSHED' | 'DURABLE_ONLY';
       /** Format: uuid */
       sessionId: string;
       /** @enum {string} */
@@ -1866,10 +2043,16 @@ export interface components {
       token: string;
     };
     MeetingNotesAccess: {
+      capabilities: {
+        createVersion: boolean;
+        history: boolean;
+        restore: boolean;
+      };
       /** Format: uuid */
       documentId: string;
       /** @constant */
       documentType: 'MEETING_NOTES';
+      generation: number;
       grant: string;
       readOnly: boolean;
       /** Format: date-time */
@@ -1966,6 +2149,51 @@ export interface components {
       startsAt: string;
       timezone: string;
     };
+    NotesRecovery: {
+      generation: number;
+      /** Format: uuid */
+      requestId: string;
+    };
+    NotesVersion: {
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: uuid */
+      creatorId: string | null;
+      creatorName?: string | null;
+      generation: number;
+      /** Format: uuid */
+      id: string;
+      label: string | null;
+      number: number;
+      /** @enum {string} */
+      reason: 'AUTOMATIC' | 'MANUAL' | 'PRE_RESTORE' | 'MEETING_END';
+      revision: string;
+      sizeBytes: number;
+    };
+    NotesVersionPage: {
+      /** Format: uuid */
+      documentId: string;
+      generation: number;
+      nextBefore: number | null;
+      versions: components['schemas']['NotesVersion'][];
+    };
+    NotesVersionPreview: {
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: uuid */
+      creatorId: string | null;
+      generation: number;
+      /** Format: uuid */
+      id: string;
+      label: string | null;
+      number: number;
+      /** @enum {string} */
+      reason: 'AUTOMATIC' | 'MANUAL' | 'PRE_RESTORE' | 'MEETING_END';
+      revision: string;
+      sizeBytes: number;
+      text: string;
+      truncated: boolean;
+    };
     NotFoundErrorEnvelope: {
       error: {
         /** @constant */
@@ -2015,6 +2243,13 @@ export interface components {
       publicMeetingId: string | null;
       requiresPasscode: boolean;
       title: string;
+    };
+    RestoreNotesVersion: {
+      expectedGeneration: number;
+      /** Format: uuid */
+      occurrenceId?: string;
+      /** Format: uuid */
+      requestId: string;
     };
     RoleChangeInput: {
       /** @enum {string} */
@@ -2075,6 +2310,21 @@ export interface components {
       estimatedMinutes?: number | null;
       /** @enum {string} */
       status?: 'PENDING' | 'IN_PROGRESS' | 'COMPLETED' | 'SKIPPED';
+      title?: string;
+    };
+    UpdateDecision: {
+      /** Format: uuid */
+      agendaItemId?: string | null;
+      /** @constant */
+      archive?: true;
+      description?: string | null;
+      expectedRevision: number;
+      /** Format: uuid */
+      occurrenceId?: string;
+      /** Format: uuid */
+      ownerMembershipId?: string | null;
+      rationale?: string | null;
+      status?: components['schemas']['DecisionStatus'];
       title?: string;
     };
     /** @description At least one metadata field is required in addition to expectedVersion. */
@@ -2425,6 +2675,71 @@ export interface operations {
       };
       401: components['responses']['GuestUnauthenticated'];
       403: components['responses']['GuestNotAdmitted'];
+    };
+  };
+  listGuestMeetingDecisions: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Authorized result. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DecisionPage'];
+        };
+      };
+      /** @description The request is invalid, inaccessible, stale, or temporarily unavailable. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description The request is invalid, inaccessible, stale, or temporarily unavailable. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description The request is invalid, inaccessible, stale, or temporarily unavailable. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description The request is invalid, inaccessible, stale, or temporarily unavailable. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description The request is invalid, inaccessible, stale, or temporarily unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
     };
   };
   inspectGuestInvitation: {
@@ -3753,6 +4068,294 @@ export interface operations {
       429: components['responses']['RateLimited'];
     };
   };
+  listMeetingDecisions: {
+    parameters: {
+      query?: {
+        agendaItemId?: string;
+        archived?: boolean;
+        before?: string;
+        occurrenceId?: string;
+        ownerMembershipId?: string;
+        q?: string;
+        status?: components['schemas']['DecisionStatus'];
+      };
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Authorized result. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DecisionPage'];
+        };
+      };
+      /** @description The request is invalid, inaccessible, stale, or temporarily unavailable. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description The request is invalid, inaccessible, stale, or temporarily unavailable. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description The request is invalid, inaccessible, stale, or temporarily unavailable. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description The request is invalid, inaccessible, stale, or temporarily unavailable. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description The request is invalid, inaccessible, stale, or temporarily unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+    };
+  };
+  createMeetingDecision: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreateDecision'];
+      };
+    };
+    responses: {
+      /** @description Authorized result. */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Decision'];
+        };
+      };
+      /** @description The request is invalid, inaccessible, stale, or temporarily unavailable. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description The request is invalid, inaccessible, stale, or temporarily unavailable. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description The request is invalid, inaccessible, stale, or temporarily unavailable. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description The request is invalid, inaccessible, stale, or temporarily unavailable. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description The request is invalid, inaccessible, stale, or temporarily unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+    };
+  };
+  getMeetingDecision: {
+    parameters: {
+      query?: {
+        occurrenceId?: string;
+      };
+      header?: never;
+      path: {
+        decisionId: string;
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Authorized result. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Decision'];
+        };
+      };
+      /** @description The request is invalid, inaccessible, stale, or temporarily unavailable. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description The request is invalid, inaccessible, stale, or temporarily unavailable. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description The request is invalid, inaccessible, stale, or temporarily unavailable. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description The request is invalid, inaccessible, stale, or temporarily unavailable. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description The request is invalid, inaccessible, stale, or temporarily unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+    };
+  };
+  updateMeetingDecision: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        decisionId: string;
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateDecision'];
+      };
+    };
+    responses: {
+      /** @description Authorized result. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Decision'];
+        };
+      };
+      /** @description The request is invalid, inaccessible, stale, or temporarily unavailable. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description The request is invalid, inaccessible, stale, or temporarily unavailable. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description The request is invalid, inaccessible, stale, or temporarily unavailable. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description The request is invalid, inaccessible, stale, or temporarily unavailable. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description The request is invalid, inaccessible, stale, or temporarily unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+    };
+  };
   listEngagementParticipants: {
     parameters: {
       query?: never;
@@ -4212,6 +4815,289 @@ export interface operations {
         };
       };
       404: components['responses']['AccountNotFound'];
+    };
+  };
+  listMeetingNotesVersions: {
+    parameters: {
+      query?: {
+        before?: number;
+        occurrenceId?: string;
+      };
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Authorized result. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['NotesVersionPage'];
+        };
+      };
+      /** @description The request is invalid, inaccessible, stale, or temporarily unavailable. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description The request is invalid, inaccessible, stale, or temporarily unavailable. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description The request is invalid, inaccessible, stale, or temporarily unavailable. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description The request is invalid, inaccessible, stale, or temporarily unavailable. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description The request is invalid, inaccessible, stale, or temporarily unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+    };
+  };
+  createMeetingNotesVersion: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreateNotesVersion'];
+      };
+    };
+    responses: {
+      /** @description Authorized result. */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['NotesVersion'];
+        };
+      };
+      /** @description The request is invalid, inaccessible, stale, or temporarily unavailable. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description The request is invalid, inaccessible, stale, or temporarily unavailable. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description The request is invalid, inaccessible, stale, or temporarily unavailable. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description The request is invalid, inaccessible, stale, or temporarily unavailable. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description The request is invalid, inaccessible, stale, or temporarily unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+    };
+  };
+  previewMeetingNotesVersion: {
+    parameters: {
+      query?: {
+        occurrenceId?: string;
+      };
+      header?: never;
+      path: {
+        meetingId: string;
+        versionId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Authorized result. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['NotesVersionPreview'];
+        };
+      };
+      /** @description The request is invalid, inaccessible, stale, or temporarily unavailable. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description The request is invalid, inaccessible, stale, or temporarily unavailable. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description The request is invalid, inaccessible, stale, or temporarily unavailable. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description The request is invalid, inaccessible, stale, or temporarily unavailable. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description The request is invalid, inaccessible, stale, or temporarily unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+    };
+  };
+  restoreMeetingNotesVersion: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+        versionId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RestoreNotesVersion'];
+      };
+    };
+    responses: {
+      /** @description Authorized result. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['NotesRecovery'];
+        };
+      };
+      /** @description The request is invalid, inaccessible, stale, or temporarily unavailable. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description The request is invalid, inaccessible, stale, or temporarily unavailable. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description The request is invalid, inaccessible, stale, or temporarily unavailable. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description The request is invalid, inaccessible, stale, or temporarily unavailable. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description The request is invalid, inaccessible, stale, or temporarily unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
     };
   };
   getMeetingOccurrence: {
