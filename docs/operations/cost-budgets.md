@@ -66,3 +66,13 @@ These are **allocations**, not predictions of actual bills. They may be too low 
 | Selected AI provider/model pricing | TBD |
 | Selected DB/hosting tiers | TBD |
 | Billing alerts active / evidenced | No — not yet configured |
+
+## Embedding enforcement
+
+The API now enforces explicitly configured global/workspace daily and monthly UTC
+embedding allocations through serialized micro-USD reservations. The proposed
+$15/$45 AI envelopes above are not seeded as approved limits. Operators must record
+provider approval, notice, pricing source/version/effective date and allocations
+before enabling a configuration. Usage reports distinguish estimates from UNKNOWN
+reserved exposure; they are not invoice confirmations. Query and document costs
+are separate operations. See [the operating contract](../architecture/knowledge.md).

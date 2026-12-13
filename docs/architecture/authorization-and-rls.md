@@ -120,3 +120,15 @@ host override. Current scope authorization protects every historical source and
 citation. Maintenance uses narrow claim/publish/cleanup functions on the existing
 restricted privacy identity; Python has no business database credential. See the
 [knowledge authorization matrix and threat model](./knowledge.md).
+
+## Discovery and publication extension
+
+Activities/recipient notifications, embedding configuration/workspace policy,
+source/query approvals, embedding jobs/usage/vectors and publication revisions add
+ten RLS-protected tables (51 total). All public read paths use current source
+visibility. Maintenance roles retain fixed-purpose functions and no direct table
+reads. `knowledge.publish` requires source management and independently checked
+destination management, never a READ/WRITE grant. Published derivatives have their
+own document/version/run and lifecycle visibility gate. See the
+[knowledge operating contract](./knowledge.md) and
+[verification report](./knowledge-discovery-implementation-report.md).

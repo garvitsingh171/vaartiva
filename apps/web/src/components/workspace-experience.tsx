@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { KnowledgeDiscovery } from './knowledge-discovery';
+import { NotificationCenter, ActivityFeed } from './notification-center';
 import { useRouter } from 'next/navigation';
 import { authClient } from '../lib/auth-client';
 import { WorkspaceCollaboration } from './workspace-collaboration';
@@ -108,6 +110,7 @@ export function WorkspaceExperience({ mode, workspaceId }: { mode: Mode; workspa
             vaarti<span>va</span>
           </Link>
           <nav className="flex items-center gap-5 text-sm" aria-label="Account navigation">
+            <NotificationCenter />
             <Link href="/settings">Account settings</Link>
             <button
               type="button"
@@ -280,6 +283,8 @@ export function WorkspaceExperience({ mode, workspaceId }: { mode: Mode; workspa
                   Workspace settings
                 </Link>
               </div>
+              <KnowledgeDiscovery key={`knowledge-${current.id}`} workspaceId={current.id} />
+              <ActivityFeed key={`activity-${current.id}`} workspaceId={current.id} />
               <WorkspaceCollaboration key={current.id} workspaceId={current.id} />
               <MeetingExperience
                 key={current.id}

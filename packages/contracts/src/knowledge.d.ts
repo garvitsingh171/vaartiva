@@ -38,3 +38,46 @@ export interface CitationReference {
   start: number;
   end: number;
 }
+export interface KnowledgeSearchResult {
+  documentId: string;
+  versionId: string;
+  scopeId: string;
+  visibility: string;
+  title: string;
+  snippet: string;
+  canPublish: boolean;
+  citation: CitationReference;
+}
+export interface KnowledgeSearchResponse {
+  results: KnowledgeSearchResult[];
+  nextOffset: number | null;
+  semantic: { available: boolean; degradedReason: string | null };
+  pagination: 'BOUNDED_LIVE_RANKING';
+}
+export interface KnowledgePublicationView {
+  id: string;
+  sourceDocumentId: string;
+  sourceVersionId: string;
+  sourceRunId: string;
+  destinationScopeId: string;
+  title: string;
+  text: string | null;
+  redactions: SourceSpan[];
+  fingerprint: string;
+  status:
+    | 'DRAFT'
+    | 'IN_REVIEW'
+    | 'APPROVED'
+    | 'PROCESSING'
+    | 'PUBLISHED'
+    | 'REJECTED'
+    | 'FAILED'
+    | 'WITHDRAWN';
+  derivativeDocumentId: string | null;
+  derivativeVersionId: string | null;
+  failureCode: string | null;
+  createdAt: string;
+  format: 'text/plain';
+  coordinateSystem: 'unicode-code-points';
+  approvalPolicy: 'SOURCE_AND_DESTINATION_MANAGERS';
+}

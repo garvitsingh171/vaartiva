@@ -5800,6 +5800,710 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorEnvelope'
+  /workspaces/{workspaceId}/knowledge/processing-policy:
+    get:
+      operationId: getKnowledgeProcessingPolicy
+      summary: Read approved processing notice and own current query consent
+      tags:
+        - Knowledge discovery
+      parameters:
+        - in: path
+          name: workspaceId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Null policy means external processing is unavailable.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - policy
+                properties:
+                  policy:
+                    anyOf:
+                      - type: 'null'
+                      - type: object
+                        additionalProperties: false
+                        required:
+                          - configuration
+                          - provider
+                          - policyVersion
+                          - notice
+                          - queryApproved
+                        properties:
+                          configuration:
+                            type: string
+                            const: openai-small-1536-v1
+                          provider:
+                            type: string
+                            const: openai
+                          policyVersion:
+                            type: string
+                          notice:
+                            type: string
+                          queryApproved:
+                            type: boolean
+        '400':
+          $ref: '#/components/responses/KnowledgeError'
+        '401':
+          $ref: '#/components/responses/KnowledgeError'
+        '403':
+          $ref: '#/components/responses/KnowledgeError'
+        '500':
+          $ref: '#/components/responses/KnowledgeError'
+  /me/notifications:
+    get:
+      operationId: listMyNotifications
+      summary: List currently visible notifications and unread count
+      tags:
+        - Collaboration activity
+      parameters:
+        - in: query
+          name: cursor
+          schema:
+            type: string
+            maxLength: 200
+        - in: query
+          name: unread
+          schema:
+            type: string
+            enum:
+              - 'true'
+      responses:
+        '200':
+          description: Current authorized result. Responses contain no authorization capability.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationInbox'
+        '400':
+          $ref: '#/components/responses/KnowledgeError'
+        '401':
+          $ref: '#/components/responses/KnowledgeError'
+        '403':
+          $ref: '#/components/responses/KnowledgeError'
+        '404':
+          $ref: '#/components/responses/KnowledgeError'
+        '409':
+          $ref: '#/components/responses/KnowledgeError'
+        '413':
+          $ref: '#/components/responses/KnowledgeError'
+        '422':
+          $ref: '#/components/responses/KnowledgeError'
+        '429':
+          $ref: '#/components/responses/KnowledgeError'
+        '500':
+          $ref: '#/components/responses/KnowledgeError'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
+  /me/notifications/read:
+    post:
+      operationId: readMyNotifications
+      summary: Idempotently mark own visible notifications read
+      tags:
+        - Collaboration activity
+      parameters: []
+      responses:
+        '200':
+          description: Current authorized result. Responses contain no authorization capability.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - updated
+                properties:
+                  updated:
+                    type: integer
+                    minimum: 0
+        '400':
+          $ref: '#/components/responses/KnowledgeError'
+        '401':
+          $ref: '#/components/responses/KnowledgeError'
+        '403':
+          $ref: '#/components/responses/KnowledgeError'
+        '404':
+          $ref: '#/components/responses/KnowledgeError'
+        '409':
+          $ref: '#/components/responses/KnowledgeError'
+        '413':
+          $ref: '#/components/responses/KnowledgeError'
+        '422':
+          $ref: '#/components/responses/KnowledgeError'
+        '429':
+          $ref: '#/components/responses/KnowledgeError'
+        '500':
+          $ref: '#/components/responses/KnowledgeError'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NotificationReadInput'
+  /me/notifications/events:
+    get:
+      operationId: reconcileMyNotifications
+      summary: Authenticated reconciliation stream; refetch durable inbox on every event and reconnect
+      tags:
+        - Collaboration activity
+      responses:
+        '200':
+          description:
+            Identifier-free agenda.reconcile SSE invalidations every 15 seconds; session is
+            revalidated.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/KnowledgeError'
+        '403':
+          $ref: '#/components/responses/KnowledgeError'
+  /workspaces/{workspaceId}/activity:
+    get:
+      operationId: listWorkspaceActivity
+      summary: List currently authorized workspace or meeting activity
+      tags:
+        - Collaboration activity
+      parameters:
+        - in: path
+          name: workspaceId
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: cursor
+          schema:
+            type: string
+            maxLength: 200
+        - in: query
+          name: meetingId
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Current authorized result. Responses contain no authorization capability.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivityFeed'
+        '400':
+          $ref: '#/components/responses/KnowledgeError'
+        '401':
+          $ref: '#/components/responses/KnowledgeError'
+        '403':
+          $ref: '#/components/responses/KnowledgeError'
+        '404':
+          $ref: '#/components/responses/KnowledgeError'
+        '409':
+          $ref: '#/components/responses/KnowledgeError'
+        '413':
+          $ref: '#/components/responses/KnowledgeError'
+        '422':
+          $ref: '#/components/responses/KnowledgeError'
+        '429':
+          $ref: '#/components/responses/KnowledgeError'
+        '500':
+          $ref: '#/components/responses/KnowledgeError'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
+  /workspaces/{workspaceId}/knowledge/search:
+    post:
+      operationId: searchKnowledge
+      summary: Bounded authorization-first exact, lexical and semantic knowledge search
+      tags:
+        - Knowledge discovery
+      parameters:
+        - in: path
+          name: workspaceId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Current authorized result. Responses contain no authorization capability.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KnowledgeSearchResponse'
+        '400':
+          $ref: '#/components/responses/KnowledgeError'
+        '401':
+          $ref: '#/components/responses/KnowledgeError'
+        '403':
+          $ref: '#/components/responses/KnowledgeError'
+        '404':
+          $ref: '#/components/responses/KnowledgeError'
+        '409':
+          $ref: '#/components/responses/KnowledgeError'
+        '413':
+          $ref: '#/components/responses/KnowledgeError'
+        '422':
+          $ref: '#/components/responses/KnowledgeError'
+        '429':
+          $ref: '#/components/responses/KnowledgeError'
+        '500':
+          $ref: '#/components/responses/KnowledgeError'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KnowledgeSearchInput'
+  /workspaces/{workspaceId}/knowledge/documents/{documentId}/versions/{versionId}/external-processing:
+    get:
+      operationId: getDocumentEmbeddingStatus
+      summary: Read current version approval and bounded embedding job status under
+        source access
+      tags:
+        - Knowledge discovery
+      parameters:
+        - in: path
+          name: workspaceId
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: path
+          name: documentId
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: path
+          name: versionId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Source-authorized status without chunks, leases or provider secrets.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - configuration
+                  - approval
+                  - jobs
+                properties:
+                  configuration:
+                    type: string
+                    const: openai-small-1536-v1
+                  approval:
+                    type: object
+                    additionalProperties: false
+                    required:
+                      - approved
+                      - policyVersion
+                    properties:
+                      approved:
+                        type: boolean
+                      policyVersion:
+                        anyOf:
+                          - type: string
+                          - type: 'null'
+                  jobs:
+                    type: array
+                    maxItems: 20
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required:
+                        - id
+                        - status
+                        - attempts
+                        - failureCode
+                        - createdAt
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        status:
+                          type: string
+                        attempts:
+                          type: integer
+                          minimum: 0
+                        failureCode:
+                          anyOf:
+                            - type: string
+                            - type: 'null'
+                        createdAt:
+                          type: string
+                          format: date-time
+        '400':
+          $ref: '#/components/responses/KnowledgeError'
+        '401':
+          $ref: '#/components/responses/KnowledgeError'
+        '403':
+          $ref: '#/components/responses/KnowledgeError'
+        '404':
+          $ref: '#/components/responses/KnowledgeError'
+        '409':
+          $ref: '#/components/responses/KnowledgeError'
+        '500':
+          $ref: '#/components/responses/KnowledgeError'
+    put:
+      operationId: setDocumentEmbeddingApproval
+      summary: Source manager grants or withdraws exact-version external embedding processing
+      tags:
+        - Knowledge discovery
+      parameters:
+        - in: path
+          name: workspaceId
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: path
+          name: documentId
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: path
+          name: versionId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Current authorized result. Responses contain no authorization capability.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmbeddingProcessingDecision'
+        '400':
+          $ref: '#/components/responses/KnowledgeError'
+        '401':
+          $ref: '#/components/responses/KnowledgeError'
+        '403':
+          $ref: '#/components/responses/KnowledgeError'
+        '404':
+          $ref: '#/components/responses/KnowledgeError'
+        '409':
+          $ref: '#/components/responses/KnowledgeError'
+        '413':
+          $ref: '#/components/responses/KnowledgeError'
+        '422':
+          $ref: '#/components/responses/KnowledgeError'
+        '429':
+          $ref: '#/components/responses/KnowledgeError'
+        '500':
+          $ref: '#/components/responses/KnowledgeError'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmbeddingProcessingChoice'
+  /workspaces/{workspaceId}/knowledge/query-processing:
+    put:
+      operationId: setQueryEmbeddingApproval
+      summary: Record own explicit query-processing decision under approved tenant policy
+      tags:
+        - Knowledge discovery
+      parameters:
+        - in: path
+          name: workspaceId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Current authorized result. Responses contain no authorization capability.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmbeddingProcessingDecision'
+        '400':
+          $ref: '#/components/responses/KnowledgeError'
+        '401':
+          $ref: '#/components/responses/KnowledgeError'
+        '403':
+          $ref: '#/components/responses/KnowledgeError'
+        '404':
+          $ref: '#/components/responses/KnowledgeError'
+        '409':
+          $ref: '#/components/responses/KnowledgeError'
+        '413':
+          $ref: '#/components/responses/KnowledgeError'
+        '422':
+          $ref: '#/components/responses/KnowledgeError'
+        '429':
+          $ref: '#/components/responses/KnowledgeError'
+        '500':
+          $ref: '#/components/responses/KnowledgeError'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmbeddingProcessingChoice'
+  /workspaces/{workspaceId}/knowledge/embedding-usage:
+    get:
+      operationId: getEmbeddingUsage
+      summary: Owner/admin monthly aggregate estimates and unreconciled reservations
+      tags:
+        - Knowledge discovery
+      parameters:
+        - in: path
+          name: workspaceId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Current authorized result. Responses contain no authorization capability.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmbeddingUsageSummary'
+        '400':
+          $ref: '#/components/responses/KnowledgeError'
+        '401':
+          $ref: '#/components/responses/KnowledgeError'
+        '403':
+          $ref: '#/components/responses/KnowledgeError'
+        '404':
+          $ref: '#/components/responses/KnowledgeError'
+        '409':
+          $ref: '#/components/responses/KnowledgeError'
+        '413':
+          $ref: '#/components/responses/KnowledgeError'
+        '422':
+          $ref: '#/components/responses/KnowledgeError'
+        '429':
+          $ref: '#/components/responses/KnowledgeError'
+        '500':
+          $ref: '#/components/responses/KnowledgeError'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
+  /workspaces/{workspaceId}/knowledge/documents/{documentId}/publications:
+    post:
+      operationId: createKnowledgePublication
+      summary:
+        Create immutable sanitized publication preview; requires source and destination publishing
+        authority
+      tags:
+        - Knowledge discovery
+      parameters:
+        - in: path
+          name: workspaceId
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: path
+          name: documentId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '201':
+          description: Current authorized result. Responses contain no authorization capability.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KnowledgePublicationView'
+        '400':
+          $ref: '#/components/responses/KnowledgeError'
+        '401':
+          $ref: '#/components/responses/KnowledgeError'
+        '403':
+          $ref: '#/components/responses/KnowledgeError'
+        '404':
+          $ref: '#/components/responses/KnowledgeError'
+        '409':
+          $ref: '#/components/responses/KnowledgeError'
+        '413':
+          $ref: '#/components/responses/KnowledgeError'
+        '422':
+          $ref: '#/components/responses/KnowledgeError'
+        '429':
+          $ref: '#/components/responses/KnowledgeError'
+        '500':
+          $ref: '#/components/responses/KnowledgeError'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KnowledgePublicationInput'
+    get:
+      operationId: listKnowledgePublications
+      summary: List publication revisions visible to the current source and destination manager
+      tags:
+        - Knowledge discovery
+      parameters:
+        - in: path
+          name: workspaceId
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: path
+          name: documentId
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: offset
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 100
+      responses:
+        '200':
+          description: Current authorized result. Responses contain no authorization capability.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KnowledgePublicationList'
+        '400':
+          $ref: '#/components/responses/KnowledgeError'
+        '401':
+          $ref: '#/components/responses/KnowledgeError'
+        '403':
+          $ref: '#/components/responses/KnowledgeError'
+        '404':
+          $ref: '#/components/responses/KnowledgeError'
+        '409':
+          $ref: '#/components/responses/KnowledgeError'
+        '413':
+          $ref: '#/components/responses/KnowledgeError'
+        '422':
+          $ref: '#/components/responses/KnowledgeError'
+        '429':
+          $ref: '#/components/responses/KnowledgeError'
+        '500':
+          $ref: '#/components/responses/KnowledgeError'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
+  /workspaces/{workspaceId}/knowledge/publications/{publicationId}:
+    get:
+      operationId: getKnowledgePublication
+      summary: Read the exact sanitized preview; destination-only users are denied
+      tags:
+        - Knowledge discovery
+      parameters:
+        - in: path
+          name: workspaceId
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: path
+          name: publicationId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Current authorized result. Responses contain no authorization capability.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KnowledgePublicationView'
+        '400':
+          $ref: '#/components/responses/KnowledgeError'
+        '401':
+          $ref: '#/components/responses/KnowledgeError'
+        '403':
+          $ref: '#/components/responses/KnowledgeError'
+        '404':
+          $ref: '#/components/responses/KnowledgeError'
+        '409':
+          $ref: '#/components/responses/KnowledgeError'
+        '413':
+          $ref: '#/components/responses/KnowledgeError'
+        '422':
+          $ref: '#/components/responses/KnowledgeError'
+        '429':
+          $ref: '#/components/responses/KnowledgeError'
+        '500':
+          $ref: '#/components/responses/KnowledgeError'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
+  /workspaces/{workspaceId}/knowledge/publications/{publicationId}/review:
+    post:
+      operationId: reviewKnowledgePublication
+      summary: Request review, approve, reject or withdraw the exact fingerprint
+      tags:
+        - Knowledge discovery
+      parameters:
+        - in: path
+          name: workspaceId
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: path
+          name: publicationId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Current authorized result. Responses contain no authorization capability.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KnowledgePublicationView'
+        '400':
+          $ref: '#/components/responses/KnowledgeError'
+        '401':
+          $ref: '#/components/responses/KnowledgeError'
+        '403':
+          $ref: '#/components/responses/KnowledgeError'
+        '404':
+          $ref: '#/components/responses/KnowledgeError'
+        '409':
+          $ref: '#/components/responses/KnowledgeError'
+        '413':
+          $ref: '#/components/responses/KnowledgeError'
+        '422':
+          $ref: '#/components/responses/KnowledgeError'
+        '429':
+          $ref: '#/components/responses/KnowledgeError'
+        '500':
+          $ref: '#/components/responses/KnowledgeError'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KnowledgePublicationReview'
 components:
   securitySchemes:
     sessionCookie:
@@ -8475,6 +9179,565 @@ components:
           type:
             - integer
             - 'null'
+    CollaborationActivity:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - eventType
+        - workspaceId
+        - meetingId
+        - occurrenceId
+        - resourceType
+        - resourceId
+        - actorUserId
+        - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        eventType:
+          type: string
+          enum:
+            - task.assigned
+            - task.status_changed
+            - file.commented
+            - user.mentioned
+            - file.shared
+            - poll.opened
+            - poll.closed
+            - decision.changed
+            - agenda.changed
+            - workspace.membership_changed
+            - workspace.invited
+            - meeting.invited
+            - knowledge.shared
+            - knowledge.published
+            - publication.review_requested
+            - publication.approved
+            - publication.rejected
+            - publication.withdrawn
+        workspaceId:
+          type: string
+          format: uuid
+        meetingId:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: 'null'
+        occurrenceId:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: 'null'
+        resourceType:
+          type: string
+          enum:
+            - task
+            - file
+            - comment
+            - mention
+            - agenda
+            - decision
+            - poll
+            - membership
+            - invitation
+            - meeting
+            - knowledge
+            - publication
+        resourceId:
+          type: string
+          format: uuid
+        actorUserId:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: 'null'
+        createdAt:
+          type: string
+          format: date-time
+    UserNotification:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - createdAt
+        - readAt
+        - activity
+      properties:
+        id:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        readAt:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: 'null'
+        activity:
+          $ref: '#/components/schemas/CollaborationActivity'
+    NotificationInbox:
+      type: object
+      additionalProperties: false
+      required:
+        - notifications
+        - unreadCount
+        - nextCursor
+      properties:
+        notifications:
+          type: array
+          items:
+            $ref: '#/components/schemas/UserNotification'
+          maxItems: 20
+        unreadCount:
+          type: integer
+          minimum: 0
+        nextCursor:
+          anyOf:
+            - type: string
+            - type: 'null'
+    NotificationReadInput:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required:
+            - ids
+          properties:
+            ids:
+              type: array
+              items:
+                type: string
+                format: uuid
+              maxItems: 100
+              minItems: 1
+        - type: object
+          additionalProperties: false
+          required:
+            - all
+          properties:
+            all:
+              type: boolean
+              const: true
+    ActivityFeed:
+      type: object
+      additionalProperties: false
+      required:
+        - activities
+        - nextCursor
+      properties:
+        activities:
+          type: array
+          items:
+            $ref: '#/components/schemas/CollaborationActivity'
+          maxItems: 20
+        nextCursor:
+          anyOf:
+            - type: string
+            - type: 'null'
+    KnowledgeSearchInput:
+      type: object
+      additionalProperties: false
+      required:
+        - query
+      properties:
+        query:
+          type: string
+          minLength: 1
+          maxLength: 512
+        scopeId:
+          type: string
+          format: uuid
+        meetingId:
+          type: string
+          format: uuid
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 20
+          default: 20
+        offset:
+          type: integer
+          minimum: 0
+          maximum: 80
+          default: 0
+        semantic:
+          type: boolean
+          default: true
+        minSimilarity:
+          type: number
+          minimum: -1
+          maximum: 1
+          default: 0.2
+    KnowledgeSearchResult:
+      type: object
+      additionalProperties: false
+      required:
+        - documentId
+        - versionId
+        - scopeId
+        - visibility
+        - title
+        - snippet
+        - canPublish
+        - citation
+      properties:
+        documentId:
+          type: string
+          format: uuid
+        versionId:
+          type: string
+          format: uuid
+        scopeId:
+          type: string
+          format: uuid
+        visibility:
+          type: string
+          enum:
+            - PRIVATE
+            - ORGANIZATION
+            - MEETING
+        title:
+          type: string
+        snippet:
+          type: string
+        canPublish:
+          type: boolean
+        citation:
+          $ref: '#/components/schemas/KnowledgeCitation'
+    KnowledgeSearchResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - results
+        - nextOffset
+        - semantic
+        - pagination
+      properties:
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/KnowledgeSearchResult'
+          maxItems: 20
+        nextOffset:
+          anyOf:
+            - type: integer
+              minimum: 0
+            - type: 'null'
+        semantic:
+          type: object
+          additionalProperties: false
+          required:
+            - available
+            - degradedReason
+          properties:
+            available:
+              type: boolean
+            degradedReason:
+              anyOf:
+                - type: string
+                - type: 'null'
+        pagination:
+          type: string
+          const: BOUNDED_LIVE_RANKING
+    EmbeddingProcessingChoice:
+      type: object
+      additionalProperties: false
+      required:
+        - approve
+        - policyVersion
+      properties:
+        approve:
+          type: boolean
+        policyVersion:
+          type: string
+          pattern: ^APPROVED-[A-Za-z0-9._-]{1,90}$
+    EmbeddingProcessingDecision:
+      type: object
+      additionalProperties: false
+      required:
+        - approved
+        - configuration
+      properties:
+        approved:
+          type: boolean
+        configuration:
+          type: string
+          const: openai-small-1536-v1
+    EmbeddingUsageSummary:
+      type: object
+      additionalProperties: false
+      required:
+        - currency
+        - period
+        - costEvidence
+        - summaries
+        - budget
+        - visibleJobs
+      properties:
+        currency:
+          type: string
+          const: USD
+        period:
+          type: string
+          const: UTC_CALENDAR_MONTH
+        costEvidence:
+          type: string
+          const: ESTIMATED_OR_UNKNOWN
+        summaries:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+              - operation
+              - status
+              - pricingVersion
+              - currency
+              - requests
+              - reservedTokens
+              - reportedTokens
+              - estimatedMicroUsd
+              - unreconciledMicroUsd
+            properties:
+              operation:
+                type: string
+                enum:
+                  - DOCUMENT
+                  - QUERY
+              status:
+                type: string
+                enum:
+                  - RESERVED
+                  - SUCCEEDED
+                  - FAILED
+                  - UNKNOWN
+                  - CANCELLED
+              pricingVersion:
+                type: string
+              currency:
+                type: string
+                const: USD
+              requests:
+                type: integer
+                minimum: 0
+              reservedTokens:
+                type: string
+              reportedTokens:
+                anyOf:
+                  - type: string
+                  - type: 'null'
+              estimatedMicroUsd:
+                anyOf:
+                  - type: string
+                  - type: 'null'
+              unreconciledMicroUsd:
+                type: string
+          maxItems: 100
+        budget:
+          anyOf:
+            - type: object
+              additionalProperties: false
+              required:
+                - dailyLimitMicroUsd
+                - monthlyLimitMicroUsd
+                - dailyConsumedMicroUsd
+                - monthlyConsumedMicroUsd
+              properties:
+                dailyLimitMicroUsd:
+                  type: string
+                monthlyLimitMicroUsd:
+                  type: string
+                dailyConsumedMicroUsd:
+                  type: string
+                monthlyConsumedMicroUsd:
+                  type: string
+            - type: 'null'
+        visibleJobs:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+              - status
+              - count
+            properties:
+              status:
+                type: string
+              count:
+                type: integer
+                minimum: 0
+    KnowledgeRedactionSpan:
+      type: object
+      additionalProperties: false
+      required:
+        - block
+        - start
+        - end
+      properties:
+        block:
+          type: integer
+          minimum: 0
+        start:
+          type: integer
+          minimum: 0
+        end:
+          type: integer
+          minimum: 1
+    KnowledgePublicationInput:
+      type: object
+      additionalProperties: false
+      required:
+        - versionId
+        - runId
+        - destinationScopeId
+        - title
+        - requestId
+        - redactions
+      properties:
+        versionId:
+          type: string
+          format: uuid
+        runId:
+          type: string
+          format: uuid
+        destinationScopeId:
+          type: string
+          format: uuid
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        requestId:
+          type: string
+          format: uuid
+        redactions:
+          type: array
+          items:
+            $ref: '#/components/schemas/KnowledgeRedactionSpan'
+          maxItems: 1000
+    KnowledgePublicationReview:
+      type: object
+      additionalProperties: false
+      required:
+        - fingerprint
+        - decision
+      properties:
+        fingerprint:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+        decision:
+          type: string
+          enum:
+            - IN_REVIEW
+            - APPROVED
+            - REJECTED
+            - WITHDRAWN
+    KnowledgePublicationView:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - sourceDocumentId
+        - sourceVersionId
+        - sourceRunId
+        - destinationScopeId
+        - title
+        - text
+        - redactions
+        - fingerprint
+        - status
+        - derivativeDocumentId
+        - derivativeVersionId
+        - failureCode
+        - createdAt
+        - format
+        - coordinateSystem
+        - approvalPolicy
+      properties:
+        id:
+          type: string
+          format: uuid
+        sourceDocumentId:
+          type: string
+          format: uuid
+        sourceVersionId:
+          type: string
+          format: uuid
+        sourceRunId:
+          type: string
+          format: uuid
+        destinationScopeId:
+          type: string
+          format: uuid
+        title:
+          type: string
+        text:
+          anyOf:
+            - type: string
+            - type: 'null'
+        redactions:
+          type: array
+          items:
+            $ref: '#/components/schemas/KnowledgeRedactionSpan'
+        fingerprint:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+        status:
+          type: string
+          enum:
+            - DRAFT
+            - IN_REVIEW
+            - APPROVED
+            - PROCESSING
+            - PUBLISHED
+            - REJECTED
+            - FAILED
+            - WITHDRAWN
+        derivativeDocumentId:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: 'null'
+        derivativeVersionId:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: 'null'
+        failureCode:
+          anyOf:
+            - type: string
+            - type: 'null'
+        createdAt:
+          type: string
+          format: date-time
+        format:
+          type: string
+          const: text/plain
+        coordinateSystem:
+          type: string
+          const: unicode-code-points
+        approvalPolicy:
+          type: string
+          const: SOURCE_AND_DESTINATION_MANAGERS
+    KnowledgePublicationList:
+      type: object
+      additionalProperties: false
+      required:
+        - publications
+        - nextOffset
+      properties:
+        publications:
+          type: array
+          items:
+            $ref: '#/components/schemas/KnowledgePublicationView'
+          maxItems: 20
+        nextOffset:
+          anyOf:
+            - type: integer
+              minimum: 0
+            - type: 'null'
   responses:
     KnowledgeError:
       description: The request is invalid, inaccessible, stale, limited, or temporarily unavailable. Inaccessible knowledge sources return 404.

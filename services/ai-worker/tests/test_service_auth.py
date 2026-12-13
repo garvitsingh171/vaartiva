@@ -481,3 +481,65 @@ def test_processing_deadline_kills_and_reaps_the_child(service, monkeypatch):
     assert response.status_code == 422
     assert response.json() == {"detail": "EXTRACTION_TIMEOUT"}
     assert children[0].returncode is not None
+
+
+def test_embedding_capability_body_binding_policy_and_disabled_default(service, monkeypatch):
+    import hashlib
+
+    from app.embeddings import DIMENSIONS, EmbeddingResult
+
+    key, app = service
+    body = json.dumps(
+        {
+            "requestId": "00000000-0000-4000-8000-000000000001",
+            "configuration": "openai-small-1536-v1",
+            "policyVersion": "APPROVED-TEST",
+            "purpose": "QUERY",
+            "texts": ["private query"],
+        }
+    ).encode()
+    digest = hashlib.sha256(body).hexdigest()
+    called = []
+
+    async def controlled_provider(self, texts, purpose):
+        called.append((texts, purpose))
+        return EmbeddingResult([[1.0] + [0.0] * (DIMENSIONS - 1)], 2)
+
+    monkeypatch.setattr("app.routes.embeddings.OpenAIEmbeddingProvider.embed", controlled_provider)
+    with TestClient(app) as client:
+
+        def request(**claims):
+            return client.post(
+                "/internal/knowledge/embed",
+                content=body,
+                headers={
+                    "Authorization": "Bearer "
+                    + token(key, **{"scope": ["knowledge:embed"], "bodySha256": digest, **claims})
+                },
+            )
+
+        assert request().status_code == 503
+        app.state.settings.embedding_enabled = True
+        app.state.settings.embedding_approved_policy_version = "APPROVED-TEST"
+        from pydantic import SecretStr
+
+        app.state.settings.embedding_openai_api_key = SecretStr("test-only")
+        assert request(bodySha256="0" * 64).status_code == 401
+        app.state.settings.embedding_approved_policy_version = "APPROVED-OTHER"
+        assert request().status_code == 403
+        app.state.settings.embedding_approved_policy_version = "APPROVED-TEST"
+        response = request()
+        assert response.status_code == 200
+        assert response.json()["dimensions"] == DIMENSIONS
+        assert called == [(["private query"], "QUERY")]
+        assert (
+            client.post(
+                "/internal/knowledge/embed",
+                content=body,
+                headers={
+                    "Authorization": "Bearer "
+                    + token(key, scope=["knowledge:process"], bodySha256=digest)
+                },
+            ).status_code
+            == 403
+        )

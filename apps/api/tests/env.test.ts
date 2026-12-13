@@ -4,6 +4,7 @@ import { parseEnvironment } from '../src/config/env.js';
 
 test('environment defaults are suitable for local development', () => {
   assert.deepEqual(parseEnvironment({}), {
+    embeddingEnabled: false,
     port: 5000,
     host: '127.0.0.1',
     nodeEnv: 'development',
@@ -29,6 +30,7 @@ test('valid environment values allow an explicit public bind address', () => {
       COLLABORATION_GRANT_SECRET: 'a-production-grant-secret-with-at-least-32-bytes',
     }),
     {
+      embeddingEnabled: false,
       port: 8080,
       host: '0.0.0.0',
       nodeEnv: 'production',

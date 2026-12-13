@@ -397,6 +397,57 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/me/notifications': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List currently visible notifications and unread count */
+    get: operations['listMyNotifications'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/me/notifications/events': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Authenticated reconciliation stream; refetch durable inbox on every event and reconnect */
+    get: operations['reconcileMyNotifications'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/me/notifications/read': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Idempotently mark own visible notifications read */
+    post: operations['readMyNotifications'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/me/privacy/deletion': {
     parameters: {
       query?: never;
@@ -1555,6 +1606,23 @@ export interface paths {
     patch: operations['renameMyWorkspace'];
     trace?: never;
   };
+  '/workspaces/{workspaceId}/activity': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List currently authorized workspace or meeting activity */
+    get: operations['listWorkspaceActivity'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/workspaces/{workspaceId}/files': {
     parameters: {
       query?: never;
@@ -1841,6 +1909,24 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/workspaces/{workspaceId}/knowledge/documents/{documentId}/publications': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List publication revisions visible to the current source and destination manager */
+    get: operations['listKnowledgePublications'];
+    put?: never;
+    /** Create immutable sanitized publication preview; requires source and destination publishing authority */
+    post: operations['createKnowledgePublication'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/workspaces/{workspaceId}/knowledge/documents/{documentId}/versions/{versionId}': {
     parameters: {
       query?: never;
@@ -1909,6 +1995,24 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/workspaces/{workspaceId}/knowledge/documents/{documentId}/versions/{versionId}/external-processing': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read current version approval and bounded embedding job status under source access */
+    get: operations['getDocumentEmbeddingStatus'];
+    /** Source manager grants or withdraws exact-version external embedding processing */
+    put: operations['setDocumentEmbeddingApproval'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/workspaces/{workspaceId}/knowledge/documents/{documentId}/versions/{versionId}/retry': {
     parameters: {
       query?: never;
@@ -1954,6 +2058,91 @@ export interface paths {
     put?: never;
     /** Reserve immutable version identity and authorize an exact staging PUT */
     post: operations['initiateKnowledgeUpload'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/knowledge/embedding-usage': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Owner/admin monthly aggregate estimates and unreconciled reservations */
+    get: operations['getEmbeddingUsage'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/knowledge/processing-policy': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read approved processing notice and own current query consent */
+    get: operations['getKnowledgeProcessingPolicy'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/knowledge/publications/{publicationId}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read the exact sanitized preview; destination-only users are denied */
+    get: operations['getKnowledgePublication'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/knowledge/publications/{publicationId}/review': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Request review, approve, reject or withdraw the exact fingerprint */
+    post: operations['reviewKnowledgePublication'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/knowledge/query-processing': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Record own explicit query-processing decision under approved tenant policy */
+    put: operations['setQueryEmbeddingApproval'];
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -2026,6 +2215,23 @@ export interface paths {
     post?: never;
     /** Revoke future knowledge access; issued storage links expire independently */
     delete: operations['revokeKnowledgeGrant'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/knowledge/search': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Bounded authorization-first exact, lexical and semantic knowledge search */
+    post: operations['searchKnowledge'];
+    delete?: never;
     options?: never;
     head?: never;
     patch?: never;
@@ -2187,6 +2393,10 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    ActivityFeed: {
+      activities: components['schemas']['CollaborationActivity'][];
+      nextCursor: string | null;
+    };
     Admission: {
       /** Format: date-time */
       decidedAt: string | null;
@@ -2232,6 +2442,53 @@ export interface components {
         /** @constant */
         message: 'Request body must contain valid JSON';
       };
+    };
+    CollaborationActivity: {
+      actorUserId: string | null;
+      /** Format: date-time */
+      createdAt: string;
+      /** @enum {string} */
+      eventType:
+        | 'task.assigned'
+        | 'task.status_changed'
+        | 'file.commented'
+        | 'user.mentioned'
+        | 'file.shared'
+        | 'poll.opened'
+        | 'poll.closed'
+        | 'decision.changed'
+        | 'agenda.changed'
+        | 'workspace.membership_changed'
+        | 'workspace.invited'
+        | 'meeting.invited'
+        | 'knowledge.shared'
+        | 'knowledge.published'
+        | 'publication.review_requested'
+        | 'publication.approved'
+        | 'publication.rejected'
+        | 'publication.withdrawn';
+      /** Format: uuid */
+      id: string;
+      meetingId: string | null;
+      occurrenceId: string | null;
+      /** Format: uuid */
+      resourceId: string;
+      /** @enum {string} */
+      resourceType:
+        | 'task'
+        | 'file'
+        | 'comment'
+        | 'mention'
+        | 'agenda'
+        | 'decision'
+        | 'poll'
+        | 'membership'
+        | 'invitation'
+        | 'meeting'
+        | 'knowledge'
+        | 'publication';
+      /** Format: uuid */
+      workspaceId: string;
     };
     ConfirmMeetingHandoff: {
       expectedRevision: string;
@@ -2422,6 +2679,47 @@ export interface components {
         /** Format: uuid */
         id: string;
         name: string;
+      }[];
+    };
+    EmbeddingProcessingChoice: {
+      approve: boolean;
+      policyVersion: string;
+    };
+    EmbeddingProcessingDecision: {
+      approved: boolean;
+      /** @constant */
+      configuration: 'openai-small-1536-v1';
+    };
+    EmbeddingUsageSummary: {
+      budget: {
+        dailyConsumedMicroUsd: string;
+        dailyLimitMicroUsd: string;
+        monthlyConsumedMicroUsd: string;
+        monthlyLimitMicroUsd: string;
+      } | null;
+      /** @constant */
+      costEvidence: 'ESTIMATED_OR_UNKNOWN';
+      /** @constant */
+      currency: 'USD';
+      /** @constant */
+      period: 'UTC_CALENDAR_MONTH';
+      summaries: {
+        /** @constant */
+        currency: 'USD';
+        estimatedMicroUsd: string | null;
+        /** @enum {string} */
+        operation: 'DOCUMENT' | 'QUERY';
+        pricingVersion: string;
+        reportedTokens: string | null;
+        requests: number;
+        reservedTokens: string;
+        /** @enum {string} */
+        status: 'RESERVED' | 'SUCCEEDED' | 'FAILED' | 'UNKNOWN' | 'CANCELLED';
+        unreconciledMicroUsd: string;
+      }[];
+      visibleJobs: {
+        count: number;
+        status: string;
       }[];
     };
     EngagementParticipants: {
@@ -2663,6 +2961,69 @@ export interface components {
       /** @enum {string} */
       permission: 'READ' | 'WRITE';
     };
+    KnowledgePublicationInput: {
+      /** Format: uuid */
+      destinationScopeId: string;
+      redactions: components['schemas']['KnowledgeRedactionSpan'][];
+      /** Format: uuid */
+      requestId: string;
+      /** Format: uuid */
+      runId: string;
+      title: string;
+      /** Format: uuid */
+      versionId: string;
+    };
+    KnowledgePublicationList: {
+      nextOffset: number | null;
+      publications: components['schemas']['KnowledgePublicationView'][];
+    };
+    KnowledgePublicationReview: {
+      /** @enum {string} */
+      decision: 'IN_REVIEW' | 'APPROVED' | 'REJECTED' | 'WITHDRAWN';
+      fingerprint: string;
+    };
+    KnowledgePublicationView: {
+      /** @constant */
+      approvalPolicy: 'SOURCE_AND_DESTINATION_MANAGERS';
+      /** @constant */
+      coordinateSystem: 'unicode-code-points';
+      /** Format: date-time */
+      createdAt: string;
+      derivativeDocumentId: string | null;
+      derivativeVersionId: string | null;
+      /** Format: uuid */
+      destinationScopeId: string;
+      failureCode: string | null;
+      fingerprint: string;
+      /** @constant */
+      format: 'text/plain';
+      /** Format: uuid */
+      id: string;
+      redactions: components['schemas']['KnowledgeRedactionSpan'][];
+      /** Format: uuid */
+      sourceDocumentId: string;
+      /** Format: uuid */
+      sourceRunId: string;
+      /** Format: uuid */
+      sourceVersionId: string;
+      /** @enum {string} */
+      status:
+        | 'DRAFT'
+        | 'IN_REVIEW'
+        | 'APPROVED'
+        | 'PROCESSING'
+        | 'PUBLISHED'
+        | 'REJECTED'
+        | 'FAILED'
+        | 'WITHDRAWN';
+      text: string | null;
+      title: string;
+    };
+    KnowledgeRedactionSpan: {
+      block: number;
+      end: number;
+      start: number;
+    };
     KnowledgeRun: {
       attempts: number;
       completedAt: string | null;
@@ -2686,6 +3047,45 @@ export interface components {
     KnowledgeScopeInput: {
       /** Format: uuid */
       meetingId?: string;
+      /** @enum {string} */
+      visibility: 'PRIVATE' | 'ORGANIZATION' | 'MEETING';
+    };
+    KnowledgeSearchInput: {
+      /** @default 20 */
+      limit: number;
+      /** Format: uuid */
+      meetingId?: string;
+      /** @default 0.2 */
+      minSimilarity: number;
+      /** @default 0 */
+      offset: number;
+      query: string;
+      /** Format: uuid */
+      scopeId?: string;
+      /** @default true */
+      semantic: boolean;
+    };
+    KnowledgeSearchResponse: {
+      nextOffset: number | null;
+      /** @constant */
+      pagination: 'BOUNDED_LIVE_RANKING';
+      results: components['schemas']['KnowledgeSearchResult'][];
+      semantic: {
+        available: boolean;
+        degradedReason: string | null;
+      };
+    };
+    KnowledgeSearchResult: {
+      canPublish: boolean;
+      citation: components['schemas']['KnowledgeCitation'];
+      /** Format: uuid */
+      documentId: string;
+      /** Format: uuid */
+      scopeId: string;
+      snippet: string;
+      title: string;
+      /** Format: uuid */
+      versionId: string;
       /** @enum {string} */
       visibility: 'PRIVATE' | 'ORGANIZATION' | 'MEETING';
     };
@@ -3049,6 +3449,19 @@ export interface components {
         message: 'Route not found';
       };
     };
+    NotificationInbox: {
+      nextCursor: string | null;
+      notifications: components['schemas']['UserNotification'][];
+      unreadCount: number;
+    };
+    NotificationReadInput:
+      | {
+          ids: string[];
+        }
+      | {
+          /** @constant */
+          all: true;
+        };
     OpaqueTokenInput: {
       token: string;
     };
@@ -3301,6 +3714,14 @@ export interface components {
     UpdateMeetingScheduleRequest: {
       expectedVersion: number;
       schedule: components['schemas']['MeetingScheduleInput'];
+    };
+    UserNotification: {
+      activity: components['schemas']['CollaborationActivity'];
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: uuid */
+      id: string;
+      readAt: string | null;
     };
     WhiteboardAccess: {
       capabilities: {
@@ -4424,6 +4845,97 @@ export interface operations {
       401: components['responses']['Unauthenticated'];
       403: components['responses']['Forbidden'];
       409: components['responses']['AccountConflict'];
+    };
+  };
+  listMyNotifications: {
+    parameters: {
+      query?: {
+        cursor?: string;
+        unread?: 'true';
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Current authorized result. Responses contain no authorization capability. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['NotificationInbox'];
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      403: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      413: components['responses']['KnowledgeError'];
+      422: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      500: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  reconcileMyNotifications: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Identifier-free agenda.reconcile SSE invalidations every 15 seconds; session is revalidated. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'text/event-stream': string;
+        };
+      };
+      401: components['responses']['KnowledgeError'];
+      403: components['responses']['KnowledgeError'];
+    };
+  };
+  readMyNotifications: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['NotificationReadInput'];
+      };
+    };
+    responses: {
+      /** @description Current authorized result. Responses contain no authorization capability. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            updated: number;
+          };
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      403: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      413: components['responses']['KnowledgeError'];
+      422: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      500: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
     };
   };
   deleteMyAccount: {
@@ -7175,6 +7687,41 @@ export interface operations {
       404: components['responses']['AccountNotFound'];
     };
   };
+  listWorkspaceActivity: {
+    parameters: {
+      query?: {
+        cursor?: string;
+        meetingId?: string;
+      };
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Current authorized result. Responses contain no authorization capability. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ActivityFeed'];
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      403: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      413: components['responses']['KnowledgeError'];
+      422: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      500: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
   listWorkspaceFiles: {
     parameters: {
       query?: {
@@ -9169,6 +9716,78 @@ export interface operations {
       503: components['responses']['KnowledgeError'];
     };
   };
+  listKnowledgePublications: {
+    parameters: {
+      query?: {
+        offset?: number;
+      };
+      header?: never;
+      path: {
+        documentId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Current authorized result. Responses contain no authorization capability. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['KnowledgePublicationList'];
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      403: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      413: components['responses']['KnowledgeError'];
+      422: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      500: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  createKnowledgePublication: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        documentId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['KnowledgePublicationInput'];
+      };
+    };
+    responses: {
+      /** @description Current authorized result. Responses contain no authorization capability. */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['KnowledgePublicationView'];
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      403: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      413: components['responses']['KnowledgeError'];
+      422: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      500: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
   getKnowledgeIngestionStatus: {
     parameters: {
       query?: never;
@@ -9330,6 +9949,90 @@ export interface operations {
       503: components['responses']['KnowledgeError'];
     };
   };
+  getDocumentEmbeddingStatus: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        documentId: string;
+        versionId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Source-authorized status without chunks, leases or provider secrets. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            approval: {
+              approved: boolean;
+              policyVersion: string | null;
+            };
+            /** @constant */
+            configuration: 'openai-small-1536-v1';
+            jobs: {
+              attempts: number;
+              /** Format: date-time */
+              createdAt: string;
+              failureCode: string | null;
+              /** Format: uuid */
+              id: string;
+              status: string;
+            }[];
+          };
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      403: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      500: components['responses']['KnowledgeError'];
+    };
+  };
+  setDocumentEmbeddingApproval: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        documentId: string;
+        versionId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['EmbeddingProcessingChoice'];
+      };
+    };
+    responses: {
+      /** @description Current authorized result. Responses contain no authorization capability. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['EmbeddingProcessingDecision'];
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      403: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      413: components['responses']['KnowledgeError'];
+      422: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      500: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
   retryKnowledgeIngestion: {
     parameters: {
       query?: never;
@@ -9444,6 +10147,180 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['KnowledgeUpload'];
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      403: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      413: components['responses']['KnowledgeError'];
+      422: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      500: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  getEmbeddingUsage: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Current authorized result. Responses contain no authorization capability. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['EmbeddingUsageSummary'];
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      403: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      413: components['responses']['KnowledgeError'];
+      422: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      500: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  getKnowledgeProcessingPolicy: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Null policy means external processing is unavailable. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            policy: null | {
+              /** @constant */
+              configuration: 'openai-small-1536-v1';
+              notice: string;
+              policyVersion: string;
+              /** @constant */
+              provider: 'openai';
+              queryApproved: boolean;
+            };
+          };
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      403: components['responses']['KnowledgeError'];
+      500: components['responses']['KnowledgeError'];
+    };
+  };
+  getKnowledgePublication: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        publicationId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Current authorized result. Responses contain no authorization capability. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['KnowledgePublicationView'];
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      403: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      413: components['responses']['KnowledgeError'];
+      422: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      500: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  reviewKnowledgePublication: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        publicationId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['KnowledgePublicationReview'];
+      };
+    };
+    responses: {
+      /** @description Current authorized result. Responses contain no authorization capability. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['KnowledgePublicationView'];
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      403: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      413: components['responses']['KnowledgeError'];
+      422: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      500: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  setQueryEmbeddingApproval: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['EmbeddingProcessingChoice'];
+      };
+    };
+    responses: {
+      /** @description Current authorized result. Responses contain no authorization capability. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['EmbeddingProcessingDecision'];
         };
       };
       400: components['responses']['KnowledgeError'];
@@ -9716,6 +10593,42 @@ export interface operations {
             membershipId: string;
             permission: null;
           };
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      403: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      413: components['responses']['KnowledgeError'];
+      422: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      500: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  searchKnowledge: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['KnowledgeSearchInput'];
+      };
+    };
+    responses: {
+      /** @description Current authorized result. Responses contain no authorization capability. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['KnowledgeSearchResponse'];
         };
       };
       400: components['responses']['KnowledgeError'];

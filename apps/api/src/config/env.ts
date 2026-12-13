@@ -6,6 +6,7 @@ const nodeEnvironments = ['development', 'test', 'production'] as const;
 export type NodeEnvironment = (typeof nodeEnvironments)[number];
 
 export interface ApiEnvironment {
+  embeddingEnabled: boolean;
   port: number;
   host: string;
   nodeEnv: NodeEnvironment;
@@ -36,6 +37,12 @@ function isNodeEnvironment(value: string): value is NodeEnvironment {
 }
 
 export function parseEnvironment(environment: NodeJS.ProcessEnv = process.env): ApiEnvironment {
+  if (
+    environment.EMBEDDING_ENABLED !== undefined &&
+    !['true', 'false'].includes(environment.EMBEDDING_ENABLED)
+  )
+    throw new Error('EMBEDDING_ENABLED must be true or false.');
+  const embeddingEnabled = environment.EMBEDDING_ENABLED === 'true';
   const rawPort = environment.PORT;
   let port = 5000;
 
@@ -157,6 +164,7 @@ export function parseEnvironment(environment: NodeJS.ProcessEnv = process.env): 
   if (knowledge.targetChars > knowledge.maxChars || knowledge.overlapChars >= knowledge.targetChars)
     throw new Error('Knowledge overlap must be smaller than target, and target <= maximum.');
   return {
+    embeddingEnabled,
     port,
     knowledge,
     workspaceFiles,

@@ -4,7 +4,7 @@ import { evaluatePolicy, type PolicyInput } from '../src/authorization/policy.js
 
 const base: Extract<
   PolicyInput,
-  { action: 'knowledge.read' | 'knowledge.write' | 'knowledge.manage' }
+  { action: 'knowledge.read' | 'knowledge.write' | 'knowledge.manage' | 'knowledge.publish' }
 > = {
   action: 'knowledge.read',
   principal: { kind: 'registered', userId: 'alice' },

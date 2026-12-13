@@ -1,4 +1,5 @@
 import express from 'express';
+import { createActivityRouter } from './modules/activity/activity.routes.js';
 import { toNodeHandler } from 'better-auth/node';
 import type { S3Client } from '@aws-sdk/client-s3';
 import { getAuth } from './auth/auth.js';
@@ -298,6 +299,22 @@ export function createApp(dependencies?: AppDependencies) {
     } catch (error) {
       next(error);
     }
+  });
+  let activityRouter: ReturnType<typeof createActivityRouter> | undefined;
+  app.use((request, response, next) => {
+    if (
+      !request.path.startsWith('/me/notifications') &&
+      !/^\/workspaces\/[^/]+\/activity$/.test(request.path)
+    )
+      return next();
+    activityRouter ??= createActivityRouter({
+      auth: dependencies?.auth ?? getAuth(),
+      database: dependencies?.database ?? getDatabaseClient(),
+      publicOrigin:
+        dependencies?.authConfig.publicOrigin ??
+        parseAuthConfig(process.env, parseEnvironment().nodeEnv).publicOrigin,
+    });
+    activityRouter(request, response, next);
   });
   let knowledgeRouter: ReturnType<typeof createKnowledgeRouter> | undefined;
   app.use('/workspaces', (request, response, next) => {
