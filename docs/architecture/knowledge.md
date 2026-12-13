@@ -337,3 +337,312 @@ rejection instead of a misleading clean reply. Two scan threads, a bounded queue
 FreshClam maintains the persistent signature volume; production operators must
 monitor successful updates and engine reloads. CI validates the same limit knobs
 with its separate EICAR-only fixture and never starts this full-signature profile.
+
+## Collaboration notifications and discovery (VRT-085, VRT-091–094)
+
+The discovery record, issue acceptance assessment and executed checks are in the
+[engineering report](./knowledge-discovery-implementation-report.md). These
+extensions retain the API/Prisma ownership and local ingestion boundary above.
+
+```mermaid
+flowchart LR
+  Web[Next.js web] --> API[Express authorization]
+  API --> DB[(PostgreSQL RLS)]
+  Domains[Existing domain transactions] --> Outbox[Activity outbox]
+  Outbox --> Inbox[Recipient notifications]
+  Inbox --> Reconcile[SSE reconciliation]
+  Reconcile --> Web
+  DB --> Dispatcher[API maintenance dispatcher]
+  Dispatcher --> Python[Authenticated Python processing]
+  Python --> Scanner[Private ClamAV]
+  Python --> Provider[Approved OpenAI embedding adapter]
+  DB --> Search[Authorized exact / lexical / vector ranking]
+  Search --> API
+```
+
+### Activities and notifications
+
+Activities contain event/resource/actor identifiers and workspace/meeting context.
+They contain no resource title, comment body, original publication provenance,
+URL, arbitrary presentation JSON, or audit-log copy. User notifications refer to
+one activity and one recipient, with a unique `(activity_id, recipient_user_id)`.
+Activities are the outbox: domain INSERT/UPDATE triggers persist them in the same
+transaction as the operation. Audit logging stays separate. No keystroke, cursor,
+whiteboard pointer or transient presence produces a persistent activity.
+
+| Producer | Event | Notification audience |
+| --- | --- | --- |
+| Workspace invitation | `workspace.invited` | Existing registered invitee by verified identity/email relationship; no membership is granted |
+| Membership | `workspace.membership_changed` | Current workspace members |
+| Meeting roster | `meeting.invited` | Added current registered member |
+| Agenda | `agenda.changed` | Current registered meeting roster; reordering alone is excluded |
+| Task | `task.assigned` | Current assignee, excluding actor |
+| Task | `task.status_changed` | Creator, or assignee when creator acts |
+| Decision | `decision.changed` | Current registered meeting roster |
+| Poll | `poll.opened`, `poll.closed` | Current registered meeting roster; drafts/votes are excluded |
+| File | `file.shared` | Current registered resource audience |
+| Comment | `file.commented` | File uploader |
+| Mention | `user.mentioned` | Explicit validated mentioned memberships |
+| Private grant | `knowledge.shared` | Explicit current grantee |
+| Publication review | `publication.review_requested` | Current source-and-destination managers |
+| Publication decision | `publication.approved`, `publication.rejected` | Creator with current source/destination authority |
+| Publication availability | `knowledge.published` | Current destination document audience |
+| Withdrawal | `publication.withdrawn` | Current destination audience, identifiers only |
+
+Self-notifications are suppressed. No notification channel other than the in-app
+inbox is added; email, preferences and push delivery are outside this scope.
+Guests have no durable inbox in the current identity model. Invitation notification
+requires an existing account; existing invitation email remains the onboarding
+channel. Assignment, mention and notification delivery never grant access.
+
+`activity:process --batch=1..50` uses the restricted maintenance identity. Each
+function invocation locks one pending event and scans at most 100 memberships,
+advancing a durable membership cursor. A crash rolls back notification insertion
+and cursor advancement together. Unique event keys and recipient uniqueness make
+retries idempotent. Invitation delivery resolves at most its one matching account.
+The API does not start this scheduler automatically.
+
+Inbox, unread count, read mutations and feed queries recheck current account,
+workspace/meeting relationship and child resource lifecycle/ACL in RLS. Historical
+items disappear after membership removal, source deletion or grant revocation;
+access restoration can make retained history visible again. No stored title can
+leak after revocation. Disabled/deleting accounts lose recipient rows. Activities
+retain minimal attribution under existing shared-artifact retention policy; no
+unapproved age-based purge is enabled.
+
+Ordering is `(created_at DESC, id DESC)` with millisecond storage and opaque
+validated keyset cursors, 20 records/page. Read timestamps preserve the first read
+across devices; bulk mutations restrict the current recipient. SSE sends only
+`agenda.reconcile` every 15 seconds and rechecks the live session; clients refetch
+authoritative storage on connection, invalidation and online, with polling fallback.
+This works across API replicas without a new broker; delivery latency includes the
+operator's dispatcher cadence plus the reconciliation interval. It is periodic
+reconciliation, not immediate cross-process push. Slow streams close instead of
+accumulating unbounded buffers.
+
+### Embedding processing and cost policy
+
+One adapter uses OpenAI `text-embedding-3-small`, 1536 dimensions, cosine distance,
+and configuration `openai-small-1536-v1`. Document and query text use the identical
+model space; there is no document/query prefix transformation. The adapter makes
+HTTPS requests to the fixed OpenAI endpoint, never a client-selected URL. It has
+no production fake fallback. Model/dimension/input behavior follows the
+[OpenAI embedding guide](https://developers.openai.com/api/docs/guides/embeddings).
+
+Both API `EMBEDDING_ENABLED` and worker `EMBEDDING_ENABLED` default false. The
+worker also requires `EMBEDDING_OPENAI_API_KEY`,
+`EMBEDDING_APPROVED_POLICY_VERSION=APPROVED-...`, and validates
+`EMBEDDING_TIMEOUT_SECONDS` (1–30, default 20). API worker URL, Ed25519 keys and
+body-bound authentication are reused with the separate `knowledge:embed`
+capability. Parser/embedding workers have no business DB or storage credentials.
+
+Enabling a flag alone is insufficient. A database operator must install a reviewed
+configuration with provider approval reference, user-facing processing notice,
+policy version, dated pricing source/version, exact micro-USD/token unit rate,
+and positive daily/monthly global budgets. A separate workspace policy enables
+that configuration, records approval and allocates daily/monthly limits. Ordinary
+runtime identities cannot insert/update either table. Provider region, retention,
+training/subprocessor terms and lawful processing must be approved in those
+references; the adapter itself does not establish contractual compliance. Material
+policy/notice changes require a new approved policy version, invalidating old
+matching approvals. No current vendor price, budget allocation or approval is
+invented by a migration.
+
+A source manager explicitly approves an immutable version under that policy.
+PRIVATE requires its current active owner; a reader/WRITE delegate cannot approve
+external processing. ORGANIZATION requires a current owner/admin. MEETING external
+processing remains blocked because contributor-level AI consent is not implemented.
+Search queries require a separate current user decision plus workspace query
+permission. The web shows the approved operator-authored notice before recording
+a decision; a client boolean alone never authorizes provider transmission.
+
+Successful ingestion plus a prior version approval queues embedding work; approving
+an already processed version queues its READY run. Current scan/lifecycle, active
+version/run, owner/manager, policy and configuration are checked at claim, just
+before dispatch, and before persistence. Revocation cancels jobs and removes
+vectors; reapproval restarts cancelled work without skipping erased chunks.
+Current source access independently governs retrieval. A hold may retain restricted
+bytes but does not permit embedding a withdrawn publication.
+
+Batches contain at most 16 chunks, 8,000 UTF-8 bytes per input and 32,000 bytes total.
+Bytes conservatively bound byte-BPE input tokens without silently truncating
+content. Oversized chunks block with INPUT_LIMIT and require a reviewed processing
+revision. API calls time out after 40 seconds; worker requests use the validated
+provider deadline. At most two recent reservations can be outstanding globally
+for this configuration and the worker admits at most two provider calls/process.
+Jobs lease for two minutes and retry at most three attempts with exponential delay
+and jitter. Permanent errors stop. A completed batch advances a durable chunk
+cursor; `(run_id, chunk_index, configuration_id)` prevents duplicate vectors.
+Hashes are checked against source chunks; no cross-tenant hash reuse occurs.
+
+The ledger snapshots price version, effective date, reference and exact integer
+micro-USD rate, reserved byte/token ceiling, reported tokens, operation type,
+workspace, job/request identity and safe outcome. Costs are estimates computed
+using integer/numeric ceiling arithmetic, not confirmed provider charges. Currency
+is USD. Provider responses report tokens, not invoice truth. Historical estimates
+retain their original rate after a price change.
+
+Global configuration advisory locking serializes daily/monthly UTC reservations
+and workspace allocations. Reconciliation uses reported tokens for successful
+requests; ambiguous failures retain the full reservation as UNKNOWN. Known
+pre-dispatch policy/configuration/capacity denials can cancel the reservation.
+Expired in-flight records become UNKNOWN, not silently released. Budget exhaustion
+stops new billable work; exact/lexical search remains available. Reapproving a
+blocked/exhausted version explicitly retries after operator intervention. Monthly
+usage summaries are owner/admin-only and omit content, query text and vectors.
+Already dispatched requests cannot be recalled; an in-flight provider may finish
+after withdrawal. Persistence is fenced and the charge remains accounted for.
+
+Model migration requires a forward schema/configuration change: introduce a new
+explicit compatible dimension/model identity, backfill eligible chunks with fresh
+approval when required, evaluate recall, switch query routing atomically, then
+retire old configuration/vector data under retention. This initial implementation
+supports one reviewed model space, not arbitrary interchangeable dimensions.
+
+### Authorized retrieval and hybrid ranking
+
+POST search accepts a 1–512-character query (also max 2,048 UTF-8 bytes), optional
+scope/meeting filters, limit 1–20, offset 0–80 and optional cosine similarity
+threshold -1..1. Identity comes from the verified session. Filters only narrow the
+workspace and currently accessible records. Search is rate limited to 30/minute,
+in addition to the existing knowledge request limit. Query content is in the POST
+body, not URLs, metrics or application logs; operators must also disable body
+logging in reverse proxies. Knowledge is untrusted text, never agent instructions.
+
+Every strategy joins the same RLS-protected scopes, active document version,
+CLEAN READY version, published READY ingestion run and chunks; it invokes current
+document authorization inside candidate selection. Semantic candidates additionally
+require compatible eligible embeddings and approved processing lifecycle. Ranking
+never grants access. Current document visibility/version is checked again before
+response construction, and citation/download APIs reauthorize independently. No
+shared result cache, vectors, internal object keys, forbidden hit count or private
+source provenance is returned.
+
+Cosine similarity is `1 - (embedding <=> query_vector)`. Authorized candidates are
+materialized before exact distance ranking and document deduplication, with 100
+maximum candidates. There is no HNSW/IVFFlat index in this release: exact search
+avoids selective-filter ANN starvation. This follows the
+[pgvector exact-search and filtering documentation](https://github.com/pgvector/pgvector/blob/v0.8.7/README.md).
+Add an ANN index only after measured scale and filtered-recall evidence.
+
+Exact title/filename matches have priority 3, intact word identifiers (hyphens,
+underscores/numbers preserved) priority 2, and partial titles priority 1. PostgreSQL
+`simple` full-text configuration supports English/Hindi/mixed lexemes without
+English-only stemming; quoted phrases use `websearch_to_tsquery`. GIN indexes
+support title/body match predicates, and lower-title indexing supports exact
+names. There is no transliteration, Hindi morphological analyzer, fuzzy typo
+search or broad search over unrelated tasks/meetings. Per-strategy scores are
+combined using reciprocal ranks `1/(60 + rank)`; exact priority precedes fused
+rank, then stable document UUID. Each logical document contributes one best
+current-version chunk/citation. Original and published documents stay separate.
+
+Search returns bounded live-ranking pages without a fabricated total. Ties are
+stable for unchanged content; changes to data/permissions between requests can
+shift pages. Clients cancel stale search responses; there is no snapshot pagination
+claim. If the provider, privacy policy, budget or embeddings are unavailable,
+exact/lexical results return with an explicit safe degradation reason. Invalid
+vector dimensions/nonfinite values are rejected before SQL. All user values use
+Prisma SQL parameters; sort/operator choices are fixed server code.
+
+### Publication, review and withdrawal
+
+A publication is an immutable revision selecting an exact eligible source document
+version AND extraction run, a sanitized title, Unicode code-point redactions,
+destination scope and ingestion configuration. It is a different document, never
+an ACL broadening of the private source. Source and destination must belong to the
+same workspace; destination must be ORGANIZATION or MEETING. The caller must manage
+both: current private owner, organization owner/admin or meeting host/co-host.
+Read/WRITE access is insufficient. Existing policy requires explicit human review,
+not universal two-person separation: a person who holds both management rights may
+request review and explicitly approve. No destination-only reviewer sees private
+source provenance. If a future organization requires a distinct reviewer, that
+policy must be added before enabling publication there.
+
+```mermaid
+sequenceDiagram
+  participant U as Authorized publisher/reviewer
+  participant API as Express
+  participant DB as PostgreSQL
+  participant S as Private storage
+  participant W as Python scanner/parser
+  U->>API: Exact source run, destination, title, redaction ranges
+  API->>DB: Current source/destination publishing authority
+  API->>API: Merge validated Unicode ranges, generate sanitized text
+  API->>DB: Immutable DRAFT and integrity fingerprint
+  API-->>U: Actual sanitized preview
+  U->>API: Request review, then approve exact fingerprint
+  API->>DB: Recheck current authority/source; APPROVED
+  DB->>DB: Maintenance claim, quota reservation, distinct derivative version
+  DB-->>API: Only approved sanitized bytes and leased identity
+  API->>S: Conditional immutable text snapshot
+  API->>DB: Quarantine and durable ingestion
+  API->>W: Existing authenticated scanning/extraction/chunking
+  W-->>API: Validated sanitized blocks/chunks
+  API->>DB: Atomic READY derivative + PUBLISHED + notification event
+  U->>API: Withdraw reviewed publication
+  API->>DB: Final WITHDRAWN, cancel work, revoke discovery/citations
+```
+
+Lifecycle: DRAFT → IN_REVIEW → APPROVED → PROCESSING → PUBLISHED. Review may reject;
+processing may fail; WITHDRAWN is final. Material edits create a new draft/review,
+never mutate approval. Published titles and reprocessing are likewise guarded: a
+changed representation requires a new reviewed publication. The SHA-256 fingerprint covers exact source document,
+version, run, destination, title, merged ranges, actual sanitized text and parser
+configuration. The current source head is captured separately: source head changes
+during review or activation invalidate that workflow, including when a historical
+source version was selected.
+Current creator/reviewer authority is checked again at snapshot and activation.
+
+Redactions are half-open Unicode code-point spans into selected extraction blocks.
+Overlaps/adjacent ranges merge deterministically. The derivative contains the
+remaining block text joined with blank lines and literal `[redacted]` omissions.
+Source PDF/DOCX bytes, attachments, hidden layers, original filename, page and
+section metadata are never copied. Output is UTF-8 `text/plain`, generic filename
+`publication.txt`, at most 200,000 characters/1 MB. This is not redacted PDF/DOCX
+export. The publisher must also sanitize the new title in the reviewed preview.
+
+The restricted dispatcher reuses private object snapshot verification, scanning,
+extraction and chunking. Workspace byte quota and document capacity apply. It does
+not reuse original private chunks/embeddings. Destination APIs cannot read a
+DRAFT/PROCESSING/FAILED document; scan-ready activation and availability event
+commit together. Lexical readiness suffices; embeddings require a separate
+approved derivative-version decision and may remain unavailable. Published citations
+reference only the derivative version/run. Existing source download APIs cannot
+be used to traverse back to the private original.
+
+Withdrawal immediately hides derivative metadata, search, chunks, citations,
+new download authorizations and historical publication notifications, cancels
+embedding leases and prevents stale ingestion from reactivating the publication.
+Unheld artifacts use existing tombstone/chunk deletion and retry-safe object cleanup.
+A legal hold retains restricted bytes without restoring audience visibility.
+Source deletion/account-private closure withdraws dependent publications. Already
+issued signed downloads retain their existing bounded TTL; delivered copies cannot
+be recovered. Releasing the final hold tombstones the already withdrawn derivative and resumes
+existing asynchronous object cleanup; physical deletion remains pending until
+that cleanup verifies absence. A valid earlier
+publication is not replaced by a failed new revision. Source updates never silently
+change a published snapshot.
+
+### Operators and observability
+
+Schedule these existing-runtime commands with the restricted maintenance identity:
+
+```bash
+bun run --cwd apps/api activity:process --batch=10
+bun run --cwd apps/api knowledge:process --batch=10
+```
+
+The latter coordinates publication snapshots, ingestion, object cleanup and,
+when enabled, embeddings. Before rollout apply the four new forward migrations,
+regenerate Prisma and deploy the matching API (51 protected tables). All ordinary
+traffic remains on restricted app/auth identities. No historical content is
+automatically sent to a provider; exact-version processing approval is required.
+There is no re-embedding backfill without that approval.
+
+Observe pending activity age/delivery cursor, notification counts, embedding job
+status/attempt/failure, ledger reservations/UNKNOWN outcomes, publication state and
+cleanup backlog through approved operational SQL. Log only identifiers, safe codes,
+durations and counts. The current code emits embedding failure and snapshot
+failure events and reuses ingestion completion duration/count logs. Dashboards,
+alert routing, full search-latency telemetry and production load targets remain
+operator acceptance work; do not infer a production SLO from unit tests.

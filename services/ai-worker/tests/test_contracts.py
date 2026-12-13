@@ -42,6 +42,7 @@ def test_health_response_matches_exported_openapi_schema() -> None:
         "/health",
         "/internal/connectivity",
         "/internal/knowledge/process",
+        "/internal/knowledge/embed",
     }
     operation = document["paths"]["/health"]["get"]
     assert operation["operationId"] == "getAiWorkerHealth"

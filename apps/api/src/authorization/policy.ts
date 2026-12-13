@@ -16,7 +16,7 @@ type InvitationRole = 'ADMIN' | 'MEMBER';
 
 export type PolicyInput =
   | {
-      action: 'knowledge.read' | 'knowledge.write' | 'knowledge.manage';
+      action: 'knowledge.read' | 'knowledge.write' | 'knowledge.manage' | 'knowledge.publish';
       principal: Principal;
       workspaceId: string;
       visibility: string;
@@ -207,6 +207,7 @@ export function evaluatePolicy(input: PolicyInput): PolicyDecision {
   switch (input.action) {
     case 'knowledge.read':
     case 'knowledge.write':
+    case 'knowledge.publish':
     case 'knowledge.manage': {
       if (
         principal.kind !== 'registered' ||
@@ -219,14 +220,15 @@ export function evaluatePolicy(input: PolicyInput): PolicyDecision {
       if (input.visibility === 'PRIVATE') {
         if (input.meetingId !== null || !input.ownerActive) return deny;
         if (input.membership.id === input.ownerMembershipId) return allow;
-        if (input.action === 'knowledge.manage') return deny;
+        if (input.action === 'knowledge.manage' || input.action === 'knowledge.publish')
+          return deny;
         return input.grant === 'WRITE' ||
           (input.action === 'knowledge.read' && input.grant === 'READ')
           ? allow
           : deny;
       }
       if (input.visibility === 'ORGANIZATION' && input.meetingId === null) {
-        return input.action !== 'knowledge.manage' ||
+        return !['knowledge.manage', 'knowledge.publish'].includes(input.action) ||
           ['OWNER', 'ADMIN'].includes(input.membership.role)
           ? allow
           : deny;
@@ -236,7 +238,7 @@ export function evaluatePolicy(input: PolicyInput): PolicyDecision {
         input.meetingId &&
         ['HOST', 'CO_HOST', 'PARTICIPANT'].includes(input.meetingRole ?? '')
       ) {
-        return input.action !== 'knowledge.manage' ||
+        return !['knowledge.manage', 'knowledge.publish'].includes(input.action) ||
           ['HOST', 'CO_HOST'].includes(input.meetingRole ?? '')
           ? allow
           : deny;

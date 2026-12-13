@@ -61,3 +61,15 @@ Prisma client and deploy the API with the reviewed migration; startup requires t
 new RLS catalog. Schedule `bun run --cwd apps/api knowledge:process --batch=10`
 using the existing restricted maintenance identity. See [the complete knowledge
 architecture and security contract](../../docs/architecture/knowledge.md).
+
+## Collaboration notifications and knowledge discovery
+
+Four forward migrations (`20270110`–`20270113`) add activity/recipient persistence,
+provider policy/approval/usage/jobs/vectors, lexical indexes and immutable
+publication reviews. They change no existing applied migration. Ten new protected
+tables bring the startup catalog to 51. No provider configuration/pricing/consent
+is seeded: external processing remains disabled. API runtime cannot configure a
+provider, raise budgets, write vectors or approve its own operator policy. The
+restricted maintenance role gets fixed-purpose claim/finalize functions. See
+[the operating contract](../../docs/architecture/knowledge.md#collaboration-notifications-and-discovery-vrt-085-vrt-091094)
+for deployment, quota, ledger, RLS, retention, publication and scheduling semantics.

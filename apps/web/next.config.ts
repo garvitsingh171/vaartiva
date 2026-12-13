@@ -21,6 +21,10 @@ const nextConfig: NextConfig = {
       { source: '/me', destination: `${apiOrigin}/me` },
       { source: '/me/:path*', destination: `${apiOrigin}/me/:path*` },
       { source: '/privacy/deletion/receipt', destination: `${apiOrigin}/privacy/deletion/receipt` },
+      {
+        source: '/api/business/me/notifications/:path*',
+        destination: `${apiOrigin}/me/notifications/:path*`,
+      },
       { source: '/api/business/workspaces', destination: `${apiOrigin}/workspaces` },
       { source: '/api/business/workspaces/:path*', destination: `${apiOrigin}/workspaces/:path*` },
       {

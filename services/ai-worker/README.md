@@ -183,3 +183,15 @@ API-verified bytes and returns source-mapped results; it holds no storage or bus
 DB credentials. Enable it only with trusted API public keys and an operational
 private ClamAV service. Configuration, resource ceilings, format limitations and
 CI's safe EICAR scanner fixture are described in the [knowledge operating contract](../../docs/architecture/knowledge.md).
+
+### Embedding provider boundary
+
+`app/embeddings.py` implements the single disabled-by-default OpenAI adapter.
+`/internal/knowledge/embed` requires a body-bound `knowledge:embed` API token and
+matching approved policy version. The worker owns provider HTTPS communication,
+finite/dimension/order validation and bounded inputs. It owns no durable usage,
+consent, authorization, queue or database credentials. Those remain API-owned.
+The Python `httpx` dependency moved from development to runtime without upgrading
+its locked version. Provider fakes exist only in controlled tests. See the
+[knowledge operating contract](../../docs/architecture/knowledge.md) for setup and
+privacy/budget gates; no real provider smoke is implied by test success.

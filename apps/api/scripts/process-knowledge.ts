@@ -1,4 +1,9 @@
 import pg from 'pg';
+import { processOnePublication } from '../src/modules/knowledge/publication-processor.js';
+import {
+  processOneEmbedding,
+  invokeEmbeddingWorker,
+} from '../src/modules/knowledge/embedding-processor.js';
 import { parseEnvironment } from '../src/config/env.js';
 import { createObjectStorageClient } from '../src/integrations/object-storage/client.js';
 import { workerConfig } from '../src/integrations/ai-worker/client.js';
@@ -36,11 +41,21 @@ async function main() {
       throw new Error('PRIVACY_DATABASE_URL must use the restricted maintenance identity.');
     let processed = 0;
     for (let i = 0; i < Number(batch.slice(8)); i++) {
+      const publication = await processOnePublication(database, storage);
       const ingestion = await processOneKnowledgeIngestion(database, storage, (job, bytes) =>
         invokeKnowledgeWorker(config, job, bytes),
       );
       const cleanup = await processOneKnowledgeCleanup(database, storage);
-      if (ingestion === 'idle' && cleanup === 'idle') break;
+      const embedding = settings.embeddingEnabled
+        ? await processOneEmbedding(database, (input) => invokeEmbeddingWorker(config, input))
+        : 'idle';
+      if (
+        publication === 'idle' &&
+        ingestion === 'idle' &&
+        cleanup === 'idle' &&
+        embedding === 'idle'
+      )
+        break;
       processed++;
     }
     console.info(JSON.stringify({ event: 'knowledge.batch.finished', processed }));

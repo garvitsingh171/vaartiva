@@ -44,7 +44,11 @@ export function verifyCollaborationGrant(token: string | undefined): Collaborati
   if (!payload || !supplied || extra) throw new Error('Invalid collaboration grant.');
   const expected = signature(payload);
   const actual = Buffer.from(supplied, 'base64url');
-  if (expected.length !== actual.length || !timingSafeEqual(expected, actual))
+  if (
+    actual.toString('base64url') !== supplied ||
+    expected.length !== actual.length ||
+    !timingSafeEqual(expected, actual)
+  )
     throw new Error('Invalid collaboration grant.');
   let value: unknown;
   try {

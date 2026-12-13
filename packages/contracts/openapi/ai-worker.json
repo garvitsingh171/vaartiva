@@ -33,6 +33,60 @@
         "title": "Chunk",
         "type": "object"
       },
+      "EmbeddingResponse": {
+        "properties": {
+          "configuration": {
+            "const": "openai-small-1536-v1",
+            "title": "Configuration",
+            "type": "string"
+          },
+          "dimensions": {
+            "const": 1536,
+            "title": "Dimensions",
+            "type": "integer"
+          },
+          "inputTokens": {
+            "title": "Inputtokens",
+            "type": "integer"
+          },
+          "model": {
+            "const": "text-embedding-3-small",
+            "title": "Model",
+            "type": "string"
+          },
+          "provider": {
+            "const": "openai",
+            "title": "Provider",
+            "type": "string"
+          },
+          "requestId": {
+            "format": "uuid",
+            "title": "Requestid",
+            "type": "string"
+          },
+          "vectors": {
+            "items": {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            "title": "Vectors",
+            "type": "array"
+          }
+        },
+        "required": [
+          "requestId",
+          "provider",
+          "model",
+          "configuration",
+          "dimensions",
+          "vectors",
+          "inputTokens"
+        ],
+        "title": "EmbeddingResponse",
+        "type": "object"
+      },
       "HealthResponse": {
         "properties": {
           "service": {
@@ -227,6 +281,83 @@
           }
         ],
         "summary": "Check authenticated service connectivity"
+      }
+    },
+    "/internal/knowledge/embed": {
+      "post": {
+        "operationId": "embed_knowledge_internal_knowledge_embed_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "configuration": {
+                    "const": "openai-small-1536-v1",
+                    "title": "Configuration",
+                    "type": "string"
+                  },
+                  "policyVersion": {
+                    "maxLength": 100,
+                    "minLength": 10,
+                    "title": "Policyversion",
+                    "type": "string"
+                  },
+                  "purpose": {
+                    "enum": [
+                      "DOCUMENT",
+                      "QUERY"
+                    ],
+                    "title": "Purpose",
+                    "type": "string"
+                  },
+                  "requestId": {
+                    "format": "uuid",
+                    "title": "Requestid",
+                    "type": "string"
+                  },
+                  "texts": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "maxItems": 16,
+                    "minItems": 1,
+                    "title": "Texts",
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "requestId",
+                  "configuration",
+                  "policyVersion",
+                  "purpose",
+                  "texts"
+                ],
+                "title": "EmbeddingRequest",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmbeddingResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "ServiceBearer": []
+          }
+        ],
+        "summary": "Embed Knowledge"
       }
     },
     "/internal/knowledge/process": {

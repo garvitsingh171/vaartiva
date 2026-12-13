@@ -26,6 +26,14 @@ test('collaboration grants are signed, scoped and expire quickly', () => {
       expiresAt: assertIsFuture(token),
     });
     assert.throws(() => verifyCollaborationGrant(`${token.slice(0, -1)}x`), /Invalid/);
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+    const equivalent = token.slice(0, -1) + alphabet[alphabet.indexOf(token.at(-1)!) + 1];
+    assert.deepEqual(
+      Buffer.from(equivalent.split('.')[1]!, 'base64url'),
+      Buffer.from(token.split('.')[1]!, 'base64url'),
+    );
+    assert.throws(() => verifyCollaborationGrant(equivalent), /Invalid/);
+
     assert.throws(
       () => verifyCollaborationGrant(issueCollaborationGrant({ ...grant, generation: 0 })),
       /invalid/,

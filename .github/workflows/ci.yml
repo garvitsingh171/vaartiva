@@ -151,6 +151,9 @@ jobs:
           bun-version: 1.3.14
       - name: Install locked dependencies
         run: bun install --frozen-lockfile
+      - name: Install Chromium for knowledge discovery browser tests
+        working-directory: apps/web
+        run: bunx playwright install --with-deps chromium
       - name: Format and type checks
         run: bun run check
       - name: Lint web

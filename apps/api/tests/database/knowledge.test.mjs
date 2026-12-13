@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { assertKnowledgeDiscovery } from './knowledge-discovery.assert.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash, generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto';
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
@@ -742,6 +743,21 @@ test(
           assert.equal((await request(alice, 'get', docPath)).body.activeVersionId, version2);
         },
       );
+      await assertKnowledgeDiscovery({
+        t,
+        owner,
+        worker,
+        storage,
+        appDb,
+        request,
+        alice,
+        bob,
+        workspace,
+        principals,
+        processOne,
+        path,
+        sha,
+      });
       await t.test(
         'VRT-090 configuration reprocessing, rollback and historical citation stability',
         async () => {

@@ -106,14 +106,19 @@ def authenticate(
             not isinstance(scope, list)
             or any(not isinstance(item, str) for item in scope)
             or len(scope) != len(set(scope))
-            or any(item not in ("internal:connectivity", "knowledge:process") for item in scope)
+            or any(
+                item not in ("internal:connectivity", "knowledge:process", "knowledge:embed")
+                for item in scope
+            )
         ):
             raise ValueError("invalid scope")
     except (jwt.PyJWTError, KeyError, ValueError, TypeError):
         log_denial("service.authentication.failed")
         raise unauthorized from None
     required = (
-        "knowledge:process"
+        "knowledge:embed"
+        if request.url.path == "/internal/knowledge/embed"
+        else "knowledge:process"
         if request.url.path == "/internal/knowledge/process"
         else "internal:connectivity"
     )
@@ -121,7 +126,7 @@ def authenticate(
         log_denial("service.authorization.denied", "vaartiva-api")
         raise HTTPException(status_code=403, detail="Insufficient service capability")
     body_digest = claims.get("bodySha256")
-    if required == "knowledge:process" and (
+    if required in ("knowledge:process", "knowledge:embed") and (
         not isinstance(body_digest, str)
         or len(body_digest) != 64
         or any(c not in "0123456789abcdef" for c in body_digest)

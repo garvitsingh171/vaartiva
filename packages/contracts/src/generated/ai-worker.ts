@@ -36,6 +36,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/internal/knowledge/embed': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Embed Knowledge */
+    post: operations['embed_knowledge_internal_knowledge_embed_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/internal/knowledge/process': {
     parameters: {
       query?: never;
@@ -67,6 +84,38 @@ export interface components {
       spans: components['schemas']['SourceSpan'][];
       /** Text */
       text: string;
+    };
+    /** EmbeddingResponse */
+    EmbeddingResponse: {
+      /**
+       * Configuration
+       * @constant
+       */
+      configuration: 'openai-small-1536-v1';
+      /**
+       * Dimensions
+       * @constant
+       */
+      dimensions: 1536;
+      /** Inputtokens */
+      inputTokens: number;
+      /**
+       * Model
+       * @constant
+       */
+      model: 'text-embedding-3-small';
+      /**
+       * Provider
+       * @constant
+       */
+      provider: 'openai';
+      /**
+       * Requestid
+       * Format: uuid
+       */
+      requestId: string;
+      /** Vectors */
+      vectors: number[][];
     };
     /** HealthResponse */
     HealthResponse: {
@@ -173,6 +222,50 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['HealthResponse'];
+        };
+      };
+    };
+  };
+  embed_knowledge_internal_knowledge_embed_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /**
+           * Configuration
+           * @constant
+           */
+          configuration: 'openai-small-1536-v1';
+          /** Policyversion */
+          policyVersion: string;
+          /**
+           * Purpose
+           * @enum {string}
+           */
+          purpose: 'DOCUMENT' | 'QUERY';
+          /**
+           * Requestid
+           * Format: uuid
+           */
+          requestId: string;
+          /** Texts */
+          texts: string[];
+        };
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['EmbeddingResponse'];
         };
       };
     };

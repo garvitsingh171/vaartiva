@@ -25,7 +25,11 @@ export const knowledgeUnavailable = () =>
   new AppError(404, 'NOT_FOUND', 'Knowledge source unavailable.');
 const conflict = () =>
   new AppError(409, 'CONFLICT', 'Knowledge changed or processing is unavailable.');
-export type KnowledgeAction = 'knowledge.read' | 'knowledge.write' | 'knowledge.manage';
+export type KnowledgeAction =
+  | 'knowledge.read'
+  | 'knowledge.write'
+  | 'knowledge.manage'
+  | 'knowledge.publish';
 export async function knowledgeFacts(
   tx: Prisma.TransactionClient,
   principal: AuthPrincipal,
