@@ -1,12 +1,27 @@
 import { Prisma } from '../../database/generated/prisma/client.js';
-import type { CitationReference } from '@vaartiva/contracts/knowledge';
+import type { CitationReference, EvidenceReference } from '@vaartiva/contracts/knowledge';
 import { embeddingConfiguration, validateVectors } from './embedding-processor.js';
 
 export interface KnowledgeSearchFilter {
+  transcriptsOnly?: boolean;
+  excludeTranscripts?: boolean;
   scopeId?: string;
   meetingId?: string;
+  meetingsOnly?: boolean;
+  meetingIds?: string[];
+  dateFrom?: string;
+  dateTo?: string;
 }
 export interface KnowledgeCandidate {
+  transcript?: {
+    segmentId: string;
+    sessionId: string;
+    meetingId: string;
+    occurrenceId: string | null;
+    revision: number;
+    startedAt: string;
+    endedAt: string;
+  } | null;
   documentId: string;
   versionId: string;
   runId: string;
@@ -25,16 +40,23 @@ export interface KnowledgeCandidate {
 export function authorizedKnowledgeChunks(workspaceId: string, filter: KnowledgeSearchFilter = {}) {
   return Prisma.sql`FROM knowledge_documents d
  JOIN knowledge_scopes s ON s.id=d.scope_id
+ ${filter.meetingsOnly ? Prisma.sql`JOIN meetings m ON m.id=s.meeting_id AND m.workspace_id=s.workspace_id` : Prisma.empty}
  JOIN knowledge_document_versions v ON v.id=d.active_version_id AND v.document_id=d.id
  JOIN knowledge_ingestion_runs r ON r.id=v.published_run_id AND r.version_id=v.id
  JOIN knowledge_chunks k ON k.run_id=r.id
  WHERE s.workspace_id=${workspaceId}::uuid AND d.deleted_at IS NULL
  AND v.status='READY' AND v.scan_status='CLEAN' AND v.cleaned_at IS NULL AND r.status='READY'
  AND vaartiva_knowledge_document_access(d.id,'read')
+ ${filter.meetingsOnly ? Prisma.sql`AND s.visibility='MEETING' AND vaartiva_meeting_role(s.meeting_id) IS NOT NULL` : Prisma.empty}
+ ${filter.meetingIds?.length ? Prisma.sql`AND s.meeting_id IN (${Prisma.join(filter.meetingIds.map((id) => Prisma.sql`${id}::uuid`))})` : Prisma.empty}
+ ${filter.meetingsOnly && filter.dateFrom ? Prisma.sql`AND COALESCE(m.started_at,m.scheduled_at,m.created_at)>=${filter.dateFrom}::timestamptz` : Prisma.empty}
+ ${filter.meetingsOnly && filter.dateTo ? Prisma.sql`AND COALESCE(m.started_at,m.scheduled_at,m.created_at)<${filter.dateTo}::timestamptz` : Prisma.empty}
+ ${filter.transcriptsOnly ? Prisma.sql`AND vaartiva_transcript_provenance(v.id) IS NOT NULL` : Prisma.empty}
+ ${filter.excludeTranscripts ? Prisma.sql`AND vaartiva_transcript_provenance(v.id) IS NULL` : Prisma.empty}
  ${filter.scopeId ? Prisma.sql`AND s.id=${filter.scopeId}::uuid` : Prisma.empty}
  ${filter.meetingId ? Prisma.sql`AND s.meeting_id=${filter.meetingId}::uuid` : Prisma.empty}`;
 }
-export const candidateFields = Prisma.sql`d.id AS "documentId",v.id AS "versionId",r.id AS "runId",s.id AS "scopeId",s.visibility,d.title,k.index AS "chunkIndex",k.text,k.spans,vaartiva_knowledge_access(s.id,'manage') AS "canPublish"`;
+export const candidateFields = Prisma.sql`d.id AS "documentId",v.id AS "versionId",r.id AS "runId",s.id AS "scopeId",s.visibility,d.title,k.index AS "chunkIndex",k.text,k.spans,(vaartiva_transcript_provenance(v.id) IS NULL AND vaartiva_knowledge_access(s.id,'manage')) AS "canPublish",vaartiva_transcript_provenance(v.id) AS transcript`;
 
 export async function retrieveSemantic(
   tx: Prisma.TransactionClient,
@@ -92,4 +114,19 @@ export function candidateCitation(candidate: KnowledgeCandidate): CitationRefere
     start: first.start,
     end: Math.min(first.end, first.start + 10000),
   };
+}
+
+export function candidateEvidence(candidate: KnowledgeCandidate): EvidenceReference {
+  const citation = candidateCitation(candidate);
+  return candidate.transcript
+    ? {
+        type: 'TRANSCRIPT_SEGMENT',
+        segmentId: candidate.transcript.segmentId,
+        sessionId: candidate.transcript.sessionId,
+        meetingId: candidate.transcript.meetingId,
+        occurrenceId: candidate.transcript.occurrenceId,
+        revision: candidate.transcript.revision,
+        citation,
+      }
+    : { type: 'DOCUMENT_VERSION', documentId: candidate.documentId, citation };
 }

@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type {
   KnowledgeSearchResponse,
+  EvidenceResolution,
   KnowledgeSearchResult,
   KnowledgePublicationView,
   SourceBlock,
@@ -157,11 +158,24 @@ export function KnowledgeDiscovery({ workspaceId }: { workspaceId: string }) {
                     onClick={async () => {
                       setError('');
                       try {
-                        const resolved = await businessRequest<{ text: string }>(
-                          `${base}/documents/${result.documentId}/citations/resolve`,
-                          { method: 'POST', ...json(result.citation) },
+                        const resolved = await businessRequest<{ results: EvidenceResolution[] }>(
+                          `${base}/evidence/resolve`,
+                          {
+                            method: 'POST',
+                            ...json({
+                              references: [
+                                result.evidence ?? {
+                                  type: 'DOCUMENT_VERSION',
+                                  documentId: result.documentId,
+                                  citation: result.citation,
+                                },
+                              ],
+                            }),
+                          },
                         );
-                        setCitation(resolved.text);
+                        const source = resolved.results[0];
+                        if (!source?.available) throw new Error('Source unavailable.');
+                        setCitation(source.text);
                       } catch {
                         setCitation(null);
                         setError(

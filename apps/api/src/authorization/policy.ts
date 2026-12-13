@@ -16,6 +16,18 @@ type InvitationRole = 'ADMIN' | 'MEMBER';
 
 export type PolicyInput =
   | {
+      action: 'memory.read' | 'memory.create' | 'memory.update' | 'memory.delete';
+      principal: Principal;
+      workspaceId: string;
+      visibility: string;
+      ownerMembershipId: string;
+      membership: { id: string; userId: string; role: Role; active: boolean } | null;
+      policyAllowed: boolean;
+      preferenceAllowed: boolean;
+      sourceAuthorized: boolean;
+      eligible: boolean;
+    }
+  | {
       action: 'knowledge.read' | 'knowledge.write' | 'knowledge.manage' | 'knowledge.publish';
       principal: Principal;
       workspaceId: string;
@@ -205,6 +217,35 @@ export function evaluatePolicy(input: PolicyInput): PolicyDecision {
     return deny;
 
   switch (input.action) {
+    case 'memory.read':
+    case 'memory.create':
+    case 'memory.update':
+    case 'memory.delete': {
+      if (
+        principal.kind !== 'registered' ||
+        !input.workspaceId ||
+        !input.membership?.active ||
+        input.membership.userId !== principal.userId ||
+        !roles.includes(input.membership.role)
+      )
+        return deny;
+      if (!['PRIVATE', 'ORGANIZATION'].includes(input.visibility)) return deny;
+      if (input.visibility === 'PRIVATE' && input.membership.id !== input.ownerMembershipId)
+        return deny;
+      if (
+        input.visibility === 'ORGANIZATION' &&
+        input.action !== 'memory.read' &&
+        !['OWNER', 'ADMIN'].includes(input.membership.role)
+      )
+        return deny;
+      if (input.action === 'memory.delete') return allow;
+      return input.policyAllowed &&
+        input.sourceAuthorized &&
+        input.eligible &&
+        (input.visibility !== 'PRIVATE' || input.preferenceAllowed)
+        ? allow
+        : deny;
+    }
     case 'knowledge.read':
     case 'knowledge.write':
     case 'knowledge.publish':

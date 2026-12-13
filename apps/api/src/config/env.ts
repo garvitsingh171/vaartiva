@@ -153,6 +153,19 @@ export function parseEnvironment(environment: NodeJS.ProcessEnv = process.env): 
   };
   if (workspaceFiles.quotaBytes < workspaceFiles.maxBytes)
     throw new Error('Workspace quota must accommodate one maximum file.');
+  const producerKey = environment.TRANSCRIPT_PRODUCER_KEY,
+    transcriptSecret = environment.TRANSCRIPT_GRANT_SECRET;
+  if (
+    Boolean(producerKey) !== Boolean(transcriptSecret) ||
+    (producerKey &&
+      transcriptSecret &&
+      (Buffer.byteLength(producerKey) < 32 ||
+        Buffer.byteLength(transcriptSecret) < 32 ||
+        producerKey === transcriptSecret))
+  )
+    throw new Error(
+      'Transcript ingress requires distinct producer and API-only grant secrets of at least 32 bytes.',
+    );
   const knowledge = {
     maxBytes: bounded('KNOWLEDGE_MAX_BYTES', 10485760, 1, 20971520),
     uploadTtlSeconds: bounded('KNOWLEDGE_UPLOAD_TTL_SECONDS', 300, 60, 900),

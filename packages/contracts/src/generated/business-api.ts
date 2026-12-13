@@ -360,6 +360,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/internal/transcripts/segments': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Trusted producer submits up to 16 finalized attributed segments; 8,000 UTF-8 bytes per segment and 32,000 per batch */
+    post: operations['ingestFinalTranscriptSegments'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/me': {
     parameters: {
       query?: never;
@@ -1874,6 +1891,65 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/workspaces/{workspaceId}/knowledge/deletions': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    /** List current manager-authorized deletion operations without source content */
+    get: operations['listKnowledgeDeletions'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/knowledge/deletions/{operationId}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        operationId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    /** Read currently authorized deletion progress without sensitive content */
+    get: operations['getKnowledgeDeletion'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/knowledge/deletions/{operationId}/retry': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        operationId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Manager retries exhausted online object cleanup */
+    post: operations['retryKnowledgeDeletion'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/workspaces/{workspaceId}/knowledge/documents/{documentId}': {
     parameters: {
       query?: never;
@@ -2081,6 +2157,203 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/workspaces/{workspaceId}/knowledge/evidence/resolve': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Resolve one to ten exact references with independent current authorization */
+    post: operations['resolveKnowledgeEvidence'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/knowledge/library': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    /** Browse current authorized knowledge with server filtering */
+    get: operations['listKnowledgeLibrary'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/knowledge/meeting-search': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Search only authorized meeting resources; filters exclusively narrow access */
+    post: operations['searchMeetingKnowledge'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/knowledge/meetings/{meetingId}/consent': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Append the authenticated participant’s separate purpose decision */
+    post: operations['recordTranscriptConsent'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/knowledge/meetings/{meetingId}/indexing': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    /** Read session indexing intent and effective blocked status */
+    get: operations['getTranscriptIndexing'];
+    /** Host changes indexing intent; this never starts capture */
+    put: operations['setTranscriptIndexing'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/knowledge/meetings/{meetingId}/indexing/grant': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Host obtains a 90-second exact-session indexing grant after current contributor consent */
+    post: operations['issueTranscriptIngestionGrant'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/knowledge/meetings/{meetingId}/transcripts': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    /** List retained finalized transcript versions under current meeting and source authorization */
+    get: operations['listTranscriptSegments'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/knowledge/memories/{memoryId}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        memoryId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    /** Read currently eligible memory and source provenance */
+    get: operations['getAgentMemory'];
+    put?: never;
+    post?: never;
+    /** Remove access immediately and request eligible physical cleanup */
+    delete: operations['deleteAgentMemory'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/knowledge/memory-policy': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    /** Read operator-approved limits and own personal memory preference */
+    get: operations['getAgentMemoryPolicy'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/knowledge/memory-preference': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    /** Explicit opt-in or withdrawal; current revision required */
+    put: operations['setAgentMemoryPreference'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/workspaces/{workspaceId}/knowledge/processing-policy': {
     parameters: {
       query?: never;
@@ -2218,6 +2491,48 @@ export interface paths {
     options?: never;
     head?: never;
     patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/knowledge/scopes/{scopeId}/memories': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        scopeId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    /** List bounded current-purpose eligible memories */
+    get: operations['listAgentMemories'];
+    put?: never;
+    /** Explicit owner or organization manager approved memory creation */
+    post: operations['createAgentMemory'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/knowledge/scopes/{scopeId}/memories/{memoryId}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        memoryId: string;
+        scopeId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Approve replacement content without changing scope or ownership */
+    patch: operations['updateAgentMemory'];
     trace?: never;
   };
   '/workspaces/{workspaceId}/knowledge/search': {
@@ -2434,6 +2749,84 @@ export interface components {
       expectedRevision: number;
       /** Format: uuid */
       occurrenceId?: string;
+    };
+    AgentMemoryCreate: {
+      /** @enum {string} */
+      category: 'PREFERENCE' | 'APPROVED_CONTEXT';
+      content: string;
+      /** Format: date-time */
+      expiresAt: string;
+      policyVersion: string;
+      /** @enum {string} */
+      purpose: 'PERSONAL_ASSISTANCE' | 'ORGANIZATION_ASSISTANCE';
+      /** Format: uuid */
+      requestId: string;
+      sources: components['schemas']['AgentMemorySource'][];
+    };
+    AgentMemoryPage: {
+      memories: components['schemas']['AgentMemoryView'][];
+      nextOffset: number | null;
+    };
+    AgentMemoryPolicy: {
+      /** @constant */
+      externalProcessingAllowed: false;
+      policy: {
+        maxAgeSeconds: number | null;
+        notice: string;
+        organizationAllowed: boolean;
+        personalAllowed: boolean;
+        version: string;
+      } | null;
+      preference: {
+        enabled: boolean;
+        policyVersion: string;
+        revision: number;
+      } | null;
+    };
+    AgentMemoryPreference: {
+      enabled: boolean;
+      expectedRevision: number;
+      policyVersion: string;
+    };
+    AgentMemorySource: {
+      citation: components['schemas']['KnowledgeCitation'];
+      /** Format: uuid */
+      documentId: string;
+    };
+    AgentMemoryUpdate: {
+      /** @enum {string} */
+      category: 'PREFERENCE' | 'APPROVED_CONTEXT';
+      content: string;
+      expectedRevision: number;
+      /** Format: date-time */
+      expiresAt: string;
+      policyVersion: string;
+      /** @enum {string} */
+      purpose: 'PERSONAL_ASSISTANCE' | 'ORGANIZATION_ASSISTANCE';
+      sources: components['schemas']['AgentMemorySource'][];
+    };
+    AgentMemoryView: {
+      canManage: boolean;
+      /** @enum {string} */
+      category: 'PREFERENCE' | 'APPROVED_CONTEXT';
+      content: string;
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: date-time */
+      expiresAt: string;
+      /** Format: uuid */
+      id: string;
+      /** @enum {string} */
+      origin: 'USER_SUPPLIED' | 'SOURCE_APPROVED';
+      policyVersion: string;
+      /** @enum {string} */
+      purpose: 'PERSONAL_ASSISTANCE' | 'ORGANIZATION_ASSISTANCE';
+      revision: number;
+      /** Format: uuid */
+      scopeId: string;
+      sources: components['schemas']['AgentMemorySource'][];
+      /** Format: date-time */
+      updatedAt: string;
     };
     BadRequestErrorEnvelope: {
       error: {
@@ -2753,6 +3146,110 @@ export interface components {
     ErrorEnvelope: {
       error: components['schemas']['ErrorDetail'];
     };
+    EvidenceBatchInput: {
+      references: components['schemas']['EvidenceReference'][];
+    };
+    EvidenceBatchResult: {
+      results: components['schemas']['EvidenceResolution'][];
+    };
+    EvidenceReference:
+      | {
+          citation: components['schemas']['KnowledgeCitation'];
+          /** Format: uuid */
+          documentId: string;
+          /** @constant */
+          type: 'DOCUMENT_VERSION';
+        }
+      | {
+          chunkIndex: number;
+          /** Format: uuid */
+          documentId: string;
+          /** Format: uuid */
+          runId: string;
+          /** @constant */
+          type: 'KNOWLEDGE_CHUNK';
+          /** Format: uuid */
+          versionId: string;
+        }
+      | {
+          end: number;
+          /** Format: uuid */
+          meetingId: string;
+          occurrenceId: string | null;
+          start: number;
+          /** @constant */
+          type: 'NOTE_REVISION';
+          /** Format: uuid */
+          versionId: string;
+        }
+      | {
+          /** Format: uuid */
+          decisionId: string;
+          /** Format: uuid */
+          meetingId: string;
+          occurrenceId: string | null;
+          revision: number;
+          /** @constant */
+          type: 'DECISION_REVISION';
+        }
+      | {
+          /** Format: uuid */
+          meetingId: string;
+          occurrenceId: null;
+          revision: number;
+          /** @constant */
+          type: 'MEETING_REVISION';
+        }
+      | {
+          /** Format: uuid */
+          itemId: string;
+          /** Format: uuid */
+          meetingId: string;
+          occurrenceId: string | null;
+          revision: number;
+          /** @constant */
+          type: 'AGENDA_ITEM_REVISION';
+        }
+      | {
+          /** Format: uuid */
+          meetingId: string;
+          occurrenceId: string | null;
+          revision: number;
+          /** Format: uuid */
+          taskId: string;
+          /** @constant */
+          type: 'TASK_REVISION';
+        }
+      | {
+          citation: components['schemas']['KnowledgeCitation'];
+          /** Format: uuid */
+          meetingId: string;
+          occurrenceId: string | null;
+          revision: number;
+          /** Format: uuid */
+          segmentId: string;
+          /** Format: uuid */
+          sessionId: string;
+          /** @constant */
+          type: 'TRANSCRIPT_SEGMENT';
+        };
+    EvidenceResolution:
+      | {
+          /** @constant */
+          available: false;
+        }
+      | {
+          /** @constant */
+          available: true;
+          /** @constant */
+          coordinateSystem: 'unicode-code-points';
+          navigation: string;
+          page: number | null;
+          reference: components['schemas']['EvidenceReference'];
+          section: string | null;
+          text: string;
+          title: string;
+        };
     ExpectedScheduleVersion: {
       expectedVersion: number;
     };
@@ -2825,6 +3322,20 @@ export interface components {
     FileMentionSeen: {
       /** @constant */
       seen: true;
+    };
+    FinalTranscriptSegment: {
+      /** Format: date-time */
+      endedAt: string;
+      /** @constant */
+      final: true;
+      revision: number;
+      /** Format: uuid */
+      segmentKey: string;
+      /** Format: uuid */
+      speakerMembershipId: string;
+      /** Format: date-time */
+      startedAt: string;
+      text: string;
     };
     GuestIdentity: {
       /** Format: date-time */
@@ -2941,6 +3452,45 @@ export interface components {
       section: string | null;
       text: string;
     };
+    KnowledgeConsentReceipt: {
+      /** Format: date-time */
+      decidedAt: string;
+      /** @enum {string} */
+      decision: 'GRANTED' | 'DENIED' | 'WITHDRAWN';
+      /** Format: uuid */
+      id: string;
+      policyVersion: string;
+      /** @enum {string} */
+      purpose: 'LIVE_TRANSCRIPTION' | 'TRANSCRIPT_INDEXING';
+    };
+    KnowledgeDeletionAccepted: {
+      /** Format: uuid */
+      operationId: string;
+      /** @constant */
+      status: 'DELETING';
+    };
+    KnowledgeDeletionPage: {
+      nextOffset: number | null;
+      operations: components['schemas']['KnowledgeDeletionStatus'][];
+    };
+    KnowledgeDeletionStatus: {
+      /** @constant */
+      accessRemoved: true;
+      cleanupVerified?: boolean;
+      /** Format: date-time */
+      completedAt?: string;
+      /** Format: date-time */
+      effectiveAt?: string;
+      /** Format: uuid */
+      id: string;
+      remainingItems?: number;
+      /** Format: date-time */
+      requestedAt?: string;
+      /** @enum {string} */
+      resourceType: 'DOCUMENT' | 'MEMORY';
+      /** @enum {string} */
+      status: 'PENDING' | 'PROCESSING' | 'FAILED' | 'RETENTION_RESTRICTED' | 'COMPLETED';
+    };
     KnowledgeDocument: {
       activeVersionId: string | null;
       /** Format: date-time */
@@ -2960,6 +3510,42 @@ export interface components {
       membershipId: string;
       /** @enum {string} */
       permission: 'READ' | 'WRITE';
+    };
+    KnowledgeLibraryDocument: {
+      activeVersionId: string | null;
+      /** @enum {string} */
+      category: 'PERSONAL' | 'SHARED' | 'ORGANIZATION' | 'MEETING';
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: uuid */
+      id: string;
+      latestVersion: {
+        contentType: string;
+        /** Format: uuid */
+        id: string;
+        number: number;
+        scanStatus: string;
+        sizeBytes: number;
+        status: string;
+      } | null;
+      permissions: components['schemas']['KnowledgePermissions'];
+      /** @enum {string} */
+      presentation?: 'ORIGINAL' | 'PUBLISHED_DERIVATIVE';
+      /** Format: uuid */
+      scopeId: string;
+      title: string;
+      /** Format: date-time */
+      updatedAt: string;
+      /** @enum {string} */
+      visibility: 'PRIVATE' | 'ORGANIZATION' | 'MEETING';
+    };
+    KnowledgeLibraryPage: {
+      documents: components['schemas']['KnowledgeLibraryDocument'][];
+      nextOffset: number | null;
+    };
+    KnowledgePermissions: {
+      canManage: boolean;
+      canWrite: boolean;
     };
     KnowledgePublicationInput: {
       /** Format: uuid */
@@ -3039,6 +3625,7 @@ export interface components {
       /** Format: uuid */
       id: string;
       meetingId: string | null;
+      permissions?: components['schemas']['KnowledgePermissions'];
       /** @constant */
       sensitivity: 'CONFIDENTIAL';
       /** @enum {string} */
@@ -3080,6 +3667,7 @@ export interface components {
       citation: components['schemas']['KnowledgeCitation'];
       /** Format: uuid */
       documentId: string;
+      evidence?: components['schemas']['EvidenceReference'];
       /** Format: uuid */
       scopeId: string;
       snippet: string;
@@ -3232,6 +3820,68 @@ export interface components {
     MeetingInvitationCredentials: {
       passcode?: string;
       token: string;
+    };
+    MeetingKnowledgeResponse: {
+      nextOffset: number | null;
+      /** @constant */
+      pagination: 'BOUNDED_LIVE_RANKING';
+      results: components['schemas']['MeetingKnowledgeResult'][];
+      semantic: {
+        available: boolean;
+        degradedReason: string | null;
+      };
+    };
+    MeetingKnowledgeResult: {
+      evidence: components['schemas']['EvidenceReference'] | null;
+      /** Format: uuid */
+      id: string;
+      /** Format: date-time */
+      meetingDate: string;
+      /** Format: uuid */
+      meetingId: string;
+      meetingTitle: string;
+      navigation: string;
+      occurrenceId: string | null;
+      /** @enum {string} */
+      resourceType:
+        | 'DOCUMENT'
+        | 'MEETING'
+        | 'AGENDA'
+        | 'DECISION'
+        | 'TASK'
+        | 'NOTE_REVISION'
+        | 'TRANSCRIPT';
+      snippet: string;
+      title: string;
+    };
+    MeetingKnowledgeSearchInput: {
+      /** Format: date-time */
+      dateFrom?: string;
+      /** Format: date-time */
+      dateTo?: string;
+      /** @default 20 */
+      limit: number;
+      /** Format: uuid */
+      meetingId?: string;
+      meetingIds?: string[];
+      /** @default 0.2 */
+      minSimilarity: number;
+      /** @default 0 */
+      offset: number;
+      query: string;
+      resourceTypes?: (
+        | 'DOCUMENT'
+        | 'MEETING'
+        | 'AGENDA'
+        | 'DECISION'
+        | 'TASK'
+        | 'NOTE_REVISION'
+        | 'TRANSCRIPT'
+      )[];
+      /** Format: uuid */
+      scopeId?: string;
+      /** @default true */
+      semantic: boolean;
     };
     MeetingNotesAccess: {
       capabilities: {
@@ -3663,6 +4313,101 @@ export interface components {
       priority?: components['schemas']['TaskPriority'];
       status?: components['schemas']['TaskStatus'];
       title?: string;
+    };
+    TranscriptConsentChoice: {
+      /** @enum {string} */
+      decision: 'GRANTED' | 'DENIED' | 'WITHDRAWN';
+      policyVersion: string;
+      /** @enum {string} */
+      purpose: 'LIVE_TRANSCRIPTION' | 'TRANSCRIPT_INDEXING';
+      /** Format: uuid */
+      requestId: string;
+      /** Format: uuid */
+      sessionId: string;
+    };
+    TranscriptIndexingChoice: {
+      expectedRevision: number;
+      requested: boolean;
+      /** Format: uuid */
+      sessionId: string;
+    };
+    TranscriptIndexingStatus: {
+      canManage: boolean;
+      /** @constant */
+      destination: 'MEETING';
+      /** @constant */
+      externalProcessingAllowed: false;
+      myDecisions: components['schemas']['KnowledgeConsentReceipt'][];
+      occurrenceId: string | null;
+      policy: {
+        indexingAllowed: boolean;
+        maxAgeSeconds: number | null;
+        notice: string;
+        version: string;
+      } | null;
+      producerAvailable: boolean;
+      reason: string | null;
+      requested: boolean;
+      revision: number;
+      sessionId: string | null;
+      /** @enum {string} */
+      state: 'DISABLED' | 'BLOCKED' | 'AWAITING_CONSENT' | 'ACTIVE' | 'STOPPED';
+    };
+    TranscriptIngestionGrant: {
+      /** @constant */
+      expiresInSeconds: 90;
+      indexingRevision: number;
+      /** Format: uuid */
+      sessionId: string;
+      token: string;
+    };
+    TranscriptIngressBatch: {
+      segments: components['schemas']['FinalTranscriptSegment'][];
+    };
+    TranscriptIngressResult: {
+      segments: {
+        /** Format: uuid */
+        documentId: string;
+        revision: number;
+        /** Format: uuid */
+        segmentId: string;
+        /** @constant */
+        status: 'QUARANTINED';
+        /** Format: uuid */
+        versionId: string;
+      }[];
+    };
+    TranscriptSegmentPage: {
+      nextOffset: number | null;
+      segments: components['schemas']['TranscriptSegmentView'][];
+    };
+    TranscriptSegmentView: {
+      /** Format: uuid */
+      documentId: string;
+      /** Format: date-time */
+      endedAt: string;
+      /** Format: uuid */
+      meetingId: string;
+      occurrenceId: string | null;
+      /** Format: date-time */
+      retainUntil: string;
+      revision: number;
+      revisions: {
+        revision: number;
+        runId: string | null;
+        /** Format: uuid */
+        versionId: string;
+      }[];
+      /** Format: uuid */
+      runId: string;
+      /** Format: uuid */
+      segmentId: string;
+      /** Format: uuid */
+      sessionId: string;
+      /** Format: date-time */
+      startedAt: string;
+      /** Format: uuid */
+      versionId: string;
     };
     UpcomingOccurrences: {
       /** Format: uuid */
@@ -4715,6 +5460,35 @@ export interface operations {
           'application/json': components['schemas']['HealthResponse'];
         };
       };
+    };
+  };
+  ingestFinalTranscriptSegments: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TranscriptIngressBatch'];
+      };
+    };
+    responses: {
+      /** @description Current authorized result. */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TranscriptIngressResult'];
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['Unauthenticated'];
+      403: components['responses']['Forbidden'];
+      409: components['responses']['Conflict'];
+      503: components['responses']['KnowledgeError'];
     };
   };
   getMyProfile: {
@@ -9595,6 +10369,85 @@ export interface operations {
       429: components['responses']['RateLimited'];
     };
   };
+  listKnowledgeDeletions: {
+    parameters: {
+      query?: {
+        offset?: number;
+      };
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Current authorized operations. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['KnowledgeDeletionPage'];
+        };
+      };
+      404: components['responses']['KnowledgeError'];
+    };
+  };
+  getKnowledgeDeletion: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        operationId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Authorized current result. Inaccessible resources are indistinguishable from missing resources. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['KnowledgeDeletionStatus'];
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['Unauthenticated'];
+      404: components['responses']['AccountNotFound'];
+      409: components['responses']['Conflict'];
+    };
+  };
+  retryKnowledgeDeletion: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        operationId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Authorized current result. Inaccessible resources are indistinguishable from missing resources. */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['KnowledgeDeletionStatus'];
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['Unauthenticated'];
+      404: components['responses']['AccountNotFound'];
+      409: components['responses']['Conflict'];
+    };
+  };
   getKnowledgeDocument: {
     parameters: {
       query?: {
@@ -9622,12 +10475,15 @@ export interface operations {
             /** Format: uuid */
             id: string;
             nextOffset: number | null;
+            permissions?: components['schemas']['KnowledgePermissions'];
             /** Format: uuid */
             scopeId: string;
             title: string;
             /** Format: date-time */
             updatedAt: string;
             versions: components['schemas']['KnowledgeVersion'][];
+            /** @enum {string} */
+            visibility?: 'PRIVATE' | 'ORGANIZATION' | 'MEETING';
           };
         };
       };
@@ -9661,10 +10517,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': {
-            /** @constant */
-            status: 'DELETING';
-          };
+          'application/json': components['schemas']['KnowledgeDeletionAccepted'];
         };
       };
       400: components['responses']['KnowledgeError'];
@@ -10193,6 +11046,362 @@ export interface operations {
       503: components['responses']['KnowledgeError'];
     };
   };
+  resolveKnowledgeEvidence: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['EvidenceBatchInput'];
+      };
+    };
+    responses: {
+      /** @description Authorized current result. Inaccessible resources are indistinguishable from missing resources. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['EvidenceBatchResult'];
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['Unauthenticated'];
+      404: components['responses']['AccountNotFound'];
+      409: components['responses']['Conflict'];
+    };
+  };
+  listKnowledgeLibrary: {
+    parameters: {
+      query?: {
+        category?: 'ALL' | 'PERSONAL' | 'SHARED' | 'ORGANIZATION' | 'MEETING' | 'PUBLISHED';
+        offset?: number;
+        query?: string;
+        status?: 'UPLOAD_PENDING' | 'QUARANTINED' | 'READY' | 'FAILED' | 'REJECTED' | 'EXPIRED';
+      };
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Authorized current result. Inaccessible resources are indistinguishable from missing resources. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['KnowledgeLibraryPage'];
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['Unauthenticated'];
+      404: components['responses']['AccountNotFound'];
+      409: components['responses']['Conflict'];
+    };
+  };
+  searchMeetingKnowledge: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MeetingKnowledgeSearchInput'];
+      };
+    };
+    responses: {
+      /** @description Authorized current result. Inaccessible resources are indistinguishable from missing resources. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MeetingKnowledgeResponse'];
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['Unauthenticated'];
+      404: components['responses']['AccountNotFound'];
+      409: components['responses']['Conflict'];
+    };
+  };
+  recordTranscriptConsent: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TranscriptConsentChoice'];
+      };
+    };
+    responses: {
+      /** @description Authorized current result. Inaccessible resources are indistinguishable from missing resources. */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @enum {string} */
+            decision: 'GRANTED' | 'DENIED' | 'WITHDRAWN';
+            /** Format: uuid */
+            id: string;
+          };
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['Unauthenticated'];
+      404: components['responses']['AccountNotFound'];
+      409: components['responses']['Conflict'];
+    };
+  };
+  getTranscriptIndexing: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Authorized current result. Inaccessible resources are indistinguishable from missing resources. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TranscriptIndexingStatus'];
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['Unauthenticated'];
+      404: components['responses']['AccountNotFound'];
+      409: components['responses']['Conflict'];
+    };
+  };
+  setTranscriptIndexing: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TranscriptIndexingChoice'];
+      };
+    };
+    responses: {
+      /** @description Authorized current result. Inaccessible resources are indistinguishable from missing resources. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TranscriptIndexingStatus'];
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['Unauthenticated'];
+      404: components['responses']['AccountNotFound'];
+      409: components['responses']['Conflict'];
+    };
+  };
+  issueTranscriptIngestionGrant: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** Format: uuid */
+          sessionId: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Current authorized result. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TranscriptIngestionGrant'];
+        };
+      };
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['Conflict'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  listTranscriptSegments: {
+    parameters: {
+      query: {
+        offset?: number;
+        segmentId?: string;
+        sessionId: string;
+      };
+      header?: never;
+      path: {
+        meetingId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Current authorized result. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TranscriptSegmentPage'];
+        };
+      };
+      404: components['responses']['KnowledgeError'];
+    };
+  };
+  getAgentMemory: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        memoryId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Authorized current result. Inaccessible resources are indistinguishable from missing resources. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AgentMemoryView'];
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['Unauthenticated'];
+      404: components['responses']['AccountNotFound'];
+      409: components['responses']['Conflict'];
+    };
+  };
+  deleteAgentMemory: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        memoryId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Authorized current result. Inaccessible resources are indistinguishable from missing resources. */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['KnowledgeDeletionAccepted'];
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['Unauthenticated'];
+      404: components['responses']['AccountNotFound'];
+      409: components['responses']['Conflict'];
+    };
+  };
+  getAgentMemoryPolicy: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Authorized current result. Inaccessible resources are indistinguishable from missing resources. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AgentMemoryPolicy'];
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['Unauthenticated'];
+      404: components['responses']['AccountNotFound'];
+      409: components['responses']['Conflict'];
+    };
+  };
+  setAgentMemoryPreference: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AgentMemoryPreference'];
+      };
+    };
+    responses: {
+      /** @description Authorized current result. Inaccessible resources are indistinguishable from missing resources. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AgentMemoryPolicy'];
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['Unauthenticated'];
+      404: components['responses']['AccountNotFound'];
+      409: components['responses']['Conflict'];
+    };
+  };
   getKnowledgeProcessingPolicy: {
     parameters: {
       query?: never;
@@ -10605,6 +11814,98 @@ export interface operations {
       429: components['responses']['KnowledgeError'];
       500: components['responses']['KnowledgeError'];
       503: components['responses']['KnowledgeError'];
+    };
+  };
+  listAgentMemories: {
+    parameters: {
+      query?: {
+        offset?: number;
+      };
+      header?: never;
+      path: {
+        scopeId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Authorized current result. Inaccessible resources are indistinguishable from missing resources. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AgentMemoryPage'];
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['Unauthenticated'];
+      404: components['responses']['AccountNotFound'];
+      409: components['responses']['Conflict'];
+    };
+  };
+  createAgentMemory: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        scopeId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AgentMemoryCreate'];
+      };
+    };
+    responses: {
+      /** @description Authorized current result. Inaccessible resources are indistinguishable from missing resources. */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AgentMemoryView'];
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['Unauthenticated'];
+      404: components['responses']['AccountNotFound'];
+      409: components['responses']['Conflict'];
+    };
+  };
+  updateAgentMemory: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        memoryId: string;
+        scopeId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AgentMemoryUpdate'];
+      };
+    };
+    responses: {
+      /** @description Authorized current result. Inaccessible resources are indistinguishable from missing resources. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AgentMemoryView'];
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['Unauthenticated'];
+      404: components['responses']['AccountNotFound'];
+      409: components['responses']['Conflict'];
     };
   };
   searchKnowledge: {

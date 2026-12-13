@@ -102,6 +102,14 @@ export async function processOneKnowledgeIngestion(
   if (!job) return 'idle';
   const started = Date.now();
   try {
+    const eligible = async () => {
+      const check = await database.query<{ allowed: boolean }>(
+        'SELECT vaartiva_transcript_job_permitted($1::uuid,$2::uuid) AS allowed',
+        [job.id, job.lease_token],
+      );
+      return check.rows[0]?.allowed === true;
+    };
+    if (!(await eligible())) return 'processed';
     const bytes = await readVerifiedObject(
       storage,
       {
@@ -113,6 +121,7 @@ export async function processOneKnowledgeIngestion(
       20971520,
       verifyObjectIntegrity,
     );
+    if (!(await eligible())) return 'processed';
     const result = validateIngestionResult(await processBytes(job, bytes), {
       versionId: job.version_id,
       sha256: job.sha256,

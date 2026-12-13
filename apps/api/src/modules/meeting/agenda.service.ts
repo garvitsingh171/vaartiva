@@ -159,6 +159,7 @@ export async function getAgenda(
   database: PrismaClient,
   principal: AuthPrincipal,
   request: Request,
+  createIfMissing = true,
 ) {
   return run(() =>
     withAuthorizationContext(
@@ -172,12 +173,13 @@ export async function getAgenda(
           request.occurrenceId,
           'agenda.read',
         );
-        const agenda = admitted
-          ? await tx.meetingAgenda.findFirst({
-              where: { meetingId: request.meetingId, occurrenceId: request.occurrenceId ?? null },
-              select: { id: true, revision: true },
-            })
-          : await ensureAgenda(tx, request.meetingId, meeting.workspaceId, request.occurrenceId);
+        const agenda =
+          admitted || !createIfMissing
+            ? await tx.meetingAgenda.findFirst({
+                where: { meetingId: request.meetingId, occurrenceId: request.occurrenceId ?? null },
+                select: { id: true, revision: true },
+              })
+            : await ensureAgenda(tx, request.meetingId, meeting.workspaceId, request.occurrenceId);
         if (!agenda) return { agendaId: null, revision: 0, readOnly: true, items: [] };
         const items = await tx.agendaItem.findMany({
           where: { agendaId: agenda.id },

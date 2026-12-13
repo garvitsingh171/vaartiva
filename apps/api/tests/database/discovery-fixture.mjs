@@ -129,6 +129,7 @@ export async function seedKnowledge(
   f,
   {
     ownerIndex = 0,
+    createdMinutesAgo = 0,
     title = 'VRT-090 Plan',
     text = 'AI spending budget policy',
     visibility = 'PRIVATE',
@@ -152,7 +153,7 @@ export async function seedKnowledge(
     title,
   ]);
   await f.owner.query(
-    "INSERT INTO knowledge_document_versions(id,document_id,number,uploader_user_id,display_name,content_type,size_bytes,sha256,staging_key,object_key,request_id,request_digest,expires_at) VALUES($1,$2,1,$3,'source.txt','text/plain',$4,$5,$6,$7,$8,$5,CURRENT_TIMESTAMP+interval '10 minutes')",
+    "INSERT INTO knowledge_document_versions(id,document_id,number,uploader_user_id,display_name,content_type,size_bytes,sha256,staging_key,object_key,request_id,request_digest,expires_at,created_at) VALUES($1,$2,1,$3,'source.txt','text/plain',$4,$5,$6,$7,$8,$5,CURRENT_TIMESTAMP+interval '10 minutes'-make_interval(mins=>$9),CURRENT_TIMESTAMP-make_interval(mins=>$9))",
     [
       versionId,
       documentId,
@@ -162,6 +163,7 @@ export async function seedKnowledge(
       `knowledge/staging/${versionId}`,
       `knowledge/verified/${versionId}`,
       crypto.randomUUID(),
+      createdMinutesAgo,
     ],
   );
   await f.owner.query(

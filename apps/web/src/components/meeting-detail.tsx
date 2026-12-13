@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { TranscriptIndexingControls } from './transcript-indexing';
 import { useEffect, useState } from 'react';
 import {
   formatMeetingId,
@@ -25,11 +26,13 @@ export function MeetingDetail({
   meetingId,
   occurrenceId,
   returnQuery,
+  transcriptTarget,
 }: {
   workspaceId: string;
   meetingId: string;
   occurrenceId?: string;
   returnQuery: string;
+  transcriptTarget?: { sessionId: string; segmentId: string; revision: number };
 }) {
   const [workspaceName, setWorkspaceName] = useState('Workspace');
   const [meeting, setMeeting] = useState<MeetingDetails | null>(null);
@@ -146,6 +149,12 @@ export function MeetingDetail({
             </p>
           ) : (
             <>
+              <TranscriptIndexingControls
+                transcriptTarget={transcriptTarget}
+                workspaceId={workspaceId}
+                meetingId={meeting.id}
+                occurrenceId={occurrenceId}
+              />
               <MeetingAgenda
                 meetingId={meeting.id}
                 occurrenceId={occurrenceId}

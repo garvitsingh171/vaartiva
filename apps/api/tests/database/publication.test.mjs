@@ -8,7 +8,11 @@ import {
   transitionPublication,
 } from '../../dist/modules/knowledge/knowledge-publication.js';
 import { searchKnowledge, searchInput } from '../../dist/modules/knowledge/knowledge-search.js';
-import { resolveKnowledgeCitation } from '../../dist/modules/knowledge/knowledge.service.js';
+import { listKnowledgeLibrary } from '../../dist/modules/knowledge/knowledge-library.js';
+import {
+  getKnowledgeDocument,
+  resolveKnowledgeCitation,
+} from '../../dist/modules/knowledge/knowledge.service.js';
 
 const sha = (text) => createHash('sha256').update(text).digest('hex');
 test(
@@ -122,6 +126,28 @@ test(
     );
     const published = await getPublication(f.db, f.users[0], f.workspaceId, draft.id);
     assert.equal(published.status, 'PUBLISHED');
+    const library = await listKnowledgeLibrary(f.db, f.users[1], f.workspaceId, {
+      query: '',
+      category: 'PUBLISHED',
+      offset: 0,
+    });
+    assert.equal(library.documents.length, 1);
+    assert.equal(library.documents[0].presentation, 'PUBLISHED_DERIVATIVE');
+    assert.equal(library.documents[0].permissions.canWrite, false);
+    assert.equal(
+      (
+        await getKnowledgeDocument(
+          f.db,
+          f.users[1],
+          f.workspaceId,
+          published.derivativeDocumentId,
+          0,
+        )
+      ).permissions.canWrite,
+      false,
+    );
+    assert.equal(JSON.stringify(library).includes('SENSITIVE-ORIGINAL-TITLE'), false);
+
     await assert.rejects(
       f.as(0, (tx) =>
         tx.knowledgeDocument.update({

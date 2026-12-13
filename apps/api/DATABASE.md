@@ -73,3 +73,20 @@ provider, raise budgets, write vectors or approve its own operator policy. The
 restricted maintenance role gets fixed-purpose claim/finalize functions. See
 [the operating contract](../../docs/architecture/knowledge.md#collaboration-notifications-and-discovery-vrt-085-vrt-091094)
 for deployment, quota, ledger, RLS, retention, publication and scheduling semantics.
+
+## Governed knowledge and memory
+
+VRT-095–100 adds five forward migrations after `20270113000000`: operator-owned
+knowledge policy, session indexing intent/own consent receipts, saved-notes search
+projection, explicit memory/preferences/exact sources and deletion operations.
+Nine new protected tables bring current startup coverage to **60**. No approved
+policy or retention duration is seeded. Schedule the existing knowledge command
+for bounded memory cleanup, object cleanup and deletion receipt reconciliation;
+SQL-only memory cleanup can run without storage/worker settings. See the
+[current operating contract](../../docs/architecture/knowledge.md#governed-library-evidence-meeting-search-and-memory-vrt-095100)
+and [verification and remaining acceptance gaps](../../docs/architecture/governed-knowledge-implementation-report.md).
+The final migration adds session-bound transcript segments/revisions, source RLS,
+processing fences, retention reconciliation and a one-time historical Yjs search
+projection fill. There are 51 migrations in the current checkout. Native library
+UI remains deferred; live speech capture requires a separately connected producer.
+See [completion evidence and manual setup](../../docs/architecture/transcript-knowledge-completion.md).

@@ -75,6 +75,7 @@ export async function checkpointState(
       label,
       creatorId,
       snapshot,
+      searchText: snapshotPreview(snapshot),
       digest,
     },
   });

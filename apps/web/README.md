@@ -92,3 +92,20 @@ EventSource subscriptions plus reconnect/foreground checks. See the [domain and 
 and [verification report](../../docs/architecture/collaborative-workspace-implementation-report.md).
 New native UI remains deferred under ADR-0001. The web business proxy accepts up to 21 MiB; deploy
 matching reverse-proxy body limits when enabling the API’s maximum 20 MiB file size.
+
+## Knowledge library and governed memory
+
+Workspace detail contains Library, Search and publications, Across meetings and
+Agent memory views, using current API capabilities and server pagination. Uploads
+use private signed capabilities, extracted-text preview and immutable version
+history; deletion confirmation leads to tracked cleanup progress/history. Meeting
+detail exposes separate-purpose consent, indexing intent, disable confirmation
+and exact transcript revision preview. Its status distinguishes configured ingress
+from live speech capture. Memory requires an operator-approved
+policy/limit and explicit personal opt-in or organization-manager approval.
+See the [operating contract](../../docs/architecture/knowledge.md#governed-library-evidence-meeting-search-and-memory-vrt-095100)
+and [acceptance/verification report](../../docs/architecture/governed-knowledge-implementation-report.md).
+No native knowledge-library implementation is claimed.
+
+Finalized transcript navigation and required operator setup are documented in the
+[completion guide](../../docs/architecture/transcript-knowledge-completion.md).
