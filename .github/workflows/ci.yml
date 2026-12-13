@@ -50,6 +50,7 @@ jobs:
       OBJECT_STORAGE_ACCESS_KEY_ID: test
       OBJECT_STORAGE_SECRET_ACCESS_KEY: test
       OBJECT_STORAGE_FORCE_PATH_STYLE: 'true'
+      KNOWLEDGE_TEST_SCANNER_PORT: '55446'
       LIVEKIT_TEST_IMAGE: livekit/livekit-server:v1.13.10
     steps:
       - name: Check out repository
@@ -62,6 +63,14 @@ jobs:
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.3.14
+      - name: Set up Python
+        uses: actions/setup-python@v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Set up uv
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: '0.13.10'
       - name: Install locked JavaScript dependencies
         run: bun install --frozen-lockfile
       - name: Install Chromium for real meeting browser tests
@@ -69,6 +78,13 @@ jobs:
         run: bunx playwright install --with-deps chromium
       - name: Provision PostgreSQL test grant groups
         run: node apps/api/scripts/provision-test-roles.mjs
+      - name: Start isolated ClamAV engine with safe EICAR test signature
+        run: |
+          docker create --name vaartiva-clamav-test --memory=512m --cpus=1 -p 127.0.0.1:55446:3310 --entrypoint clamd clamav/clamav:1.5.5-debian13-slim --config-file=/test/clamd.conf
+          docker cp services/ai-worker/tests/fixtures/clamav vaartiva-clamav-test:/test
+          docker start vaartiva-clamav-test
+          uv sync --directory services/ai-worker --locked
+          uv run --directory services/ai-worker --locked python tests/wait_for_test_scanner.py
       - name: Validate Prisma schema and PostgreSQL migrations
         run: |
           bun run db:generate
@@ -107,14 +123,6 @@ jobs:
           bun run typecheck --filter=@vaartiva/collaboration
           bun run test --filter=@vaartiva/collaboration
           bun run build --filter=@vaartiva/collaboration
-      - name: Set up Python
-        uses: actions/setup-python@v7.1.0
-        with:
-          python-version: '3.12'
-      - name: Set up uv
-        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
-        with:
-          version: '0.13.10'
       - name: Validate FastAPI contracts and worker
         working-directory: services/ai-worker
         run: |

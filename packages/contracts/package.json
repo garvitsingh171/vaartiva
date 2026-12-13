@@ -33,6 +33,10 @@
     "./decisions": {
       "types": "./src/decisions.d.ts",
       "default": "./src/decisions.js"
+    },
+    "./knowledge": {
+      "types": "./src/knowledge.d.ts",
+      "default": "./src/knowledge.js"
     }
   },
   "scripts": {

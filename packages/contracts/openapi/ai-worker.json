@@ -1,6 +1,38 @@
 {
   "components": {
     "schemas": {
+      "Chunk": {
+        "properties": {
+          "contentHash": {
+            "title": "Contenthash",
+            "type": "string"
+          },
+          "index": {
+            "minimum": 0.0,
+            "title": "Index",
+            "type": "integer"
+          },
+          "spans": {
+            "items": {
+              "$ref": "#/components/schemas/SourceSpan"
+            },
+            "title": "Spans",
+            "type": "array"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "text",
+          "contentHash",
+          "spans"
+        ],
+        "title": "Chunk",
+        "type": "object"
+      },
       "HealthResponse": {
         "properties": {
           "service": {
@@ -19,6 +51,121 @@
           "service"
         ],
         "title": "HealthResponse",
+        "type": "object"
+      },
+      "ProcessResponse": {
+        "properties": {
+          "algorithm": {
+            "const": "vaartiva-text-v1",
+            "title": "Algorithm",
+            "type": "string"
+          },
+          "blocks": {
+            "items": {
+              "$ref": "#/components/schemas/SourceBlock"
+            },
+            "title": "Blocks",
+            "type": "array"
+          },
+          "chunks": {
+            "items": {
+              "$ref": "#/components/schemas/Chunk"
+            },
+            "title": "Chunks",
+            "type": "array"
+          },
+          "detectedType": {
+            "title": "Detectedtype",
+            "type": "string"
+          },
+          "sha256": {
+            "title": "Sha256",
+            "type": "string"
+          },
+          "versionId": {
+            "format": "uuid",
+            "title": "Versionid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "versionId",
+          "sha256",
+          "algorithm",
+          "detectedType",
+          "blocks",
+          "chunks"
+        ],
+        "title": "ProcessResponse",
+        "type": "object"
+      },
+      "SourceBlock": {
+        "properties": {
+          "index": {
+            "minimum": 0.0,
+            "title": "Index",
+            "type": "integer"
+          },
+          "page": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page"
+          },
+          "section": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "text",
+          "page",
+          "section"
+        ],
+        "title": "SourceBlock",
+        "type": "object"
+      },
+      "SourceSpan": {
+        "properties": {
+          "block": {
+            "minimum": 0.0,
+            "title": "Block",
+            "type": "integer"
+          },
+          "end": {
+            "minimum": 1.0,
+            "title": "End",
+            "type": "integer"
+          },
+          "start": {
+            "minimum": 0.0,
+            "title": "Start",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "block",
+          "start",
+          "end"
+        ],
+        "title": "SourceSpan",
         "type": "object"
       }
     },
@@ -80,6 +227,112 @@
           }
         ],
         "summary": "Check authenticated service connectivity"
+      }
+    },
+    "/internal/knowledge/process": {
+      "post": {
+        "operationId": "processKnowledgeVersion",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "config": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "algorithm": {
+                        "const": "vaartiva-text-v1",
+                        "title": "Algorithm",
+                        "type": "string"
+                      },
+                      "maxChars": {
+                        "maximum": 10000.0,
+                        "minimum": 64.0,
+                        "title": "Maxchars",
+                        "type": "integer"
+                      },
+                      "overlapChars": {
+                        "maximum": 2048.0,
+                        "minimum": 0.0,
+                        "title": "Overlapchars",
+                        "type": "integer"
+                      },
+                      "targetChars": {
+                        "maximum": 8192.0,
+                        "minimum": 64.0,
+                        "title": "Targetchars",
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "algorithm",
+                      "maxChars",
+                      "overlapChars",
+                      "targetChars"
+                    ],
+                    "title": "PipelineConfig",
+                    "type": "object"
+                  },
+                  "content": {
+                    "maxLength": 27962032,
+                    "minLength": 4,
+                    "title": "Content",
+                    "type": "string"
+                  },
+                  "contentType": {
+                    "enum": [
+                      "text/plain",
+                      "text/markdown",
+                      "application/pdf",
+                      "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                    ],
+                    "title": "Contenttype",
+                    "type": "string"
+                  },
+                  "sha256": {
+                    "pattern": "^[a-f0-9]{64}$",
+                    "title": "Sha256",
+                    "type": "string"
+                  },
+                  "versionId": {
+                    "format": "uuid",
+                    "title": "Versionid",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "versionId",
+                  "sha256",
+                  "contentType",
+                  "content",
+                  "config"
+                ],
+                "title": "ProcessRequest",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProcessResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "ServiceBearer": []
+          }
+        ],
+        "summary": "Process Knowledge"
       }
     }
   },

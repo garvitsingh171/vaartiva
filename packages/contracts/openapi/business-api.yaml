@@ -15,6 +15,1014 @@ security:
   - sessionCookie: []
   - nativeBearer: []
 paths:
+  /workspaces/{workspaceId}/knowledge/scopes:
+    get:
+      operationId: listKnowledgeScopes
+      summary: List currently accessible knowledge scopes
+      tags:
+        - Knowledge
+      parameters:
+        - in: path
+          name: workspaceId
+          required: true
+          schema: &a1
+            type: string
+            format: uuid
+        - in: query
+          name: offset
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 1000
+      responses:
+        '200':
+          description: Authorized result.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - scopes
+                  - nextOffset
+                properties:
+                  scopes:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/KnowledgeScope'
+                  nextOffset:
+                    anyOf:
+                      - &a2
+                        type: integer
+                        minimum: 0
+                      - type: 'null'
+        '400':
+          $ref: '#/components/responses/KnowledgeError'
+        '401':
+          $ref: '#/components/responses/KnowledgeError'
+        '403':
+          $ref: '#/components/responses/KnowledgeError'
+        '404':
+          $ref: '#/components/responses/KnowledgeError'
+        '409':
+          $ref: '#/components/responses/KnowledgeError'
+        '413':
+          $ref: '#/components/responses/KnowledgeError'
+        '422':
+          $ref: '#/components/responses/KnowledgeError'
+        '429':
+          $ref: '#/components/responses/KnowledgeError'
+        '500':
+          $ref: '#/components/responses/KnowledgeError'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
+    post:
+      operationId: createKnowledgeScope
+      summary: Create an explicit private, organization or meeting scope
+      tags:
+        - Knowledge
+      parameters:
+        - in: path
+          name: workspaceId
+          required: true
+          schema: *a1
+      responses:
+        '201':
+          description: Authorized result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KnowledgeScope'
+        '400':
+          $ref: '#/components/responses/KnowledgeError'
+        '401':
+          $ref: '#/components/responses/KnowledgeError'
+        '403':
+          $ref: '#/components/responses/KnowledgeError'
+        '404':
+          $ref: '#/components/responses/KnowledgeError'
+        '409':
+          $ref: '#/components/responses/KnowledgeError'
+        '413':
+          $ref: '#/components/responses/KnowledgeError'
+        '422':
+          $ref: '#/components/responses/KnowledgeError'
+        '429':
+          $ref: '#/components/responses/KnowledgeError'
+        '500':
+          $ref: '#/components/responses/KnowledgeError'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KnowledgeScopeInput'
+  /workspaces/{workspaceId}/knowledge/scopes/{scopeId}/grants:
+    get:
+      operationId: listKnowledgeGrants
+      summary: List delegated private scope grants
+      tags:
+        - Knowledge
+      parameters:
+        - in: path
+          name: workspaceId
+          required: true
+          schema: *a1
+        - in: path
+          name: scopeId
+          required: true
+          schema: *a1
+        - in: query
+          name: offset
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 1000
+      responses:
+        '200':
+          description: Authorized result.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - grants
+                  - nextOffset
+                properties:
+                  grants:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/KnowledgeGrant'
+                  nextOffset:
+                    anyOf:
+                      - *a2
+                      - type: 'null'
+        '400':
+          $ref: '#/components/responses/KnowledgeError'
+        '401':
+          $ref: '#/components/responses/KnowledgeError'
+        '403':
+          $ref: '#/components/responses/KnowledgeError'
+        '404':
+          $ref: '#/components/responses/KnowledgeError'
+        '409':
+          $ref: '#/components/responses/KnowledgeError'
+        '413':
+          $ref: '#/components/responses/KnowledgeError'
+        '422':
+          $ref: '#/components/responses/KnowledgeError'
+        '429':
+          $ref: '#/components/responses/KnowledgeError'
+        '500':
+          $ref: '#/components/responses/KnowledgeError'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
+  /workspaces/{workspaceId}/knowledge/scopes/{scopeId}/grants/{membershipId}:
+    put:
+      operationId: setKnowledgeGrant
+      summary: Delegate access to an active membership in the same workspace
+      tags:
+        - Knowledge
+      parameters:
+        - in: path
+          name: workspaceId
+          required: true
+          schema: *a1
+        - in: path
+          name: scopeId
+          required: true
+          schema: *a1
+        - in: path
+          name: membershipId
+          required: true
+          schema: *a1
+      responses:
+        '200':
+          description: Authorized result.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - membershipId
+                  - permission
+                properties:
+                  membershipId: *a1
+                  permission:
+                    type: string
+                    enum:
+                      - READ
+                      - WRITE
+        '400':
+          $ref: '#/components/responses/KnowledgeError'
+        '401':
+          $ref: '#/components/responses/KnowledgeError'
+        '403':
+          $ref: '#/components/responses/KnowledgeError'
+        '404':
+          $ref: '#/components/responses/KnowledgeError'
+        '409':
+          $ref: '#/components/responses/KnowledgeError'
+        '413':
+          $ref: '#/components/responses/KnowledgeError'
+        '422':
+          $ref: '#/components/responses/KnowledgeError'
+        '429':
+          $ref: '#/components/responses/KnowledgeError'
+        '500':
+          $ref: '#/components/responses/KnowledgeError'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - permission
+              properties:
+                permission:
+                  type: string
+                  enum:
+                    - READ
+                    - WRITE
+    delete:
+      operationId: revokeKnowledgeGrant
+      summary: Revoke future knowledge access; issued storage links expire independently
+      tags:
+        - Knowledge
+      parameters:
+        - in: path
+          name: workspaceId
+          required: true
+          schema: *a1
+        - in: path
+          name: scopeId
+          required: true
+          schema: *a1
+        - in: path
+          name: membershipId
+          required: true
+          schema: *a1
+      responses:
+        '200':
+          description: Authorized result.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - membershipId
+                  - permission
+                properties:
+                  membershipId: *a1
+                  permission:
+                    type: 'null'
+        '400':
+          $ref: '#/components/responses/KnowledgeError'
+        '401':
+          $ref: '#/components/responses/KnowledgeError'
+        '403':
+          $ref: '#/components/responses/KnowledgeError'
+        '404':
+          $ref: '#/components/responses/KnowledgeError'
+        '409':
+          $ref: '#/components/responses/KnowledgeError'
+        '413':
+          $ref: '#/components/responses/KnowledgeError'
+        '422':
+          $ref: '#/components/responses/KnowledgeError'
+        '429':
+          $ref: '#/components/responses/KnowledgeError'
+        '500':
+          $ref: '#/components/responses/KnowledgeError'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
+  /workspaces/{workspaceId}/knowledge/scopes/{scopeId}/documents:
+    get:
+      operationId: listKnowledgeDocuments
+      summary: List documents in an authorized scope
+      tags:
+        - Knowledge
+      parameters:
+        - in: path
+          name: workspaceId
+          required: true
+          schema: *a1
+        - in: path
+          name: scopeId
+          required: true
+          schema: *a1
+        - in: query
+          name: offset
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 1000
+      responses:
+        '200':
+          description: Authorized result.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - documents
+                  - nextOffset
+                properties:
+                  documents:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/KnowledgeDocument'
+                  nextOffset:
+                    anyOf:
+                      - *a2
+                      - type: 'null'
+        '400':
+          $ref: '#/components/responses/KnowledgeError'
+        '401':
+          $ref: '#/components/responses/KnowledgeError'
+        '403':
+          $ref: '#/components/responses/KnowledgeError'
+        '404':
+          $ref: '#/components/responses/KnowledgeError'
+        '409':
+          $ref: '#/components/responses/KnowledgeError'
+        '413':
+          $ref: '#/components/responses/KnowledgeError'
+        '422':
+          $ref: '#/components/responses/KnowledgeError'
+        '429':
+          $ref: '#/components/responses/KnowledgeError'
+        '500':
+          $ref: '#/components/responses/KnowledgeError'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
+    post:
+      operationId: createKnowledgeDocument
+      summary: Create a logical document before allocating immutable versions
+      tags:
+        - Knowledge
+      parameters:
+        - in: path
+          name: workspaceId
+          required: true
+          schema: *a1
+        - in: path
+          name: scopeId
+          required: true
+          schema: *a1
+      responses:
+        '201':
+          description: Authorized result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KnowledgeDocument'
+        '400':
+          $ref: '#/components/responses/KnowledgeError'
+        '401':
+          $ref: '#/components/responses/KnowledgeError'
+        '403':
+          $ref: '#/components/responses/KnowledgeError'
+        '404':
+          $ref: '#/components/responses/KnowledgeError'
+        '409':
+          $ref: '#/components/responses/KnowledgeError'
+        '413':
+          $ref: '#/components/responses/KnowledgeError'
+        '422':
+          $ref: '#/components/responses/KnowledgeError'
+        '429':
+          $ref: '#/components/responses/KnowledgeError'
+        '500':
+          $ref: '#/components/responses/KnowledgeError'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - title
+              properties:
+                title:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+  /workspaces/{workspaceId}/knowledge/documents/{documentId}:
+    get:
+      operationId: getKnowledgeDocument
+      summary: Read document metadata and immutable version history
+      tags:
+        - Knowledge
+      parameters:
+        - in: path
+          name: workspaceId
+          required: true
+          schema: *a1
+        - in: path
+          name: documentId
+          required: true
+          schema: *a1
+        - in: query
+          name: offset
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 1000
+      responses:
+        '200':
+          description: Authorized result.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - id
+                  - scopeId
+                  - title
+                  - activeVersionId
+                  - createdAt
+                  - updatedAt
+                  - versions
+                  - nextOffset
+                properties:
+                  id: *a1
+                  scopeId: *a1
+                  title:
+                    type: string
+                    minLength: 1
+                    maxLength: 200
+                  activeVersionId:
+                    anyOf:
+                      - *a1
+                      - type: 'null'
+                  createdAt: &a3
+                    type: string
+                    format: date-time
+                  updatedAt: *a3
+                  versions:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/KnowledgeVersion'
+                  nextOffset:
+                    anyOf:
+                      - *a2
+                      - type: 'null'
+        '400':
+          $ref: '#/components/responses/KnowledgeError'
+        '401':
+          $ref: '#/components/responses/KnowledgeError'
+        '403':
+          $ref: '#/components/responses/KnowledgeError'
+        '404':
+          $ref: '#/components/responses/KnowledgeError'
+        '409':
+          $ref: '#/components/responses/KnowledgeError'
+        '413':
+          $ref: '#/components/responses/KnowledgeError'
+        '422':
+          $ref: '#/components/responses/KnowledgeError'
+        '429':
+          $ref: '#/components/responses/KnowledgeError'
+        '500':
+          $ref: '#/components/responses/KnowledgeError'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
+    delete:
+      operationId: deleteKnowledgeDocument
+      summary: Revoke content access and queue retryable object cleanup
+      tags:
+        - Knowledge
+      parameters:
+        - in: path
+          name: workspaceId
+          required: true
+          schema: *a1
+        - in: path
+          name: documentId
+          required: true
+          schema: *a1
+      responses:
+        '202':
+          description: Authorized result.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - status
+                properties:
+                  status:
+                    type: string
+                    const: DELETING
+        '400':
+          $ref: '#/components/responses/KnowledgeError'
+        '401':
+          $ref: '#/components/responses/KnowledgeError'
+        '403':
+          $ref: '#/components/responses/KnowledgeError'
+        '404':
+          $ref: '#/components/responses/KnowledgeError'
+        '409':
+          $ref: '#/components/responses/KnowledgeError'
+        '413':
+          $ref: '#/components/responses/KnowledgeError'
+        '422':
+          $ref: '#/components/responses/KnowledgeError'
+        '429':
+          $ref: '#/components/responses/KnowledgeError'
+        '500':
+          $ref: '#/components/responses/KnowledgeError'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
+  /workspaces/{workspaceId}/knowledge/documents/{documentId}/versions/uploads:
+    post:
+      operationId: initiateKnowledgeUpload
+      summary: Reserve immutable version identity and authorize an exact staging PUT
+      tags:
+        - Knowledge
+      parameters:
+        - in: path
+          name: workspaceId
+          required: true
+          schema: *a1
+        - in: path
+          name: documentId
+          required: true
+          schema: *a1
+      responses:
+        '201':
+          description: Authorized result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KnowledgeUpload'
+        '400':
+          $ref: '#/components/responses/KnowledgeError'
+        '401':
+          $ref: '#/components/responses/KnowledgeError'
+        '403':
+          $ref: '#/components/responses/KnowledgeError'
+        '404':
+          $ref: '#/components/responses/KnowledgeError'
+        '409':
+          $ref: '#/components/responses/KnowledgeError'
+        '413':
+          $ref: '#/components/responses/KnowledgeError'
+        '422':
+          $ref: '#/components/responses/KnowledgeError'
+        '429':
+          $ref: '#/components/responses/KnowledgeError'
+        '500':
+          $ref: '#/components/responses/KnowledgeError'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KnowledgeUploadInput'
+  /workspaces/{workspaceId}/knowledge/documents/{documentId}/versions/from-file:
+    post:
+      operationId: ingestWorkspaceFile
+      summary: Explicitly ingest an authorized existing attachment through quarantine
+      tags:
+        - Knowledge
+      parameters:
+        - in: path
+          name: workspaceId
+          required: true
+          schema: *a1
+        - in: path
+          name: documentId
+          required: true
+          schema: *a1
+      responses:
+        '202':
+          description: Authorized result.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - version
+                  - runId
+                properties:
+                  version:
+                    $ref: '#/components/schemas/KnowledgeVersion'
+                  runId: *a1
+        '400':
+          $ref: '#/components/responses/KnowledgeError'
+        '401':
+          $ref: '#/components/responses/KnowledgeError'
+        '403':
+          $ref: '#/components/responses/KnowledgeError'
+        '404':
+          $ref: '#/components/responses/KnowledgeError'
+        '409':
+          $ref: '#/components/responses/KnowledgeError'
+        '413':
+          $ref: '#/components/responses/KnowledgeError'
+        '422':
+          $ref: '#/components/responses/KnowledgeError'
+        '429':
+          $ref: '#/components/responses/KnowledgeError'
+        '500':
+          $ref: '#/components/responses/KnowledgeError'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - fileId
+                - requestId
+              properties:
+                fileId: *a1
+                requestId: *a1
+                meetingId: *a1
+                occurrenceId: *a1
+  /workspaces/{workspaceId}/knowledge/documents/{documentId}/versions/{versionId}/complete:
+    post:
+      operationId: completeKnowledgeUpload
+      summary: Verify uploaded bytes, snapshot immutable content and atomically enqueue
+      tags:
+        - Knowledge
+      parameters:
+        - in: path
+          name: workspaceId
+          required: true
+          schema: *a1
+        - in: path
+          name: documentId
+          required: true
+          schema: *a1
+        - in: path
+          name: versionId
+          required: true
+          schema: *a1
+      responses:
+        '202':
+          description: Authorized result.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - version
+                  - runId
+                properties:
+                  version:
+                    $ref: '#/components/schemas/KnowledgeVersion'
+                  runId: *a1
+        '400':
+          $ref: '#/components/responses/KnowledgeError'
+        '401':
+          $ref: '#/components/responses/KnowledgeError'
+        '403':
+          $ref: '#/components/responses/KnowledgeError'
+        '404':
+          $ref: '#/components/responses/KnowledgeError'
+        '409':
+          $ref: '#/components/responses/KnowledgeError'
+        '413':
+          $ref: '#/components/responses/KnowledgeError'
+        '422':
+          $ref: '#/components/responses/KnowledgeError'
+        '429':
+          $ref: '#/components/responses/KnowledgeError'
+        '500':
+          $ref: '#/components/responses/KnowledgeError'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: []
+              properties: {}
+  /workspaces/{workspaceId}/knowledge/documents/{documentId}/versions/{versionId}:
+    get:
+      operationId: getKnowledgeIngestionStatus
+      summary: Read authorized version and ingestion status
+      tags:
+        - Knowledge
+      parameters:
+        - in: path
+          name: workspaceId
+          required: true
+          schema: *a1
+        - in: path
+          name: documentId
+          required: true
+          schema: *a1
+        - in: path
+          name: versionId
+          required: true
+          schema: *a1
+      responses:
+        '200':
+          description: Authorized result.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - version
+                  - runs
+                properties:
+                  version:
+                    $ref: '#/components/schemas/KnowledgeVersion'
+                  runs:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/KnowledgeRun'
+        '400':
+          $ref: '#/components/responses/KnowledgeError'
+        '401':
+          $ref: '#/components/responses/KnowledgeError'
+        '403':
+          $ref: '#/components/responses/KnowledgeError'
+        '404':
+          $ref: '#/components/responses/KnowledgeError'
+        '409':
+          $ref: '#/components/responses/KnowledgeError'
+        '413':
+          $ref: '#/components/responses/KnowledgeError'
+        '422':
+          $ref: '#/components/responses/KnowledgeError'
+        '429':
+          $ref: '#/components/responses/KnowledgeError'
+        '500':
+          $ref: '#/components/responses/KnowledgeError'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
+  /workspaces/{workspaceId}/knowledge/documents/{documentId}/versions/{versionId}/download:
+    get:
+      operationId: authorizeKnowledgeDownload
+      summary: Authorize a short-lived private link to clean immutable content
+      tags:
+        - Knowledge
+      parameters:
+        - in: path
+          name: workspaceId
+          required: true
+          schema: *a1
+        - in: path
+          name: documentId
+          required: true
+          schema: *a1
+        - in: path
+          name: versionId
+          required: true
+          schema: *a1
+      responses:
+        '200':
+          description: Authorized result.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - url
+                  - expiresInSeconds
+                  - displayName
+                properties:
+                  url:
+                    type: string
+                    format: uri
+                  expiresInSeconds:
+                    type: integer
+                    minimum: 10
+                    maximum: 120
+                  displayName:
+                    type: string
+        '400':
+          $ref: '#/components/responses/KnowledgeError'
+        '401':
+          $ref: '#/components/responses/KnowledgeError'
+        '403':
+          $ref: '#/components/responses/KnowledgeError'
+        '404':
+          $ref: '#/components/responses/KnowledgeError'
+        '409':
+          $ref: '#/components/responses/KnowledgeError'
+        '413':
+          $ref: '#/components/responses/KnowledgeError'
+        '422':
+          $ref: '#/components/responses/KnowledgeError'
+        '429':
+          $ref: '#/components/responses/KnowledgeError'
+        '500':
+          $ref: '#/components/responses/KnowledgeError'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
+  /workspaces/{workspaceId}/knowledge/documents/{documentId}/versions/{versionId}/content:
+    get:
+      operationId: getExtractedKnowledge
+      summary: Read published source blocks with Unicode code-point coordinates
+      tags:
+        - Knowledge
+      parameters:
+        - in: path
+          name: workspaceId
+          required: true
+          schema: *a1
+        - in: path
+          name: documentId
+          required: true
+          schema: *a1
+        - in: path
+          name: versionId
+          required: true
+          schema: *a1
+        - in: query
+          name: offset
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 10000
+      responses:
+        '200':
+          description: Authorized result.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - runId
+                  - coordinateSystem
+                  - blocks
+                  - nextOffset
+                properties:
+                  runId: *a1
+                  coordinateSystem:
+                    type: string
+                    const: unicode-code-points
+                  blocks:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/KnowledgeSourceBlock'
+                  nextOffset:
+                    anyOf:
+                      - *a2
+                      - type: 'null'
+        '400':
+          $ref: '#/components/responses/KnowledgeError'
+        '401':
+          $ref: '#/components/responses/KnowledgeError'
+        '403':
+          $ref: '#/components/responses/KnowledgeError'
+        '404':
+          $ref: '#/components/responses/KnowledgeError'
+        '409':
+          $ref: '#/components/responses/KnowledgeError'
+        '413':
+          $ref: '#/components/responses/KnowledgeError'
+        '422':
+          $ref: '#/components/responses/KnowledgeError'
+        '429':
+          $ref: '#/components/responses/KnowledgeError'
+        '500':
+          $ref: '#/components/responses/KnowledgeError'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
+  /workspaces/{workspaceId}/knowledge/documents/{documentId}/versions/{versionId}/retry:
+    post:
+      operationId: retryKnowledgeIngestion
+      summary: Retry failed ingestion or process a new server configuration
+      tags:
+        - Knowledge
+      parameters:
+        - in: path
+          name: workspaceId
+          required: true
+          schema: *a1
+        - in: path
+          name: documentId
+          required: true
+          schema: *a1
+        - in: path
+          name: versionId
+          required: true
+          schema: *a1
+      responses:
+        '202':
+          description: Authorized result.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - runId
+                properties:
+                  runId: *a1
+        '400':
+          $ref: '#/components/responses/KnowledgeError'
+        '401':
+          $ref: '#/components/responses/KnowledgeError'
+        '403':
+          $ref: '#/components/responses/KnowledgeError'
+        '404':
+          $ref: '#/components/responses/KnowledgeError'
+        '409':
+          $ref: '#/components/responses/KnowledgeError'
+        '413':
+          $ref: '#/components/responses/KnowledgeError'
+        '422':
+          $ref: '#/components/responses/KnowledgeError'
+        '429':
+          $ref: '#/components/responses/KnowledgeError'
+        '500':
+          $ref: '#/components/responses/KnowledgeError'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: []
+              properties: {}
+  /workspaces/{workspaceId}/knowledge/documents/{documentId}/citations/resolve:
+    post:
+      operationId: resolveKnowledgeCitation
+      summary: Resolve exact immutable source coordinates under current authorization
+      tags:
+        - Knowledge
+      parameters:
+        - in: path
+          name: workspaceId
+          required: true
+          schema: *a1
+        - in: path
+          name: documentId
+          required: true
+          schema: *a1
+      responses:
+        '200':
+          description: Authorized result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KnowledgeCitationResult'
+        '400':
+          $ref: '#/components/responses/KnowledgeError'
+        '401':
+          $ref: '#/components/responses/KnowledgeError'
+        '403':
+          $ref: '#/components/responses/KnowledgeError'
+        '404':
+          $ref: '#/components/responses/KnowledgeError'
+        '409':
+          $ref: '#/components/responses/KnowledgeError'
+        '413':
+          $ref: '#/components/responses/KnowledgeError'
+        '422':
+          $ref: '#/components/responses/KnowledgeError'
+        '429':
+          $ref: '#/components/responses/KnowledgeError'
+        '500':
+          $ref: '#/components/responses/KnowledgeError'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KnowledgeCitation'
   /meetings/{meetingId}/decisions:
     get:
       operationId: listMeetingDecisions
@@ -4814,6 +5822,291 @@ components:
       description: Opaque client connection attempt ID; server verifies current ownership for writes.
       schema: { type: string, format: uuid }
   schemas:
+    KnowledgeScope:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - visibility
+        - meetingId
+        - sensitivity
+      properties:
+        id: &a1
+          type: string
+          format: uuid
+        visibility:
+          type: string
+          enum:
+            - PRIVATE
+            - ORGANIZATION
+            - MEETING
+        meetingId:
+          anyOf:
+            - *a1
+            - type: 'null'
+        sensitivity:
+          type: string
+          const: CONFIDENTIAL
+    KnowledgeScopeInput:
+      type: object
+      additionalProperties: false
+      required:
+        - visibility
+      properties:
+        visibility:
+          type: string
+          enum:
+            - PRIVATE
+            - ORGANIZATION
+            - MEETING
+        meetingId: *a1
+    KnowledgeGrant:
+      type: object
+      additionalProperties: false
+      required:
+        - membershipId
+        - permission
+        - createdAt
+      properties:
+        membershipId: *a1
+        permission:
+          type: string
+          enum:
+            - READ
+            - WRITE
+        createdAt: &a2
+          type: string
+          format: date-time
+    KnowledgeDocument:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - scopeId
+        - title
+        - activeVersionId
+        - createdAt
+        - updatedAt
+      properties:
+        id: *a1
+        scopeId: *a1
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        activeVersionId:
+          anyOf:
+            - *a1
+            - type: 'null'
+        createdAt: *a2
+        updatedAt: *a2
+    KnowledgeVersion:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - number
+        - status
+        - scanStatus
+        - displayName
+        - contentType
+        - sizeBytes
+        - publishedRunId
+        - createdAt
+        - expiresAt
+      properties:
+        id: *a1
+        number:
+          type: integer
+          minimum: 1
+        status:
+          type: string
+          enum:
+            - UPLOAD_PENDING
+            - QUARANTINED
+            - READY
+            - FAILED
+            - REJECTED
+            - EXPIRED
+        scanStatus:
+          type: string
+          enum:
+            - PENDING
+            - CLEAN
+            - INFECTED
+        displayName: &a3
+          type: string
+        contentType: *a3
+        sizeBytes:
+          type: integer
+          minimum: 1
+          maximum: 20971520
+        publishedRunId:
+          anyOf:
+            - *a1
+            - type: 'null'
+        createdAt: *a2
+        expiresAt: *a2
+    KnowledgeUploadInput:
+      type: object
+      additionalProperties: false
+      required:
+        - displayName
+        - contentType
+        - sizeBytes
+        - sha256
+        - requestId
+      properties:
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 200
+        contentType:
+          type: string
+          enum:
+            - text/plain
+            - text/markdown
+            - application/pdf
+            - application/vnd.openxmlformats-officedocument.wordprocessingml.document
+        sizeBytes:
+          type: integer
+          minimum: 1
+          maximum: 20971520
+        sha256:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+        requestId: *a1
+    KnowledgeUpload:
+      type: object
+      additionalProperties: false
+      required:
+        - version
+        - upload
+      properties:
+        version:
+          $ref: '#/components/schemas/KnowledgeVersion'
+        upload:
+          type: object
+          additionalProperties: false
+          required:
+            - method
+            - url
+            - headers
+            - expiresAt
+          properties:
+            method:
+              type: string
+              const: PUT
+            url:
+              type: string
+              format: uri
+            headers:
+              type: object
+              additionalProperties: false
+              required:
+                - Content-Type
+                - Content-Length
+              properties:
+                Content-Type: *a3
+                Content-Length: *a3
+            expiresAt: *a2
+    KnowledgeRun:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - status
+        - attempts
+        - failureCode
+        - createdAt
+        - completedAt
+      properties:
+        id: *a1
+        status:
+          type: string
+          enum:
+            - QUEUED
+            - PROCESSING
+            - READY
+            - FAILED
+            - REJECTED
+            - CANCELLED
+        attempts: &a4
+          type: integer
+          minimum: 0
+        failureCode:
+          anyOf:
+            - *a3
+            - type: 'null'
+        createdAt: *a2
+        completedAt:
+          anyOf:
+            - *a2
+            - type: 'null'
+    KnowledgeSourceBlock:
+      type: object
+      additionalProperties: false
+      required:
+        - index
+        - text
+        - page
+        - section
+      properties:
+        index: *a4
+        text: *a3
+        page:
+          anyOf:
+            - type: integer
+              minimum: 1
+            - type: 'null'
+        section:
+          anyOf:
+            - *a3
+            - type: 'null'
+    KnowledgeCitation:
+      type: object
+      additionalProperties: false
+      required:
+        - versionId
+        - runId
+        - block
+        - start
+        - end
+      properties:
+        versionId: *a1
+        runId: *a1
+        block: *a4
+        start: *a4
+        end:
+          type: integer
+          minimum: 1
+    KnowledgeCitationResult:
+      type: object
+      additionalProperties: false
+      required:
+        - citation
+        - coordinateSystem
+        - displayName
+        - text
+        - page
+        - section
+      properties:
+        citation:
+          $ref: '#/components/schemas/KnowledgeCitation'
+        coordinateSystem:
+          type: string
+          const: unicode-code-points
+        displayName: *a3
+        text: *a3
+        page:
+          anyOf:
+            - type: integer
+              minimum: 1
+            - type: 'null'
+        section:
+          anyOf:
+            - *a3
+            - type: 'null'
     DecisionStatus:
       type: string
       enum:
@@ -7183,6 +8476,12 @@ components:
             - integer
             - 'null'
   responses:
+    KnowledgeError:
+      description: The request is invalid, inaccessible, stale, limited, or temporarily unavailable. Inaccessible knowledge sources return 404.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
     MeetingCredentialUnavailable:
       description: Unique meeting credentials could not be issued after bounded retries.
       content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }

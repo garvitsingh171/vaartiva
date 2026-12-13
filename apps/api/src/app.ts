@@ -29,6 +29,7 @@ import { createAgendaRouter } from './modules/meeting/agenda.routes.js';
 import { createCollaborationRouter } from './modules/meeting/collaboration.routes.js';
 import { createWorkspaceRouters } from './modules/workspace/workspace.routes.js';
 import { createFileRouter } from './modules/file/file.routes.js';
+import { createKnowledgeRouter } from './modules/knowledge/knowledge.routes.js';
 import { createWhiteboardRouters } from './modules/meeting/whiteboard.routes.js';
 import { createPollRouter } from './modules/meeting/poll.routes.js';
 import { createTaskRouter } from './modules/task/task.routes.js';
@@ -294,6 +295,22 @@ export function createApp(dependencies?: AppDependencies) {
           parseAuthConfig(process.env, parseEnvironment().nodeEnv).publicOrigin,
       });
       pollRouter(request, response, next);
+    } catch (error) {
+      next(error);
+    }
+  });
+  let knowledgeRouter: ReturnType<typeof createKnowledgeRouter> | undefined;
+  app.use('/workspaces', (request, response, next) => {
+    try {
+      knowledgeRouter ??= createKnowledgeRouter({
+        auth: dependencies?.auth ?? getAuth(),
+        database: dependencies?.database ?? getDatabaseClient(),
+        publicOrigin:
+          dependencies?.authConfig.publicOrigin ??
+          parseAuthConfig(process.env, parseEnvironment().nodeEnv).publicOrigin,
+        storage: dependencies?.storage ?? defaultStorage,
+      });
+      knowledgeRouter(request, response, next);
     } catch (error) {
       next(error);
     }

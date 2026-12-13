@@ -3,6 +3,7 @@ from fastapi import FastAPI
 from app.config import Settings
 from app.routes.health import router as health_router
 from app.routes.internal import router as internal_router
+from app.routes.knowledge import router as knowledge_router
 from app.security.service_auth import load_keys
 
 
@@ -30,4 +31,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.service_keys = load_keys(application_settings.service_auth_public_keys)
     app.include_router(health_router)
     app.include_router(internal_router)
+    app.include_router(knowledge_router)
     return app

@@ -81,3 +81,6 @@ Any future PR changing service responsibilities, trust boundaries, or critical c
 
 - [Collaborative workspace: tasks, controlled polls, whiteboard and private files](./collaborative-workspace.md)
 - [Collaborative workspace validation and implementation report](./collaborative-workspace-implementation-report.md)
+
+- [Knowledge scopes, immutable private uploads, scanning, versions and chunking](./knowledge.md)
+- [Knowledge implementation, verification and readiness report](./knowledge-implementation-report.md)

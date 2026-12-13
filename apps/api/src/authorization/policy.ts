@@ -16,6 +16,18 @@ type InvitationRole = 'ADMIN' | 'MEMBER';
 
 export type PolicyInput =
   | {
+      action: 'knowledge.read' | 'knowledge.write' | 'knowledge.manage';
+      principal: Principal;
+      workspaceId: string;
+      visibility: string;
+      ownerMembershipId: string;
+      ownerActive: boolean;
+      membership: { id: string; userId: string; role: Role; active: boolean } | null;
+      meetingId: string | null;
+      meetingRole: 'HOST' | 'CO_HOST' | 'PARTICIPANT' | null;
+      grant: 'READ' | 'WRITE' | null;
+    }
+  | {
       action:
         | 'account.read'
         | 'account.update'
@@ -193,6 +205,44 @@ export function evaluatePolicy(input: PolicyInput): PolicyDecision {
     return deny;
 
   switch (input.action) {
+    case 'knowledge.read':
+    case 'knowledge.write':
+    case 'knowledge.manage': {
+      if (
+        principal.kind !== 'registered' ||
+        !input.workspaceId ||
+        !input.membership?.active ||
+        input.membership.userId !== principal.userId ||
+        !roles.includes(input.membership.role)
+      )
+        return deny;
+      if (input.visibility === 'PRIVATE') {
+        if (input.meetingId !== null || !input.ownerActive) return deny;
+        if (input.membership.id === input.ownerMembershipId) return allow;
+        if (input.action === 'knowledge.manage') return deny;
+        return input.grant === 'WRITE' ||
+          (input.action === 'knowledge.read' && input.grant === 'READ')
+          ? allow
+          : deny;
+      }
+      if (input.visibility === 'ORGANIZATION' && input.meetingId === null) {
+        return input.action !== 'knowledge.manage' ||
+          ['OWNER', 'ADMIN'].includes(input.membership.role)
+          ? allow
+          : deny;
+      }
+      if (
+        input.visibility === 'MEETING' &&
+        input.meetingId &&
+        ['HOST', 'CO_HOST', 'PARTICIPANT'].includes(input.meetingRole ?? '')
+      ) {
+        return input.action !== 'knowledge.manage' ||
+          ['HOST', 'CO_HOST'].includes(input.meetingRole ?? '')
+          ? allow
+          : deny;
+      }
+      return deny;
+    }
     case 'account.read':
     case 'account.update':
     case 'account.settings.read':

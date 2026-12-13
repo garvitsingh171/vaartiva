@@ -110,3 +110,13 @@ Call these functions only with the transaction passed by `withAuthorizationConte
 nor a row returned by a repository proves permission. Never obtain the global Prisma client from a
 protected repository. Invitation and guest flows retain their existing specialized persistence and
 lock order.
+
+## Knowledge sources
+
+Knowledge scopes, grants, documents, immutable versions, ingestion runs and chunks
+add six protected tables (41 total). The existing policy evaluator has explicit
+knowledge read/write/manage actions; private data has no administrator or meeting
+host override. Current scope authorization protects every historical source and
+citation. Maintenance uses narrow claim/publish/cleanup functions on the existing
+restricted privacy identity; Python has no business database credential. See the
+[knowledge authorization matrix and threat model](./knowledge.md).

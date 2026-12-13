@@ -21,6 +21,14 @@ export interface ApiEnvironment {
   collaborationControlUrl?: string;
   notesCheckpointIntervalSeconds: number;
   workspaceFiles: { maxBytes: number; quotaBytes: number; uploadTtlSeconds: number };
+  knowledge: {
+    maxBytes: number;
+    uploadTtlSeconds: number;
+    downloadTtlSeconds: number;
+    targetChars: number;
+    maxChars: number;
+    overlapChars: number;
+  };
 }
 
 function isNodeEnvironment(value: string): value is NodeEnvironment {
@@ -138,8 +146,19 @@ export function parseEnvironment(environment: NodeJS.ProcessEnv = process.env): 
   };
   if (workspaceFiles.quotaBytes < workspaceFiles.maxBytes)
     throw new Error('Workspace quota must accommodate one maximum file.');
+  const knowledge = {
+    maxBytes: bounded('KNOWLEDGE_MAX_BYTES', 10485760, 1, 20971520),
+    uploadTtlSeconds: bounded('KNOWLEDGE_UPLOAD_TTL_SECONDS', 300, 60, 900),
+    downloadTtlSeconds: bounded('KNOWLEDGE_DOWNLOAD_TTL_SECONDS', 60, 10, 120),
+    targetChars: bounded('KNOWLEDGE_TARGET_CHARS', 2048, 64, 8192),
+    maxChars: bounded('KNOWLEDGE_MAX_CHARS', 3072, 64, 10000),
+    overlapChars: bounded('KNOWLEDGE_OVERLAP_CHARS', 256, 0, 2048),
+  };
+  if (knowledge.targetChars > knowledge.maxChars || knowledge.overlapChars >= knowledge.targetChars)
+    throw new Error('Knowledge overlap must be smaller than target, and target <= maximum.');
   return {
     port,
+    knowledge,
     workspaceFiles,
     host,
     notesCheckpointIntervalSeconds,

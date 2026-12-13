@@ -374,6 +374,14 @@ export function registerPrivacyRoutes(
       dependencies.database,
       { kind: 'registered', principal },
       async (tx) => {
+        const [knowledge] = await tx.$queryRaw<{ held: boolean }[]>`
+          SELECT vaartiva_account_knowledge_held() AS held`;
+        if (knowledge?.held)
+          throw new AppError(
+            409,
+            'RETENTION_HOLD',
+            'Private knowledge is protected by a retention hold.',
+          );
         const proof = await tx.$queryRaw<{ accepted: boolean }[]>`
           SELECT vaartiva_consume_privacy_challenge('DELETE') AS accepted`;
         if (!proof[0]?.accepted)
