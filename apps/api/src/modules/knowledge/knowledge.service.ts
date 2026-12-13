@@ -6,7 +6,7 @@ import type { PrismaClient } from '../../database/client.js';
 import type { AuthPrincipal } from '../../auth/require-auth.js';
 import { withAuthorizationContext } from '../../database/authorization-context.js';
 import { findActiveWorkspaceMembership } from '../../database/repositories/workspace.repository.js';
-import { authorize, type PolicyInput } from '../../authorization/policy.js';
+import { authorize, evaluatePolicy, type PolicyInput } from '../../authorization/policy.js';
 import { AppError } from '../../middleware/app-error.js';
 import { parseEnvironment } from '../../config/env.js';
 import { recordAccessChange } from '../access/audit.js';
@@ -66,6 +66,25 @@ export async function knowledgeFacts(
   authorize(policy, knowledgeUnavailable());
   return { scope, member, policy };
 }
+/** Prisma raw-query and adapter errors use several documented wrapper shapes.
+ * Inspect only finite SQLSTATE fields; never return database messages to clients. */
+export function knowledgeDatabaseCode(error: unknown): string | null {
+  const pending: unknown[] = [error];
+  for (let i = 0; i < pending.length && i < 12; i++) {
+    const value = pending[i];
+    if (typeof value !== 'object' || value === null) continue;
+    for (const key of ['code', 'originalCode', 'sqlState'] as const) {
+      if (key in value) {
+        const code = Reflect.get(value, key);
+        if (typeof code === 'string' && /^[0-9A-Z]{5}$/.test(code) && !code.startsWith('P'))
+          return code;
+      }
+    }
+    for (const key of ['meta', 'cause', 'driverAdapterError'] as const)
+      if (key in value) pending.push(Reflect.get(value, key));
+  }
+  return null;
+}
 export function withKnowledge<T>(
   database: PrismaClient,
   principal: AuthPrincipal,
@@ -77,19 +96,7 @@ export function withKnowledge<T>(
     { kind: 'registered', principal, workspaceId },
     operation,
   ).catch((error: unknown) => {
-    const meta = typeof error === 'object' && error !== null && 'meta' in error ? error.meta : null;
-    const adapter =
-      typeof meta === 'object' && meta !== null && 'driverAdapterError' in meta
-        ? meta.driverAdapterError
-        : null;
-    const cause =
-      typeof adapter === 'object' && adapter !== null && 'cause' in adapter ? adapter.cause : null;
-    const code =
-      typeof meta === 'object' && meta !== null && 'code' in meta
-        ? meta.code
-        : typeof cause === 'object' && cause !== null && 'code' in cause
-          ? cause.code
-          : null;
+    const code = knowledgeDatabaseCode(error);
     if (code === '42501') throw knowledgeUnavailable();
     if (['55000', '23505', '40001', '40P01'].includes(String(code))) throw conflict();
     throw error;
@@ -128,8 +135,17 @@ export function listKnowledgeScopes(db: PrismaClient, p: AuthPrincipal, w: strin
       skip: offset,
       take: 21,
     });
+    const permissions = await tx.$queryRaw<
+      { id: string; canWrite: boolean; canManage: boolean }[]
+    >`SELECT id,vaartiva_knowledge_access(id,'write') AS "canWrite",vaartiva_knowledge_access(id,'manage') AS "canManage" FROM knowledge_scopes WHERE workspace_id=${w}::uuid ORDER BY id LIMIT 20 OFFSET ${offset}`;
     return {
-      scopes: rows.slice(0, 20).map(scopeView),
+      scopes: rows.slice(0, 20).map((s) => ({
+        ...scopeView(s),
+        permissions: {
+          canWrite: permissions.find((r) => r.id === s.id)?.canWrite ?? false,
+          canManage: permissions.find((r) => r.id === s.id)?.canManage ?? false,
+        },
+      })),
       nextOffset: rows.length > 20 ? offset + 20 : null,
     };
   });
@@ -173,7 +189,7 @@ export function createKnowledgeScope(
       data: { workspaceId: w, ownerMembershipId: member.id, visibility, meetingId },
     });
     await knowledgeAudit(tx, p, w, scope.id, 'knowledge.scope.created', visibility);
-    return scopeView(scope);
+    return { ...scopeView(scope), permissions: { canWrite: true, canManage: true } };
   });
 }
 export function knowledgeGrants(
@@ -335,6 +351,10 @@ export function getKnowledgeDocument(
 ) {
   return withKnowledge(db, p, w, async (tx) => {
     const row = await knowledgeDocument(tx, p, w, d, 'knowledge.read');
+    const facts = await knowledgeFacts(tx, p, w, row.scopeId, 'knowledge.read');
+    const [capabilities] = await tx.$queryRaw<
+      { canWrite: boolean }[]
+    >`SELECT vaartiva_knowledge_document_access(${d}::uuid,'write') AS "canWrite"`;
     const versions = await tx.knowledgeDocumentVersion.findMany({
       where: { documentId: d },
       orderBy: { number: 'desc' },
@@ -343,6 +363,13 @@ export function getKnowledgeDocument(
     });
     return {
       ...documentView(row),
+      visibility: facts.scope.visibility,
+      permissions: {
+        canWrite:
+          Boolean(capabilities?.canWrite) &&
+          evaluatePolicy({ ...facts.policy, action: 'knowledge.write' }).allowed,
+        canManage: evaluatePolicy({ ...facts.policy, action: 'knowledge.manage' }).allowed,
+      },
       versions: versions.slice(0, 20).map(versionView),
       nextOffset: versions.length > 20 ? offset + 20 : null,
     };
@@ -661,13 +688,17 @@ export function retryKnowledge(
 }
 export function deleteKnowledge(db: PrismaClient, p: AuthPrincipal, w: string, d: string) {
   return withKnowledge(db, p, w, async (tx) => {
-    await knowledgeDocument(tx, p, w, d, 'knowledge.manage');
     const [result] = await tx.$queryRaw<
-      { done: boolean }[]
-    >`SELECT vaartiva_delete_knowledge_document(${d}::uuid) AS done`;
-    if (!result?.done)
+      { id: string | null }[]
+    >`SELECT vaartiva_request_knowledge_deletion(${d}::uuid) AS id`;
+    if (!result?.id)
       throw new AppError(409, 'RETENTION_HOLD', 'This source is protected by a retention hold.');
+    const receipt = await tx.knowledgeDeletionOperation.findFirst({
+      where: { id: result.id, workspaceId: w },
+      select: { id: true },
+    });
+    if (!receipt) throw knowledgeUnavailable();
     await knowledgeAudit(tx, p, w, d, 'knowledge.document.deleted');
-    return { status: 'DELETING' };
+    return { status: 'DELETING', operationId: result.id };
   });
 }

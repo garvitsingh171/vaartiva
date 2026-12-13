@@ -61,6 +61,21 @@ test('empty hosts and unsupported environments are rejected', () => {
   assert.throws(() => parseEnvironment({ NODE_ENV: 'staging' }), /NODE_ENV must be/);
 });
 
+test('transcript ingress requires paired independent secrets and stays off by default', () => {
+  const key = 'producer-key-at-least-32-bytes-long',
+    secret = 'api-only-secret-at-least-32-bytes-long';
+  for (const input of [
+    { TRANSCRIPT_PRODUCER_KEY: key },
+    { TRANSCRIPT_GRANT_SECRET: secret },
+    { TRANSCRIPT_PRODUCER_KEY: key, TRANSCRIPT_GRANT_SECRET: key },
+    { TRANSCRIPT_PRODUCER_KEY: 'weak', TRANSCRIPT_GRANT_SECRET: secret },
+  ])
+    assert.throws(() => parseEnvironment(input), /Transcript ingress/);
+  assert.doesNotThrow(() =>
+    parseEnvironment({ TRANSCRIPT_PRODUCER_KEY: key, TRANSCRIPT_GRANT_SECRET: secret }),
+  );
+});
+
 test('LiveKit signing configuration is complete, bounded and secure in production', () => {
   const valid = {
     COLLABORATION_GRANT_SECRET: 'a-production-grant-secret-with-at-least-32-bytes',

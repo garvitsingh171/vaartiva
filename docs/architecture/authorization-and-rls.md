@@ -132,3 +132,17 @@ destination management, never a READ/WRITE grant. Published derivatives have the
 own document/version/run and lifecycle visibility gate. See the
 [knowledge operating contract](./knowledge.md) and
 [verification report](./knowledge-discovery-implementation-report.md).
+
+## Governed knowledge extensions
+
+VRT-095–100 adds nine protected tables (60 current total). Operator policy has no
+ordinary write grant; session consent and indexing changes use subject/host-bound
+functions. Memory has owner-only personal access, approved organization authority,
+exact-source/lifecycle predicates and locked policy finalization. Deletion receipts
+are visible only to current source managers, including after a tombstone, without
+revealing source content. See [the current operating contract](./knowledge.md#governed-library-evidence-meeting-search-and-memory-vrt-095100).
+Transcript segment/revision reads inherit current meeting source eligibility,
+exact policy, consent and retention checks. Producer identity additionally needs a
+short-lived effective-host grant; processing and finalization recheck authority.
+Consent records and configured ingress do not imply live capture. See the
+[completion and operations guide](./transcript-knowledge-completion.md).

@@ -63,7 +63,7 @@ export function createExportArchive(
       'passwords, session tokens, OAuth credentials, and invitation secrets',
       'other members’ private information',
       'shared notes, canvas bytes, task/decision/poll/comment bodies and workspace file bytes (require shared-content review)',
-      'individual ballot selections, future recordings, transcripts, summaries, and AI data',
+      'individual ballot selections, recordings, transcripts, summaries, and autonomous agent execution data',
     ],
     files: files.map((file) => ({
       name: file.name,

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { KnowledgeDiscovery } from './knowledge-discovery';
+import { KnowledgeLibrary } from './knowledge-library';
 import { NotificationCenter, ActivityFeed } from './notification-center';
 import { useRouter } from 'next/navigation';
 import { authClient } from '../lib/auth-client';
@@ -283,7 +283,11 @@ export function WorkspaceExperience({ mode, workspaceId }: { mode: Mode; workspa
                   Workspace settings
                 </Link>
               </div>
-              <KnowledgeDiscovery key={`knowledge-${current.id}`} workspaceId={current.id} />
+              <KnowledgeLibrary
+                key={`knowledge-${current.id}`}
+                workspaceId={current.id}
+                canManageWorkspace={current.type === 'ORGANIZATION' && canRename}
+              />
               <ActivityFeed key={`activity-${current.id}`} workspaceId={current.id} />
               <WorkspaceCollaboration key={current.id} workspaceId={current.id} />
               <MeetingExperience

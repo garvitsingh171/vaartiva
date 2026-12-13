@@ -20,6 +20,18 @@ export default async function WorkspaceMeetingPage({
       workspaceId={workspaceId}
       meetingId={meetingId}
       occurrenceId={occurrenceId}
+      transcriptTarget={
+        typeof query.transcriptSession === 'string' &&
+        typeof query.transcriptSegment === 'string' &&
+        typeof query.transcriptRevision === 'string' &&
+        /^[1-9]\d{0,2}$/.test(query.transcriptRevision)
+          ? {
+              sessionId: query.transcriptSession,
+              segmentId: query.transcriptSegment,
+              revision: Number(query.transcriptRevision),
+            }
+          : undefined
+      }
       returnQuery={returnParams.size ? `?${returnParams}` : ''}
     />
   );

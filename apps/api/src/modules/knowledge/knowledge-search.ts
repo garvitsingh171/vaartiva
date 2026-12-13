@@ -14,6 +14,7 @@ import {
   authorizedKnowledgeChunks,
   candidateFields,
   candidateCitation,
+  candidateEvidence,
   retrieveSemantic,
   type KnowledgeCandidate,
   type KnowledgeSearchFilter,
@@ -103,12 +104,12 @@ export async function retrieveLexical(
  SELECT * FROM best ORDER BY ${strategy === 'exact' ? Prisma.sql`exact DESC,` : Prisma.empty} "lexicalScore" DESC,"documentId","chunkIndex" LIMIT 100`);
 }
 /** Rank positions, not incompatible raw similarity and full-text score scales. */
-export function fuseKnowledgeCandidates(
-  exact: KnowledgeCandidate[],
-  lexical: KnowledgeCandidate[],
-  semantic: KnowledgeCandidate[],
+export function fuseKnowledgeCandidates<T extends { documentId: string; exact?: number }>(
+  exact: T[],
+  lexical: T[],
+  semantic: T[],
 ) {
-  const docs = new Map<string, { candidate: KnowledgeCandidate; score: number; exact: number }>();
+  const docs = new Map<string, { candidate: T; score: number; exact: number }>();
   for (const list of [exact, lexical, semantic])
     list.forEach((candidate, index) => {
       const current = docs.get(candidate.documentId);
@@ -152,12 +153,12 @@ const productionQueryEmbedding: QueryEmbeddingInvoker = (input) => {
   }
   return invokeEmbeddingWorker(config, input);
 };
-async function embedSearchQuery(
+export async function embedSearchQuery(
   db: PrismaClient,
   p: AuthPrincipal,
   w: string,
   input: KnowledgeSearchInput,
-  invoke: QueryEmbeddingInvoker,
+  invoke: QueryEmbeddingInvoker = productionQueryEmbedding,
 ): Promise<{ vector: number[] | null; reason: string | null }> {
   if (!input.semantic) return { vector: null, reason: 'NOT_REQUESTED' };
   if (!parseEnvironment().embeddingEnabled) return { vector: null, reason: 'DISABLED' };
@@ -252,6 +253,7 @@ export async function searchKnowledge(
         canPublish: candidate.canPublish ?? false,
         snippet: searchSnippet(candidate.text, input.query),
         citation: candidateCitation(candidate),
+        evidence: candidateEvidence(candidate),
       }));
     return {
       results,

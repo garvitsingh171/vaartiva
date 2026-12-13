@@ -85,10 +85,11 @@ enum GuestAdmissionStatus {
 }
 
 model User {
-  embeddingUsage          EmbeddingUsage[]
-  embeddingQueryApprovals EmbeddingQueryApproval[]
-  activities              CollaborationActivity[]
-  notifications           UserNotification[]
+  meetingProcessingConsents MeetingProcessingConsent[]
+  embeddingUsage            EmbeddingUsage[]
+  embeddingQueryApprovals   EmbeddingQueryApproval[]
+  activities                CollaborationActivity[]
+  notifications             UserNotification[]
 
   knowledgeVersions   KnowledgeDocumentVersion[]
   id                  String                     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
@@ -175,11 +176,13 @@ model RateLimit {
 }
 
 model Workspace {
-  publications               KnowledgePublication[]
-  embeddingWorkspacePolicies EmbeddingWorkspacePolicy[]
-  embeddingUsage             EmbeddingUsage[]
-  embeddingQueryApprovals    EmbeddingQueryApproval[]
-  activities                 CollaborationActivity[]
+  knowledgeDeletionOperations KnowledgeDeletionOperation[]
+  knowledgeGovernancePolicy   KnowledgeGovernancePolicy?
+  publications                KnowledgePublication[]
+  embeddingWorkspacePolicies  EmbeddingWorkspacePolicy[]
+  embeddingUsage              EmbeddingUsage[]
+  embeddingQueryApprovals     EmbeddingQueryApproval[]
+  activities                  CollaborationActivity[]
 
   knowledgeScopes   KnowledgeScope[]
   id                String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
@@ -202,6 +205,10 @@ model Workspace {
 }
 
 model WorkspaceMember {
+  transcriptSegments           TranscriptSegment[]
+  knowledgeDeletionRequests    KnowledgeDeletionOperation[]
+  memoryPreference             AgentMemoryPreference?
+  memories                     AgentMemory[]
   reviewedPublications         KnowledgePublication[]        @relation("PublicationReviewer")
   createdPublications          KnowledgePublication[]        @relation("PublicationCreator")
   embeddingProcessingApprovals EmbeddingProcessingApproval[]
@@ -583,18 +590,21 @@ model CollaborativeDocumentState {
 }
 
 model MeetingMediaSession {
-  id                 String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  workspaceId        String                  @map("workspace_id") @db.Uuid
-  meetingId          String                  @map("meeting_id") @db.Uuid
-  occurrenceId       String?                 @map("occurrence_id") @db.Uuid
-  roomName           String                  @unique(map: "meeting_media_sessions_room_name_uq") @map("room_name")
-  startedAt          DateTime                @default(now()) @map("started_at") @db.Timestamptz(6)
-  endedAt            DateTime?               @map("ended_at") @db.Timestamptz(6)
-  meeting            Meeting                 @relation(fields: [workspaceId, meetingId], references: [workspaceId, id], onDelete: Restrict, onUpdate: NoAction, map: "meeting_media_sessions_meeting_fk")
-  occurrence         MeetingOccurrence?      @relation(fields: [workspaceId, meetingId, occurrenceId], references: [workspaceId, meetingId, id], onDelete: Restrict, onUpdate: NoAction, map: "meeting_media_sessions_occurrence_fk")
+  transcriptSegments TranscriptSegment[]
+  knowledgeIndexing  MeetingKnowledgeIndexing?
+  processingConsents MeetingProcessingConsent[]
+  id                 String                     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId        String                     @map("workspace_id") @db.Uuid
+  meetingId          String                     @map("meeting_id") @db.Uuid
+  occurrenceId       String?                    @map("occurrence_id") @db.Uuid
+  roomName           String                     @unique(map: "meeting_media_sessions_room_name_uq") @map("room_name")
+  startedAt          DateTime                   @default(now()) @map("started_at") @db.Timestamptz(6)
+  endedAt            DateTime?                  @map("ended_at") @db.Timestamptz(6)
+  meeting            Meeting                    @relation(fields: [workspaceId, meetingId], references: [workspaceId, id], onDelete: Restrict, onUpdate: NoAction, map: "meeting_media_sessions_meeting_fk")
+  occurrence         MeetingOccurrence?         @relation(fields: [workspaceId, meetingId, occurrenceId], references: [workspaceId, meetingId, id], onDelete: Restrict, onUpdate: NoAction, map: "meeting_media_sessions_occurrence_fk")
   lifecycleEvents    MeetingLifecycleEvent[]
   cleanup            MeetingMediaCleanup?
-  engagementRevision BigInt                  @default(0) @map("engagement_revision")
+  engagementRevision BigInt                     @default(0) @map("engagement_revision")
   hands              MeetingHand[]
   messages           MeetingChatMessage[]
   connections        MeetingConnection[]
@@ -809,6 +819,7 @@ model GuestSession {
 }
 
 model DocumentVersion {
+  searchText String?               @map("search_text")
   id         String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   documentId String                @map("document_id") @db.Uuid
   number     Int
@@ -1061,19 +1072,21 @@ model CommentMention {
 }
 
 model KnowledgeScope {
-  publications      KnowledgePublication[]
-  id                String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  workspaceId       String                 @map("workspace_id") @db.Uuid
-  ownerMembershipId String                 @map("owner_membership_id") @db.Uuid
-  meetingId         String?                @map("meeting_id") @db.Uuid
-  visibility        String                 @db.VarChar(16)
-  sensitivity       String                 @default("CONFIDENTIAL") @db.VarChar(16)
-  createdAt         DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
-  workspace         Workspace              @relation(fields: [workspaceId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "knowledge_scopes_workspace_fk")
-  owner             WorkspaceMember        @relation("KnowledgeOwner", fields: [workspaceId, ownerMembershipId], references: [workspaceId, id], onDelete: Restrict, onUpdate: NoAction, map: "knowledge_scopes_owner_fk")
-  meeting           Meeting?               @relation(fields: [workspaceId, meetingId], references: [workspaceId, id], onDelete: Restrict, onUpdate: NoAction, map: "knowledge_scopes_meeting_fk")
-  grants            KnowledgeAccessGrant[]
-  documents         KnowledgeDocument[]
+  transcriptIndexing MeetingKnowledgeIndexing[]
+  memories           AgentMemory[]
+  publications       KnowledgePublication[]
+  id                 String                     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId        String                     @map("workspace_id") @db.Uuid
+  ownerMembershipId  String                     @map("owner_membership_id") @db.Uuid
+  meetingId          String?                    @map("meeting_id") @db.Uuid
+  visibility         String                     @db.VarChar(16)
+  sensitivity        String                     @default("CONFIDENTIAL") @db.VarChar(16)
+  createdAt          DateTime                   @default(now()) @map("created_at") @db.Timestamptz(6)
+  workspace          Workspace                  @relation(fields: [workspaceId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "knowledge_scopes_workspace_fk")
+  owner              WorkspaceMember            @relation("KnowledgeOwner", fields: [workspaceId, ownerMembershipId], references: [workspaceId, id], onDelete: Restrict, onUpdate: NoAction, map: "knowledge_scopes_owner_fk")
+  meeting            Meeting?                   @relation(fields: [workspaceId, meetingId], references: [workspaceId, id], onDelete: Restrict, onUpdate: NoAction, map: "knowledge_scopes_meeting_fk")
+  grants             KnowledgeAccessGrant[]
+  documents          KnowledgeDocument[]
 
   @@unique([workspaceId, id], map: "knowledge_scopes_tenant_uq")
   @@index([workspaceId, visibility], map: "knowledge_scopes_list_idx")
@@ -1095,25 +1108,29 @@ model KnowledgeAccessGrant {
 }
 
 model KnowledgeDocument {
-  publicationsAsSource  KnowledgePublication[]     @relation("PublicationSourceDocument")
-  publicationDerivative KnowledgePublication?      @relation("PublicationDerivativeDocument")
-  id                    String                     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  scopeId               String                     @map("scope_id") @db.Uuid
-  title                 String                     @db.VarChar(200)
-  nextNumber            Int                        @default(1) @map("next_number")
-  activeVersionId       String?                    @map("active_version_id") @db.Uuid
-  deletedAt             DateTime?                  @map("deleted_at") @db.Timestamptz(6)
-  createdAt             DateTime                   @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt             DateTime                   @default(now()) @map("updated_at") @db.Timestamptz(6)
-  scope                 KnowledgeScope             @relation(fields: [scopeId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "knowledge_documents_scope_fk")
-  versions              KnowledgeDocumentVersion[] @relation("KnowledgeVersions")
-  activeVersion         KnowledgeDocumentVersion?  @relation("KnowledgeActive", fields: [id, activeVersionId], references: [documentId, id], onDelete: Restrict, onUpdate: NoAction, map: "knowledge_documents_active_fk")
+  transcriptSegment     TranscriptSegment?
+  deletionOperation     KnowledgeDeletionOperation?
+  publicationsAsSource  KnowledgePublication[]      @relation("PublicationSourceDocument")
+  publicationDerivative KnowledgePublication?       @relation("PublicationDerivativeDocument")
+  id                    String                      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  scopeId               String                      @map("scope_id") @db.Uuid
+  title                 String                      @db.VarChar(200)
+  nextNumber            Int                         @default(1) @map("next_number")
+  activeVersionId       String?                     @map("active_version_id") @db.Uuid
+  deletedAt             DateTime?                   @map("deleted_at") @db.Timestamptz(6)
+  createdAt             DateTime                    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime                    @default(now()) @map("updated_at") @db.Timestamptz(6)
+  scope                 KnowledgeScope              @relation(fields: [scopeId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "knowledge_documents_scope_fk")
+  versions              KnowledgeDocumentVersion[]  @relation("KnowledgeVersions")
+  activeVersion         KnowledgeDocumentVersion?   @relation("KnowledgeActive", fields: [id, activeVersionId], references: [documentId, id], onDelete: Restrict, onUpdate: NoAction, map: "knowledge_documents_active_fk")
 
   @@index([scopeId, createdAt, id], map: "knowledge_documents_list_idx")
   @@map("knowledge_documents")
 }
 
 model KnowledgeDocumentVersion {
+  transcriptRevision           TranscriptSegmentRevision?
+  memorySources                AgentMemorySource[]
   observedPublications         KnowledgePublication[]        @relation("PublicationObservedVersion")
   sourcePublications           KnowledgePublication[]        @relation("PublicationSourceVersion")
   derivedPublications          KnowledgePublication[]        @relation("PublicationDerivativeVersion")
@@ -1155,6 +1172,7 @@ model KnowledgeDocumentVersion {
 }
 
 model KnowledgeIngestionRun {
+  memorySources          AgentMemorySource[]
   observedPublications   KnowledgePublication[]     @relation("PublicationObservedRun")
   publications           KnowledgePublication[]
   knowledgeEmbeddingJobs KnowledgeEmbeddingJob[]
@@ -1418,4 +1436,169 @@ model KnowledgePublication {
   @@index([status, leaseUntil], map: "knowledge_publications_queue_idx")
   @@index([sourceDocumentId, createdAt, id], map: "knowledge_publications_source_idx")
   @@map("knowledge_publications")
+}
+
+model KnowledgeGovernancePolicy {
+  workspaceId               String    @id @map("workspace_id") @db.Uuid
+  version                   String    @db.VarChar(100)
+  approvalReference         String    @map("approval_reference") @db.VarChar(250)
+  notice                    String    @db.VarChar(4000)
+  transcriptIndexingAllowed Boolean   @default(false) @map("transcript_indexing_allowed")
+  personalMemoryAllowed     Boolean   @default(false) @map("personal_memory_allowed")
+  organizationMemoryAllowed Boolean   @default(false) @map("organization_memory_allowed")
+  transcriptMaxAgeSeconds   Int?      @map("transcript_max_age_seconds")
+  memoryMaxAgeSeconds       Int?      @map("memory_max_age_seconds")
+  updatedAt                 DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+  workspace                 Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "knowledge_governance_policies_workspace_id_fkey")
+
+  @@map("knowledge_governance_policies")
+}
+
+model MeetingKnowledgeIndexing {
+  scopeId     String?             @map("scope_id") @db.Uuid
+  scope       KnowledgeScope?     @relation(fields: [workspaceId, scopeId], references: [workspaceId, id], onDelete: Restrict, onUpdate: NoAction, map: "meeting_indexing_scope_fk")
+  sessionId   String              @id @map("session_id") @db.Uuid
+  workspaceId String              @map("workspace_id") @db.Uuid
+  meetingId   String              @map("meeting_id") @db.Uuid
+  requested   Boolean             @default(false)
+  revision    Int                 @default(1)
+  updatedAt   DateTime            @default(now()) @map("updated_at") @db.Timestamptz(6)
+  session     MeetingMediaSession @relation(fields: [workspaceId, meetingId, sessionId], references: [workspaceId, meetingId, id], onDelete: Restrict, onUpdate: NoAction, map: "meeting_knowledge_indexing_session_fk")
+
+  @@unique([workspaceId, meetingId, sessionId], map: "meeting_knowledge_indexing_scope_uq")
+  @@map("meeting_knowledge_indexing")
+}
+
+model MeetingProcessingConsent {
+  id            String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  sessionId     String              @map("session_id") @db.Uuid
+  userId        String              @map("user_id") @db.Uuid
+  purpose       String              @db.VarChar(32)
+  decision      String              @db.VarChar(16)
+  policyVersion String              @map("policy_version") @db.VarChar(100)
+  requestId     String              @map("request_id") @db.Uuid
+  sequence      BigInt              @unique @default(autoincrement())
+  decidedAt     DateTime            @default(dbgenerated("clock_timestamp()")) @map("decided_at") @db.Timestamptz(6)
+  session       MeetingMediaSession @relation(fields: [sessionId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  user          User                @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@unique([sessionId, userId, requestId])
+  @@index([sessionId, userId, purpose, sequence(sort: Desc)], map: "meeting_processing_consents_current_idx")
+  @@map("meeting_processing_consents")
+}
+
+model AgentMemoryPreference {
+  membershipId  String          @id @map("membership_id") @db.Uuid
+  workspaceId   String          @map("workspace_id") @db.Uuid
+  enabled       Boolean         @default(false)
+  policyVersion String          @map("policy_version") @db.VarChar(100)
+  revision      Int             @default(1)
+  updatedAt     DateTime        @default(now()) @map("updated_at") @db.Timestamptz(6)
+  membership    WorkspaceMember @relation(fields: [workspaceId, membershipId], references: [workspaceId, id], onDelete: Restrict, onUpdate: NoAction, map: "agent_memory_preferences_workspace_id_membership_id_fkey")
+
+  @@unique([workspaceId, membershipId], map: "agent_memory_preferences_scope_uq")
+  @@map("agent_memory_preferences")
+}
+
+model AgentMemory {
+  deletionOperation KnowledgeDeletionOperation?
+  id                String                      @id @db.Uuid
+  workspaceId       String                      @map("workspace_id") @db.Uuid
+  scopeId           String                      @map("scope_id") @db.Uuid
+  ownerMembershipId String                      @map("owner_membership_id") @db.Uuid
+  category          String                      @db.VarChar(32)
+  purpose           String                      @db.VarChar(32)
+  content           String?                     @db.VarChar(2000)
+  origin            String                      @db.VarChar(20)
+  policyVersion     String                      @map("policy_version") @db.VarChar(100)
+  requestDigest     String                      @map("request_digest") @db.VarChar(64)
+  revision          Int                         @default(1)
+  expiresAt         DateTime                    @map("expires_at") @db.Timestamptz(6)
+  revokedAt         DateTime?                   @map("revoked_at") @db.Timestamptz(6)
+  deletedAt         DateTime?                   @map("deleted_at") @db.Timestamptz(6)
+  cleanedAt         DateTime?                   @map("cleaned_at") @db.Timestamptz(6)
+  createdAt         DateTime                    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime                    @default(now()) @map("updated_at") @db.Timestamptz(6)
+  scope             KnowledgeScope              @relation(fields: [workspaceId, scopeId], references: [workspaceId, id], onDelete: Restrict, onUpdate: NoAction, map: "agent_memories_workspace_id_scope_id_fkey")
+  owner             WorkspaceMember             @relation(fields: [workspaceId, ownerMembershipId], references: [workspaceId, id], onDelete: Restrict, onUpdate: NoAction, map: "agent_memories_workspace_id_owner_membership_id_fkey")
+  sources           AgentMemorySource[]
+
+  @@index([workspaceId, scopeId, createdAt(sort: Desc), id(sort: Desc)], map: "agent_memories_list_idx")
+  @@map("agent_memories")
+}
+
+model AgentMemorySource {
+  memoryId    String                   @map("memory_id") @db.Uuid
+  documentId  String                   @map("document_id") @db.Uuid
+  versionId   String                   @map("version_id") @db.Uuid
+  runId       String                   @map("run_id") @db.Uuid
+  block       Int
+  startOffset Int                      @map("start_offset")
+  endOffset   Int                      @map("end_offset")
+  memory      AgentMemory              @relation(fields: [memoryId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "agent_memory_sources_memory_id_fkey")
+  version     KnowledgeDocumentVersion @relation(fields: [documentId, versionId], references: [documentId, id], onDelete: Restrict, onUpdate: NoAction, map: "agent_memory_sources_document_id_version_id_fkey")
+  run         KnowledgeIngestionRun    @relation(fields: [versionId, runId], references: [versionId, id], onDelete: Restrict, onUpdate: NoAction, map: "agent_memory_sources_version_id_run_id_fkey")
+
+  @@id([memoryId, documentId, versionId, runId, block, startOffset, endOffset])
+  @@index([documentId, memoryId], map: "agent_memory_sources_document_idx")
+  @@map("agent_memory_sources")
+}
+
+model KnowledgeDeletionOperation {
+  id                      String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId             String             @map("workspace_id") @db.Uuid
+  documentId              String?            @unique @map("document_id") @db.Uuid
+  memoryId                String?            @unique @map("memory_id") @db.Uuid
+  requestedByMembershipId String?            @map("requested_by_membership_id") @db.Uuid
+  reason                  String             @db.VarChar(32)
+  requestedAt             DateTime           @default(dbgenerated("clock_timestamp()")) @map("requested_at") @db.Timestamptz(6)
+  effectiveAt             DateTime           @default(dbgenerated("clock_timestamp()")) @map("effective_at") @db.Timestamptz(6)
+  completedAt             DateTime?          @map("completed_at") @db.Timestamptz(6)
+  workspace               Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  document                KnowledgeDocument? @relation(fields: [documentId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  memory                  AgentMemory?       @relation(fields: [memoryId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  requester               WorkspaceMember?   @relation(fields: [workspaceId, requestedByMembershipId], references: [workspaceId, id], onDelete: Restrict, onUpdate: NoAction, map: "knowledge_deletion_operations_requester_fk")
+
+  @@map("knowledge_deletion_operations")
+}
+
+model TranscriptSegment {
+  id                  String                      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId         String                      @map("workspace_id") @db.Uuid
+  meetingId           String                      @map("meeting_id") @db.Uuid
+  sessionId           String                      @map("session_id") @db.Uuid
+  segmentKey          String                      @map("segment_key") @db.Uuid
+  speakerMembershipId String                      @map("speaker_membership_id") @db.Uuid
+  documentId          String                      @unique @map("document_id") @db.Uuid
+  latestRevision      Int                         @map("latest_revision")
+  createdAt           DateTime                    @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(6)
+  session             MeetingMediaSession         @relation(fields: [workspaceId, meetingId, sessionId], references: [workspaceId, meetingId, id], onDelete: Restrict, onUpdate: NoAction, map: "transcript_segments_session_fk")
+  speaker             WorkspaceMember             @relation(fields: [workspaceId, speakerMembershipId], references: [workspaceId, id], onDelete: Restrict, onUpdate: NoAction, map: "transcript_segments_speaker_fk")
+  document            KnowledgeDocument           @relation(fields: [documentId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  revisions           TranscriptSegmentRevision[]
+
+  @@unique([sessionId, segmentKey])
+  @@unique([id, documentId])
+  @@map("transcript_segments")
+}
+
+model TranscriptSegmentRevision {
+  segmentId        String                   @map("segment_id") @db.Uuid
+  documentId       String                   @map("document_id") @db.Uuid
+  revision         Int
+  versionId        String                   @unique @map("version_id") @db.Uuid
+  policyVersion    String                   @map("policy_version") @db.VarChar(100)
+  indexingRevision Int                      @map("indexing_revision")
+  startedAt        DateTime                 @map("started_at") @db.Timestamptz(6)
+  endedAt          DateTime                 @map("ended_at") @db.Timestamptz(6)
+  retainUntil      DateTime                 @map("retain_until") @db.Timestamptz(6)
+  invalidatedAt    DateTime?                @map("invalidated_at") @db.Timestamptz(6)
+  requestDigest    String                   @map("request_digest") @db.VarChar(64)
+  segment          TranscriptSegment        @relation(fields: [segmentId, documentId], references: [id, documentId], onDelete: Restrict, onUpdate: NoAction)
+  version          KnowledgeDocumentVersion @relation(fields: [documentId, versionId], references: [documentId, id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@id([segmentId, revision])
+  @@unique([documentId, versionId], map: "transcript_revision_version_uq")
+  @@index([retainUntil, segmentId], map: "transcript_revision_retention_idx")
+  @@map("transcript_segment_revisions")
 }

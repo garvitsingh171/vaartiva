@@ -646,3 +646,214 @@ durations and counts. The current code emits embedding failure and snapshot
 failure events and reuses ingestion completion duration/count logs. Dashboards,
 alert routing, full search-latency telemetry and production load targets remain
 operator acceptance work; do not infer a production SLO from unit tests.
+
+## Governed library, evidence, meeting search and memory (VRT-095–100)
+
+The [discovery, issue status, threat model and verification report](./governed-knowledge-implementation-report.md)
+records the implementation scope. Durable state and all authorization remain in
+Express/Prisma. There is no native-library implementation or production transcript
+producer in this checkout. These are explicit acceptance gaps, not active features.
+
+### Library and exact evidence
+
+The workspace's Knowledge library provides Library, Search and publications,
+Across meetings, and Agent memory views. Listing uses a workspace-bounded SQL
+query, current document RLS, title/category/latest-upload-state filters, a latest
+version lateral join, deterministic creation-time/UUID ordering and 20-row pages.
+A pending or failed replacement does not replace the prior available version.
+Private ownership and explicit grants determine Personal/Shared categories;
+published copies have a safe derivative label without private original pointers.
+Scope and document capabilities come from server policy. Upload uses the existing
+bounded private PUT, checksum validation, immutable completion and quarantine;
+progress/cancellation do not imply scan readiness. Preview renders extracted text,
+never original HTML/PDF content. Sharing grants cover the entire private scope;
+publication retains the existing immutable sanitized preview and human review.
+
+`POST /workspaces/:workspaceId/knowledge/evidence/resolve` accepts 1–10 typed
+locators. Supported types are DOCUMENT_VERSION, KNOWLEDGE_CHUNK, NOTE_REVISION,
+DECISION_REVISION, AGENDA_ITEM_REVISION, TASK_REVISION and MEETING_REVISION. The
+existing document citation format is unchanged: document version, ingestion run,
+block and half-open Unicode code-point range. Chunk evidence resolves its first
+contiguous original-source span; normalized offsets are never substituted.
+Notes bind an immutable saved version and exact text range. Mutable artifacts
+must still match the specified revision; otherwise evidence is unavailable,
+without silently returning updated content. Agenda evidence binds the containing
+agenda revision. Unsupported transcript references are rejected until that domain
+exists. Published documents resolve only the derivative's content.
+
+Every reference independently reauthorizes current source access through existing
+domain services. Mixed batches retain request order and return `{available:false}`
+for missing/inaccessible sources without metadata. Malformed locators fail 400.
+No evidence-response cache exists. PostgreSQL READ COMMITTED statement snapshots
+are the consistency boundary: a statement already executing before revocation
+commits can finish using its snapshot. Subsequent authoritative reads see the
+revocation; final source reads and every new navigation reauthorize. This does
+not promise recall of content already delivered to a client.
+
+### Transcript controls and prerequisite boundary
+
+An operator may provision `knowledge_governance_policies` only after reviewing the
+versioned notice, approval reference and explicit positive retention limit. No
+policy is seeded. The user approved this disabled-by-default requirement during
+implementation. Organization/workspace restrictions are represented by this
+workspace-owned policy because the repository has no separate organization entity;
+meeting intent cannot override it. Material changes or re-enabling a restricted
+capability require a new APPROVED version. Restrictive disablement may take effect
+immediately under the current version. Users must affirm the new policy version.
+
+Session-bound indexing intent is host/co-host controlled with expected revisions.
+A participant can append only their own LIVE_TRANSCRIPTION or TRANSCRIPT_INDEXING
+decision, separately, with a policy version, request UUID, database sequence and
+server time. Repeated matching request UUIDs are idempotent; changed retries
+conflict. A host cannot grant another participant's consent. Receipt reads expose
+only the subject's decisions. Session locks order changes; every new decision
+advances the indexing configuration revision. Ended sessions reject changes.
+These records do not authorize recording, external processing or memory.
+
+Finalized transcript ingestion is available only when two independent API secrets
+are configured and an operator-approved policy, current host request and separate
+capture/indexing grants from every registered roster contributor are effective.
+Admitted guests or unverifiable contributors block ingestion. No speech-to-text
+producer or media subscription is started by this implementation. An absent
+configuration still reports `TRANSCRIPT_SOURCE_UNAVAILABLE`.
+
+The API issues 90-second host/session/configuration-bound grants. The internal
+producer endpoint additionally authenticates its own service key, validates
+bounded finalized batches and preserves exact speaker, timestamps and revisions.
+Text enters the existing private immutable snapshot, quarantine, scanner,
+normalization and chunk pipeline. Current authorization is rechecked before
+processing and atomic publication. Corrections never replace historical evidence.
+Transcript sources stay meeting-scoped; external embeddings and transcript
+publication remain disabled. Withdrawal, disablement and changed policies fence
+pending work and immediately hide indexed material; bounded reconciliation uses
+the existing deletion/hold/verified-object-cleanup pipeline. Regranting does not
+restore invalidated segments.
+
+See [the completion and operations guide](./transcript-knowledge-completion.md)
+for precise limits, verification evidence and required deployment/producer steps.
+
+### Controlled meeting search
+
+The existing exact/lexical/cosine retrieval functions, provider budget accounting
+and reciprocal-rank fusion are reused. Meeting search adds current-authorized
+meeting metadata, agendas, decisions, tasks and saved notes through lexical
+queries. Documents/meeting-destination publications retain their own hybrid
+representations. No source is sent to a provider to perform artifact search.
+
+Filters are query, optional knowledge scope, meeting ID/up to ten meeting IDs,
+UTC lower-inclusive/upper-exclusive meeting date bounds, source types, result
+limit 1–20 and offset 0–80. They exclusively narrow current workspace, roster,
+source RLS and lifecycle predicates before candidate selection/ranking. The
+meeting date is the parent meeting's started/scheduled/created timestamp;
+occurrence-specific evidence retains its actual occurrence locator. A selected
+knowledge scope excludes unrelated collaboration artifacts. Exact priority and
+RRF rank precede stable source-type/UUID ties; overlapping document chunks are
+deduplicated. Source permissions/revisions are queried again before response.
+
+New notes checkpoints store an immutable, decoded plain-text search projection
+(maximum 100,000 preview characters) beside existing Yjs bytes. Only the newest
+saved checkpoint is searched. Historical snapshots without that projection are decoded and hash checked once
+by API-owned Yjs code through the existing maintenance command; SQL never guesses
+Yjs text. Saved finalized transcript revisions use existing authorized lexical
+retrieval with exact segment evidence. Unsaved current notes and interim speech
+are not searchable. Artifact matching is lexical; semantic availability concerns eligible
+document vectors and degrades honestly under the existing restrictions/budgets.
+Organization-destination publications remain in normal knowledge search; meeting
+search shows meeting-destination content only, never an original meeting's title
+through an organization publication. Pages are bounded live rankings, not stable
+snapshots across changes.
+
+### Explicit memory policy and lifecycle
+
+Agent memory is separate from documents, transcripts, vectors, conversation logs
+and temporary execution context. The API owns a bounded record, policy version,
+explicit approved content/category/purpose, immutable scope/ownership, origin,
+revision and explicit expiry. Updates replace content under an expected revision;
+old content is not copied into a revision log or audit. No automatic extraction,
+semantic memory embedding or personal-to-organization promotion is implemented.
+
+| Rule | Personal | Organization |
+| --- | --- | --- |
+| Destination | Owner's PRIVATE knowledge scope | ORGANIZATION knowledge scope |
+| Write approval | Exact owner plus current affirmative personal preference | Current workspace OWNER/ADMIN plus approved organization policy |
+| Read | Exact owner; READ/WRITE document delegates get no personal memory | Current scope-authorized member under current policy |
+| Purpose | PERSONAL_ASSISTANCE | ORGANIZATION_ASSISTANCE |
+| Category | PREFERENCE or APPROVED_CONTEXT | APPROVED_CONTEXT |
+| Expiry | Explicit and within operator-approved maximum | Explicit and within operator-approved maximum |
+| External processing | Disabled | Disabled |
+
+Every source-dependent memory records up to ten distinct exact document citations.
+Sources must belong to the same scope and remain authorized, CLEAN/READY,
+unremoved and exact-version/run valid. Reading a private source never authorizes
+persisting organization memory. Source version changes conservatively revoke
+older dependent memories. Deletion revokes dependents immediately; cleanup removes
+their copied content. Each source's access must remain valid on every read.
+User-supplied memories record explicit user origin rather than invented provenance.
+Human approvers must minimize content and exclude credentials and unnecessary
+sensitive facts; the implementation does not claim infallible content detection.
+
+The typed internal agent context carries agent ID, effective user, workspace,
+explicit purpose and up to five allowed scopes. A separately verified user session
+is mandatory; service identity cannot replace it. Context retrieval is capped at
+20 records and performs a final authorized query. Returned memory is explicitly
+untrusted data, with external processing disabled. There is no public endpoint
+accepting privileged execution context or autonomous memory writes.
+
+Memory saves lock the operator policy, the personal-preference coordination key,
+source documents in UUID order, scope capacity and the target record. Policy
+changes cannot commit underneath a finalizer using the prior policy. Deletes and
+source changes serialize with source locks. Withdrawal revokes existing personal
+records; re-enabling does not resurrect revoked content. Expired/revoked/deleted
+records are immediately absent from reads regardless of physical cleanup. Personal
+account closure/removal eventually cleans own memory; organization memory remains
+independently owned by its workspace. Personal holds participate in the account
+closure restriction. Own eligible personal memory and own consent receipts join
+the existing lease-authorized privacy export, with explicit bounded export limits.
+
+### Deletion dependency matrix and recovery
+
+| Representation | Immediate effect | Physical cleanup / verification |
+| --- | --- | --- |
+| Document metadata and history | Existing document tombstone blocks new reads/downloads | Minimal tombstone persists; filenames sanitized after object cleanup |
+| Ingestion blocks/chunks/lexical data | Existing deletion trigger clears blocks/chunks and cancels work | Same transaction; embeddings cascade |
+| Embedding and publication jobs | Existing lifecycle/lease checks reject stale publication | Reservations remain accurate; no fake provider erasure claim |
+| Original/staging private objects | No new capabilities; prior signed URLs have bounded lifetime | Existing leased DELETE plus HEAD absence verification, after upload capability expiry and grace |
+| Published derivatives | Existing source-deletion policy withdraws descendants | Existing holds and storage cleanup; sanitized preview text removed |
+| Dependent memory | Revoked immediately and excluded by source predicates | Bounded maintenance clears copied content and provenance rows; holds preserve restricted bytes |
+| Explicit memory deletion | Tombstone/revocation commits with operation receipt | Same bounded maintenance; cleaned_at only after content removal |
+| Notifications/activity | Identifier-only events retain current-source visibility checks | No copied title/excerpt to erase; no new memory content is copied |
+| Search/evidence/context caches | No shared result caches are introduced | Each new request reauthorizes; received browser copies cannot be recalled |
+| Transcript representations | No producer or stored segments exist | Not implemented/verified; required before live indexing enablement |
+| Providers/backups | No new transcript/memory egress | Existing provider input retention and backup restore reconciliation remain operator obligations |
+
+A content-free deletion operation records resource identity, workspace, requester,
+reason, effective time and verified completion. Current managers can list receipts,
+read status or retry exhausted object cleanup. Duplicate requests reuse one
+operation and cannot reactivate data. Account/private-source lifecycle tombstones
+also create receipts. Status includes dependent publication versions and copied
+memory; a held dependency prevents a completed claim. Holds block source deletion
+under the existing document policy; memory deletion removes access while retaining
+held bytes. Releasing holds lets maintenance resume.
+
+Object cleanup stops after eight failed claims, exposes FAILED and requires an
+authorized retry. Missing intended objects count as success only after HEAD confirms
+absence. Memory cleanup and receipt reconciliation claim at most 20 records per
+batch using SKIP LOCKED; an invocation's outer batch remains bounded at 1–50.
+SQL-only memory cleanup can run without storage or worker configuration. Missing
+storage/worker settings skip those capabilities and are reported in the batch log;
+they never fabricate cleanup success. Run the existing command, using the reviewed
+restricted maintenance role:
+
+```bash
+bun run --cwd apps/api knowledge:process --batch=10
+```
+
+Schedule it outside API startup, monitor pending age, failed cleanup, held resources,
+lease expiry, source eligibility and safe failure logs, and explicitly retry failed
+receipts after resolving storage problems. Resource content, queries, tokens and
+private object keys must not enter operational logs. Operator-owned policy/hold
+changes and backup restoration remain privileged procedures. Before restoring
+traffic from any snapshot, reapply post-snapshot tombstones/revocations and verify
+source/derived cleanup. Automated backup journal replay and provider-specific
+input erasure are not implemented; local COMPLETED means verified online cleanup
+of supported representations, not universal erasure of external copies/backups.

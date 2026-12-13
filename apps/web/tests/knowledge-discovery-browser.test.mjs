@@ -119,8 +119,8 @@ test(
             semantic: { available: false, degradedReason: 'DISABLED' },
             pagination: 'BOUNDED_LIVE_RANKING',
           };
-        else if (url.pathname.endsWith('/citations/resolve'))
-          value = { text: '<script>citation text</script>' };
+        else if (url.pathname.endsWith('/evidence/resolve'))
+          value = { results: [{ available: true, text: '<script>citation text</script>' }] };
         else if (url.pathname.endsWith('/processing-policy'))
           value = {
             policy: {

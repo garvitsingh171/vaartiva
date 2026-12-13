@@ -460,6 +460,11 @@ paths:
                   - versions
                   - nextOffset
                 properties:
+                  permissions:
+                    $ref: '#/components/schemas/KnowledgePermissions'
+                  visibility:
+                    type: string
+                    enum: [PRIVATE, ORGANIZATION, MEETING]
                   id: *a1
                   scopeId: *a1
                   title:
@@ -522,14 +527,7 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                additionalProperties: false
-                required:
-                  - status
-                properties:
-                  status:
-                    type: string
-                    const: DELETING
+                $ref: '#/components/schemas/KnowledgeDeletionAccepted'
         '400':
           $ref: '#/components/responses/KnowledgeError'
         '401':
@@ -6504,8 +6502,722 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/KnowledgePublicationReview'
+  /workspaces/{workspaceId}/knowledge/library:
+    parameters:
+      - in: path
+        name: workspaceId
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: listKnowledgeLibrary
+      summary: Browse current authorized knowledge with server filtering
+      tags:
+        - Knowledge
+      parameters:
+        - in: query
+          name: query
+          schema:
+            type: string
+            maxLength: 200
+        - in: query
+          name: category
+          schema:
+            type: string
+            enum:
+              - ALL
+              - PERSONAL
+              - SHARED
+              - ORGANIZATION
+              - MEETING
+              - PUBLISHED
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum:
+              - UPLOAD_PENDING
+              - QUARANTINED
+              - READY
+              - FAILED
+              - REJECTED
+              - EXPIRED
+        - in: query
+          name: offset
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 10000
+      responses:
+        '200':
+          description: Authorized current result. Inaccessible resources are indistinguishable from missing resources.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KnowledgeLibraryPage'
+        '400':
+          $ref: '#/components/responses/KnowledgeError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/AccountNotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /workspaces/{workspaceId}/knowledge/meetings/{meetingId}/indexing:
+    parameters:
+      - in: path
+        name: workspaceId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: meetingId
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getTranscriptIndexing
+      summary: Read session indexing intent and effective blocked status
+      tags:
+        - Knowledge
+      parameters: []
+      responses:
+        '200':
+          description: Authorized current result. Inaccessible resources are indistinguishable from missing resources.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TranscriptIndexingStatus'
+        '400':
+          $ref: '#/components/responses/KnowledgeError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/AccountNotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    put:
+      operationId: setTranscriptIndexing
+      summary: Host changes indexing intent; this never starts capture
+      tags:
+        - Knowledge
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TranscriptIndexingChoice'
+      responses:
+        '200':
+          description: Authorized current result. Inaccessible resources are indistinguishable from missing resources.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TranscriptIndexingStatus'
+        '400':
+          $ref: '#/components/responses/KnowledgeError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/AccountNotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /workspaces/{workspaceId}/knowledge/meetings/{meetingId}/consent:
+    parameters:
+      - in: path
+        name: workspaceId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: meetingId
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: recordTranscriptConsent
+      summary: Append the authenticated participant’s separate purpose decision
+      tags:
+        - Knowledge
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TranscriptConsentChoice'
+      responses:
+        '201':
+          description: Authorized current result. Inaccessible resources are indistinguishable from missing resources.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  decision:
+                    type: string
+                    enum:
+                      - GRANTED
+                      - DENIED
+                      - WITHDRAWN
+                required:
+                  - id
+                  - decision
+        '400':
+          $ref: '#/components/responses/KnowledgeError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/AccountNotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /workspaces/{workspaceId}/knowledge/evidence/resolve:
+    parameters:
+      - in: path
+        name: workspaceId
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: resolveKnowledgeEvidence
+      summary: Resolve one to ten exact references with independent current authorization
+      tags:
+        - Knowledge
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EvidenceBatchInput'
+      responses:
+        '200':
+          description: Authorized current result. Inaccessible resources are indistinguishable from missing resources.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvidenceBatchResult'
+        '400':
+          $ref: '#/components/responses/KnowledgeError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/AccountNotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /workspaces/{workspaceId}/knowledge/meeting-search:
+    parameters:
+      - in: path
+        name: workspaceId
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: searchMeetingKnowledge
+      summary: Search only authorized meeting resources; filters exclusively narrow access
+      tags:
+        - Knowledge
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MeetingKnowledgeSearchInput'
+      responses:
+        '200':
+          description: Authorized current result. Inaccessible resources are indistinguishable from missing resources.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeetingKnowledgeResponse'
+        '400':
+          $ref: '#/components/responses/KnowledgeError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/AccountNotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /workspaces/{workspaceId}/knowledge/memory-policy:
+    parameters:
+      - in: path
+        name: workspaceId
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getAgentMemoryPolicy
+      summary: Read operator-approved limits and own personal memory preference
+      tags:
+        - Knowledge
+      parameters: []
+      responses:
+        '200':
+          description: Authorized current result. Inaccessible resources are indistinguishable from missing resources.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentMemoryPolicy'
+        '400':
+          $ref: '#/components/responses/KnowledgeError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/AccountNotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /workspaces/{workspaceId}/knowledge/memory-preference:
+    parameters:
+      - in: path
+        name: workspaceId
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      operationId: setAgentMemoryPreference
+      summary: Explicit opt-in or withdrawal; current revision required
+      tags:
+        - Knowledge
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentMemoryPreference'
+      responses:
+        '200':
+          description: Authorized current result. Inaccessible resources are indistinguishable from missing resources.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentMemoryPolicy'
+        '400':
+          $ref: '#/components/responses/KnowledgeError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/AccountNotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /workspaces/{workspaceId}/knowledge/scopes/{scopeId}/memories:
+    parameters:
+      - in: path
+        name: workspaceId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: scopeId
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: listAgentMemories
+      summary: List bounded current-purpose eligible memories
+      tags:
+        - Knowledge
+      parameters:
+        - in: query
+          name: offset
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 1000
+      responses:
+        '200':
+          description: Authorized current result. Inaccessible resources are indistinguishable from missing resources.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentMemoryPage'
+        '400':
+          $ref: '#/components/responses/KnowledgeError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/AccountNotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    post:
+      operationId: createAgentMemory
+      summary: Explicit owner or organization manager approved memory creation
+      tags:
+        - Knowledge
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentMemoryCreate'
+      responses:
+        '201':
+          description: Authorized current result. Inaccessible resources are indistinguishable from missing resources.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentMemoryView'
+        '400':
+          $ref: '#/components/responses/KnowledgeError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/AccountNotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /workspaces/{workspaceId}/knowledge/scopes/{scopeId}/memories/{memoryId}:
+    parameters:
+      - in: path
+        name: workspaceId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: scopeId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: memoryId
+        required: true
+        schema:
+          type: string
+          format: uuid
+    patch:
+      operationId: updateAgentMemory
+      summary: Approve replacement content without changing scope or ownership
+      tags:
+        - Knowledge
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentMemoryUpdate'
+      responses:
+        '200':
+          description: Authorized current result. Inaccessible resources are indistinguishable from missing resources.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentMemoryView'
+        '400':
+          $ref: '#/components/responses/KnowledgeError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/AccountNotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /workspaces/{workspaceId}/knowledge/memories/{memoryId}:
+    parameters:
+      - in: path
+        name: workspaceId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: memoryId
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getAgentMemory
+      summary: Read currently eligible memory and source provenance
+      tags:
+        - Knowledge
+      parameters: []
+      responses:
+        '200':
+          description: Authorized current result. Inaccessible resources are indistinguishable from missing resources.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentMemoryView'
+        '400':
+          $ref: '#/components/responses/KnowledgeError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/AccountNotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      operationId: deleteAgentMemory
+      summary: Remove access immediately and request eligible physical cleanup
+      tags:
+        - Knowledge
+      parameters: []
+      responses:
+        '202':
+          description: Authorized current result. Inaccessible resources are indistinguishable from missing resources.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KnowledgeDeletionAccepted'
+        '400':
+          $ref: '#/components/responses/KnowledgeError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/AccountNotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /workspaces/{workspaceId}/knowledge/deletions/{operationId}:
+    parameters:
+      - in: path
+        name: workspaceId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: operationId
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getKnowledgeDeletion
+      summary: Read currently authorized deletion progress without sensitive content
+      tags:
+        - Knowledge
+      parameters: []
+      responses:
+        '200':
+          description: Authorized current result. Inaccessible resources are indistinguishable from missing resources.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KnowledgeDeletionStatus'
+        '400':
+          $ref: '#/components/responses/KnowledgeError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/AccountNotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /workspaces/{workspaceId}/knowledge/deletions/{operationId}/retry:
+    parameters:
+      - in: path
+        name: workspaceId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: operationId
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: retryKnowledgeDeletion
+      summary: Manager retries exhausted online object cleanup
+      tags:
+        - Knowledge
+      parameters: []
+      responses:
+        '202':
+          description: Authorized current result. Inaccessible resources are indistinguishable from missing resources.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KnowledgeDeletionStatus'
+        '400':
+          $ref: '#/components/responses/KnowledgeError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/AccountNotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /workspaces/{workspaceId}/knowledge/deletions:
+    parameters:
+      - in: path
+        name: workspaceId
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: listKnowledgeDeletions
+      summary: List current manager-authorized deletion operations without source content
+      tags:
+        - Knowledge
+      parameters:
+        - in: query
+          name: offset
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 1000
+      responses:
+        '200':
+          description: Current authorized operations.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KnowledgeDeletionPage'
+        '404':
+          $ref: '#/components/responses/KnowledgeError'
+  /workspaces/{workspaceId}/knowledge/meetings/{meetingId}/indexing/grant:
+    parameters:
+      - in: path
+        name: workspaceId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: meetingId
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: issueTranscriptIngestionGrant
+      summary: Host obtains a 90-second exact-session indexing grant after current contributor consent
+      tags:
+        - Knowledge
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - sessionId
+              properties:
+                sessionId:
+                  type: string
+                  format: uuid
+      responses:
+        '200':
+          description: Current authorized result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TranscriptIngestionGrant'
+        '404':
+          $ref: '#/components/responses/KnowledgeError'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
+  /workspaces/{workspaceId}/knowledge/meetings/{meetingId}/transcripts:
+    parameters:
+      - in: path
+        name: workspaceId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: meetingId
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: listTranscriptSegments
+      summary: List retained finalized transcript versions under current meeting and source authorization
+      tags:
+        - Knowledge
+      parameters:
+        - in: query
+          name: sessionId
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: segmentId
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: offset
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 1000
+      responses:
+        '200':
+          description: Current authorized result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TranscriptSegmentPage'
+        '404':
+          $ref: '#/components/responses/KnowledgeError'
+  /internal/transcripts/segments:
+    post:
+      operationId: ingestFinalTranscriptSegments
+      summary: Trusted producer submits up to 16 finalized attributed segments; 8,000 UTF-8 bytes per segment and 32,000 per batch
+      tags:
+        - Knowledge
+      security:
+        - transcriptProducerKey: []
+          transcriptIngestionGrant: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TranscriptIngressBatch'
+      responses:
+        '202':
+          description: Current authorized result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TranscriptIngressResult'
+        '400':
+          $ref: '#/components/responses/KnowledgeError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
 components:
   securitySchemes:
+    transcriptProducerKey:
+      type: apiKey
+      in: header
+      name: x-transcript-service-key
+    transcriptIngestionGrant:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
     sessionCookie:
       type: apiKey
       in: cookie
@@ -6535,6 +7247,8 @@ components:
         - meetingId
         - sensitivity
       properties:
+        permissions:
+          $ref: '#/components/schemas/KnowledgePermissions'
         id: &a1
           type: string
           format: uuid
@@ -9406,6 +10120,8 @@ components:
           type: boolean
         citation:
           $ref: '#/components/schemas/KnowledgeCitation'
+        evidence:
+          $ref: '#/components/schemas/EvidenceReference'
     KnowledgeSearchResponse:
       type: object
       additionalProperties: false
@@ -9732,6 +10448,1176 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/KnowledgePublicationView'
+          maxItems: 20
+        nextOffset:
+          anyOf:
+            - type: integer
+              minimum: 0
+            - type: 'null'
+    KnowledgePermissions:
+      type: object
+      additionalProperties: false
+      properties:
+        canWrite:
+          type: boolean
+        canManage:
+          type: boolean
+      required:
+        - canWrite
+        - canManage
+    KnowledgeLibraryDocument:
+      type: object
+      additionalProperties: false
+      properties:
+        presentation:
+          type: string
+          enum: [ORIGINAL, PUBLISHED_DERIVATIVE]
+        id:
+          type: string
+          format: uuid
+        scopeId:
+          type: string
+          format: uuid
+        title:
+          type: string
+        activeVersionId:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: 'null'
+        visibility:
+          type: string
+          enum:
+            - PRIVATE
+            - ORGANIZATION
+            - MEETING
+        category:
+          type: string
+          enum:
+            - PERSONAL
+            - SHARED
+            - ORGANIZATION
+            - MEETING
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        permissions:
+          $ref: '#/components/schemas/KnowledgePermissions'
+        latestVersion:
+          anyOf:
+            - type: object
+              additionalProperties: false
+              properties:
+                id:
+                  type: string
+                  format: uuid
+                number:
+                  type: integer
+                  minimum: 1
+                status:
+                  type: string
+                scanStatus:
+                  type: string
+                contentType:
+                  type: string
+                sizeBytes:
+                  type: integer
+                  minimum: 1
+              required:
+                - id
+                - number
+                - status
+                - scanStatus
+                - contentType
+                - sizeBytes
+            - type: 'null'
+      required:
+        - id
+        - scopeId
+        - title
+        - activeVersionId
+        - visibility
+        - category
+        - createdAt
+        - updatedAt
+        - permissions
+        - latestVersion
+    KnowledgeLibraryPage:
+      type: object
+      additionalProperties: false
+      properties:
+        documents:
+          type: array
+          items:
+            $ref: '#/components/schemas/KnowledgeLibraryDocument'
+          maxItems: 20
+        nextOffset:
+          anyOf:
+            - type: integer
+              minimum: 0
+            - type: 'null'
+      required:
+        - documents
+        - nextOffset
+    KnowledgeConsentReceipt:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        purpose:
+          type: string
+          enum:
+            - LIVE_TRANSCRIPTION
+            - TRANSCRIPT_INDEXING
+        decision:
+          type: string
+          enum:
+            - GRANTED
+            - DENIED
+            - WITHDRAWN
+        policyVersion:
+          type: string
+        decidedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - purpose
+        - decision
+        - policyVersion
+        - decidedAt
+    TranscriptIndexingStatus:
+      type: object
+      additionalProperties: false
+      properties:
+        sessionId:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: 'null'
+        occurrenceId:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: 'null'
+        requested:
+          type: boolean
+        revision:
+          type: integer
+          minimum: 0
+        state:
+          type: string
+          enum:
+            - DISABLED
+            - BLOCKED
+            - AWAITING_CONSENT
+            - ACTIVE
+            - STOPPED
+        reason:
+          anyOf:
+            - type: string
+            - type: 'null'
+        producerAvailable:
+          type: boolean
+        destination:
+          const: MEETING
+        externalProcessingAllowed:
+          const: false
+        canManage:
+          type: boolean
+        policy:
+          anyOf:
+            - type: object
+              additionalProperties: false
+              properties:
+                version:
+                  type: string
+                notice:
+                  type: string
+                indexingAllowed:
+                  type: boolean
+                maxAgeSeconds:
+                  anyOf:
+                    - type: integer
+                      minimum: 1
+                    - type: 'null'
+              required:
+                - version
+                - notice
+                - indexingAllowed
+                - maxAgeSeconds
+            - type: 'null'
+        myDecisions:
+          type: array
+          items:
+            $ref: '#/components/schemas/KnowledgeConsentReceipt'
+          maxItems: 20
+      required:
+        - sessionId
+        - occurrenceId
+        - requested
+        - revision
+        - state
+        - reason
+        - producerAvailable
+        - destination
+        - externalProcessingAllowed
+        - canManage
+        - policy
+        - myDecisions
+    TranscriptIndexingChoice:
+      type: object
+      additionalProperties: false
+      properties:
+        sessionId:
+          type: string
+          format: uuid
+        expectedRevision:
+          type: integer
+          minimum: 0
+        requested:
+          type: boolean
+      required:
+        - sessionId
+        - expectedRevision
+        - requested
+    TranscriptConsentChoice:
+      type: object
+      additionalProperties: false
+      properties:
+        sessionId:
+          type: string
+          format: uuid
+        purpose:
+          type: string
+          enum:
+            - LIVE_TRANSCRIPTION
+            - TRANSCRIPT_INDEXING
+        decision:
+          type: string
+          enum:
+            - GRANTED
+            - DENIED
+            - WITHDRAWN
+        policyVersion:
+          type: string
+          pattern: ^APPROVED-[A-Za-z0-9._-]{1,90}$
+        requestId:
+          type: string
+          format: uuid
+      required:
+        - sessionId
+        - purpose
+        - decision
+        - policyVersion
+        - requestId
+    AgentMemoryPolicy:
+      type: object
+      additionalProperties: false
+      properties:
+        policy:
+          anyOf:
+            - type: object
+              additionalProperties: false
+              properties:
+                version:
+                  type: string
+                notice:
+                  type: string
+                personalAllowed:
+                  type: boolean
+                organizationAllowed:
+                  type: boolean
+                maxAgeSeconds:
+                  anyOf:
+                    - type: integer
+                      minimum: 1
+                    - type: 'null'
+              required:
+                - version
+                - notice
+                - personalAllowed
+                - organizationAllowed
+                - maxAgeSeconds
+            - type: 'null'
+        preference:
+          anyOf:
+            - type: object
+              additionalProperties: false
+              properties:
+                enabled:
+                  type: boolean
+                policyVersion:
+                  type: string
+                revision:
+                  type: integer
+                  minimum: 1
+              required:
+                - enabled
+                - policyVersion
+                - revision
+            - type: 'null'
+        externalProcessingAllowed:
+          const: false
+      required:
+        - policy
+        - preference
+        - externalProcessingAllowed
+    AgentMemoryPreference:
+      type: object
+      additionalProperties: false
+      properties:
+        enabled:
+          type: boolean
+        policyVersion:
+          type: string
+          pattern: ^APPROVED-[A-Za-z0-9._-]{1,90}$
+        expectedRevision:
+          type: integer
+          minimum: 0
+      required:
+        - enabled
+        - policyVersion
+        - expectedRevision
+    AgentMemorySource:
+      type: object
+      additionalProperties: false
+      properties:
+        documentId:
+          type: string
+          format: uuid
+        citation:
+          $ref: '#/components/schemas/KnowledgeCitation'
+      required:
+        - documentId
+        - citation
+    KnowledgeDeletionAccepted:
+      type: object
+      additionalProperties: false
+      properties:
+        status:
+          const: DELETING
+        operationId:
+          type: string
+          format: uuid
+      required:
+        - status
+        - operationId
+    KnowledgeDeletionStatus:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        resourceType:
+          type: string
+          enum:
+            - DOCUMENT
+            - MEMORY
+        status:
+          type: string
+          enum:
+            - PENDING
+            - PROCESSING
+            - FAILED
+            - RETENTION_RESTRICTED
+            - COMPLETED
+        accessRemoved:
+          const: true
+        remainingItems:
+          type: integer
+          minimum: 0
+        cleanupVerified:
+          type: boolean
+        requestedAt:
+          type: string
+          format: date-time
+        effectiveAt:
+          type: string
+          format: date-time
+        completedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - resourceType
+        - status
+        - accessRemoved
+    EvidenceReference:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          properties:
+            type:
+              const: DOCUMENT_VERSION
+            documentId:
+              type: string
+              format: uuid
+            citation:
+              $ref: '#/components/schemas/KnowledgeCitation'
+          required:
+            - type
+            - documentId
+            - citation
+        - type: object
+          additionalProperties: false
+          properties:
+            type:
+              const: KNOWLEDGE_CHUNK
+            documentId:
+              type: string
+              format: uuid
+            versionId:
+              type: string
+              format: uuid
+            runId:
+              type: string
+              format: uuid
+            chunkIndex:
+              type: integer
+              minimum: 0
+          required:
+            - type
+            - documentId
+            - versionId
+            - runId
+            - chunkIndex
+        - type: object
+          additionalProperties: false
+          properties:
+            type:
+              const: NOTE_REVISION
+            meetingId:
+              type: string
+              format: uuid
+            occurrenceId:
+              anyOf:
+                - type: string
+                  format: uuid
+                - type: 'null'
+            versionId:
+              type: string
+              format: uuid
+            start:
+              type: integer
+              minimum: 0
+            end:
+              type: integer
+              minimum: 1
+          required:
+            - type
+            - meetingId
+            - occurrenceId
+            - versionId
+            - start
+            - end
+        - type: object
+          additionalProperties: false
+          properties:
+            type:
+              const: DECISION_REVISION
+            meetingId:
+              type: string
+              format: uuid
+            occurrenceId:
+              anyOf:
+                - type: string
+                  format: uuid
+                - type: 'null'
+            decisionId:
+              type: string
+              format: uuid
+            revision:
+              type: integer
+              minimum: 1
+          required:
+            - type
+            - meetingId
+            - occurrenceId
+            - decisionId
+            - revision
+        - type: object
+          additionalProperties: false
+          properties:
+            type:
+              const: MEETING_REVISION
+            meetingId:
+              type: string
+              format: uuid
+            occurrenceId:
+              type: 'null'
+            revision:
+              type: integer
+              minimum: 1
+          required:
+            - type
+            - meetingId
+            - occurrenceId
+            - revision
+        - type: object
+          additionalProperties: false
+          properties:
+            type:
+              const: AGENDA_ITEM_REVISION
+            meetingId:
+              type: string
+              format: uuid
+            occurrenceId:
+              anyOf:
+                - type: string
+                  format: uuid
+                - type: 'null'
+            itemId:
+              type: string
+              format: uuid
+            revision:
+              type: integer
+              minimum: 1
+          required:
+            - type
+            - meetingId
+            - occurrenceId
+            - itemId
+            - revision
+        - type: object
+          additionalProperties: false
+          properties:
+            type:
+              const: TASK_REVISION
+            meetingId:
+              type: string
+              format: uuid
+            occurrenceId:
+              anyOf:
+                - type: string
+                  format: uuid
+                - type: 'null'
+            taskId:
+              type: string
+              format: uuid
+            revision:
+              type: integer
+              minimum: 1
+          required:
+            - type
+            - meetingId
+            - occurrenceId
+            - taskId
+            - revision
+        - type: object
+          additionalProperties: false
+          required:
+            - type
+            - meetingId
+            - occurrenceId
+            - sessionId
+            - segmentId
+            - revision
+            - citation
+          properties:
+            type:
+              const: TRANSCRIPT_SEGMENT
+            meetingId:
+              type: string
+              format: uuid
+            occurrenceId:
+              anyOf:
+                - type: string
+                  format: uuid
+                - type: 'null'
+            sessionId:
+              type: string
+              format: uuid
+            segmentId:
+              type: string
+              format: uuid
+            revision:
+              type: integer
+              minimum: 1
+            citation:
+              $ref: '#/components/schemas/KnowledgeCitation'
+    EvidenceResolution:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          properties:
+            available:
+              const: false
+          required:
+            - available
+        - type: object
+          additionalProperties: false
+          properties:
+            available:
+              const: true
+            reference:
+              $ref: '#/components/schemas/EvidenceReference'
+            title:
+              type: string
+            text:
+              type: string
+            page:
+              anyOf:
+                - type: integer
+                  minimum: 1
+                - type: 'null'
+            section:
+              anyOf:
+                - type: string
+                - type: 'null'
+            coordinateSystem:
+              const: unicode-code-points
+            navigation:
+              type: string
+          required:
+            - available
+            - reference
+            - title
+            - text
+            - page
+            - section
+            - coordinateSystem
+            - navigation
+    EvidenceBatchInput:
+      type: object
+      additionalProperties: false
+      properties:
+        references:
+          type: array
+          items:
+            $ref: '#/components/schemas/EvidenceReference'
+          maxItems: 10
+          minItems: 1
+      required:
+        - references
+    EvidenceBatchResult:
+      type: object
+      additionalProperties: false
+      properties:
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/EvidenceResolution'
+          maxItems: 10
+      required:
+        - results
+    AgentMemoryCreate:
+      type: object
+      additionalProperties: false
+      properties:
+        content:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        category:
+          type: string
+          enum:
+            - PREFERENCE
+            - APPROVED_CONTEXT
+        purpose:
+          type: string
+          enum:
+            - PERSONAL_ASSISTANCE
+            - ORGANIZATION_ASSISTANCE
+        policyVersion:
+          type: string
+          pattern: ^APPROVED-[A-Za-z0-9._-]{1,90}$
+        expiresAt:
+          type: string
+          format: date-time
+        sources:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentMemorySource'
+          maxItems: 10
+        requestId:
+          type: string
+          format: uuid
+      required:
+        - content
+        - category
+        - purpose
+        - policyVersion
+        - expiresAt
+        - sources
+        - requestId
+    AgentMemoryUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        content:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        category:
+          type: string
+          enum:
+            - PREFERENCE
+            - APPROVED_CONTEXT
+        purpose:
+          type: string
+          enum:
+            - PERSONAL_ASSISTANCE
+            - ORGANIZATION_ASSISTANCE
+        policyVersion:
+          type: string
+          pattern: ^APPROVED-[A-Za-z0-9._-]{1,90}$
+        expiresAt:
+          type: string
+          format: date-time
+        sources:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentMemorySource'
+          maxItems: 10
+        expectedRevision:
+          type: integer
+          minimum: 1
+      required:
+        - content
+        - category
+        - purpose
+        - policyVersion
+        - expiresAt
+        - sources
+        - expectedRevision
+    AgentMemoryView:
+      type: object
+      additionalProperties: false
+      properties:
+        content:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        category:
+          type: string
+          enum:
+            - PREFERENCE
+            - APPROVED_CONTEXT
+        purpose:
+          type: string
+          enum:
+            - PERSONAL_ASSISTANCE
+            - ORGANIZATION_ASSISTANCE
+        policyVersion:
+          type: string
+          pattern: ^APPROVED-[A-Za-z0-9._-]{1,90}$
+        expiresAt:
+          type: string
+          format: date-time
+        sources:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentMemorySource'
+          maxItems: 10
+        id:
+          type: string
+          format: uuid
+        scopeId:
+          type: string
+          format: uuid
+        origin:
+          type: string
+          enum:
+            - USER_SUPPLIED
+            - SOURCE_APPROVED
+        revision:
+          type: integer
+          minimum: 1
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        canManage:
+          type: boolean
+      required:
+        - content
+        - category
+        - purpose
+        - policyVersion
+        - expiresAt
+        - sources
+        - id
+        - scopeId
+        - origin
+        - revision
+        - createdAt
+        - updatedAt
+        - canManage
+    AgentMemoryPage:
+      type: object
+      additionalProperties: false
+      properties:
+        memories:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentMemoryView'
+          maxItems: 20
+        nextOffset:
+          anyOf:
+            - type: integer
+              minimum: 0
+            - type: 'null'
+      required:
+        - memories
+        - nextOffset
+    MeetingKnowledgeSearchInput:
+      type: object
+      additionalProperties: false
+      properties:
+        query:
+          type: string
+          minLength: 1
+          maxLength: 512
+        scopeId:
+          type: string
+          format: uuid
+        meetingId:
+          type: string
+          format: uuid
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 20
+          default: 20
+        offset:
+          type: integer
+          minimum: 0
+          maximum: 80
+          default: 0
+        semantic:
+          type: boolean
+          default: true
+        minSimilarity:
+          type: number
+          minimum: -1
+          maximum: 1
+          default: 0.2
+        meetingIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+          maxItems: 10
+          minItems: 1
+        dateFrom:
+          type: string
+          format: date-time
+        dateTo:
+          type: string
+          format: date-time
+        resourceTypes:
+          type: array
+          items:
+            type: string
+            enum:
+              - DOCUMENT
+              - MEETING
+              - AGENDA
+              - DECISION
+              - TASK
+              - NOTE_REVISION
+              - TRANSCRIPT
+          maxItems: 7
+          minItems: 1
+      required:
+        - query
+    MeetingKnowledgeResult:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        resourceType:
+          type: string
+          enum:
+            - DOCUMENT
+            - MEETING
+            - AGENDA
+            - DECISION
+            - TASK
+            - NOTE_REVISION
+            - TRANSCRIPT
+        title:
+          type: string
+        snippet:
+          type: string
+        meetingId:
+          type: string
+          format: uuid
+        meetingTitle:
+          type: string
+        meetingDate:
+          type: string
+          format: date-time
+        occurrenceId:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: 'null'
+        evidence:
+          anyOf:
+            - $ref: '#/components/schemas/EvidenceReference'
+            - type: 'null'
+        navigation:
+          type: string
+      required:
+        - id
+        - resourceType
+        - title
+        - snippet
+        - meetingId
+        - meetingTitle
+        - meetingDate
+        - occurrenceId
+        - evidence
+        - navigation
+    MeetingKnowledgeResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/MeetingKnowledgeResult'
+          maxItems: 20
+        nextOffset:
+          anyOf:
+            - type: integer
+              minimum: 0
+            - type: 'null'
+        semantic:
+          type: object
+          additionalProperties: false
+          properties:
+            available:
+              type: boolean
+            degradedReason:
+              anyOf:
+                - type: string
+                - type: 'null'
+          required:
+            - available
+            - degradedReason
+        pagination:
+          const: BOUNDED_LIVE_RANKING
+      required:
+        - results
+        - nextOffset
+        - semantic
+        - pagination
+
+    KnowledgeDeletionPage:
+      type: object
+      additionalProperties: false
+      required:
+        - operations
+        - nextOffset
+      properties:
+        operations:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/KnowledgeDeletionStatus'
+        nextOffset:
+          anyOf:
+            - type: integer
+              minimum: 0
+            - type: 'null'
+    FinalTranscriptSegment:
+      type: object
+      additionalProperties: false
+      required:
+        - segmentKey
+        - revision
+        - speakerMembershipId
+        - startedAt
+        - endedAt
+        - text
+        - final
+      properties:
+        segmentKey:
+          type: string
+          format: uuid
+        revision:
+          type: integer
+          minimum: 1
+          maximum: 100
+        speakerMembershipId:
+          type: string
+          format: uuid
+        startedAt:
+          type: string
+          format: date-time
+        endedAt:
+          type: string
+          format: date-time
+        text:
+          type: string
+          minLength: 1
+          maxLength: 8000
+        final:
+          type: boolean
+          const: true
+    TranscriptIngressBatch:
+      type: object
+      additionalProperties: false
+      required:
+        - segments
+      properties:
+        segments:
+          type: array
+          items:
+            $ref: '#/components/schemas/FinalTranscriptSegment'
+          maxItems: 16
+          minItems: 1
+    TranscriptIngressResult:
+      type: object
+      additionalProperties: false
+      required:
+        - segments
+      properties:
+        segments:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+              - documentId
+              - versionId
+              - segmentId
+              - revision
+              - status
+            properties:
+              documentId:
+                type: string
+                format: uuid
+              versionId:
+                type: string
+                format: uuid
+              segmentId:
+                type: string
+                format: uuid
+              revision:
+                type: integer
+                minimum: 1
+              status:
+                const: QUARANTINED
+          maxItems: 16
+    TranscriptIngestionGrant:
+      type: object
+      additionalProperties: false
+      required:
+        - token
+        - expiresInSeconds
+        - sessionId
+        - indexingRevision
+      properties:
+        token:
+          type: string
+        expiresInSeconds:
+          type: integer
+          const: 90
+        sessionId:
+          type: string
+          format: uuid
+        indexingRevision:
+          type: integer
+          minimum: 1
+    TranscriptSegmentView:
+      type: object
+      additionalProperties: false
+      required:
+        - segmentId
+        - documentId
+        - versionId
+        - runId
+        - revision
+        - sessionId
+        - meetingId
+        - occurrenceId
+        - startedAt
+        - endedAt
+        - retainUntil
+        - revisions
+      properties:
+        segmentId:
+          type: string
+          format: uuid
+        documentId:
+          type: string
+          format: uuid
+        versionId:
+          type: string
+          format: uuid
+        runId:
+          type: string
+          format: uuid
+        revision:
+          type: integer
+          minimum: 1
+        sessionId:
+          type: string
+          format: uuid
+        meetingId:
+          type: string
+          format: uuid
+        occurrenceId:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: 'null'
+        startedAt:
+          type: string
+          format: date-time
+        endedAt:
+          type: string
+          format: date-time
+        retainUntil:
+          type: string
+          format: date-time
+        revisions:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+              - revision
+              - versionId
+              - runId
+            properties:
+              revision:
+                type: integer
+                minimum: 1
+              versionId:
+                type: string
+                format: uuid
+              runId:
+                anyOf:
+                  - type: string
+                    format: uuid
+                  - type: 'null'
+          maxItems: 100
+    TranscriptSegmentPage:
+      type: object
+      additionalProperties: false
+      required:
+        - segments
+        - nextOffset
+      properties:
+        segments:
+          type: array
+          items:
+            $ref: '#/components/schemas/TranscriptSegmentView'
           maxItems: 20
         nextOffset:
           anyOf:

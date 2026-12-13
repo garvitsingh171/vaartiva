@@ -1,4 +1,5 @@
 import express from 'express';
+import { createTranscriptIngressRouter } from './modules/knowledge/transcript-ingestion.js';
 import { createActivityRouter } from './modules/activity/activity.routes.js';
 import { toNodeHandler } from 'better-auth/node';
 import type { S3Client } from '@aws-sdk/client-s3';
@@ -69,6 +70,18 @@ export function createApp(dependencies?: AppDependencies) {
   });
   app.use(express.json({ limit: '1mb' }));
   app.use(healthRouter);
+  let transcriptIngress: ReturnType<typeof createTranscriptIngressRouter> | undefined;
+  app.use('/internal/transcripts', (req, res, next) => {
+    try {
+      transcriptIngress ??= createTranscriptIngressRouter(
+        dependencies?.database ?? getDatabaseClient(),
+        dependencies?.storage ?? defaultStorage,
+      );
+      transcriptIngress(req, res, next);
+    } catch (error) {
+      next(error);
+    }
+  });
   let collaborationRouter: ReturnType<typeof createCollaborationRouter> | undefined;
   app.use('/internal/collaboration', (request, response, next) => {
     try {
