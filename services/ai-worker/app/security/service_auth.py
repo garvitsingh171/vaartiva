@@ -30,6 +30,7 @@ class ServicePrincipal:
     service_id: str
     token_id: str
     capabilities: tuple[str, ...]
+    body_sha256: str | None = None
 
 
 def load_keys(paths: dict[str, str]) -> dict[str, Ed25519PublicKey]:
@@ -105,13 +106,25 @@ def authenticate(
             not isinstance(scope, list)
             or any(not isinstance(item, str) for item in scope)
             or len(scope) != len(set(scope))
-            or any(item != "internal:connectivity" for item in scope)
+            or any(item not in ("internal:connectivity", "knowledge:process") for item in scope)
         ):
             raise ValueError("invalid scope")
     except (jwt.PyJWTError, KeyError, ValueError, TypeError):
         log_denial("service.authentication.failed")
         raise unauthorized from None
-    if "internal:connectivity" not in scope:
+    required = (
+        "knowledge:process"
+        if request.url.path == "/internal/knowledge/process"
+        else "internal:connectivity"
+    )
+    if required not in scope:
         log_denial("service.authorization.denied", "vaartiva-api")
         raise HTTPException(status_code=403, detail="Insufficient service capability")
-    return ServicePrincipal("vaartiva-api", claims["jti"], tuple(scope))
+    body_digest = claims.get("bodySha256")
+    if required == "knowledge:process" and (
+        not isinstance(body_digest, str)
+        or len(body_digest) != 64
+        or any(c not in "0123456789abcdef" for c in body_digest)
+    ):
+        raise unauthorized
+    return ServicePrincipal("vaartiva-api", claims["jti"], tuple(scope), body_digest)

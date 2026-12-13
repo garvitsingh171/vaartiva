@@ -8,6 +8,14 @@ test('environment defaults are suitable for local development', () => {
     host: '127.0.0.1',
     nodeEnv: 'development',
     notesCheckpointIntervalSeconds: 60,
+    knowledge: {
+      maxBytes: 10485760,
+      uploadTtlSeconds: 300,
+      downloadTtlSeconds: 60,
+      targetChars: 2048,
+      maxChars: 3072,
+      overlapChars: 256,
+    },
     workspaceFiles: { maxBytes: 10485760, quotaBytes: 104857600, uploadTtlSeconds: 1800 },
   });
 });
@@ -25,6 +33,14 @@ test('valid environment values allow an explicit public bind address', () => {
       host: '0.0.0.0',
       nodeEnv: 'production',
       notesCheckpointIntervalSeconds: 60,
+      knowledge: {
+        maxBytes: 10485760,
+        uploadTtlSeconds: 300,
+        downloadTtlSeconds: 60,
+        targetChars: 2048,
+        maxChars: 3072,
+        overlapChars: 256,
+      },
       workspaceFiles: { maxBytes: 10485760, quotaBytes: 104857600, uploadTtlSeconds: 1800 },
       collaborationGrantSecret: 'a-production-grant-secret-with-at-least-32-bytes',
     },

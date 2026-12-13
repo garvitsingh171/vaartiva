@@ -31,18 +31,45 @@ export async function verifyStorage(config: ObjectStorageConfig): Promise<void> 
     const head = await client.send(new HeadObjectCommand({ Bucket: config.bucket, Key: key }));
     assert.equal(head.ContentLength, body.length);
     assert.equal(head.ContentType, 'text/plain');
+    await assert.rejects(
+      client.send(
+        new PutObjectCommand({
+          Bucket: config.bucket,
+          Key: key,
+          Body: Buffer.from('overwrite'),
+          IfNoneMatch: '*',
+        }),
+      ),
+      (error: unknown) =>
+        typeof error === 'object' &&
+        error !== null &&
+        '$metadata' in error &&
+        typeof error.$metadata === 'object' &&
+        error.$metadata !== null &&
+        'httpStatusCode' in error.$metadata &&
+        error.$metadata.httpStatusCode === 412,
+      'Immutable knowledge snapshots require conditional PUT support.',
+    );
     const downloaded = await client.send(new GetObjectCommand({ Bucket: config.bucket, Key: key }));
     assert.ok(downloaded.Body);
     assert.deepEqual(Buffer.from(await downloaded.Body.transformToByteArray()), body);
 
     const uploadUrl = await getSignedUrl(
       client,
-      new PutObjectCommand({ Bucket: config.bucket, Key: signedKey, ContentType: 'text/plain' }),
-      { expiresIn: config.signedUrlTtlSeconds },
+      new PutObjectCommand({
+        Bucket: config.bucket,
+        Key: signedKey,
+        ContentType: 'text/plain',
+        ContentLength: body.length,
+      }),
+      {
+        expiresIn: config.signedUrlTtlSeconds,
+        signableHeaders: new Set(['content-type', 'content-length']),
+      },
     );
     const upload = await fetch(uploadUrl, {
       method: 'PUT',
-      headers: { 'Content-Type': 'text/plain' },
+      headers: { 'Content-Type': 'text/plain', 'Content-Length': String(body.length) },
       body,
     });
     assert.equal(upload.status, 200, `Presigned PUT returned ${upload.status}`);
@@ -50,6 +77,26 @@ export async function verifyStorage(config: ObjectStorageConfig): Promise<void> 
       new HeadObjectCommand({ Bucket: config.bucket, Key: signedKey }),
     );
     assert.equal(signedHead.ContentLength, body.length);
+    if (config.provider === 'r2') {
+      const tampered = new URL(uploadUrl);
+      tampered.pathname += '-unauthorized';
+      const forbidden = await fetch(tampered, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'text/plain' },
+        body,
+      });
+      assert.equal(forbidden.status, 403, 'The production provider must bind the exact key.');
+      const wrongSize = await fetch(uploadUrl, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'text/plain' },
+        body: Buffer.from('wrong-size'),
+      });
+      assert.equal(
+        wrongSize.status,
+        403,
+        'The production provider must enforce signed content length.',
+      );
+    }
 
     const downloadUrl = await getSignedUrl(
       client,

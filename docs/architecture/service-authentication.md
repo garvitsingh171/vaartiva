@@ -59,3 +59,15 @@ wait for old tokens to expire (including clock tolerance), then remove the old p
 compromised key, remove trust immediately and restart receivers. The API smoke client requires
 `AI_WORKER_INTERNAL_URL`, `SERVICE_AUTH_KEY_ID`, and `SERVICE_AUTH_PRIVATE_KEY_FILE`. Network,
 invalid response, and authentication failures are sanitized and credentials are not logged.
+
+## Knowledge processing capability
+
+`POST /internal/knowledge/process` requires `knowledge:process`, with a SHA-256
+`bodySha256` claim binding the exact bounded job body to the API's Ed25519 token.
+Connectivity grants cannot process documents, and processing grants cannot call
+connectivity. The job contains an immutable version UUID, verified SHA, declared
+format, base64 bytes and versioned pipeline configuration. No arbitrary object URL,
+key, filesystem path, tenant authority or ACL is accepted. Pure processing may be
+replayed safely; authoritative publication requires the current database job lease.
+The Python worker has no API signing key, storage credential or database identity.
+See [knowledge processing](./knowledge.md) for limits and deployment requirements.

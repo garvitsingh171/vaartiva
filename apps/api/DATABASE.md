@@ -50,3 +50,14 @@ bun run --cwd apps/api privacy:retention --execute --category=AUTH_SESSION --ver
 ```
 
 Each call processes at most one bounded batch. Holds in `retention_holds` remain effective until explicitly released, even past review date. A signed production schedule, object-storage credentials, operational invocations, backup reconciliation, and privacy review remain deployment tasks.
+
+## Knowledge ingestion
+
+`20270109000000_knowledge_ingestion` is an additive forward migration for six
+knowledge tables, tenant-consistent relationships, immutable version identity,
+RLS, durable leased processing and cleanup, account-private export/deletion hooks,
+and knowledge retention holds. It changes no prior migration. Regenerate the
+Prisma client and deploy the API with the reviewed migration; startup requires the
+new RLS catalog. Schedule `bun run --cwd apps/api knowledge:process --batch=10`
+using the existing restricted maintenance identity. See [the complete knowledge
+architecture and security contract](../../docs/architecture/knowledge.md).

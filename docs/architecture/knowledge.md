@@ -1,0 +1,339 @@
+# Knowledge ingestion (VRT-086–090)
+
+## Discovery and implementation boundaries
+
+The clean discovery checkout was `main` at `dbe510c`, equal to freshly fetched
+`origin/main`. Merged PRs #40–76 establish account, workspace, guest, policy/RLS,
+privacy, meetings and collaborative artifacts. Reviewed sources: PRD, MVP scope,
+release gates, classification/authorization/retention policies, AI consent policy,
+ADRs 0001–0004, database architecture, authorization/RLS, storage, service
+authentication, collaborative workspace and recovery documents; corresponding
+Prisma migrations, file services/storage, policy engine, privacy processors,
+worker authentication, contracts, Compose and database tests.
+
+The API owns the knowledge domain and all durable state. The Python worker owns
+bounded scanning/extraction/normalization/chunking, with no business database or
+object-store credential. Existing attachment permissions cannot represent private
+knowledge: attachment rows are visible to workspace members and have neither scan
+state nor versions. Knowledge therefore has separate logical metadata, reusing
+the same S3 client, storage primitives, authorization engine, transaction context,
+audit tables and restricted maintenance role. No frontend or native work is needed.
+
+The planned additive schema contains scopes, grants, documents, immutable content
+versions, ingestion executions and chunks. Composite foreign keys constrain scope
+ownership. API endpoints cover scopes/grants, documents/versions, upload completion,
+status, downloads, extracted blocks, citations, retry and deletion. PostgreSQL is
+the durable queue, following existing leased maintenance jobs; there is no second
+queue publication whose failure could strand a committed upload.
+
+Focused tests cover policy and validation first, storage snapshot integrity next,
+then worker failure/format limits and deterministic provenance. Restricted-role
+PostgreSQL and Moto tests exercise the complete workflow, revocation, immutability,
+concurrency, recovery and deletion. Existing regression targets remain required.
+
+## Authority and consent
+
+`PRIVATE` scopes belong to an active membership in a named workspace, including
+the user's personal workspace. They do not inherit administrator/host visibility.
+Explicit READ/WRITE grants delegate only to active memberships in that workspace.
+`ORGANIZATION` scopes inherit current organization membership; `MEETING` scopes
+also require a current registered meeting role. Guests have no knowledge access.
+Public publishing is disabled. Joining another scope changes no private ACL.
+All knowledge is CONFIDENTIAL. Grants cannot cross tenants or grant administration.
+Knowledge processing is local deterministic document ingestion, never AI consent.
+There is no agent principal, retrieval route, embedding or external model call.
+
+## Authorization matrix and APIs
+
+Every route is under `/workspaces/:workspaceId/knowledge`, requires a verified
+registered session, and uses transaction-local identity plus current scope facts.
+Unknown ownership fields and object keys in requests are rejected. Anti-enumeration
+responses use 404 for inaccessible sources, including citations and history.
+
+| Permission | PRIVATE | ORGANIZATION | MEETING |
+| --- | --- | --- | --- |
+| List/read metadata, originals, blocks, citations | Active owner or READ/WRITE delegate | Current member | Current workspace member with meeting role |
+| Create documents and versions | Active owner or WRITE delegate | Current member | Current workspace member with meeting role |
+| Manage ACL, delete, retry processing | Active owner | OWNER/ADMIN | HOST/CO_HOST |
+| Implicit administrator/host access to private data | Never | Not applicable | Never |
+| Guest, agent, anonymous or internet-public access | Denied | Denied | Denied |
+
+Only private scopes have explicit grants; READ/WRITE never delegates management.
+Grant targets must be active memberships in the same workspace. A personal
+workspace cannot silently acquire other members. Private sharing with an existing
+organization member is modeled by a private scope in that organization. No
+cross-tenant private sharing or new public audience is introduced.
+
+| Method | Relative route | Purpose |
+| --- | --- | --- |
+| GET, POST | `/scopes` | Paginated discovery; authorized explicit creation |
+| GET | `/scopes/:scopeId/grants` | Paginated management view |
+| PUT, DELETE | `/scopes/:scopeId/grants/:membershipId` | Grant/update or revoke |
+| GET, POST | `/scopes/:scopeId/documents` | Paginated list; logical document creation |
+| GET, DELETE | `/documents/:documentId` | Metadata/history; deletion request |
+| POST | `/documents/:documentId/versions/uploads` | Version reservation and private staging capability |
+| POST | `/documents/:documentId/versions/from-file` | Explicit ingestion of an authorized existing workspace attachment |
+| POST | `/documents/:documentId/versions/:versionId/complete` | Verify, snapshot and enqueue |
+| GET | `/documents/:documentId/versions/:versionId` | Processing status and safe failure codes |
+| GET | `/documents/:documentId/versions/:versionId/download` | Authorize a private signed GET |
+| GET | `/documents/:documentId/versions/:versionId/content` | Published source blocks, 20 per page |
+| POST | `/documents/:documentId/versions/:versionId/retry` | Retry failed work or process changed server configuration |
+| POST | `/documents/:documentId/citations/resolve` | Exact-version source resolution |
+
+Lists return 20 rows, with bounded offset pagination. Status includes the latest
+20 executions. Existing request correlation, origin checks, error envelopes and
+persistent rate limits apply. General knowledge requests allow 120/minute/account;
+uploads 20/minute/account; manual processing retries 5/minute/account. Versions are
+limited to 100/document, scopes to 100/creator/workspace, and live documents to
+1000/scope. File and knowledge reservations share the existing workspace byte
+quota and advisory lock. Tombstones and failed objects consume reservations until
+verified object cleanup completes. RLS helpers return quota eligibility, never
+private per-document sizes across scopes.
+
+## Data model and immutable storage
+
+The additive `20270109000000_knowledge_ingestion` Prisma migration creates six
+RLS-protected tables. The API startup catalog now requires all 41 protected tables.
+The auth identity has no knowledge-table privilege; the maintenance identity has
+fixed-purpose functions and no direct knowledge reads/writes.
+
+- Scopes bind workspace, owner membership, optional meeting, visibility and CONFIDENTIAL sensitivity.
+- Composite foreign keys constrain owner, meeting and grant memberships to the same workspace.
+- Documents have immutable scope ownership and an active content-version pointer.
+- Versions bind document, monotonic number, uploader, MIME, size, SHA-256, immutable keys and upload expiry.
+- Runs bind version and configuration hash, with a unique `(version, configuration)` key, retry count and lease.
+- Chunks bind a READY run; they inherit its parent's current ACL rather than carrying independent permissions.
+- Composite active-version and published-run foreign keys prevent cross-document/run pointers.
+- Unique request IDs make upload reservation retries safe; mismatched request payloads return conflict.
+- Query indexes cover scope/document listing, version history, run dispatch and cleanup.
+
+The upload capability permits only PUT to `knowledge/staging/<random-version-uuid>`.
+It signs the content type and length and includes SHA metadata. Completion reads
+bounded bytes and verifies the actual SHA, size and MIME metadata. It writes the
+same bytes with conditional `If-None-Match: *` to a separate server-controlled
+`knowledge/verified/<version-uuid>` key. Existing snapshot bytes must match on retry.
+No client capability can write that key. Scanning, extraction and downloads all
+use this immutable snapshot. Staging mutations cannot alter historical content.
+
+Provider behavior differs: Moto proves actual-byte verification, snapshot and
+conditional-write behavior, but does not enforce SigV4 signatures. The opt-in R2
+smoke additionally verifies exact-key and signed-length rejection. It must pass
+against a dedicated R2 test bucket before deployment; it provisions no resource.
+
+Signed downloads require current ACL, nondeleted source, READY processing and
+CLEAN scan state. They expire after 60 seconds by default (configurable 10–120).
+**ACL revocation/deletion blocks new requests immediately; an already-issued link
+can work until its expiry.** Downloaded copies cannot be retracted. Storage IAM
+must restrict client-visible staging and API-controlled verified prefixes; never
+publish this bucket. No signed URL is logged or persisted in business/audit rows.
+
+## Processing and atomic publication
+
+```mermaid
+sequenceDiagram
+  participant U as Registered user
+  participant A as Business API
+  participant D as PostgreSQL
+  participant S as Private R2 or Moto
+  participant W as Python worker
+  participant C as Private ClamAV
+  U->>A: Reserve exact version and staging PUT
+  A->>D: Current scope authorization, quota and immutable intent
+  A-->>U: Short-lived upload authorization
+  U->>S: PUT staging bytes
+  U->>A: Complete upload
+  A->>S: Verify staging bytes; create immutable snapshot
+  A->>D: Transaction: QUARANTINED plus QUEUED run
+  A-->>U: Accepted; content unavailable
+  A->>D: Maintenance process claims run with lease
+  A->>S: Read and verify immutable snapshot
+  A->>W: Ed25519-authenticated, body-bound job with bounded bytes
+  W->>C: INSTREAM scan of those exact bytes
+  C-->>W: Explicit clean or failure
+  W->>W: Bounded subprocess extraction, normalization and chunking
+  W-->>A: Typed source blocks and chunks
+  A->>A: Validate version, digest, hashes, ranges and source mapping
+  A->>D: Transaction: complete chunk set, READY run/version, active pointer
+  U->>A: Download or resolve exact historical citation
+  A->>D: Recheck current source ACL and lifecycle
+```
+
+Content lifecycle is `UPLOAD_PENDING -> QUARANTINED -> READY`, or `FAILED`/
+`REJECTED`; expired unfinished intents become `EXPIRED`. Scan status is separate:
+PENDING/CLEAN/INFECTED. Runs have QUEUED/PROCESSING/READY/FAILED/REJECTED/CANCELLED
+states. Only the API can complete intents, and only restricted maintenance
+functions can claim/publish processing. Terminal format errors are rejected;
+scanner outages, indeterminate replies and timeouts retry without trusting bytes.
+A clean scan is necessary but is not proof that a file is harmless.
+
+The database job is inserted in the same transaction as quarantine. There is no
+nontransactional queue publication step or Redis persistence. Explicit bounded
+maintenance invocations claim with `FOR UPDATE SKIP LOCKED`; duplicate dispatch
+cannot claim an active run. Leases last five minutes, processing requests time out
+after 100 seconds, and the worker has a 60-second default child deadline. Expired
+leases are reclaimed; three attempts exhaust a run, with exponential retry delay.
+Manual authorized retry is rate limited. A crashed dispatcher before/after network
+I/O leaves a recoverable lease. Operators must schedule the maintenance command;
+starting the API never starts a scheduler.
+
+Publication validates the entire result and commits all chunks, source blocks,
+CLEAN/READY state and active version together. Constraint failure rolls back the
+whole set. Deleted sources and stale lease tokens cannot publish. Changed parser/
+chunk configuration creates a new run on the same content version. Prior READY
+runs remain immutable citation sources. A failed reprocessing attempt preserves a
+previous good result; a later malware finding revokes that content version.
+The active version is the highest numbered successfully processed version. A failed
+replacement keeps the previous one; out-of-order completion cannot activate a lower
+number over a higher published version.
+
+## Formats, parsing and provenance
+
+Allowlist: UTF-8 `.txt`, Markdown `.md`/`.markdown`, PDF `.pdf`, and DOCX `.docx`.
+Declared type/extension is checked at initiation; actual bytes are validated inside
+quarantine. There is no OCR, macro execution, remote resource fetching or trusted
+HTML rendering. Plain text masquerading as PDF/ZIP/executable content is rejected.
+PDF signatures, strict parser structure, encryption and page limits are checked.
+DOCX processing checks ZIP metadata before reading members, rejects duplicate/path
+traversal/deep/large/overcompressed entries, embedded active objects and external
+relationships, and uses defusedxml without DTD/entity expansion. DOCX paragraphs
+include table paragraphs in document order; headings are retained. Page numbers
+are supplied only by PDF, never invented for text or DOCX.
+
+All scanning and parsing occurs in a disposable Linux subprocess with 768 MiB
+address-space, 40 CPU seconds, 32 descriptors, bounded input/output, discarded
+stderr and a parent-enforced wall deadline. There are no persistent temporary
+files; cancellation kills/reaps the child. Worker input is authenticated before
+being read and streaming input is bounded, including chunked requests. Capacity
+is two active jobs/process with a bounded admission wait. Deploy behind a private
+network with ingress limits and restrict parser egress; Linux resource limits are
+not a complete syscall sandbox. Native parser libraries and signature updates
+still require security maintenance.
+
+Limits: API default 10 MiB input (hard maximum 20 MiB); 2,000,000 extracted Unicode
+code points; 10,000 blocks/chunks; 1,000 PDF pages/ZIP members; 8 MiB/member and
+32 MiB total declared ZIP expansion; maximum compression ratio 100; depth 8;
+worker response maximum 16 MB. These hard safety ceilings are versioned code
+constants. Environment configuration may reduce input size and configure scan/
+process deadlines and chunk sizes; it cannot raise the hard ceilings.
+
+`vaartiva-text-v1` preserves Unicode code points, case, punctuation, numbers,
+Hindi/English, code indentation and meaningful whitespace. It canonicalizes CRLF/
+CR to LF and removes unsafe C0 controls and DEL. Unicode folding/composition is
+intentionally avoided so citations preserve exact extracted source coordinates.
+Blocks, paragraphs, Markdown fences/headings, sections and PDF page boundaries
+are preserved. Chunks group related blocks, respect section/page boundaries, and
+split oversized blocks at safe whitespace when practical. Overlap applies within
+split oversized blocks, remains smaller than target size, and never crosses pages.
+
+Sizing uses Unicode **characters**, not model tokens: defaults target 2048,
+maximum 3072 and overlap 256. Approximate token relationships vary by language;
+no exact token count is claimed. Chunk identity is `(runId, index)` plus a text
+SHA, not a global content-hash lookup. Same input/extraction/configuration produces
+equivalent ordered chunks and source spans. Each chunk's normalized text must
+match its original source spans before persistence.
+
+Citation shape: `{versionId, runId, block, start, end}` inside the exact document
+route. Ranges are half-open Unicode code points into the immutable **extracted
+block text**, not PDF byte offsets or normalized-text offsets. The API validates
+version/run/document membership and source bounds, then returns at most 10,000
+characters under the current ACL. Regenerating chunks does not move old citations;
+deleted/inaccessible sources return 404, without substitution by the latest version.
+
+## Retention, deletion, audits and operations
+
+Document deletion removes API/RLS access, clears extracted blocks/chunks and
+cancels processing in the same transaction. Originals and staging objects are
+removed by verified, retry-safe maintenance cleanup. Cleanup waits until upload
+expiry plus a five-minute in-flight-operation grace, and never removes a retained
+original. Staging objects are removed after capabilities expire even for READY
+versions. Failed completion objects have predetermined durable keys, so crashes
+do not create untracked snapshots. Cleanup failures back off and remain retryable.
+Private titles are scrubbed at deletion, filenames after verified object cleanup;
+minimal identities, checksums and audit attribution remain as security metadata.
+
+`KNOWLEDGE_DOCUMENT` retention holds prevent deletion/cleanup. Inserting a hold
+while cleanup is active/complete is rejected. Account-deletion acceptance closes
+owner-private documents and derived content; final account cleanup cannot claim
+completion while their objects remain. Organization/meeting material is owned by
+its shared scope and is not erased merely because an uploader closes an account.
+The existing lease-authorized account export includes owner-private document
+metadata and published extracted blocks, bounded to 8 MiB. Original binary files
+are available through authorized document downloads; they are not bundled into
+account archives. No automatic age purge is invented while retention periods remain
+unapproved; authorized explicit deletion and abandoned-upload cleanup are active.
+Backups and copies already exported remain subject to the existing privacy policy.
+
+Scope/grant/upload/delete/download/retry changes use the existing append-only
+access audit table and request correlation. Processing publication/failure uses
+run IDs as correlation. Structured operational logs include only version/job IDs,
+safe stage/failure codes, durations and chunk counts; never document text, raw
+parser errors, signed links or credentials. Operators should alert on queued age,
+exhausted runs, stale leases, repeated scanner failures and cleanup backlog by
+querying these durable statuses using an approved operational identity.
+
+## Local setup and validation
+
+1. Use the existing PostgreSQL and storage profiles; never reset an existing volume.
+2. Review/apply the forward Prisma migration with the DDL identity, regenerate the
+   API client, and run API traffic with the restricted app/auth identities.
+3. The optional `knowledge` Compose profile starts a full ClamAV instance; it is
+   not part of default development. Reserve 4 GiB, allow signature initialization,
+   monitor FreshClam updates/clamd reloads and alert on stale signatures. Keep TCP
+   port private; the host binding is loopback-only. Never use CI's EICAR-only test
+   database for real ingestion. See [ClamAV Docker operation](https://docs.clamav.net/manual/Installing/Docker.html)
+   and [the INSTREAM protocol](https://docs.clamav.net/manual/Usage/ClamdProtocol.html).
+4. Configure the worker's trusted API Ed25519 public key and scanner destination;
+   set `KNOWLEDGE_PROCESSING_ENABLED=true`. The default is disabled and fail-closed.
+5. Configure the API maintenance process's private signing key, internal worker
+   origin, private storage and existing restricted `PRIVACY_DATABASE_URL`.
+6. Schedule `bun run --cwd apps/api knowledge:process --batch=10`. This bounded
+   command handles ingestion and cleanup; it does not provision cloud resources.
+7. Run repository API/contracts/Python checks, `bun run db:test`, `bun run storage:test`
+   and the gated R2 smoke before production release. CI starts a real ClamAV engine
+   with only a safe EICAR test signature, bounded to 512 MiB, before DB tests. See
+   the workflow for exact reproducible commands. Without the CI scanner port,
+   knowledge DB tests use a clearly isolated socket double; report that distinction.
+
+Configuration is in the owning `.env.example` files. `KNOWLEDGE_MAX_BYTES` must
+match between API and worker. API variables configure upload/download TTL and
+character sizes; worker variables configure enablement, scanner host/port and
+scan/process timeout. Runtime dependency additions are `pypdf` and `defusedxml`,
+locked with uv; the existing AWS SDK and Ed25519 authentication are reused.
+
+## Threat model and residual limits
+
+| Threat | Control and verification | Remaining boundary |
+| --- | --- | --- |
+| Another user's private document | Owner/grant policy and RLS; private-owner tests | Trusted API supplies DB identity |
+| Cross-workspace access | Composite ownership FKs, tenant queries, negative HTTP/RLS tests | No cross-tenant grant feature |
+| Guest escalation | Registered-only policy/routes and RLS; guest denial tests | Future guest sharing needs review |
+| Meeting reveals private knowledge | Meeting role is separate from private scope grants; policy and DB tests | No implicit agent access |
+| Unauthorized ACL edits | Management-only private grants; cross-tenant/unauthorized tests | Privileged DB owner remains trusted |
+| Signed URL misuse | Exact key/method/type/length, short TTL, post-upload SHA verification | Moto does not enforce signatures; R2 gate required |
+| Arbitrary object-key access | Server-generated UUID keys and strict input allowlist tests | Storage administrator remains privileged |
+| Mutation after scan | Separate immutable conditional-write snapshot; staging mutation test | Production conditional PUT must pass smoke |
+| Malware | Real INSTREAM integration; clean/EICAR engine tests; quarantine | AV does not prove safety; signatures need updates |
+| Unsafe parser | Strict formats, defusedxml, no active content, isolated child tests | Resource limits are not a full OS sandbox |
+| Oversize/decompression attacks | Input/ZIP/page/text/output/process limits; bomb/size/deadline tests | Maintain parser dependencies and host limits |
+| Duplicate ingestion | Unique run/config, SKIP LOCKED claims, leases and rollback tests | At-least-once execution remains intentional |
+| Historical bypass | Versions/runs/chunks derive current parent ACL; historical-revocation tests | Issued links live until TTL |
+| Citation disclosure | Exact run/version/document and bounds validation; negative tests | Authorized snippets can be copied |
+| Membership revocation | Fresh membership/meeting-role reads and RLS; removal tests | Already-running SQL uses its current snapshot |
+| Stale policy decision | Reauthorization after storage I/O; no ACL cache | In-flight transaction semantics documented in RLS policy |
+| Compromised Python worker | No DB/storage credentials; body-bound one-job input; binding tests | A compromised parser may forge output for that authorized job |
+| Private logs | Sanitized scanner/parser errors, no body/URL logging; error tests | Deployment logs must follow the same policy |
+| Deleted derived content | Atomic cancellation/erasure; late-publication fence and cleanup tests | Object deletion waits for capability expiry/grace |
+| Prompt injection | Treat source as data, no model/actions/providers in ingestion | Retrieval must separately enforce consent and approvals |
+
+Embeddings, pgvector queries, ranking, RAG, summaries, OCR, connectors and agent
+execution remain excluded. Future retrieval must authorize the source **and** its
+use for the specific AI purpose/audience/provider before assembling model context.
+
+The full-signature scanner profile mounts `infra/clamav/clamd.conf`: INSTREAM and
+file limits are 21 MiB, expanded scanning 32 MiB, depth 8, 1000 members and a
+20-second scan ceiling. `AlertExceedsMax` turns skipped-over-limit content into a
+rejection instead of a misleading clean reply. Two scan threads, a bounded queue,
+4 GiB container memory, one CPU and a 64 MiB temporary filesystem bound local use.
+FreshClam maintains the persistent signature volume; production operators must
+monitor successful updates and engine reloads. CI validates the same limit knobs
+with its separate EICAR-only fixture and never starts this full-signature profile.

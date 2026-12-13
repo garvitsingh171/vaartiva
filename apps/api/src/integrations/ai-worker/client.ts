@@ -32,12 +32,18 @@ export function workerConfig(env: NodeJS.ProcessEnv = process.env): WorkerConfig
   return { url: parsed.origin, keyId, privateKeyFile, production };
 }
 
-export async function signWorkerToken(config: WorkerConfig): Promise<string> {
+export async function signWorkerToken(config: WorkerConfig, bodySha256?: string): Promise<string> {
   const pem = await readFile(config.privateKeyFile, 'utf8');
   const key = await importPKCS8(pem, 'EdDSA');
   if (key.algorithm.name !== 'Ed25519') throw new Error('Service signing key must be Ed25519.');
   const now = Math.floor(Date.now() / 1000);
-  return new SignJWT({ purpose: 'service-auth', scope: ['internal:connectivity'] })
+  if (bodySha256 !== undefined && !/^[a-f0-9]{64}$/.test(bodySha256))
+    throw new Error('Invalid job digest.');
+  return new SignJWT({
+    purpose: 'service-auth',
+    scope: [bodySha256 ? 'knowledge:process' : 'internal:connectivity'],
+    ...(bodySha256 ? { bodySha256 } : {}),
+  })
     .setProtectedHeader({ alg: 'EdDSA', typ: 'vaartiva-service+jwt', kid: config.keyId })
     .setIssuer('vaartiva-api')
     .setSubject('vaartiva-api')

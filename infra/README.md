@@ -106,3 +106,8 @@ Start MotoServer separately with `docker compose --env-file infra/.env -f infra/
 ## Local email inbox
 
 Start Mailpit with `docker compose --env-file infra/.env -f infra/compose.yaml --profile auth up -d mailpit`. The API sends SMTP to `127.0.0.1:55434`; view captured verification and password reset mail at `http://127.0.0.1:55435`. Mailpit is local development infrastructure and is not a production SMTP provider. See the [authentication guide](../docs/architecture/authentication-and-account.md).
+
+Knowledge ingestion optionally uses the `knowledge` profile for a private ClamAV
+scanner. It reserves 4 GiB and initializes/updates full signatures; it is not started
+by the default development command. Never use the small CI EICAR-only signature
+fixture for real files. See the [knowledge setup and maintenance runbook](../docs/architecture/knowledge.md).

@@ -384,3 +384,100 @@ def test_real_http_with_typescript_client(tmp_path):
     finally:
         worker.terminate()
         worker.wait(timeout=10)
+
+
+def test_knowledge_job_is_bound_to_exact_body_and_narrow_capability(service):
+    import hashlib
+
+    key, app = service
+    app.state.settings.knowledge_processing_enabled = True
+    body = b'{"objectKey":"must-not-be-processed","privateText":"never-echo-this"}'
+    digest = hashlib.sha256(body).hexdigest()
+    with TestClient(app) as client:
+        path = "/internal/knowledge/process"
+        ordinary = client.post(
+            path, content=body, headers={"Authorization": "Bearer " + token(key)}
+        )
+        assert ordinary.status_code == 403
+        unbound = client.post(
+            path,
+            content=body,
+            headers={"Authorization": "Bearer " + token(key, scope=["knowledge:process"])},
+        )
+        assert unbound.status_code == 401
+        changed = client.post(
+            path,
+            content=body,
+            headers={
+                "Authorization": "Bearer "
+                + token(key, scope=["knowledge:process"], bodySha256="0" * 64)
+            },
+        )
+        assert changed.status_code == 401
+        invalid = client.post(
+            path,
+            content=body,
+            headers={
+                "Authorization": "Bearer "
+                + token(key, scope=["knowledge:process"], bodySha256=digest)
+            },
+        )
+        assert invalid.status_code == 400
+        assert "never-echo-this" not in invalid.text
+        assert "must-not-be-processed" not in invalid.text
+        assert (
+            client.get(
+                "/internal/connectivity",
+                headers={
+                    "Authorization": "Bearer "
+                    + token(key, scope=["knowledge:process"], bodySha256=digest)
+                },
+            ).status_code
+            == 403
+        )
+
+
+def test_processing_deadline_kills_and_reaps_the_child(service, monkeypatch):
+    import asyncio
+    import base64
+    import hashlib
+    import sys
+    from uuid import uuid4
+
+    key, app = service
+    app.state.settings.knowledge_processing_enabled = True
+    app.state.settings.knowledge_process_timeout_seconds = 5
+    original = asyncio.create_subprocess_exec
+    children = []
+
+    async def delayed(*_args, **kwargs):
+        child = await original(sys.executable, "-c", "import time; time.sleep(10)", **kwargs)
+        children.append(child)
+        return child
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", delayed)
+    data = b"Deadline test"
+    body = json.dumps(
+        {
+            "versionId": str(uuid4()),
+            "sha256": hashlib.sha256(data).hexdigest(),
+            "contentType": "text/plain",
+            "content": base64.b64encode(data).decode(),
+            "config": {
+                "algorithm": "vaartiva-text-v1",
+                "targetChars": 96,
+                "maxChars": 128,
+                "overlapChars": 16,
+            },
+        }
+    ).encode()
+    bearer = token(key, scope=["knowledge:process"], bodySha256=hashlib.sha256(body).hexdigest())
+    with TestClient(app) as client:
+        response = client.post(
+            "/internal/knowledge/process",
+            content=body,
+            headers={"Authorization": "Bearer " + bearer},
+        )
+    assert response.status_code == 422
+    assert response.json() == {"detail": "EXTRACTION_TIMEOUT"}
+    assert children[0].returncode is not None

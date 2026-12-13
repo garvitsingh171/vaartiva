@@ -58,3 +58,13 @@ identity. They use authenticated API multipart uploads, conditional immutable ob
 verification, reauthorized attachment downloads, durable cleanup leases and retention holds. There
 are no browser presigned file-write grants or permanent download links. Files are not malware-scanned.
 See [the lifecycle, configuration and limits](./collaborative-workspace.md#workspace-files-comments-and-mentions-vrt-084).
+
+## Knowledge objects
+
+Knowledge ingestion reuses this client and private bucket. Staging PUT capabilities
+are separate from immutable, conditionally written verified snapshots. Only clean,
+ready, currently authorized source versions receive short-lived signed GETs.
+Existing workspace attachments can be explicitly promoted into this pipeline;
+their original attachment permissions and APIs remain separate. The existing smoke
+now checks conditional-write support and, for R2, exact-key/signed-length rejection.
+See [knowledge storage, revocation limits and cleanup](./knowledge.md).

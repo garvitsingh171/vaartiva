@@ -42,5 +42,25 @@ services:
       - '127.0.0.1:55434:1025'
       - '127.0.0.1:55435:8025'
 
+  clamav:
+    image: clamav/clamav:1.5.5-debian13-slim
+    profiles: ['knowledge']
+    ports:
+      - '127.0.0.1:55436:3310'
+    volumes:
+      - clamav_signatures:/var/lib/clamav
+      - ./clamav/clamd.conf:/etc/clamav/clamd.conf:ro
+    tmpfs:
+      - /tmp:size=67108864,mode=1777
+    mem_limit: 4g
+    cpus: 1.0
+    healthcheck:
+      test: ['CMD', 'clamdscan', '--ping=1']
+      interval: 30s
+      timeout: 5s
+      retries: 10
+      start_period: 180s
+
 volumes:
   postgres_data:
+  clamav_signatures:

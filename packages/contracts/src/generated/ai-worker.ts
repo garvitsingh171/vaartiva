@@ -36,10 +36,38 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/internal/knowledge/process': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Process Knowledge */
+    post: operations['processKnowledgeVersion'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    /** Chunk */
+    Chunk: {
+      /** Contenthash */
+      contentHash: string;
+      /** Index */
+      index: number;
+      /** Spans */
+      spans: components['schemas']['SourceSpan'][];
+      /** Text */
+      text: string;
+    };
     /** HealthResponse */
     HealthResponse: {
       /**
@@ -52,6 +80,47 @@ export interface components {
        * @constant
        */
       status: 'ok';
+    };
+    /** ProcessResponse */
+    ProcessResponse: {
+      /**
+       * Algorithm
+       * @constant
+       */
+      algorithm: 'vaartiva-text-v1';
+      /** Blocks */
+      blocks: components['schemas']['SourceBlock'][];
+      /** Chunks */
+      chunks: components['schemas']['Chunk'][];
+      /** Detectedtype */
+      detectedType: string;
+      /** Sha256 */
+      sha256: string;
+      /**
+       * Versionid
+       * Format: uuid
+       */
+      versionId: string;
+    };
+    /** SourceBlock */
+    SourceBlock: {
+      /** Index */
+      index: number;
+      /** Page */
+      page: number | null;
+      /** Section */
+      section: string | null;
+      /** Text */
+      text: string;
+    };
+    /** SourceSpan */
+    SourceSpan: {
+      /** Block */
+      block: number;
+      /** End */
+      end: number;
+      /** Start */
+      start: number;
     };
   };
   responses: never;
@@ -104,6 +173,63 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['HealthResponse'];
+        };
+      };
+    };
+  };
+  processKnowledgeVersion: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** PipelineConfig */
+          config: {
+            /**
+             * Algorithm
+             * @constant
+             */
+            algorithm: 'vaartiva-text-v1';
+            /** Maxchars */
+            maxChars: number;
+            /** Overlapchars */
+            overlapChars: number;
+            /** Targetchars */
+            targetChars: number;
+          };
+          /** Content */
+          content: string;
+          /**
+           * Contenttype
+           * @enum {string}
+           */
+          contentType:
+            | 'text/plain'
+            | 'text/markdown'
+            | 'application/pdf'
+            | 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+          /** Sha256 */
+          sha256: string;
+          /**
+           * Versionid
+           * Format: uuid
+           */
+          versionId: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ProcessResponse'];
         };
       };
     };

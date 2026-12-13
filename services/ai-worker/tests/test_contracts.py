@@ -38,7 +38,11 @@ def resolve_openapi_schema(schema: dict[str, Any], components: dict[str, Any]) -
 
 def test_health_response_matches_exported_openapi_schema() -> None:
     document = json.loads(OPENAPI_PATH.read_text(encoding="utf-8"))
-    assert set(document["paths"]) == {"/health", "/internal/connectivity"}
+    assert set(document["paths"]) == {
+        "/health",
+        "/internal/connectivity",
+        "/internal/knowledge/process",
+    }
     operation = document["paths"]["/health"]["get"]
     assert operation["operationId"] == "getAiWorkerHealth"
     response_schema = operation["responses"]["200"]["content"]["application/json"]["schema"]

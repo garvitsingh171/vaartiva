@@ -174,3 +174,12 @@ reauthorize any action and obtain the required human approval before execution.
 - If port 8000 is occupied, choose another explicit `--port` value for both server and local HTTP
   checks.
 - Root Bun/Turbo checks do not run Python linting or tests; run the Python commands above.
+
+## Restricted knowledge ingestion
+
+The authenticated knowledge endpoint runs scanning and deterministic PDF/DOCX/text/
+Markdown processing in disposable Linux subprocesses. The worker receives bounded,
+API-verified bytes and returns source-mapped results; it holds no storage or business
+DB credentials. Enable it only with trusted API public keys and an operational
+private ClamAV service. Configuration, resource ceilings, format limitations and
+CI's safe EICAR scanner fixture are described in the [knowledge operating contract](../../docs/architecture/knowledge.md).

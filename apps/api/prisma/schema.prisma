@@ -85,23 +85,24 @@ enum GuestAdmissionStatus {
 }
 
 model User {
-  id                  String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  email               String                  @unique(map: "users_email_uq")
-  displayName         String                  @map("display_name")
-  emailVerified       Boolean                 @default(false) @map("email_verified")
-  authImage           String?                 @map("auth_image")
-  avatarObjectKey     String?                 @map("avatar_object_key")
-  theme               ThemePreference         @default(SYSTEM)
-  timezone            String                  @default("UTC")
-  lifecycleState      String                  @default("ACTIVE") @map("lifecycle_state")
-  deletionRequestedAt DateTime?               @map("deletion_requested_at") @db.Timestamptz(6)
-  createdAt           DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt           DateTime                @default(now()) @map("updated_at") @db.Timestamptz(6)
+  knowledgeVersions   KnowledgeDocumentVersion[]
+  id                  String                     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email               String                     @unique(map: "users_email_uq")
+  displayName         String                     @map("display_name")
+  emailVerified       Boolean                    @default(false) @map("email_verified")
+  authImage           String?                    @map("auth_image")
+  avatarObjectKey     String?                    @map("avatar_object_key")
+  theme               ThemePreference            @default(SYSTEM)
+  timezone            String                     @default("UTC")
+  lifecycleState      String                     @default("ACTIVE") @map("lifecycle_state")
+  deletionRequestedAt DateTime?                  @map("deletion_requested_at") @db.Timestamptz(6)
+  createdAt           DateTime                   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime                   @default(now()) @map("updated_at") @db.Timestamptz(6)
   pollBallots         PollBallot[]
   memberships         WorkspaceMember[]
   sessions            Session[]
   accounts            Account[]
-  acceptedInvitations WorkspaceInvitation[]   @relation("InvitationRecipient")
+  acceptedInvitations WorkspaceInvitation[]      @relation("InvitationRecipient")
   exportRequests      DataExportRequest[]
   privacyChallenges   PrivacyChallenge[]
   deletionRequest     AccountDeletionRequest?
@@ -169,6 +170,7 @@ model RateLimit {
 }
 
 model Workspace {
+  knowledgeScopes   KnowledgeScope[]
   id                String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   name              String
   type              WorkspaceType         @default(ORGANIZATION)
@@ -189,33 +191,35 @@ model Workspace {
 }
 
 model WorkspaceMember {
-  id                          String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  workspaceId                 String                @map("workspace_id") @db.Uuid
-  userId                      String                @map("user_id") @db.Uuid
+  knowledgeScopes             KnowledgeScope[]       @relation("KnowledgeOwner")
+  knowledgeGrants             KnowledgeAccessGrant[]
+  id                          String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId                 String                 @map("workspace_id") @db.Uuid
+  userId                      String                 @map("user_id") @db.Uuid
   role                        WorkspaceRole
-  removedAt                   DateTime?             @map("removed_at") @db.Timestamptz(6)
-  createdAt                   DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt                   DateTime              @default(now()) @map("updated_at") @db.Timestamptz(6)
-  workspace                   Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "workspace_members_workspace_fk")
-  user                        User                  @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "workspace_members_user_fk")
-  createdMeetings             Meeting[]             @relation("MeetingCreator")
-  meetingParticipation        MeetingParticipant[]  @relation("ParticipantMembership")
+  removedAt                   DateTime?              @map("removed_at") @db.Timestamptz(6)
+  createdAt                   DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                   DateTime               @default(now()) @map("updated_at") @db.Timestamptz(6)
+  workspace                   Workspace              @relation(fields: [workspaceId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "workspace_members_workspace_fk")
+  user                        User                   @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "workspace_members_user_fk")
+  createdMeetings             Meeting[]              @relation("MeetingCreator")
+  meetingParticipation        MeetingParticipant[]   @relation("ParticipantMembership")
   uploadedFiles               WorkspaceFile[]
   fileComments                FileComment[]
   commentMentions             CommentMention[]
-  createdPolls                MeetingPoll[]         @relation("PollCreator")
+  createdPolls                MeetingPoll[]          @relation("PollCreator")
   pollBallots                 PollBallot[]
-  createdTasks                WorkspaceTask[]       @relation("TaskCreator")
-  assignedTasks               WorkspaceTask[]       @relation("TaskAssignee")
-  createdDecisions            MeetingDecision[]     @relation("DecisionCreator")
-  ownedDecisions              MeetingDecision[]     @relation("DecisionOwner")
-  finalizedDecisions          MeetingDecision[]     @relation("DecisionFinalizer")
-  createdAgendaItems          AgendaItem[]          @relation("AgendaItemCreator")
-  issuedWorkspaceInvitations  WorkspaceInvitation[] @relation("WorkspaceInvitationIssuer")
-  revokedWorkspaceInvitations WorkspaceInvitation[] @relation("WorkspaceInvitationRevoker")
-  issuedGuestInvitations      GuestInvitation[]     @relation("GuestInvitationIssuer")
-  admittedGuests              GuestIdentity[]       @relation("GuestAdmitter")
-  decidedAdmissions           AdmissionRequest[]    @relation("AdmissionDecisionMaker")
+  createdTasks                WorkspaceTask[]        @relation("TaskCreator")
+  assignedTasks               WorkspaceTask[]        @relation("TaskAssignee")
+  createdDecisions            MeetingDecision[]      @relation("DecisionCreator")
+  ownedDecisions              MeetingDecision[]      @relation("DecisionOwner")
+  finalizedDecisions          MeetingDecision[]      @relation("DecisionFinalizer")
+  createdAgendaItems          AgendaItem[]           @relation("AgendaItemCreator")
+  issuedWorkspaceInvitations  WorkspaceInvitation[]  @relation("WorkspaceInvitationIssuer")
+  revokedWorkspaceInvitations WorkspaceInvitation[]  @relation("WorkspaceInvitationRevoker")
+  issuedGuestInvitations      GuestInvitation[]      @relation("GuestInvitationIssuer")
+  admittedGuests              GuestIdentity[]        @relation("GuestAdmitter")
+  decidedAdmissions           AdmissionRequest[]     @relation("AdmissionDecisionMaker")
 
   @@unique([workspaceId, id], map: "workspace_members_workspace_id_id_uq")
   @@index([userId], map: "workspace_members_user_fk_idx")
@@ -389,6 +393,7 @@ model RetentionRun {
 }
 
 model Meeting {
+  knowledgeScopes        KnowledgeScope[]
   id                     String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   publicMeetingId        String?                 @unique(map: "meetings_public_meeting_id_uq") @map("public_meeting_id") @db.VarChar(12)
   invitationTokenDigest  String?                 @unique(map: "meetings_invitation_token_digest_uq") @map("invitation_token_digest") @db.VarChar(64)
@@ -1033,4 +1038,128 @@ model CommentMention {
   @@id([commentId, membershipId])
   @@index([membershipId, seenAt], map: "comment_mentions_inbox_idx")
   @@map("comment_mentions")
+}
+
+model KnowledgeScope {
+  id                String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId       String                 @map("workspace_id") @db.Uuid
+  ownerMembershipId String                 @map("owner_membership_id") @db.Uuid
+  meetingId         String?                @map("meeting_id") @db.Uuid
+  visibility        String                 @db.VarChar(16)
+  sensitivity       String                 @default("CONFIDENTIAL") @db.VarChar(16)
+  createdAt         DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  workspace         Workspace              @relation(fields: [workspaceId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "knowledge_scopes_workspace_fk")
+  owner             WorkspaceMember        @relation("KnowledgeOwner", fields: [workspaceId, ownerMembershipId], references: [workspaceId, id], onDelete: Restrict, onUpdate: NoAction, map: "knowledge_scopes_owner_fk")
+  meeting           Meeting?               @relation(fields: [workspaceId, meetingId], references: [workspaceId, id], onDelete: Restrict, onUpdate: NoAction, map: "knowledge_scopes_meeting_fk")
+  grants            KnowledgeAccessGrant[]
+  documents         KnowledgeDocument[]
+
+  @@unique([workspaceId, id], map: "knowledge_scopes_tenant_uq")
+  @@index([workspaceId, visibility], map: "knowledge_scopes_list_idx")
+  @@map("knowledge_scopes")
+}
+
+model KnowledgeAccessGrant {
+  scopeId      String          @map("scope_id") @db.Uuid
+  workspaceId  String          @map("workspace_id") @db.Uuid
+  membershipId String          @map("membership_id") @db.Uuid
+  permission   String          @db.VarChar(8)
+  createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  scope        KnowledgeScope  @relation(fields: [workspaceId, scopeId], references: [workspaceId, id], onDelete: Restrict, onUpdate: NoAction, map: "knowledge_grants_scope_fk")
+  membership   WorkspaceMember @relation(fields: [workspaceId, membershipId], references: [workspaceId, id], onDelete: Restrict, onUpdate: NoAction, map: "knowledge_grants_member_fk")
+
+  @@id([scopeId, membershipId])
+  @@index([membershipId], map: "knowledge_grants_member_idx")
+  @@map("knowledge_access_grants")
+}
+
+model KnowledgeDocument {
+  id              String                     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  scopeId         String                     @map("scope_id") @db.Uuid
+  title           String                     @db.VarChar(200)
+  nextNumber      Int                        @default(1) @map("next_number")
+  activeVersionId String?                    @map("active_version_id") @db.Uuid
+  deletedAt       DateTime?                  @map("deleted_at") @db.Timestamptz(6)
+  createdAt       DateTime                   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime                   @default(now()) @map("updated_at") @db.Timestamptz(6)
+  scope           KnowledgeScope             @relation(fields: [scopeId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "knowledge_documents_scope_fk")
+  versions        KnowledgeDocumentVersion[] @relation("KnowledgeVersions")
+  activeVersion   KnowledgeDocumentVersion?  @relation("KnowledgeActive", fields: [id, activeVersionId], references: [documentId, id], onDelete: Restrict, onUpdate: NoAction, map: "knowledge_documents_active_fk")
+
+  @@index([scopeId, createdAt, id], map: "knowledge_documents_list_idx")
+  @@map("knowledge_documents")
+}
+
+model KnowledgeDocumentVersion {
+  id               String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  documentId       String                  @map("document_id") @db.Uuid
+  number           Int
+  uploaderUserId   String                  @map("uploader_user_id") @db.Uuid
+  displayName      String                  @map("display_name") @db.VarChar(200)
+  contentType      String                  @map("content_type") @db.VarChar(100)
+  sizeBytes        Int                     @map("size_bytes")
+  sha256           String                  @db.VarChar(64)
+  stagingKey       String                  @unique(map: "knowledge_versions_staging_uq") @map("staging_key") @db.VarChar(250)
+  objectKey        String                  @unique(map: "knowledge_versions_object_uq") @map("object_key") @db.VarChar(250)
+  requestId        String                  @map("request_id") @db.Uuid
+  requestDigest    String                  @map("request_digest") @db.VarChar(64)
+  status           String                  @default("UPLOAD_PENDING") @db.VarChar(16)
+  scanStatus       String                  @default("PENDING") @map("scan_status") @db.VarChar(16)
+  publishedRunId   String?                 @map("published_run_id") @db.Uuid
+  expiresAt        DateTime                @map("expires_at") @db.Timestamptz(6)
+  stagingCleanedAt DateTime?               @map("staging_cleaned_at") @db.Timestamptz(6)
+  cleanedAt        DateTime?               @map("cleaned_at") @db.Timestamptz(6)
+  cleanupLease     String?                 @map("cleanup_lease") @db.Uuid
+  cleanupUntil     DateTime?               @map("cleanup_until") @db.Timestamptz(6)
+  cleanupAttempts  Int                     @default(0) @map("cleanup_attempts")
+  cleanupAfter     DateTime                @default(now()) @map("cleanup_after") @db.Timestamptz(6)
+  createdAt        DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  document         KnowledgeDocument       @relation("KnowledgeVersions", fields: [documentId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "knowledge_versions_document_fk")
+  uploader         User                    @relation(fields: [uploaderUserId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "knowledge_versions_uploader_fk")
+  activeFor        KnowledgeDocument[]     @relation("KnowledgeActive")
+  runs             KnowledgeIngestionRun[] @relation("KnowledgeRuns")
+  publishedRun     KnowledgeIngestionRun?  @relation("KnowledgePublished", fields: [id, publishedRunId], references: [versionId, id], onDelete: Restrict, onUpdate: NoAction, map: "knowledge_versions_published_fk")
+
+  @@unique([documentId, id], map: "knowledge_versions_document_uq")
+  @@unique([documentId, number], map: "knowledge_versions_number_uq")
+  @@unique([documentId, requestId], map: "knowledge_versions_request_uq")
+  @@index([status, expiresAt], map: "knowledge_versions_cleanup_idx")
+  @@map("knowledge_document_versions")
+}
+
+model KnowledgeIngestionRun {
+  id            String                     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  versionId     String                     @map("version_id") @db.Uuid
+  configHash    String                     @map("config_hash") @db.VarChar(64)
+  config        Json                       @db.JsonB
+  status        String                     @default("QUEUED") @db.VarChar(16)
+  attempts      Int                        @default(0)
+  leaseToken    String?                    @map("lease_token") @db.Uuid
+  leaseUntil    DateTime?                  @map("lease_until") @db.Timestamptz(6)
+  nextAttemptAt DateTime                   @default(now()) @map("next_attempt_at") @db.Timestamptz(6)
+  failureCode   String?                    @map("failure_code") @db.VarChar(40)
+  blocks        Json?                      @db.JsonB
+  resultHash    String?                    @map("result_hash") @db.VarChar(64)
+  completedAt   DateTime?                  @map("completed_at") @db.Timestamptz(6)
+  createdAt     DateTime                   @default(now()) @map("created_at") @db.Timestamptz(6)
+  version       KnowledgeDocumentVersion   @relation("KnowledgeRuns", fields: [versionId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "knowledge_runs_version_fk")
+  publishedFor  KnowledgeDocumentVersion[] @relation("KnowledgePublished")
+  chunks        KnowledgeChunk[]
+
+  @@unique([versionId, id], map: "knowledge_runs_version_uq")
+  @@unique([versionId, configHash], map: "knowledge_runs_config_uq")
+  @@index([status, nextAttemptAt, leaseUntil], map: "knowledge_runs_queue_idx")
+  @@map("knowledge_ingestion_runs")
+}
+
+model KnowledgeChunk {
+  runId       String                @map("run_id") @db.Uuid
+  index       Int
+  contentHash String                @map("content_hash") @db.VarChar(64)
+  text        String
+  spans       Json                  @db.JsonB
+  run         KnowledgeIngestionRun @relation(fields: [runId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "knowledge_chunks_run_fk")
+
+  @@id([runId, index])
+  @@map("knowledge_chunks")
 }

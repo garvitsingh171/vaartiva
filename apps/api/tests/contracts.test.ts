@@ -147,3 +147,33 @@ test('sanitized Express errors conform to their reusable OpenAPI response schema
   }
   assert.equal(JSON.stringify(unexpectedError.body).includes('database password'), false);
 });
+
+test('knowledge DTOs describe private capabilities and exact source references without internal keys', () => {
+  const version = {
+    id: '879bf0b7-9a42-453e-a29d-57c61f1f6b17',
+    number: 1,
+    status: 'QUARANTINED',
+    scanStatus: 'PENDING',
+    displayName: 'source.txt',
+    contentType: 'text/plain',
+    sizeBytes: 12,
+    publishedRunId: null,
+    createdAt: '2026-12-13T09:00:00.000Z',
+    expiresAt: '2026-12-13T09:05:00.000Z',
+  };
+  const validateVersion = schemaValidator({ $ref: '#/components/schemas/KnowledgeVersion' });
+  assert.equal(validateVersion(version), true);
+  assert.equal(validateVersion({ ...version, objectKey: 'must-never-be-exposed' }), false);
+  assert.equal(validateVersion({ ...version, sha256: 'must-never-be-exposed' }), false);
+  const reference = {
+    versionId: version.id,
+    runId: '48271930-5641-453e-a29d-57c61f1f6b17',
+    block: 0,
+    start: 0,
+    end: 12,
+  };
+  const validateCitation = schemaValidator({ $ref: '#/components/schemas/KnowledgeCitation' });
+  assert.equal(validateCitation(reference), true);
+  assert.equal(validateCitation({ ...reference, end: 0 }), false);
+  assert.equal(validateCitation({ ...reference, storageKey: 'arbitrary' }), false);
+});
