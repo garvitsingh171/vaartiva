@@ -312,6 +312,34 @@ failed output was inspected, and the full suite subsequently passed without modi
 that regression's assertions or timeout. These intermittent existing browser
 failures are not treated as evidence that every run is stable under load.
 
+### Consent browser CI regression
+
+A subsequent CI run timed out in the consent browser test. Inspected the root/web
+AGENTS, Next.js testing guide, consent operating contract/component, existing
+browser fixtures and CI configuration. Repeating the original test under one-CPU
+scheduling reproduced a 60-second stall on the third run at Playwright
+`newPage()`, before the consent UI loaded.
+
+The Bun test entry points now execute all three component browser/HTTP fixtures in
+fresh Node test processes through one shared test runner. A full-suite rerun also
+exposed the same timeout in the existing knowledge-library fixture, so the fix
+covers consent, knowledge-library and knowledge-discovery consistently. Browser
+bundling still uses Bun. All 30 original browser assertions, keyboard activation,
+tab/reconnect checks and existing Axe rule configurations remain.
+The outer timeout remains 60 seconds; the child test and process have shorter
+45/55-second limits. Child errors include their TAP output, and the wrapper checks
+the expected test name and that exactly one child test passed, so an empty,
+skipped or misnamed fixture cannot report success.
+The consent fix passed ten consecutive runs under the same constrained scheduling
+that reproduced the failure. All three isolated fixtures then passed three repeats
+each (nine runs). Production behavior, dependencies and CI commands did not change
+for this fix.
+The final uncached `TURBO_FORCE=true taskset -c 0,1 bun run check` passed all
+format/boundary, lint, typecheck, 216 JavaScript test and build targets, including
+all 56 web tests. A separate runner check rejected empty, misnamed, skipped and
+failing child fixtures. A syntax-tree comparison confirmed that all 30 original
+browser assertion predicates were preserved during migration to Node assertions.
+
 There is no configured standalone Python static type-checker target. Existing
 Ruff, strict boundary models, fixture synchronization and runtime tests passed;
 mypy/pyright is **not executed**. Native builds/devices, paid STT and production
