@@ -195,3 +195,48 @@ The Python `httpx` dependency moved from development to runtime without upgradin
 its locked version. Provider fakes exist only in controlled tests. See the
 [knowledge operating contract](../../docs/architecture/knowledge.md) for setup and
 privacy/budget gates; no real provider smoke is implied by test success.
+
+## Consent-driven transcription foundation
+
+`app/transcription.py` supervises independent bounded PCM streams behind an
+approved-provider protocol. The API grants short leases, resolves speakers and
+persists finalized results/gaps; Python has no business database credential.
+`TRANSCRIPTION_ENABLED=false` remains the required current deployment state.
+Deepgram Nova-3 is the approved initial adapter, restricted to
+`wss://api.in.deepgram.com/v1/listen` with multilingual mode and mandatory
+`mip_opt_out=true`; diarization is disabled. No redirects, proxy-based regional
+fallback or alternate endpoint are allowed. Participant identity comes only from
+the API's verified track lease. No production credentials are supplied or needed
+for tests. Missing credentials or invalid endpoint configuration fails closed.
+
+The official LiveKit Python SDK and WebSocket client are installed and locked.
+Local SFU acceptance exercises selective microphone subscription, PCM format,
+final handling and cleanup with synthetic audio. The SDK exposes delivery frames,
+not the remote capture wall clock; retrieval exposes the delivery/sample timing
+basis and unknown capture uncertainty. SDK diagnostics are sanitized before logging.
+Keep production disabled until explicit activation approval and account/region,
+retention, native-buffer/load, cancellation and live-provider validation gates pass.
+
+Provider WebSocket reads/writes are bounded. Interim results stay transient;
+finalized timestamps/confidence use the existing authenticated capture ingress.
+Revocation aborts the socket transport and discards unsent PCM. Controlled recovery
+creates a new authorized stream and records gaps, without replay. Authenticated
+capabilities expose submitted/confirmed audio milliseconds and estimated cost from
+an optional approved contracted micro-USD/minute rate. An unset rate returns unknown,
+not zero. Estimates cover submitted audio, not an authoritative provider invoice;
+metrics are process-local and existing durable stream intervals retain provenance.
+
+Run deterministic provider/media, callback, service-auth and lifecycle checks from
+this directory with `uv run --locked pytest tests/test_transcription*.py`. The
+complete API/PostgreSQL/Python scenario, including the concrete adapter's mocked
+multilingual/duplicate/confidence results, is part of the API's `db:test` suite and
+requires the existing disposable test database. It uses synthetic media/providers,
+not a paid account. See [the operating contract](../../docs/architecture/transcription-pipeline.md).
+
+The official SDK acceptance scenario is also in CI. To run it locally, start the
+same localhost-only LiveKit fixture from `tests/fixtures/livekit-transcription.yaml`
+as the CI workflow, then use:
+
+```sh
+PYTHONPATH=.:tests LIVEKIT_TRANSCRIPTION_TEST_URL=ws://127.0.0.1:56380 uv run --locked python tests/transcription_livekit_scenario.py
+```

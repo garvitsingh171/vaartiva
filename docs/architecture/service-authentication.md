@@ -10,11 +10,9 @@ unknown keys, untrusted header parameters, malformed tokens and unsupported scop
 bearer credentials: TLS and short lifetime reduce exposure but do not prevent replay within the
 validity window. `jti` alone is not replay protection.
 
-The API-to-worker connectivity call is the only implemented direction. Worker callbacks and
-collaboration service calls are deferred. This credential is not a registered or guest session,
-workspace membership, human approval, or a document collaboration grant. Collaboration remains
-development-only. Future task operations must enforce user authorization, tenant scope, consent,
-and any required human approval independently.
+The connectivity capability is not a registered or guest session,
+workspace membership, human approval, or a document collaboration grant. Other task operations
+must enforce user authorization, tenant scope, consent, and any required human approval independently.
 
 ## Local setup
 
@@ -71,3 +69,22 @@ key, filesystem path, tenant authority or ACL is accepted. Pure processing may b
 replayed safely; authoritative publication requires the current database job lease.
 The Python worker has no API signing key, storage credential or database identity.
 See [knowledge processing](./knowledge.md) for limits and deployment requirements.
+
+## Transcription control and callbacks (VRT-101–105)
+
+`transcription:manage` is a separate API-to-worker capability for authenticated
+provider/transport availability and body-hash-bound start commands. Connectivity
+and knowledge tokens cannot start transcription. Same session/request-revision
+replays are idempotent; a newer request fences the older supervisor.
+
+Worker-to-API capture callbacks use the already established transcript producer
+service key AND a distinct 90-second `vaartiva-transcription-capture` audience JWT.
+The grant binds the actual effective host/auth session, workspace, meeting, media
+session and request revision. The API rechecks that authority on operations and
+renewal, and checks participant consent/track ownership for one-second stream
+leases. Neither service credentials nor a database FK grant participant consent.
+Capture grants cannot call the separate knowledge-indexing ingress. No API private
+signing key, database credential, user session cookie or grant secret is shared
+with the worker. The Deepgram adapter is approved for implementation; production
+speech remains disabled pending explicit activation authorization.
+See [the full contract and remaining rollout gates](./transcription-pipeline.md).

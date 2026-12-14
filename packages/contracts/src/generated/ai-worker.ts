@@ -70,10 +70,58 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/internal/transcription/capabilities': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Capabilities */
+    get: operations['capabilities_internal_transcription_capabilities_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/internal/transcription/start': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Start */
+    post: operations['start_internal_transcription_start_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    /** CaptureAccepted */
+    CaptureAccepted: {
+      /**
+       * Sessionid
+       * Format: uuid
+       */
+      sessionId: string;
+      /**
+       * Status
+       * @default REQUESTED
+       * @constant
+       */
+      status: 'REQUESTED';
+    };
     /** Chunk */
     Chunk: {
       /** Contenthash */
@@ -170,6 +218,23 @@ export interface components {
       end: number;
       /** Start */
       start: number;
+    };
+    /** TranscriptionCapabilities */
+    TranscriptionCapabilities: {
+      /** Activestreams */
+      activeStreams: number;
+      /** Available */
+      available: boolean;
+      /** Confirmedaudioms */
+      confirmedAudioMs: number;
+      /** Estimatedcostmicrousd */
+      estimatedCostMicroUsd: number | null;
+      /** Providerid */
+      providerId: string | null;
+      /** Submittedaudioms */
+      submittedAudioMs: number;
+      /** Transportavailable */
+      transportAvailable: boolean;
     };
   };
   responses: never;
@@ -323,6 +388,64 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ProcessResponse'];
+        };
+      };
+    };
+  };
+  capabilities_internal_transcription_capabilities_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TranscriptionCapabilities'];
+        };
+      };
+    };
+  };
+  start_internal_transcription_start_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** Capturegrant */
+          captureGrant: string;
+          /** Mediatoken */
+          mediaToken: string;
+          /** Mediaurl */
+          mediaUrl: string;
+          /** Requestrevision */
+          requestRevision: number;
+          /**
+           * Sessionid
+           * Format: uuid
+           */
+          sessionId: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CaptureAccepted'];
         };
       };
     };

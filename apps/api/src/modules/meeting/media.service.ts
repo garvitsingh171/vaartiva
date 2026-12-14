@@ -395,6 +395,10 @@ export async function issueMediaToken(
           )?.displayName;
     const access = new AccessToken(config.apiKey, config.apiSecret, {
       identity: state.identity,
+      metadata: JSON.stringify({
+        vaartivaConnectionId: connectionId,
+        vaartivaConnectionRevision: connections[0].revision.toString(),
+      }),
       ...(displayName ? { name: displayName } : {}),
       ttl,
     });
@@ -404,6 +408,7 @@ export async function issueMediaToken(
       canSubscribe: true,
       canPublish: true,
       canPublishData: false,
+      canUpdateOwnMetadata: false,
       canPublishSources: [
         TrackSource.MICROPHONE,
         TrackSource.CAMERA,

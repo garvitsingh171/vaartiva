@@ -106,3 +106,16 @@ bounded maintenance preserves the latest version and current pre-restore recover
 respects holds, and records existing retention-run evidence. Version numbering remains monotonic.
 Whole-artifact deletion/redaction and full shared-content exports remain review-gated; personal checkpoint/decision-attribution metadata is included in the existing leased export processor. see
 [the operating contract](../architecture/meeting-recovery-and-decisions.md#retention-and-deletion).
+
+## Consent-driven capture extension
+
+VRT-101–105 stores private finalized capture and content-free gap events separately
+from knowledge projections. A privileged, versioned operator approval must supply
+a positive capture lifetime before processing. The stream snapshots that lifetime;
+expiry/tombstone blocks ordinary reads and existing restricted maintenance purges
+bytes in bounded batches. `TRANSCRIPT_CAPTURE` holds preserve exact event IDs
+without restoring access. Host deletion also works after meeting end and reports
+PENDING until cleanup, with holds/external-provider/backup exceptions preserved.
+No blanket consent/attribution metadata purge schedule is approved or seeded.
+Existing shared-artifact/account-deletion review still applies. Production capture
+remains disabled; see [the operating contract](../architecture/transcription-pipeline.md).

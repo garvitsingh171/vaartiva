@@ -131,6 +131,17 @@ jobs:
           uv run --locked ruff check .
           uv run --locked ruff format --check .
           uv run --locked pytest
+      - name: Verify official LiveKit transcription transport with synthetic media
+        working-directory: services/ai-worker
+        env:
+          LIVEKIT_TRANSCRIPTION_TEST_URL: ws://127.0.0.1:56380
+          PYTHONPATH: .:tests
+        run: |
+          docker create --name vaartiva-transcription-livekit --memory=512m --cpus=1 -p 127.0.0.1:56380:56380 -p 127.0.0.1:56381:56381 -p 127.0.0.1:56382:56382/udp "$LIVEKIT_TEST_IMAGE" --config /test.yaml
+          trap 'docker rm --force vaartiva-transcription-livekit >/dev/null' EXIT
+          docker cp tests/fixtures/livekit-transcription.yaml vaartiva-transcription-livekit:/test.yaml
+          docker start vaartiva-transcription-livekit
+          uv run --locked python tests/transcription_livekit_scenario.py
 
   validate-web:
     name: Install, check, lint, and build web

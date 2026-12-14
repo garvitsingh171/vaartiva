@@ -1,6 +1,26 @@
 {
   "components": {
     "schemas": {
+      "CaptureAccepted": {
+        "properties": {
+          "sessionId": {
+            "format": "uuid",
+            "title": "Sessionid",
+            "type": "string"
+          },
+          "status": {
+            "const": "REQUESTED",
+            "default": "REQUESTED",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sessionId"
+        ],
+        "title": "CaptureAccepted",
+        "type": "object"
+      },
       "Chunk": {
         "properties": {
           "contentHash": {
@@ -220,6 +240,63 @@
           "end"
         ],
         "title": "SourceSpan",
+        "type": "object"
+      },
+      "TranscriptionCapabilities": {
+        "properties": {
+          "activeStreams": {
+            "title": "Activestreams",
+            "type": "integer"
+          },
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "confirmedAudioMs": {
+            "title": "Confirmedaudioms",
+            "type": "integer"
+          },
+          "estimatedCostMicroUsd": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimatedcostmicrousd"
+          },
+          "providerId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Providerid"
+          },
+          "submittedAudioMs": {
+            "title": "Submittedaudioms",
+            "type": "integer"
+          },
+          "transportAvailable": {
+            "title": "Transportavailable",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "available",
+          "providerId",
+          "transportAvailable",
+          "activeStreams",
+          "submittedAudioMs",
+          "confirmedAudioMs",
+          "estimatedCostMicroUsd"
+        ],
+        "title": "TranscriptionCapabilities",
         "type": "object"
       }
     },
@@ -464,6 +541,108 @@
           }
         ],
         "summary": "Process Knowledge"
+      }
+    },
+    "/internal/transcription/capabilities": {
+      "get": {
+        "operationId": "capabilities_internal_transcription_capabilities_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranscriptionCapabilities"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "ServiceBearer": []
+          }
+        ],
+        "summary": "Capabilities",
+        "tags": [
+          "transcription"
+        ]
+      }
+    },
+    "/internal/transcription/start": {
+      "post": {
+        "operationId": "start_internal_transcription_start_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "captureGrant": {
+                    "maxLength": 2048,
+                    "minLength": 1,
+                    "title": "Capturegrant",
+                    "type": "string"
+                  },
+                  "mediaToken": {
+                    "maxLength": 8192,
+                    "minLength": 1,
+                    "title": "Mediatoken",
+                    "type": "string"
+                  },
+                  "mediaUrl": {
+                    "maxLength": 2048,
+                    "minLength": 1,
+                    "title": "Mediaurl",
+                    "type": "string"
+                  },
+                  "requestRevision": {
+                    "maximum": 2147483647.0,
+                    "minimum": 1.0,
+                    "title": "Requestrevision",
+                    "type": "integer"
+                  },
+                  "sessionId": {
+                    "format": "uuid",
+                    "title": "Sessionid",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "sessionId",
+                  "requestRevision",
+                  "captureGrant",
+                  "mediaUrl",
+                  "mediaToken"
+                ],
+                "title": "StartCaptureJob",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaptureAccepted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "ServiceBearer": []
+          }
+        ],
+        "summary": "Start",
+        "tags": [
+          "transcription"
+        ]
       }
     }
   },

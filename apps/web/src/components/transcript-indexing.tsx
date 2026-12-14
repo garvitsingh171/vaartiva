@@ -1,4 +1,5 @@
 'use client';
+import { ConsentChoiceButtons } from './transcription-consent';
 import { TranscriptView } from './transcript-view';
 import { useEffect, useState } from 'react';
 import type { TranscriptIndexingStatus } from '@vaartiva/contracts/knowledge';
@@ -149,41 +150,27 @@ export function TranscriptIndexingControls({
                       )
                       ?.decision.toLowerCase() ?? 'no current consent'}
                   </p>
-                  <div className="mt-2 flex flex-wrap gap-4">
-                    {data.policy?.indexingAllowed && (
-                      <button
-                        className="text-button"
-                        disabled={busy}
-                        onClick={() =>
-                          void command('consent', 'POST', {
-                            sessionId: data.sessionId,
-                            purpose,
-                            decision: 'GRANTED',
-                            policyVersion: data.policy!.version,
-                            requestId: crypto.randomUUID(),
-                          })
-                        }
-                      >
-                        I agree to {purpose === 'LIVE_TRANSCRIPTION' ? 'transcription' : 'indexing'}
-                      </button>
-                    )}
-                    <button
-                      className="text-button"
-                      disabled={busy || (!data.policy && !data.myDecisions.length)}
-                      onClick={() =>
-                        void command('consent', 'POST', {
-                          sessionId: data.sessionId,
-                          purpose,
-                          decision: 'WITHDRAWN',
-                          policyVersion: data.policy?.version ?? data.myDecisions[0]?.policyVersion,
-                          requestId: crypto.randomUUID(),
-                        })
-                      }
-                    >
-                      Withdraw {purpose === 'LIVE_TRANSCRIPTION' ? 'transcription' : 'indexing'}{' '}
-                      consent
-                    </button>
-                  </div>
+                  <ConsentChoiceButtons
+                    label={purpose === 'LIVE_TRANSCRIPTION' ? 'transcription' : 'indexing'}
+                    decision={
+                      data.myDecisions.find(
+                        (r) => r.purpose === purpose && r.policyVersion === data.policy?.version,
+                      )?.decision ?? 'UNKNOWN'
+                    }
+                    busy={busy || !data.policy}
+                    canGrant={data.policy?.indexingAllowed === true}
+                    onDecision={(decision) =>
+                      void command('consent', 'POST', {
+                        sessionId: data.sessionId,
+                        purpose,
+                        decision,
+                        expectedRevision:
+                          data.myDecisions.find((r) => r.purpose === purpose)?.revision ?? '0',
+                        policyVersion: data.policy!.version,
+                        requestId: crypto.randomUUID(),
+                      })
+                    }
+                  />
                 </div>
               ))}
             </div>

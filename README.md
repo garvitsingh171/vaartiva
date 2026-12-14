@@ -324,3 +324,14 @@ implemented in the existing runtimes. See the [operating contract](docs/architec
 and [validation/remaining-work report](docs/architecture/resilience-implementation-report.md) for
 configuration, permissions, migrations, test evidence and production limitations. Native artifact
 UI remains deferred under the accepted web-first ADR; this does not accept proposed ADR-0005.
+
+### Consent-driven transcription foundation
+
+VRT-101–105 extends the existing consent ledger, adds verified LiveKit track
+attribution, short processing leases, private finalized/gap persistence, and web
+consent controls. Deterministic tests connect Express/PostgreSQL/Python without a
+paid provider. The approved Deepgram Nova-3 India adapter, mandatory improvement
+opt-out and local official-SDK media validation are implemented. Production STT
+remains disabled until explicit activation approval; native UI remains deferred. See the
+[operating contract](docs/architecture/transcription-pipeline.md) and
+[implementation evidence](docs/architecture/transcription-implementation-report.md).

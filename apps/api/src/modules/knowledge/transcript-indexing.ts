@@ -55,12 +55,26 @@ export function transcriptIndexingStatus(
       ? await tx.meetingKnowledgeIndexing.findUnique({ where: { sessionId: session.id } })
       : null;
     const receipts = session
-      ? await tx.meetingProcessingConsent.findMany({
-          where: { sessionId: session.id, userId: p.userId },
-          orderBy: { sequence: 'desc' },
-          take: 20,
-          select: { id: true, purpose: true, decision: true, policyVersion: true, decidedAt: true },
-        })
+      ? (
+          await Promise.all(
+            ['LIVE_TRANSCRIPTION', 'TRANSCRIPT_INDEXING'].map((purpose) =>
+              tx.meetingProcessingConsent.findMany({
+                where: { sessionId: session.id, userId: p.userId, purpose },
+                orderBy: { sequence: 'desc' },
+                take: 1,
+                select: {
+                  id: true,
+                  purpose: true,
+                  decision: true,
+                  previousDecision: true,
+                  sequence: true,
+                  policyVersion: true,
+                  decidedAt: true,
+                },
+              }),
+            ),
+          )
+        ).flat()
       : [];
     const [gateRow] = session
       ? await tx.$queryRaw<
@@ -93,7 +107,11 @@ export function transcriptIndexingStatus(
             maxAgeSeconds: policy.transcriptMaxAgeSeconds,
           }
         : null,
-      myDecisions: receipts.map((r) => ({ ...r, decidedAt: r.decidedAt.toISOString() })),
+      myDecisions: receipts.map(({ sequence, ...r }) => ({
+        ...r,
+        revision: sequence.toString(),
+        decidedAt: r.decidedAt.toISOString(),
+      })),
     };
   });
 }
@@ -126,6 +144,7 @@ export function recordTranscriptConsent(
     decision: string;
     policyVersion: string;
     requestId: string;
+    expectedRevision?: string;
   },
 ) {
   if (
@@ -143,9 +162,30 @@ export function recordTranscriptConsent(
       { session: { id: string } | null }[]
     >`SELECT vaartiva_get_knowledge_session(${w}::uuid,${meetingId}::uuid) AS session`;
     if (session?.session?.id !== input.sessionId) throw knowledgeUnavailable();
+    // Non-HTTP, trusted integrations may reconcile their own current decision.
+    // HTTP callers must supply the revision they actually observed.
+    const current =
+      input.expectedRevision === undefined
+        ? await tx.meetingProcessingConsent.findFirst({
+            where: { sessionId: input.sessionId, userId: p.userId, purpose: input.purpose },
+            orderBy: { sequence: 'desc' },
+            select: { sequence: true },
+          })
+        : null;
+    const expected = consentRevision(input.expectedRevision ?? current?.sequence.toString() ?? '0');
     const [row] = await tx.$queryRaw<
       { id: string }[]
-    >`SELECT vaartiva_record_processing_consent(${input.sessionId}::uuid,${input.purpose},${input.decision},${input.policyVersion},${input.requestId}::uuid) AS id`;
+    >`SELECT vaartiva_decide_processing_consent(${input.sessionId}::uuid,${input.purpose},${input.decision},${input.policyVersion},${input.requestId}::uuid,${BigInt(expected)}) AS id`;
     return { id: row!.id, decision: input.decision };
   });
+}
+
+export function consentRevision(value: unknown): string {
+  if (
+    typeof value !== 'string' ||
+    !/^(0|[1-9]\d{0,18})$/.test(value) ||
+    BigInt(value) > 9223372036854775807n
+  )
+    throw new AppError(400, 'BAD_REQUEST', 'The current consent revision is required.');
+  return value;
 }

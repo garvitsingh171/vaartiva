@@ -154,6 +154,8 @@ export interface TranscriptIndexingStatus {
   } | null;
   myDecisions: {
     id: string;
+    revision: string;
+    previousDecision: string;
     purpose: string;
     decision: string;
     policyVersion: string;

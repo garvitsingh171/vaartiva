@@ -622,3 +622,10 @@ body {
   min-height: 44px;
   padding: 0.5rem 0.25rem;
 }
+
+.transcription-consent {
+  overflow-wrap: anywhere;
+}
+.transcription-consent button {
+  min-height: 44px;
+}

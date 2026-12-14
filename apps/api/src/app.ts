@@ -1,4 +1,8 @@
 import express from 'express';
+import {
+  createCaptureIngressRouter,
+  createTranscriptionRouters,
+} from './modules/meeting/transcription.routes.js';
 import { createTranscriptIngressRouter } from './modules/knowledge/transcript-ingestion.js';
 import { createActivityRouter } from './modules/activity/activity.routes.js';
 import { toNodeHandler } from 'better-auth/node';
@@ -70,6 +74,40 @@ export function createApp(dependencies?: AppDependencies) {
   });
   app.use(express.json({ limit: '1mb' }));
   app.use(healthRouter);
+  let captureIngress: ReturnType<typeof createCaptureIngressRouter> | undefined;
+  app.use('/internal/transcripts/capture', (req, res, next) => {
+    try {
+      captureIngress ??= createCaptureIngressRouter(dependencies?.database ?? getDatabaseClient());
+      captureIngress(req, res, next);
+    } catch (error) {
+      next(error);
+    }
+  });
+  let transcriptionRouters: ReturnType<typeof createTranscriptionRouters> | undefined;
+  const transcription = () =>
+    (transcriptionRouters ??= createTranscriptionRouters({
+      auth: dependencies?.auth ?? getAuth(),
+      database: dependencies?.database ?? getDatabaseClient(),
+      publicOrigin:
+        dependencies?.authConfig.publicOrigin ??
+        parseAuthConfig(process.env, parseEnvironment().nodeEnv).publicOrigin,
+    }));
+  app.use('/meetings', (req, res, next) => {
+    if (!/^\/[^/]+\/transcription(?:\/|$)/.test(req.path)) return next();
+    try {
+      transcription().meeting(req, res, next);
+    } catch (error) {
+      next(error);
+    }
+  });
+  app.use('/guest', (req, res, next) => {
+    if (!/^\/meetings\/[^/]+\/transcription(?:\/|$)/.test(req.path)) return next();
+    try {
+      transcription().guest(req, res, next);
+    } catch (error) {
+      next(error);
+    }
+  });
   let transcriptIngress: ReturnType<typeof createTranscriptIngressRouter> | undefined;
   app.use('/internal/transcripts', (req, res, next) => {
     try {

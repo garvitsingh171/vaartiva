@@ -21,7 +21,7 @@ export function transcriptProducerConfigured(env: NodeJS.ProcessEnv = process.en
       env.TRANSCRIPT_PRODUCER_KEY !== env.TRANSCRIPT_GRANT_SECRET,
   );
 }
-function grantKey() {
+export function transcriptGrantKey() {
   if (!transcriptProducerConfigured())
     throw new AppError(503, 'TRANSCRIPT_UNAVAILABLE', 'Transcript producer is not configured.');
   return new TextEncoder().encode(process.env.TRANSCRIPT_GRANT_SECRET!);
@@ -48,7 +48,7 @@ export async function issueTranscriptGrant(
   meetingId: string,
   sessionId: string,
 ) {
-  const key = grantKey();
+  const key = transcriptGrantKey();
   const gate = await withKnowledge(db, p, w, async (tx) => {
     const [role] = await tx.$queryRaw<
       { role: string | null }[]
@@ -85,7 +85,7 @@ export async function verifyTranscriptGrant(token: string | undefined): Promise<
   if (!token || token.length > 2048)
     throw new AppError(401, 'UNAUTHENTICATED', 'Transcript grant is required.');
   try {
-    const { payload } = await jwtVerify(token, grantKey(), {
+    const { payload } = await jwtVerify(token, transcriptGrantKey(), {
       algorithms: ['HS256'],
       issuer: 'vaartiva-api',
       audience: 'vaartiva-transcript-ingestion',
