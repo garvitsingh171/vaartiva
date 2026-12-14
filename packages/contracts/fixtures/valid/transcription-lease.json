@@ -1,0 +1,20 @@
+{
+  "eligible": true,
+  "consentRevision": "9007199254740993",
+  "consentState": "GRANTED",
+  "policyVersion": "APPROVED-SYNTHETIC-1",
+  "providerId": "synthetic-test",
+  "sessionId": "10000000-0000-4000-8000-000000000001",
+  "meetingId": "10000000-0000-4000-8000-000000000002",
+  "workspaceId": "10000000-0000-4000-8000-000000000003",
+  "occurrenceId": null,
+  "identity": "r_10000000-0000-4000-8000-000000000004",
+  "participantSid": "PA_synthetic",
+  "trackSid": "TR_synthetic",
+  "trackId": "10000000-0000-4000-8000-000000000005",
+  "streamId": "10000000-0000-4000-8000-000000000006",
+  "leaseToken": "10000000-0000-4000-8000-000000000007",
+  "startedAt": "2026-12-14T10:00:00.000Z",
+  "leaseUntil": "2026-12-14T10:00:01.000Z",
+  "validForMs": 1000
+}

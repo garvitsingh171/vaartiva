@@ -1,5 +1,7 @@
 'use client';
 
+import { TranscriptionConsent } from './transcription-consent';
+
 import {
   initialRoomState,
   reduceRoom,
@@ -144,13 +146,13 @@ function LocalVideo({ room }: { room: Room }) {
 export default function MeetingMediaConnection({
   credentialPath,
   active,
-  meetingId = credentialPath,
+  meetingId,
   title = 'Meeting',
   initialMedia = disabledMedia,
 }: {
   credentialPath: string;
   active: boolean;
-  meetingId?: string;
+  meetingId: string;
   title?: string;
   initialMedia?: InitialMedia;
 }) {
@@ -1113,6 +1115,13 @@ export default function MeetingMediaConnection({
                           : 'Ready to connect'}
         </p>
       </header>
+      {active && !view.terminal && !view.ended && (
+        <TranscriptionConsent
+          meetingId={meetingId}
+          guest={credentialPath.includes('/guest/')}
+          synchronizationKey={view.connection}
+        />
+      )}
       {handoffRevision && (
         <div className="room-handoff" role="alert">
           <p>

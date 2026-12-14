@@ -95,3 +95,23 @@ Run the check again immediately before the actual capture side effect and after 
 ## 8. Audit and privacy
 
 Recommended event metadata for sensitive operations: `event_id`, `actor_id`, `tenant_id`, `meeting_id`, `action`, `purpose`, `effective_state`, `policy_version`, `result`, `request_id`, timestamp, relevant provider ID. Restrict reviewer access, redact identifiers in telemetry, retain under approved schedule, and do not copy user content into audit logs.
+
+## Implemented session consent extension (VRT-101–105)
+
+The design-only status above is historical. The API's existing
+`meeting_processing_consents` ledger now also supports admitted guest subjects,
+previous decision, global monotonic sequence and optimistic HTTP revisions.
+Current state is the latest applicable event; there is no separately writable
+projection. Actual transitions append atomically with their audit. Exact request
+retries return the original receipt, while the consent UI receives current state.
+A stale grant cannot replace a later withdrawal, including via the legacy SQL
+entry point. Ordinary roles cannot update/delete ledger entries.
+
+Capture uses `LIVE_TRANSCRIPTION`; indexing still requires `TRANSCRIPT_INDEXING`
+separately. No other purposes are implicitly granted. API-derived `r_`, `a_` and
+`g_` identities are distinct from account, guest session and track IDs. Consent
+belongs to a media session/occurrence, not a recurring series or unrelated meeting.
+Current processing authorization is polled and expires after one second; the
+shared transcription v1 schema describes actual HTTP/ledger payloads, not a
+promise of CloudEvents bus delivery. No unapproved retention schedule or provider
+is installed. See [the implementation and remaining gates](../architecture/transcription-pipeline.md).

@@ -272,6 +272,47 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/guest/meetings/{meetingId}/transcription': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    /** Read current own consent and reported worker status */
+    get: operations['getGuestTranscription'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/guest/meetings/{meetingId}/transcription/consent': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Explicit own consent with observed revision; exact request retry is idempotent
+     * @description Only an authenticated participant in this exact media session may decide. A stale revision returns 409; unknown consent never grants processing. No host override. Guest consent never grants transcript retrieval.
+     */
+    post: operations['decideGuestTranscription'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/guest/notes': {
     parameters: {
       query?: never;
@@ -354,6 +395,106 @@ export interface paths {
     get: operations['getBusinessApiHealth'];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/internal/transcripts/capture/events': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Persist an authorized final segment or content-free operational gap
+     * @description Trusted worker only: producer service key AND API-issued capture JWT (separate audience from indexing). API rechecks the effective active host, exact workspace/meeting/session and current authority. Audio never traverses this API. Final results require an active stream, current consent revision, and an interval inside the accepted audio checkpoint. Partial results are rejected. Exact event retries are idempotent; changed content conflicts. Gap boundaries may both be null to represent uncertainty. This operation never indexes or publishes text.
+     */
+    post: operations['persistCaptureEvent'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/internal/transcripts/capture/grants/renew': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Renew the same effective-host capture capability while its original authority remains current
+     * @description Trusted worker only: producer service key AND API-issued capture JWT (separate audience from indexing). API rechecks the effective active host, exact workspace/meeting/session and current authority. Audio never traverses this API.
+     */
+    post: operations['renewCaptureGrant'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/internal/transcripts/capture/streams/claim': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Claim exclusive track-generation ownership with a one-second lease
+     * @description Trusted worker only: producer service key AND API-issued capture JWT (separate audience from indexing). API rechecks the effective active host, exact workspace/meeting/session and current authority. Audio never traverses this API. Same stream/owner retry is idempotent while valid; another owner conflicts. Expiry/revocation requires a new stream ID and no replay.
+     */
+    post: operations['claimCaptureStream'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/internal/transcripts/capture/streams/renew': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Renew current eligibility and checkpoint the successfully forwarded audio interval
+     * @description Trusted worker only: producer service key AND API-issued capture JWT (separate audience from indexing). API rechecks the effective active host, exact workspace/meeting/session and current authority. Audio never traverses this API. Renew every 250 ms. The worker measures the one-second deadline from BEFORE the request using monotonic time. Missing or stale authority stops new audio.
+     */
+    post: operations['renewCaptureStream'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/internal/transcripts/capture/tracks': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Resolve verified microphone publications from the server-side LiveKit SDK
+     * @description Trusted worker only: producer service key AND API-issued capture JWT (separate audience from indexing). API rechecks the effective active host, exact workspace/meeting/session and current authority. Audio never traverses this API. No client track mappings are accepted. Monotonic snapshot reservation fences reordered responses. Old mappings expire after two seconds without a trusted observation.
+     */
+    post: operations['reconcileCaptureTracks'];
     delete?: never;
     options?: never;
     head?: never;
@@ -1498,6 +1639,74 @@ export interface paths {
     head?: never;
     /** Replace future series schedule while retaining history and exceptions */
     patch: operations['updateMeetingSchedule'];
+    trace?: never;
+  };
+  '/meetings/{meetingId}/transcription': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    /** Read current own consent and reported worker status */
+    get: operations['getParticipantTranscription'];
+    /**
+     * Host sets session transcription availability with optimistic revision
+     * @description Requires active HOST/CO_HOST and operator-approved capture policy. Missing approved provider/transport keeps the saved request BLOCKED. A request never grants participant consent. Retry after a startup failure by refetching the authoritative revision.
+     */
+    put: operations['requestTranscription'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/meetings/{meetingId}/transcription/consent': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Explicit own consent with observed revision; exact request retry is idempotent
+     * @description Only an authenticated participant in this exact media session may decide. A stale revision returns 409; unknown consent never grants processing. No host override. Guest consent never grants transcript retrieval.
+     */
+    post: operations['decideParticipantTranscription'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/meetings/{meetingId}/transcription/events': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    /**
+     * Read private finalized capture and gap events without knowledge indexing
+     * @description Current registered meeting role required; guests and outsiders denied. Expired/deleted events are excluded. Cursor uses creation time and ID; spoken time is separate and may arrive out of order.
+     */
+    get: operations['readCapturedTranscript'];
+    put?: never;
+    post?: never;
+    /** Host tombstones capture, stops processing, and queues hold-aware cleanup */
+    delete: operations['deleteCapturedTranscript'];
+    options?: never;
+    head?: never;
+    patch?: never;
     trace?: never;
   };
   '/meetings/{meetingId}/whiteboard': {
@@ -2836,6 +3045,191 @@ export interface components {
         message: 'Request body must contain valid JSON';
       };
     };
+    CaptureClaim: {
+      /** Format: uuid */
+      ownerId: string;
+      /** Format: uuid */
+      streamId: string;
+      /** Format: uuid */
+      trackId: string;
+    };
+    CaptureConsentChoice: {
+      /** @enum {string} */
+      decision: 'GRANTED' | 'DENIED' | 'WITHDRAWN';
+      expectedRevision: string;
+      policyVersion: string;
+      /** Format: uuid */
+      requestId: string;
+      /** Format: uuid */
+      sessionId: string;
+    };
+    CaptureEvent:
+      | {
+          confidence?: number | null;
+          /** Format: date-time */
+          endedAt: string;
+          /** Format: uuid */
+          eventId: string;
+          /** @constant */
+          final: true;
+          /** @constant */
+          kind: 'FINAL';
+          language: string | null;
+          /** Format: date-time */
+          startedAt: string;
+          /** @description Final text, additionally limited to 8000 UTF-8 bytes; no controls or blank text. */
+          text: string;
+        }
+      | {
+          endedAt: string | null;
+          /** Format: uuid */
+          eventId: string;
+          /** @constant */
+          kind: 'GAP';
+          /** @enum {string} */
+          reason:
+            | 'CONSENT_REVOKED'
+            | 'CONSENT_NOT_GRANTED'
+            | 'TRACK_UNAVAILABLE'
+            | 'STT_PROVIDER_FAILURE'
+            | 'WORKER_INTERRUPTED'
+            | 'STREAM_RESTART'
+            | 'BACKPRESSURE'
+            | 'AUDIO_BUFFER_DROPPED'
+            | 'CAPACITY_LIMIT'
+            | 'MEETING_ENDED';
+          startedAt: string | null;
+        };
+    CaptureEventSubmission: {
+      event: components['schemas']['CaptureEvent'];
+      leaseToken: string | null;
+      streamId: string | null;
+      /** Format: uuid */
+      trackId: string;
+    };
+    /** @enum {string} */
+    CaptureGapReason:
+      | 'CONSENT_REVOKED'
+      | 'CONSENT_NOT_GRANTED'
+      | 'TRACK_UNAVAILABLE'
+      | 'STT_PROVIDER_FAILURE'
+      | 'WORKER_INTERRUPTED'
+      | 'STREAM_RESTART'
+      | 'BACKPRESSURE'
+      | 'AUDIO_BUFFER_DROPPED'
+      | 'CAPACITY_LIMIT'
+      | 'MEETING_ENDED';
+    CaptureLease: {
+      consentRevision: string;
+      /** @enum {string} */
+      consentState: 'UNKNOWN' | 'GRANTED' | 'DENIED' | 'WITHDRAWN';
+      /** @constant */
+      eligible: true;
+      identity: string;
+      /**
+       * Format: uuid
+       * @description Private stream fencing capability; never log or expose to clients.
+       */
+      leaseToken: string;
+      /** Format: date-time */
+      leaseUntil: string;
+      /** Format: uuid */
+      meetingId: string;
+      occurrenceId: string | null;
+      participantSid: string;
+      policyVersion: string;
+      providerId: string;
+      /** Format: uuid */
+      sessionId: string;
+      /** Format: date-time */
+      startedAt: string;
+      /** Format: uuid */
+      streamId: string;
+      /** Format: uuid */
+      trackId: string;
+      trackSid: string;
+      validForMs: number;
+      /** Format: uuid */
+      workspaceId: string;
+    };
+    CaptureRenewal: {
+      audioStartedAt: string | null;
+      audioThrough: string | null;
+      /** Format: uuid */
+      leaseToken: string;
+      providerActive: boolean;
+      /** Format: uuid */
+      streamId: string;
+      /** Format: uuid */
+      trackId: string;
+    };
+    CaptureRequest: {
+      expectedRevision: number;
+      requested: boolean;
+      /** Format: uuid */
+      sessionId: string;
+    };
+    CaptureStatus: {
+      activeStreams: number;
+      canManage: boolean;
+      consentRevision: string;
+      /** @enum {string} */
+      myDecision: 'UNKNOWN' | 'GRANTED' | 'DENIED' | 'WITHDRAWN';
+      occurrenceId: string | null;
+      policy: {
+        allowed: boolean;
+        maxAgeSeconds: number | null;
+        notice: string;
+        providerId: string | null;
+        selective: boolean;
+        version: string;
+      } | null;
+      providerAvailable: boolean;
+      requested: boolean;
+      revision: number;
+      /** Format: uuid */
+      sessionId: string;
+      /** @enum {string} */
+      state: 'DISABLED' | 'BLOCKED' | 'ACTIVE' | 'AWAITING_ELIGIBILITY';
+    };
+    CaptureStoredEvent: {
+      confidence?: number | null;
+      /** Format: date-time */
+      createdAt: string;
+      endedAt: string | null;
+      /** Format: uuid */
+      id: string;
+      identity: string;
+      /** @enum {string} */
+      kind: 'FINAL' | 'GAP';
+      language: string | null;
+      reason:
+        | (
+            | 'CONSENT_REVOKED'
+            | 'CONSENT_NOT_GRANTED'
+            | 'TRACK_UNAVAILABLE'
+            | 'STT_PROVIDER_FAILURE'
+            | 'WORKER_INTERRUPTED'
+            | 'STREAM_RESTART'
+            | 'BACKPRESSURE'
+            | 'AUDIO_BUFFER_DROPPED'
+            | 'CAPACITY_LIMIT'
+            | 'MEETING_ENDED'
+          )
+        | null;
+      startedAt: string | null;
+      streamId: string | null;
+      text: string | null;
+      /**
+       * @description Final speech times use first eligible worker-delivery UTC plus PCM sample offsets. The SDK does not expose original remote capture wall time. Gaps with unknown coverage use UNKNOWN.
+       * @enum {string}
+       */
+      timingBasis?: 'WORKER_DELIVERY_PLUS_SAMPLES' | 'UNKNOWN';
+      /** @description Original capture-clock and transport uncertainty is unknown; never infer zero uncertainty. */
+      timingUncertaintyMs?: null;
+      /** Format: uuid */
+      trackId: string;
+    };
     CollaborationActivity: {
       actorUserId: string | null;
       /** Format: date-time */
@@ -3461,7 +3855,10 @@ export interface components {
       id: string;
       policyVersion: string;
       /** @enum {string} */
+      previousDecision: 'UNKNOWN' | 'GRANTED' | 'DENIED' | 'WITHDRAWN';
+      /** @enum {string} */
       purpose: 'LIVE_TRANSCRIPTION' | 'TRANSCRIPT_INDEXING';
+      revision: string;
     };
     KnowledgeDeletionAccepted: {
       /** Format: uuid */
@@ -4314,9 +4711,31 @@ export interface components {
       status?: components['schemas']['TaskStatus'];
       title?: string;
     };
+    TrackAuthority: {
+      consentRevision: string;
+      /** @enum {string} */
+      consentState: 'UNKNOWN' | 'GRANTED' | 'DENIED' | 'WITHDRAWN';
+      eligible: boolean;
+      identity: string;
+      /** Format: uuid */
+      meetingId: string;
+      occurrenceId: string | null;
+      participantSid: string;
+      policyVersion: string | null;
+      providerId: string | null;
+      /** Format: uuid */
+      sessionId: string;
+      /** Format: uuid */
+      trackId: string;
+      trackSid: string;
+      /** Format: uuid */
+      workspaceId: string;
+    };
     TranscriptConsentChoice: {
       /** @enum {string} */
       decision: 'GRANTED' | 'DENIED' | 'WITHDRAWN';
+      /** @description Latest observed ledger sequence for this participant/session/purpose; 0 for no decision. Stale updates return 409. Exact request retries return the original receipt. */
+      expectedRevision: string;
       policyVersion: string;
       /** @enum {string} */
       purpose: 'LIVE_TRANSCRIPTION' | 'TRANSCRIPT_INDEXING';
@@ -5354,6 +5773,68 @@ export interface operations {
       };
     };
   };
+  getGuestTranscription: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Authorized result; capture/indexing remain separate capabilities. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CaptureStatus'];
+        };
+      };
+      400: components['responses']['BadRequest'];
+      401: components['responses']['Unauthenticated'];
+      403: components['responses']['Forbidden'];
+      404: components['responses']['AccountNotFound'];
+      409: components['responses']['Conflict'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  decideGuestTranscription: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CaptureConsentChoice'];
+      };
+    };
+    responses: {
+      /** @description Authorized result; capture/indexing remain separate capabilities. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CaptureStatus'];
+        };
+      };
+      400: components['responses']['BadRequest'];
+      401: components['responses']['Unauthenticated'];
+      403: components['responses']['Forbidden'];
+      404: components['responses']['AccountNotFound'];
+      409: components['responses']['Conflict'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
   getGuestMeetingNotesMetadata: {
     parameters: {
       query?: never;
@@ -5460,6 +5941,170 @@ export interface operations {
           'application/json': components['schemas']['HealthResponse'];
         };
       };
+    };
+  };
+  persistCaptureEvent: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CaptureEventSubmission'];
+      };
+    };
+    responses: {
+      /** @description Authorized result; capture/indexing remain separate capabilities. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            eventId: string;
+          };
+        };
+      };
+      400: components['responses']['BadRequest'];
+      401: components['responses']['Unauthenticated'];
+      403: components['responses']['Forbidden'];
+      404: components['responses']['AccountNotFound'];
+      409: components['responses']['Conflict'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  renewCaptureGrant: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': Record<string, never>;
+      };
+    };
+    responses: {
+      /** @description Authorized result; capture/indexing remain separate capabilities. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @constant */
+            expiresInSeconds: 90;
+            token: string;
+          };
+        };
+      };
+      400: components['responses']['BadRequest'];
+      401: components['responses']['Unauthenticated'];
+      403: components['responses']['Forbidden'];
+      404: components['responses']['AccountNotFound'];
+      409: components['responses']['Conflict'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  claimCaptureStream: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CaptureClaim'];
+      };
+    };
+    responses: {
+      /** @description Authorized result; capture/indexing remain separate capabilities. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CaptureLease'];
+        };
+      };
+      400: components['responses']['BadRequest'];
+      401: components['responses']['Unauthenticated'];
+      403: components['responses']['Forbidden'];
+      404: components['responses']['AccountNotFound'];
+      409: components['responses']['Conflict'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  renewCaptureStream: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CaptureRenewal'];
+      };
+    };
+    responses: {
+      /** @description Authorized result; capture/indexing remain separate capabilities. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CaptureLease'];
+        };
+      };
+      400: components['responses']['BadRequest'];
+      401: components['responses']['Unauthenticated'];
+      403: components['responses']['Forbidden'];
+      404: components['responses']['AccountNotFound'];
+      409: components['responses']['Conflict'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  reconcileCaptureTracks: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': Record<string, never>;
+      };
+    };
+    responses: {
+      /** @description Authorized result; capture/indexing remain separate capabilities. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            tracks: components['schemas']['TrackAuthority'][];
+          };
+        };
+      };
+      400: components['responses']['BadRequest'];
+      401: components['responses']['Unauthenticated'];
+      403: components['responses']['Forbidden'];
+      404: components['responses']['AccountNotFound'];
+      409: components['responses']['Conflict'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
     };
   };
   ingestFinalTranscriptSegments: {
@@ -8213,6 +8858,175 @@ export interface operations {
       401: components['responses']['Unauthenticated'];
       404: components['responses']['AccountNotFound'];
       409: components['responses']['Conflict'];
+    };
+  };
+  getParticipantTranscription: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Authorized result; capture/indexing remain separate capabilities. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CaptureStatus'];
+        };
+      };
+      400: components['responses']['BadRequest'];
+      401: components['responses']['Unauthenticated'];
+      403: components['responses']['Forbidden'];
+      404: components['responses']['AccountNotFound'];
+      409: components['responses']['Conflict'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  requestTranscription: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CaptureRequest'];
+      };
+    };
+    responses: {
+      /** @description Authorized result; capture/indexing remain separate capabilities. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CaptureStatus'];
+        };
+      };
+      400: components['responses']['BadRequest'];
+      401: components['responses']['Unauthenticated'];
+      403: components['responses']['Forbidden'];
+      404: components['responses']['AccountNotFound'];
+      409: components['responses']['Conflict'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  decideParticipantTranscription: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CaptureConsentChoice'];
+      };
+    };
+    responses: {
+      /** @description Authorized result; capture/indexing remain separate capabilities. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CaptureStatus'];
+        };
+      };
+      400: components['responses']['BadRequest'];
+      401: components['responses']['Unauthenticated'];
+      403: components['responses']['Forbidden'];
+      404: components['responses']['AccountNotFound'];
+      409: components['responses']['Conflict'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  readCapturedTranscript: {
+    parameters: {
+      query: {
+        beforeId?: string;
+        beforeTime?: string;
+        sessionId: string;
+      };
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Authorized result; capture/indexing remain separate capabilities. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            events: components['schemas']['CaptureStoredEvent'][];
+          };
+        };
+      };
+      400: components['responses']['BadRequest'];
+      401: components['responses']['Unauthenticated'];
+      403: components['responses']['Forbidden'];
+      404: components['responses']['AccountNotFound'];
+      409: components['responses']['Conflict'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  deleteCapturedTranscript: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** Format: uuid */
+          sessionId: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Authorized result; capture/indexing remain separate capabilities. */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @constant */
+            status: 'PENDING';
+          };
+        };
+      };
+      400: components['responses']['BadRequest'];
+      401: components['responses']['Unauthenticated'];
+      403: components['responses']['Forbidden'];
+      404: components['responses']['AccountNotFound'];
+      409: components['responses']['Conflict'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
     };
   };
   getMeetingWhiteboard: {

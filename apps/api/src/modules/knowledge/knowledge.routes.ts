@@ -18,6 +18,7 @@ import {
 import { meetingSearchInput, searchMeetingKnowledge } from './meeting-search.js';
 import { evidenceReference, resolveEvidence } from './evidence.js';
 import {
+  consentRevision,
   recordTranscriptConsent,
   setTranscriptIndexing,
   transcriptIndexingStatus,
@@ -176,6 +177,7 @@ export function createKnowledgeRouter(deps: {
       'decision',
       'policyVersion',
       'requestId',
+      'expectedRevision',
     ]);
     res.status(201).json(
       await recordTranscriptConsent(
@@ -195,6 +197,7 @@ export function createKnowledgeRouter(deps: {
           purpose: String(data.purpose),
           decision: String(data.decision),
           policyVersion: String(data.policyVersion),
+          expectedRevision: consentRevision(data.expectedRevision),
         },
       ),
     );

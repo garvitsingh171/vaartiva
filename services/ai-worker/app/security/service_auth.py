@@ -107,7 +107,13 @@ def authenticate(
             or any(not isinstance(item, str) for item in scope)
             or len(scope) != len(set(scope))
             or any(
-                item not in ("internal:connectivity", "knowledge:process", "knowledge:embed")
+                item
+                not in (
+                    "internal:connectivity",
+                    "knowledge:process",
+                    "knowledge:embed",
+                    "transcription:manage",
+                )
                 for item in scope
             )
         ):
@@ -116,7 +122,10 @@ def authenticate(
         log_denial("service.authentication.failed")
         raise unauthorized from None
     required = (
-        "knowledge:embed"
+        "transcription:manage"
+        if request.url.path
+        in ("/internal/transcription/capabilities", "/internal/transcription/start")
+        else "knowledge:embed"
         if request.url.path == "/internal/knowledge/embed"
         else "knowledge:process"
         if request.url.path == "/internal/knowledge/process"
@@ -126,7 +135,11 @@ def authenticate(
         log_denial("service.authorization.denied", "vaartiva-api")
         raise HTTPException(status_code=403, detail="Insufficient service capability")
     body_digest = claims.get("bodySha256")
-    if required in ("knowledge:process", "knowledge:embed") and (
+    if (
+        required in ("knowledge:process", "knowledge:embed")
+        or required == "transcription:manage"
+        and request.method == "POST"
+    ) and (
         not isinstance(body_digest, str)
         or len(body_digest) != 64
         or any(c not in "0123456789abcdef" for c in body_digest)

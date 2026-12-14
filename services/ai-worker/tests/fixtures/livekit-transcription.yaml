@@ -1,0 +1,12 @@
+# Synthetic CI/local configuration. Never use these credentials in production.
+port: 56380
+bind_addresses: [0.0.0.0]
+rtc:
+  tcp_port: 56381
+  udp_port: 56382
+  node_ip: 127.0.0.1
+  use_external_ip: false
+keys:
+  synthetic-speech-test: synthetic-local-speech-secret-at-least-32
+logging:
+  level: warn

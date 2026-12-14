@@ -140,6 +140,7 @@ function MeetingGuestsExperience({ meetingId }: { meetingId: string }) {
       </div>
       <MeetingMediaConnection
         credentialPath={`/api/business/meetings/${encodeURIComponent(meetingId)}/media-token`}
+        meetingId={meetingId}
         active
       />
       <p className="mt-2 text-muted-foreground">

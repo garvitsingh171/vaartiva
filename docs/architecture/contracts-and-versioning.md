@@ -85,3 +85,24 @@ HTTP ownership and auth rules are documented in the
 [data-classification policy](../policies/data-classification.md), and
 [consent policy](../privacy/ai-consent-policy.md). Schema validation is an input-shape check, never
 authentication or authorization.
+
+## Transcription contract revision (VRT-101–105)
+
+The health-only implementation notes above describe the original VRT-018 baseline.
+Current service-owned OpenAPI artifacts include implemented business operations.
+Business API `info.version` is now **0.2.0**: the existing knowledge consent command
+requires an observed `expectedRevision` string, and consent receipts expose
+`revision`/`previousDecision`. Deploy the updated web/API/contracts together. Older
+HTTP consent clients must first hydrate the latest own-purpose receipt and submit
+its revision (`"0"` for no decision); unversioned HTTP decisions return 400. Do not
+restore a server-side "read latest and grant" fallback for untrusted requests.
+Trusted in-process integrations retain their explicitly reconciled helper. Native
+consent UI remains deferred and consumes these platform-independent contracts later.
+
+The transcription v1 JSON Schema describes actual strict HTTP control payloads and
+private persisted FINAL/GAP events. It is not a CloudEvents bus integration. The
+ledger/current projection are one transactional source; workers poll authoritative
+leases and fail closed at expiry, so revocation does not depend on an unimplemented
+outbox publisher. API tests assert schema/OpenAPI agreement, and Python fixtures
+exercise the same leased authority/final/gap shapes. The two older draft event
+schemas remain unchanged. See [the operating contract](./transcription-pipeline.md).

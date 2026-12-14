@@ -1,0 +1,319 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:vaartiva:contracts:transcription:v1",
+  "title": "Transcription control and capture payloads v1",
+  "description": "HTTP control payloads and durable final/gap events; not a claim of CloudEvents bus delivery. API ledger and worker leases are polled authoritatively. Definitions are synchronized with the authored OpenAPI and checked across Python/TypeScript.",
+  "$defs": {
+    "TrackAuthority": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "eligible": {
+          "type": "boolean"
+        },
+        "consentRevision": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,18})$"
+        },
+        "consentState": {
+          "type": "string",
+          "enum": ["UNKNOWN", "GRANTED", "DENIED", "WITHDRAWN"]
+        },
+        "policyVersion": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "providerId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sessionId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "meetingId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "workspaceId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "occurrenceId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "identity": {
+          "type": "string",
+          "pattern": "^[rag]_[0-9a-fA-F-]{36}$"
+        },
+        "participantSid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "trackSid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "trackId": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "required": [
+        "eligible",
+        "consentRevision",
+        "consentState",
+        "policyVersion",
+        "providerId",
+        "sessionId",
+        "meetingId",
+        "workspaceId",
+        "occurrenceId",
+        "identity",
+        "participantSid",
+        "trackSid",
+        "trackId"
+      ]
+    },
+    "Lease": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "eligible": {
+          "const": true
+        },
+        "consentRevision": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,18})$"
+        },
+        "consentState": {
+          "type": "string",
+          "enum": ["UNKNOWN", "GRANTED", "DENIED", "WITHDRAWN"]
+        },
+        "policyVersion": {
+          "type": "string",
+          "pattern": "^APPROVED-[A-Za-z0-9._-]{1,90}$"
+        },
+        "providerId": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9._-]{0,99}$"
+        },
+        "sessionId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "meetingId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "workspaceId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "occurrenceId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "identity": {
+          "type": "string",
+          "pattern": "^[rag]_[0-9a-fA-F-]{36}$"
+        },
+        "participantSid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "trackSid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "trackId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "streamId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "leaseToken": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Private stream fencing capability; never log or expose to clients."
+        },
+        "startedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "leaseUntil": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "validForMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000
+        }
+      },
+      "required": [
+        "eligible",
+        "consentRevision",
+        "consentState",
+        "policyVersion",
+        "providerId",
+        "sessionId",
+        "meetingId",
+        "workspaceId",
+        "occurrenceId",
+        "identity",
+        "participantSid",
+        "trackSid",
+        "trackId",
+        "streamId",
+        "leaseToken",
+        "startedAt",
+        "leaseUntil",
+        "validForMs"
+      ]
+    },
+    "Event": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "eventId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "kind": {
+              "const": "FINAL"
+            },
+            "final": {
+              "const": true
+            },
+            "startedAt": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "endedAt": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 8000,
+              "description": "Final text, additionally limited to 8000 UTF-8 bytes; no controls or blank text."
+            },
+            "language": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 35,
+                  "pattern": "^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "confidence": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": ["eventId", "kind", "final", "startedAt", "endedAt", "text", "language"]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "eventId": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "kind": {
+              "const": "GAP"
+            },
+            "startedAt": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "endedAt": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "reason": {
+              "type": "string",
+              "enum": [
+                "CONSENT_REVOKED",
+                "CONSENT_NOT_GRANTED",
+                "TRACK_UNAVAILABLE",
+                "STT_PROVIDER_FAILURE",
+                "WORKER_INTERRUPTED",
+                "STREAM_RESTART",
+                "BACKPRESSURE",
+                "AUDIO_BUFFER_DROPPED",
+                "CAPACITY_LIMIT",
+                "MEETING_ENDED"
+              ]
+            }
+          },
+          "required": ["eventId", "kind", "startedAt", "endedAt", "reason"]
+        }
+      ]
+    }
+  }
+}

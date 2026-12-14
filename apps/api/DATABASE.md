@@ -85,8 +85,31 @@ for bounded memory cleanup, object cleanup and deletion receipt reconciliation;
 SQL-only memory cleanup can run without storage/worker settings. See the
 [current operating contract](../../docs/architecture/knowledge.md#governed-library-evidence-meeting-search-and-memory-vrt-095100)
 and [verification and remaining acceptance gaps](../../docs/architecture/governed-knowledge-implementation-report.md).
-The final migration adds session-bound transcript segments/revisions, source RLS,
+The VRT-100 migration adds session-bound transcript segments/revisions, source RLS,
 processing fences, retention reconciliation and a one-time historical Yjs search
-projection fill. There are 51 migrations in the current checkout. Native library
-UI remains deferred; live speech capture requires a separately connected producer.
+projection fill. That checkpoint contained 51 migrations. Native library UI
+remains deferred; the following section describes the connected capture pipeline.
 See [completion evidence and manual setup](../../docs/architecture/transcript-knowledge-completion.md).
+
+## Consent-driven transcription (VRT-101–105)
+
+Five additive migrations `20270119`–`20270123` extend the existing consent ledger
+with previous state, guest subjects and revision checks; add operator-owned capture
+approval and session intent; and add verified audio publications, exclusive short
+stream leases, private finalized/gap events and optional provider confidence.
+There are **56 migrations** and **63 protected tables**. The original 51 migration
+files remain unchanged.
+
+Apply only through the existing explicit migration workflow after reviewing the
+actual target. No policy, provider, retention schedule or consent is approved by
+the migrations. Capture stays disabled. Knowledge indexing remains independent.
+The existing restricted `knowledge:process` maintenance command now also reaps
+expired stream leases, records content-free interruption gaps, and purges expired
+or tombstoned capture events in bounded batches. `TRANSCRIPT_CAPTURE` holds retain
+exact event bytes without granting ordinary access. Consent and attribution
+metadata have no approved blanket purge schedule and remain restricted; this is
+not an indefinite-retention promise. Shared account-deletion review and backup
+reconciliation limitations still apply.
+
+See [architecture, endpoints, threat model and local checks](../../docs/architecture/transcription-pipeline.md)
+and [issue-by-issue evidence and remaining gates](../../docs/architecture/transcription-implementation-report.md).

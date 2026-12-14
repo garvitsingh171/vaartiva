@@ -140,3 +140,23 @@ If generated types drift, first export FastAPI's OpenAPI document, then run `gen
 the resulting source diff. A `generate:check` failure without a source change may indicate a tool
 version or formatter change; resolve that deliberately and commit the lockfile with the regenerated
 artifacts. Never fix drift by editing generated files manually.
+
+### Transcription v1 and business HTTP 0.2.0
+
+`events/transcription.v1.schema.json` contains strict TrackAuthority/Lease/Event
+payloads and shared synthetic fixtures. These are actual HTTP/persisted capture
+contracts, not CloudEvents bus delivery. API tests assert exact agreement with the
+authored business OpenAPI; Python tests validate and round-trip the same fixtures.
+Generated TypeScript includes separate capture and indexing capabilities.
+
+Business HTTP 0.2.0 requires `expectedRevision` on the existing knowledge-consent
+command and adds revision/previous-decision receipts. Web/API/contracts deploy
+together; old clients must hydrate and submit the observed own-purpose sequence.
+Unversioned HTTP grants fail closed. See [the protocol and migration guide](../../docs/architecture/transcription-pipeline.md).
+
+Final capture payloads optionally include bounded provider confidence. Stored
+events explicitly expose worker-delivery/sample timing provenance and unknown
+original capture-clock uncertainty. Authenticated worker capabilities add submitted
+and confirmed audio milliseconds and nullable cost estimates; an unset contracted
+rate never implies free processing. Deepgram-specific WebSocket payloads stay in
+the concrete Python adapter rather than becoming a second domain event schema.

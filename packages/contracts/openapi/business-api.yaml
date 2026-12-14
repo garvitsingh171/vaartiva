@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Vaartiva Business API
-  version: 0.1.0
+  version: 0.2.0
   description: >-
     Express business API. Better Auth owns /api/auth/* and publishes its own endpoint contract.
     Account and host endpoints require a verified Better Auth session cookie or native bearer
@@ -7208,8 +7208,555 @@ paths:
           $ref: '#/components/responses/Conflict'
         '503':
           $ref: '#/components/responses/KnowledgeError'
+  /meetings/{meetingId}/transcription:
+    parameters:
+      - in: path
+        name: meetingId
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getParticipantTranscription
+      summary: Read current own consent and reported worker status
+      tags:
+        - Transcription
+      responses:
+        '200':
+          description: Authorized result; capture/indexing remain separate capabilities.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CaptureStatus'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/AccountNotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/KnowledgeError'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
+    put:
+      operationId: requestTranscription
+      summary: Host sets session transcription availability with optimistic revision
+      tags:
+        - Transcription
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CaptureRequest'
+      responses:
+        '200':
+          description: Authorized result; capture/indexing remain separate capabilities.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CaptureStatus'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/AccountNotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/KnowledgeError'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
+      description:
+        Requires active HOST/CO_HOST and operator-approved capture policy. Missing approved
+        provider/transport keeps the saved request BLOCKED. A request never grants participant consent. Retry
+        after a startup failure by refetching the authoritative revision.
+  /meetings/{meetingId}/transcription/consent:
+    parameters:
+      - in: path
+        name: meetingId
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: decideParticipantTranscription
+      summary: Explicit own consent with observed revision; exact request retry is idempotent
+      tags:
+        - Transcription
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CaptureConsentChoice'
+      responses:
+        '200':
+          description: Authorized result; capture/indexing remain separate capabilities.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CaptureStatus'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/AccountNotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/KnowledgeError'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
+      description:
+        Only an authenticated participant in this exact media session may decide. A stale revision
+        returns 409; unknown consent never grants processing. No host override. Guest consent never grants
+        transcript retrieval.
+  /guest/meetings/{meetingId}/transcription:
+    parameters:
+      - in: path
+        name: meetingId
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getGuestTranscription
+      summary: Read current own consent and reported worker status
+      tags:
+        - Transcription
+      responses:
+        '200':
+          description: Authorized result; capture/indexing remain separate capabilities.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CaptureStatus'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/AccountNotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/KnowledgeError'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
+      security:
+        - guestCookie: []
+  /guest/meetings/{meetingId}/transcription/consent:
+    parameters:
+      - in: path
+        name: meetingId
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: decideGuestTranscription
+      summary: Explicit own consent with observed revision; exact request retry is idempotent
+      tags:
+        - Transcription
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CaptureConsentChoice'
+      responses:
+        '200':
+          description: Authorized result; capture/indexing remain separate capabilities.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CaptureStatus'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/AccountNotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/KnowledgeError'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
+      description:
+        Only an authenticated participant in this exact media session may decide. A stale revision
+        returns 409; unknown consent never grants processing. No host override. Guest consent never grants
+        transcript retrieval.
+      security:
+        - guestCookie: []
+  /meetings/{meetingId}/transcription/events:
+    parameters:
+      - in: path
+        name: meetingId
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: readCapturedTranscript
+      summary: Read private finalized capture and gap events without knowledge indexing
+      tags:
+        - Transcription
+      responses:
+        '200':
+          description: Authorized result; capture/indexing remain separate capabilities.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  events:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CaptureStoredEvent'
+                    maxItems: 50
+                required:
+                  - events
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/AccountNotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/KnowledgeError'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
+      description:
+        Current registered meeting role required; guests and outsiders denied. Expired/deleted events are
+        excluded. Cursor uses creation time and ID; spoken time is separate and may arrive out of order.
+      parameters:
+        - in: query
+          name: sessionId
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: beforeTime
+          schema:
+            type: string
+            format: date-time
+        - in: query
+          name: beforeId
+          schema:
+            type: string
+            format: uuid
+    delete:
+      operationId: deleteCapturedTranscript
+      summary: Host tombstones capture, stops processing, and queues hold-aware cleanup
+      tags:
+        - Transcription
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                sessionId:
+                  type: string
+                  format: uuid
+              required:
+                - sessionId
+      responses:
+        '202':
+          description: Authorized result; capture/indexing remain separate capabilities.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  status:
+                    const: PENDING
+                required:
+                  - status
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/AccountNotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/KnowledgeError'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
+  /internal/transcripts/capture/tracks:
+    post:
+      operationId: reconcileCaptureTracks
+      summary: Resolve verified microphone publications from the server-side LiveKit SDK
+      tags:
+        - Transcription
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties: {}
+              required: []
+      responses:
+        '200':
+          description: Authorized result; capture/indexing remain separate capabilities.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  tracks:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/TrackAuthority'
+                    maxItems: 24
+                required:
+                  - tracks
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/AccountNotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/KnowledgeError'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
+      security:
+        - transcriptProducerKey: []
+          transcriptionCaptureGrant: []
+      description:
+        'Trusted worker only: producer service key AND API-issued capture JWT (separate audience from
+        indexing). API rechecks the effective active host, exact workspace/meeting/session and current
+        authority. Audio never traverses this API. No client track mappings are accepted. Monotonic snapshot
+        reservation fences reordered responses. Old mappings expire after two seconds without a trusted
+        observation.'
+  /internal/transcripts/capture/streams/claim:
+    post:
+      operationId: claimCaptureStream
+      summary: Claim exclusive track-generation ownership with a one-second lease
+      tags:
+        - Transcription
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CaptureClaim'
+      responses:
+        '200':
+          description: Authorized result; capture/indexing remain separate capabilities.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CaptureLease'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/AccountNotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/KnowledgeError'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
+      security:
+        - transcriptProducerKey: []
+          transcriptionCaptureGrant: []
+      description:
+        'Trusted worker only: producer service key AND API-issued capture JWT (separate audience from
+        indexing). API rechecks the effective active host, exact workspace/meeting/session and current
+        authority. Audio never traverses this API. Same stream/owner retry is idempotent while valid; another
+        owner conflicts. Expiry/revocation requires a new stream ID and no replay.'
+  /internal/transcripts/capture/streams/renew:
+    post:
+      operationId: renewCaptureStream
+      summary: Renew current eligibility and checkpoint the successfully forwarded audio interval
+      tags:
+        - Transcription
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CaptureRenewal'
+      responses:
+        '200':
+          description: Authorized result; capture/indexing remain separate capabilities.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CaptureLease'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/AccountNotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/KnowledgeError'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
+      security:
+        - transcriptProducerKey: []
+          transcriptionCaptureGrant: []
+      description:
+        'Trusted worker only: producer service key AND API-issued capture JWT (separate audience from
+        indexing). API rechecks the effective active host, exact workspace/meeting/session and current
+        authority. Audio never traverses this API. Renew every 250 ms. The worker measures the one-second
+        deadline from BEFORE the request using monotonic time. Missing or stale authority stops new audio.'
+  /internal/transcripts/capture/events:
+    post:
+      operationId: persistCaptureEvent
+      summary: Persist an authorized final segment or content-free operational gap
+      tags:
+        - Transcription
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CaptureEventSubmission'
+      responses:
+        '200':
+          description: Authorized result; capture/indexing remain separate capabilities.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  eventId:
+                    type: string
+                    format: uuid
+                required:
+                  - eventId
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/AccountNotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/KnowledgeError'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
+      security:
+        - transcriptProducerKey: []
+          transcriptionCaptureGrant: []
+      description:
+        'Trusted worker only: producer service key AND API-issued capture JWT (separate audience from
+        indexing). API rechecks the effective active host, exact workspace/meeting/session and current
+        authority. Audio never traverses this API. Final results require an active stream, current consent
+        revision, and an interval inside the accepted audio checkpoint. Partial results are rejected. Exact
+        event retries are idempotent; changed content conflicts. Gap boundaries may both be null to represent
+        uncertainty. This operation never indexes or publishes text.'
+  /internal/transcripts/capture/grants/renew:
+    post:
+      operationId: renewCaptureGrant
+      summary: Renew the same effective-host capture capability while its original authority remains current
+      tags:
+        - Transcription
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties: {}
+              required: []
+      responses:
+        '200':
+          description: Authorized result; capture/indexing remain separate capabilities.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  token:
+                    type: string
+                  expiresInSeconds:
+                    const: 90
+                required:
+                  - token
+                  - expiresInSeconds
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/AccountNotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/KnowledgeError'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
+      security:
+        - transcriptProducerKey: []
+          transcriptionCaptureGrant: []
+      description:
+        'Trusted worker only: producer service key AND API-issued capture JWT (separate audience from
+        indexing). API rechecks the effective active host, exact workspace/meeting/session and current
+        authority. Audio never traverses this API.'
 components:
   securitySchemes:
+    transcriptionCaptureGrant:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Private API-issued effective-host capture capability; never sent to browsers.
     transcriptProducerKey:
       type: apiKey
       in: header
@@ -7238,6 +7785,541 @@ components:
       description: Opaque client connection attempt ID; server verifies current ownership for writes.
       schema: { type: string, format: uuid }
   schemas:
+    CaptureStatus:
+      type: object
+      additionalProperties: false
+      properties:
+        sessionId:
+          type: string
+          format: uuid
+        occurrenceId:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: 'null'
+        requested:
+          type: boolean
+        revision:
+          type: integer
+          minimum: 0
+        canManage:
+          type: boolean
+        myDecision:
+          type: string
+          enum:
+            - UNKNOWN
+            - GRANTED
+            - DENIED
+            - WITHDRAWN
+        consentRevision:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+        activeStreams:
+          type: integer
+          minimum: 0
+        providerAvailable:
+          type: boolean
+        state:
+          type: string
+          enum:
+            - DISABLED
+            - BLOCKED
+            - ACTIVE
+            - AWAITING_ELIGIBILITY
+        policy:
+          anyOf:
+            - type: object
+              additionalProperties: false
+              properties:
+                version:
+                  type: string
+                notice:
+                  type: string
+                allowed:
+                  type: boolean
+                selective:
+                  type: boolean
+                providerId:
+                  anyOf:
+                    - type: string
+                    - type: 'null'
+                maxAgeSeconds:
+                  anyOf:
+                    - type: integer
+                      minimum: 1
+                    - type: 'null'
+              required:
+                - version
+                - notice
+                - allowed
+                - selective
+                - providerId
+                - maxAgeSeconds
+            - type: 'null'
+      required:
+        - sessionId
+        - occurrenceId
+        - requested
+        - revision
+        - canManage
+        - myDecision
+        - consentRevision
+        - activeStreams
+        - providerAvailable
+        - state
+        - policy
+    CaptureConsentChoice:
+      type: object
+      additionalProperties: false
+      properties:
+        sessionId:
+          type: string
+          format: uuid
+        decision:
+          type: string
+          enum:
+            - GRANTED
+            - DENIED
+            - WITHDRAWN
+        policyVersion:
+          type: string
+          pattern: ^APPROVED-[A-Za-z0-9._-]{1,90}$
+        requestId:
+          type: string
+          format: uuid
+        expectedRevision:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+      required:
+        - sessionId
+        - decision
+        - policyVersion
+        - requestId
+        - expectedRevision
+    CaptureRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        sessionId:
+          type: string
+          format: uuid
+        expectedRevision:
+          type: integer
+          minimum: 0
+          maximum: 2147483646
+        requested:
+          type: boolean
+      required:
+        - sessionId
+        - expectedRevision
+        - requested
+    TrackAuthority:
+      type: object
+      additionalProperties: false
+      properties:
+        eligible:
+          type: boolean
+        consentRevision:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+        consentState:
+          type: string
+          enum:
+            - UNKNOWN
+            - GRANTED
+            - DENIED
+            - WITHDRAWN
+        policyVersion:
+          anyOf:
+            - type: string
+            - type: 'null'
+        providerId:
+          anyOf:
+            - type: string
+            - type: 'null'
+        sessionId:
+          type: string
+          format: uuid
+        meetingId:
+          type: string
+          format: uuid
+        workspaceId:
+          type: string
+          format: uuid
+        occurrenceId:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: 'null'
+        identity:
+          type: string
+          pattern: ^[rag]_[0-9a-fA-F-]{36}$
+        participantSid:
+          type: string
+          minLength: 1
+          maxLength: 100
+        trackSid:
+          type: string
+          minLength: 1
+          maxLength: 100
+        trackId:
+          type: string
+          format: uuid
+      required:
+        - eligible
+        - consentRevision
+        - consentState
+        - policyVersion
+        - providerId
+        - sessionId
+        - meetingId
+        - workspaceId
+        - occurrenceId
+        - identity
+        - participantSid
+        - trackSid
+        - trackId
+    CaptureLease:
+      type: object
+      additionalProperties: false
+      properties:
+        eligible:
+          const: true
+        consentRevision:
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,18})$
+        consentState:
+          type: string
+          enum:
+            - UNKNOWN
+            - GRANTED
+            - DENIED
+            - WITHDRAWN
+        policyVersion:
+          type: string
+          pattern: ^APPROVED-[A-Za-z0-9._-]{1,90}$
+        providerId:
+          type: string
+          pattern: ^[a-z][a-z0-9._-]{0,99}$
+        sessionId:
+          type: string
+          format: uuid
+        meetingId:
+          type: string
+          format: uuid
+        workspaceId:
+          type: string
+          format: uuid
+        occurrenceId:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: 'null'
+        identity:
+          type: string
+          pattern: ^[rag]_[0-9a-fA-F-]{36}$
+        participantSid:
+          type: string
+          minLength: 1
+          maxLength: 100
+        trackSid:
+          type: string
+          minLength: 1
+          maxLength: 100
+        trackId:
+          type: string
+          format: uuid
+        streamId:
+          type: string
+          format: uuid
+        leaseToken:
+          type: string
+          format: uuid
+          description: Private stream fencing capability; never log or expose to clients.
+        startedAt:
+          type: string
+          format: date-time
+        leaseUntil:
+          type: string
+          format: date-time
+        validForMs:
+          type: integer
+          minimum: 0
+          maximum: 1000
+      required:
+        - eligible
+        - consentRevision
+        - consentState
+        - policyVersion
+        - providerId
+        - sessionId
+        - meetingId
+        - workspaceId
+        - occurrenceId
+        - identity
+        - participantSid
+        - trackSid
+        - trackId
+        - streamId
+        - leaseToken
+        - startedAt
+        - leaseUntil
+        - validForMs
+    CaptureGapReason:
+      type: string
+      enum:
+        - CONSENT_REVOKED
+        - CONSENT_NOT_GRANTED
+        - TRACK_UNAVAILABLE
+        - STT_PROVIDER_FAILURE
+        - WORKER_INTERRUPTED
+        - STREAM_RESTART
+        - BACKPRESSURE
+        - AUDIO_BUFFER_DROPPED
+        - CAPACITY_LIMIT
+        - MEETING_ENDED
+    CaptureEvent:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          properties:
+            eventId:
+              type: string
+              format: uuid
+            kind:
+              const: FINAL
+            final:
+              const: true
+            startedAt:
+              type: string
+              format: date-time
+            endedAt:
+              type: string
+              format: date-time
+            text:
+              type: string
+              minLength: 1
+              maxLength: 8000
+              description: Final text, additionally limited to 8000 UTF-8 bytes; no controls
+                or blank text.
+            language:
+              anyOf:
+                - type: string
+                  maxLength: 35
+                  pattern: ^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*$
+                - type: 'null'
+            confidence:
+              anyOf:
+                - type: number
+                  minimum: 0
+                  maximum: 1
+                - type: 'null'
+          required:
+            - eventId
+            - kind
+            - final
+            - startedAt
+            - endedAt
+            - text
+            - language
+        - type: object
+          additionalProperties: false
+          properties:
+            eventId:
+              type: string
+              format: uuid
+            kind:
+              const: GAP
+            startedAt:
+              anyOf:
+                - type: string
+                  format: date-time
+                - type: 'null'
+            endedAt:
+              anyOf:
+                - type: string
+                  format: date-time
+                - type: 'null'
+            reason:
+              type: string
+              enum:
+                - CONSENT_REVOKED
+                - CONSENT_NOT_GRANTED
+                - TRACK_UNAVAILABLE
+                - STT_PROVIDER_FAILURE
+                - WORKER_INTERRUPTED
+                - STREAM_RESTART
+                - BACKPRESSURE
+                - AUDIO_BUFFER_DROPPED
+                - CAPACITY_LIMIT
+                - MEETING_ENDED
+          required:
+            - eventId
+            - kind
+            - startedAt
+            - endedAt
+            - reason
+    CaptureStoredEvent:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        trackId:
+          type: string
+          format: uuid
+        streamId:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: 'null'
+        kind:
+          type: string
+          enum:
+            - FINAL
+            - GAP
+        startedAt:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: 'null'
+        endedAt:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: 'null'
+        text:
+          anyOf:
+            - type: string
+            - type: 'null'
+        language:
+          anyOf:
+            - type: string
+            - type: 'null'
+        reason:
+          anyOf:
+            - type: string
+              enum:
+                - CONSENT_REVOKED
+                - CONSENT_NOT_GRANTED
+                - TRACK_UNAVAILABLE
+                - STT_PROVIDER_FAILURE
+                - WORKER_INTERRUPTED
+                - STREAM_RESTART
+                - BACKPRESSURE
+                - AUDIO_BUFFER_DROPPED
+                - CAPACITY_LIMIT
+                - MEETING_ENDED
+            - type: 'null'
+        identity:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        confidence:
+          anyOf:
+            - type: number
+              minimum: 0
+              maximum: 1
+            - type: 'null'
+        timingBasis:
+          type: string
+          enum:
+            - WORKER_DELIVERY_PLUS_SAMPLES
+            - UNKNOWN
+          description: Final speech times use first eligible worker-delivery UTC plus PCM
+            sample offsets. The SDK does not expose original remote capture wall
+            time. Gaps with unknown coverage use UNKNOWN.
+        timingUncertaintyMs:
+          type: 'null'
+          description: Original capture-clock and transport uncertainty is unknown; never
+            infer zero uncertainty.
+      required:
+        - id
+        - trackId
+        - streamId
+        - kind
+        - startedAt
+        - endedAt
+        - text
+        - language
+        - reason
+        - identity
+        - createdAt
+    CaptureClaim:
+      type: object
+      additionalProperties: false
+      properties:
+        trackId:
+          type: string
+          format: uuid
+        streamId:
+          type: string
+          format: uuid
+        ownerId:
+          type: string
+          format: uuid
+      required:
+        - trackId
+        - streamId
+        - ownerId
+    CaptureRenewal:
+      type: object
+      additionalProperties: false
+      properties:
+        trackId:
+          type: string
+          format: uuid
+        streamId:
+          type: string
+          format: uuid
+        leaseToken:
+          type: string
+          format: uuid
+        audioStartedAt:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: 'null'
+        audioThrough:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: 'null'
+        providerActive:
+          type: boolean
+      required:
+        - trackId
+        - streamId
+        - leaseToken
+        - audioStartedAt
+        - audioThrough
+        - providerActive
+    CaptureEventSubmission:
+      type: object
+      additionalProperties: false
+      properties:
+        trackId:
+          type: string
+          format: uuid
+        streamId:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: 'null'
+        leaseToken:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: 'null'
+        event:
+          $ref: '#/components/schemas/CaptureEvent'
+      required:
+        - trackId
+        - streamId
+        - leaseToken
+        - event
     KnowledgeScope:
       type: object
       additionalProperties: false
@@ -10566,6 +11648,12 @@ components:
       type: object
       additionalProperties: false
       properties:
+        revision:
+          type: string
+          pattern: '^[1-9][0-9]{0,18}$'
+        previousDecision:
+          type: string
+          enum: [UNKNOWN, GRANTED, DENIED, WITHDRAWN]
         id:
           type: string
           format: uuid
@@ -10586,6 +11674,8 @@ components:
           type: string
           format: date-time
       required:
+        - revision
+        - previousDecision
         - id
         - purpose
         - decision
@@ -10690,6 +11780,10 @@ components:
       type: object
       additionalProperties: false
       properties:
+        expectedRevision:
+          type: string
+          pattern: '^(0|[1-9][0-9]{0,18})$'
+          description: Latest observed ledger sequence for this participant/session/purpose; 0 for no decision. Stale updates return 409. Exact request retries return the original receipt.
         sessionId:
           type: string
           format: uuid
@@ -10711,6 +11805,7 @@ components:
           type: string
           format: uuid
       required:
+        - expectedRevision
         - sessionId
         - purpose
         - decision

@@ -1,0 +1,10 @@
+{
+  "eventId": "10000000-0000-4000-8000-000000000008",
+  "kind": "FINAL",
+  "final": true,
+  "confidence": 0.93,
+  "startedAt": "2026-12-14T10:00:00.000Z",
+  "endedAt": "2026-12-14T10:00:00.020Z",
+  "text": "Synthetic consented speech",
+  "language": "en"
+}
