@@ -1,0 +1,516 @@
+import { parseEnvironment } from '../../config/env.js';
+import { voicePermission, removeAssistantMedia } from './assistant-voice.js';
+import { knowledgeDatabaseCode } from '../knowledge/knowledge.service.js';
+import { requireGuestSession } from '../guest/guest.session.js';
+import { withAuthorizationContext } from '../../database/authorization-context.js';
+import { Router } from 'express';
+import type { AuthInstance } from '../../auth/auth.js';
+import { requireAuth, requireSameOrigin } from '../../auth/require-auth.js';
+import type { PrismaClient } from '../../database/client.js';
+import { AppError } from '../../middleware/app-error.js';
+import { enforceRateLimit } from '../access/rate-limit.js';
+import { authenticateTranscriptProducer } from '../knowledge/transcript-ingestion.js';
+import { evidenceReference } from '../knowledge/evidence.js';
+import { id, object } from './agenda.routes.js';
+import { transcriptCursorTimestamp } from './transcription-persistence.js';
+import {
+  aiState,
+  assistantError,
+  withAssistant,
+  question,
+  aiWork,
+  publicAiContext,
+  publicSourcesCurrent,
+  type AiState,
+  type AiInteraction,
+} from './assistant.service.js';
+import {
+  assistantCapability,
+  dispatchAssistant,
+  stopAssistant,
+  issueAssistantGrant,
+  verifyAssistantGrant,
+} from './assistant-worker.js';
+
+const field = (v: unknown) => id(typeof v === 'string' ? v : undefined, 'assistant ID');
+export function createAssistantRouters(deps: {
+  auth: AuthInstance;
+  database: PrismaClient;
+  publicOrigin: string;
+}) {
+  const db = deps.database,
+    meeting = Router(),
+    internal = Router(),
+    guest = Router();
+  meeting.use(requireAuth(deps.auth, db), requireSameOrigin(deps.publicOrigin));
+  meeting.use((_req, res, next) => {
+    res.set('Cache-Control', 'private, no-store');
+    next();
+  });
+  guest.use(requireSameOrigin(deps.publicOrigin), requireGuestSession(db));
+  for (const [router, path, isGuest] of [
+    [meeting, '/:meetingId/assistant/presence', false],
+    [guest, '/meetings/:meetingId/assistant/presence', true],
+  ] as const) {
+    router.get(path, async (req, res) => {
+      const mid = id(req.params.meetingId, 'meeting ID'),
+        p = isGuest ? req.guestPrincipal! : req.principal!;
+      const context =
+        p.kind === 'guest'
+          ? { kind: 'guest' as const, principal: p }
+          : { kind: 'registered' as const, principal: p, meetingId: mid };
+      const presence = await withAuthorizationContext(
+        db,
+        context,
+        async (tx) =>
+          (
+            await tx.$queryRaw<
+              { p: { identity: string | null; connected: boolean } }[]
+            >`SELECT vaartiva_ai_presence(${mid}::uuid) AS p`
+          )[0]!.p,
+      ).catch((error: unknown) => {
+        if (knowledgeDatabaseCode(error) === '42501')
+          throw new AppError(404, 'NOT_FOUND', 'Assistant presence unavailable.');
+        throw error;
+      });
+      res.set('Cache-Control', 'private, no-store').json(presence);
+    });
+  }
+  meeting.get('/:meetingId/assistant', async (req, res) => {
+    const mid = id(req.params.meetingId, 'meeting ID'),
+      p = req.principal!;
+    await enforceRateLimit(db, `ai-status:${mid}:${p.userId}`, 60000, 120);
+    const state = await withAssistant(
+      db,
+      p,
+      mid,
+      async (tx) =>
+        (
+          await tx.$queryRaw<
+            { state: AiState | null }[]
+          >`SELECT vaartiva_ai_latest(${mid}::uuid) AS state`
+        )[0]!.state,
+    );
+    const capability = await assistantCapability();
+    res.json({
+      session: state,
+      available: Boolean(
+        state?.allowed && capability.available && capability.providerId === state.providerId,
+      ),
+      voiceAvailable: capability.voiceAvailable === true && state?.speechEnabled === true,
+    });
+  });
+  meeting.put('/:meetingId/assistant', async (req, res) => {
+    const mid = id(req.params.meetingId, 'meeting ID'),
+      p = req.principal!,
+      data = object(req.body, ['sessionId', 'requestId', 'enabled']),
+      sid = field(data.sessionId),
+      rid = field(data.requestId);
+    if (typeof data.enabled !== 'boolean')
+      throw new AppError(400, 'BAD_REQUEST', 'Choose whether the assistant should join.');
+    await enforceRateLimit(db, `ai-dispatch:${mid}:${p.userId}`, 60000, 20);
+    const before = await aiState(db, p, mid, sid);
+    if (data.enabled) {
+      const c = await assistantCapability();
+      if (!c.available || c.providerId !== before.providerId)
+        throw new AppError(
+          503,
+          'AI_UNAVAILABLE',
+          'No approved conversational provider is available.',
+        );
+    }
+    const state = await withAssistant(
+      db,
+      p,
+      mid,
+      async (tx) =>
+        (
+          await tx.$queryRaw<
+            { state: AiState }[]
+          >`SELECT vaartiva_request_ai(${sid}::uuid,${rid}::uuid,${data.enabled as boolean}) AS state`
+        )[0]!.state,
+    );
+    if (data.enabled && state.state === 'REQUESTED' && state.dispatchId)
+      await dispatchAssistant(db, {
+        principal: p,
+        meetingId: mid,
+        sessionId: sid,
+        generation: state.generation,
+        dispatchId: state.dispatchId,
+      });
+    if (!data.enabled && before.identity) {
+      try {
+        if (before.dispatchId)
+          await stopAssistant({
+            principal: p,
+            meetingId: mid,
+            sessionId: sid,
+            generation: before.generation,
+            dispatchId: before.dispatchId,
+          });
+        await removeAssistantMedia(before.roomName, before.identity);
+        if (state.dispatchId)
+          await withAssistant(
+            db,
+            p,
+            mid,
+            (tx) =>
+              tx.$queryRaw`SELECT vaartiva_ai_removed(${sid}::uuid,${state.generation}::integer,${state.dispatchId}::uuid)`,
+          );
+      } catch {
+        throw new AppError(
+          503,
+          'AI_UNAVAILABLE',
+          'Processing stopped; media removal could not be confirmed. Retry removal.',
+        );
+      }
+    }
+    res.json(data.enabled ? state : await aiState(db, p, mid, sid));
+  });
+  meeting.get('/:meetingId/assistant/interactions', async (req, res) => {
+    const mid = id(req.params.meetingId, 'meeting ID'),
+      sid = field(req.query.sessionId),
+      p = req.principal!;
+    await aiState(db, p, mid, sid);
+    await enforceRateLimit(db, `ai-history:${sid}:${p.userId}`, 60000, 120);
+    const before =
+        req.query.beforeTime === undefined ? null : transcriptCursorTimestamp(req.query.beforeTime),
+      beforeId = req.query.beforeId === undefined ? null : field(req.query.beforeId);
+    if ((before === null) !== (beforeId === null))
+      throw new AppError(400, 'BAD_REQUEST', 'Both cursor fields are required.');
+    const interactions = await withAssistant(
+      db,
+      p,
+      mid,
+      async (tx) =>
+        (
+          await tx.$queryRaw<
+            { items: AiInteraction[] }[]
+          >`SELECT vaartiva_ai_history(${sid}::uuid,${before}::timestamptz,${beforeId}::uuid) AS items`
+        )[0]!.items,
+    );
+    for (const item of interactions) {
+      const sources = item.sources.map(evidenceReference);
+      if (
+        !(await publicSourcesCurrent(db, { principal: p, meetingId: mid, sessionId: sid }, sources))
+      ) {
+        item.response = null;
+        item.sources = [];
+        item.status = 'FAILED';
+        item.failureCode = 'CONTEXT_UNAVAILABLE';
+      }
+    }
+    res.json({ interactions });
+  });
+  meeting.post('/:meetingId/assistant/interactions', async (req, res) => {
+    const mid = id(req.params.meetingId, 'meeting ID'),
+      data = object(req.body, ['sessionId', 'requestId', 'question', 'voiceRequested']),
+      sid = field(data.sessionId),
+      rid = field(data.requestId),
+      p = req.principal!,
+      text = question(data.question);
+    if (data.voiceRequested !== undefined && typeof data.voiceRequested !== 'boolean')
+      throw new AppError(400, 'BAD_REQUEST', 'Invalid speech request.');
+    if (data.voiceRequested && !(await assistantCapability()).voiceAvailable)
+      throw new AppError(503, 'AI_UNAVAILABLE', 'Speech provider unavailable.');
+    await aiState(db, p, mid, sid);
+    await enforceRateLimit(db, `ai-invoke:${sid}:${p.userId}`, 60000, 12);
+    await withAssistant(
+      db,
+      p,
+      mid,
+      (tx) =>
+        tx.$queryRaw`SELECT vaartiva_ai_enqueue_voice(${sid}::uuid,${rid}::uuid,${text},${data.voiceRequested === true})`,
+    );
+    res.status(202).json({ requestId: rid });
+  });
+  meeting.post('/:meetingId/assistant/interactions/:requestId/cancel', async (req, res) => {
+    const mid = id(req.params.meetingId, 'meeting ID'),
+      rid = id(req.params.requestId, 'request ID'),
+      data = object(req.body, ['sessionId']),
+      sid = field(data.sessionId),
+      p = req.principal!;
+    await aiState(db, p, mid, sid);
+    await enforceRateLimit(db, `ai-cancel:${sid}:${p.userId}`, 60000, 60);
+    await withAssistant(
+      db,
+      p,
+      mid,
+      (tx) => tx.$queryRaw`SELECT vaartiva_ai_cancel(${sid}::uuid,${rid}::uuid)`,
+    );
+    res.json({ requestId: rid });
+  });
+  internal.use((req, res, next) => {
+    authenticateTranscriptProducer(req.get('x-transcript-service-key'));
+    res.set('Cache-Control', 'private, no-store');
+    next();
+  });
+  internal.post('/tick', async (req, res) => {
+    const data = object(req.body, ['ownerToken', 'connected', 'busyRequestId']),
+      g = await verifyAssistantGrant(/^Bearer (.+)$/.exec(req.get('authorization') ?? '')?.[1]),
+      owner = field(data.ownerToken);
+    if (typeof data.connected !== 'boolean')
+      throw new AppError(400, 'BAD_REQUEST', 'Connection confirmation required.');
+    const state = await aiState(db, g.principal, g.meetingId, g.sessionId);
+    const lease = await withAssistant(
+      db,
+      g.principal,
+      g.meetingId,
+      async (tx) =>
+        (
+          await tx.$queryRaw<
+            { lease: AiState & { validForMs: number } }[]
+          >`SELECT vaartiva_ai_heartbeat(${g.sessionId}::uuid,${g.dispatchId}::uuid,${g.generation}::integer,${owner}::uuid,${data.connected as boolean}) AS lease`
+        )[0]!.lease,
+    );
+    let current = true,
+      job: {
+        id: string;
+        prompt: string;
+        context: Awaited<ReturnType<typeof publicAiContext>>;
+        voiceRequested: boolean;
+      } | null = null;
+    if (data.busyRequestId !== null) {
+      const rid = field(data.busyRequestId),
+        check = await aiWork(db, g, owner, 'check', rid);
+      current = Boolean(check && (await publicSourcesCurrent(db, g, check.sources ?? [])));
+      if (!current) await aiWork(db, g, owner, 'fail', rid);
+    } else if (data.connected) {
+      const work = await aiWork(db, g, owner, 'claim');
+      if (work?.prompt) {
+        const context = await publicAiContext(db, g, work.prompt);
+        const attached = await aiWork(
+          db,
+          g,
+          owner,
+          'context',
+          work.id,
+          null,
+          context.map((c) => c.evidence),
+        );
+        if (attached)
+          job = {
+            id: work.id,
+            prompt: work.prompt,
+            context,
+            voiceRequested: work.voiceRequested === true,
+          };
+      }
+    }
+    res.json({
+      validForMs: lease.validForMs,
+      grant: await issueAssistantGrant(g),
+      current,
+      job,
+      roomName: state.roomName,
+      identity: state.identity,
+    });
+  });
+  internal.post('/complete', async (req, res) => {
+    const data = object(req.body, ['ownerToken', 'requestId', 'text', 'usage', 'failed']),
+      g = await verifyAssistantGrant(/^Bearer (.+)$/.exec(req.get('authorization') ?? '')?.[1]),
+      owner = field(data.ownerToken),
+      rid = field(data.requestId);
+    if (typeof data.failed !== 'boolean')
+      throw new AppError(400, 'BAD_REQUEST', 'Completion state required.');
+    const check = await aiWork(db, g, owner, 'check', rid);
+    if (!check || !(await publicSourcesCurrent(db, g, check.sources ?? []))) {
+      await aiWork(db, g, owner, 'fail', rid);
+      res.json({ accepted: false });
+      return;
+    }
+    if (
+      !data.failed &&
+      (typeof data.text !== 'string' ||
+        !data.text.trim() ||
+        Buffer.byteLength(data.text) > 32000 ||
+        /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(data.text))
+    )
+      throw new AppError(400, 'BAD_REQUEST', 'Invalid generated response.');
+    const usage = object(data.usage, ['inputTokens', 'outputTokens']);
+    for (const v of [usage.inputTokens, usage.outputTokens])
+      if (v !== null && (typeof v !== 'number' || !Number.isSafeInteger(v) || v < 0 || v > 1000000))
+        throw new AppError(400, 'BAD_REQUEST', 'Invalid usage.');
+    const prices = parseEnvironment().assistantPricing;
+    const provider = (await aiState(db, g.principal, g.meetingId, g.sessionId)).providerId;
+    const known =
+      !data.failed &&
+      prices?.providerId === provider &&
+      typeof usage.inputTokens === 'number' &&
+      typeof usage.outputTokens === 'number';
+    const trackedUsage = {
+      ...usage,
+      estimatedTextCostMicroUsd: known
+        ? Math.ceil(
+            ((usage.inputTokens as number) * prices!.input +
+              (usage.outputTokens as number) * prices!.output) /
+              1000000,
+          )
+        : null,
+      textPriceVersion: known ? prices!.version : null,
+    };
+    const accepted = await aiWork(
+      db,
+      g,
+      owner,
+      data.failed ? 'fail' : 'complete',
+      rid,
+      data.failed ? null : (data.text as string),
+      [],
+      trackedUsage,
+    );
+    res.json({ accepted: Boolean(accepted), speak: accepted?.speak === true });
+  });
+  internal.post('/partial', async (req, res) => {
+    const data = object(req.body, ['ownerToken', 'requestId', 'revision', 'text']),
+      g = await verifyAssistantGrant(/^Bearer (.+)$/.exec(req.get('authorization') ?? '')?.[1]),
+      owner = field(data.ownerToken),
+      rid = field(data.requestId);
+    if (
+      !Number.isSafeInteger(data.revision) ||
+      typeof data.revision !== 'number' ||
+      data.revision < 1 ||
+      data.revision > 1024 ||
+      typeof data.text !== 'string' ||
+      !data.text.trim() ||
+      Buffer.byteLength(data.text) > 32000 ||
+      /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(data.text)
+    )
+      throw new AppError(400, 'BAD_REQUEST', 'Invalid response fragment.');
+    const current = await aiWork(db, g, owner, 'check', rid);
+    if (!current || !(await publicSourcesCurrent(db, g, current.sources ?? []))) {
+      res.json({ accepted: false });
+      return;
+    }
+    const accepted = await withAssistant(
+      db,
+      g.principal,
+      g.meetingId,
+      async (tx) =>
+        (
+          await tx.$queryRaw<
+            { accepted: boolean }[]
+          >`SELECT vaartiva_ai_partial(${g.sessionId}::uuid,${g.dispatchId}::uuid,${g.generation}::integer,${owner}::uuid,${rid}::uuid,${data.revision as number}::integer,${data.text as string}) AS accepted`
+        )[0]!.accepted,
+    );
+    res.json({ accepted });
+  });
+  internal.post('/voice', async (req, res) => {
+    const data = object(req.body, ['ownerToken', 'requestId', 'finished', 'failed']),
+      g = await verifyAssistantGrant(/^Bearer (.+)$/.exec(req.get('authorization') ?? '')?.[1]),
+      owner = field(data.ownerToken),
+      rid = field(data.requestId);
+    if (typeof data.finished !== 'boolean' || typeof data.failed !== 'boolean')
+      throw new AppError(400, 'BAD_REQUEST', 'Speech state required.');
+    if (data.finished) {
+      await voicePermission(db, g, owner, rid, false);
+      const accepted = await withAssistant(
+        db,
+        g.principal,
+        g.meetingId,
+        async (tx) =>
+          (
+            await tx.$queryRaw<
+              { done: boolean }[]
+            >`SELECT vaartiva_ai_voice_finish(${g.sessionId}::uuid,${rid}::uuid,${g.generation}::integer,${owner}::uuid,${data.failed as boolean}) AS done`
+          )[0]!.done,
+      );
+      res.json({ accepted, validForMs: 0 });
+    } else {
+      const accepted = await voicePermission(db, g, owner, rid, true);
+      res.json({ accepted, validForMs: accepted ? 500 : 0 });
+    }
+  });
+  for (const [router, path, isGuest] of [
+    [meeting, '/:meetingId/assistant/speech', false],
+    [guest, '/meetings/:meetingId/assistant/speech', true],
+  ] as const) {
+    const context = (req: import('express').Request, mid: string) =>
+      isGuest
+        ? { kind: 'guest' as const, principal: req.guestPrincipal! }
+        : { kind: 'registered' as const, principal: req.principal!, meetingId: mid };
+    router.get(path, async (req, res) => {
+      const mid = id(req.params.meetingId, 'meeting ID');
+      await enforceRateLimit(
+        db,
+        `ai-speech-status:${mid}:${isGuest ? req.guestPrincipal!.guestId : req.principal!.userId}`,
+        60000,
+        120,
+      );
+      const state = await withAuthorizationContext(
+        db,
+        context(req, mid),
+        async (tx) =>
+          (
+            await tx.$queryRaw<
+              { state: unknown }[]
+            >`SELECT vaartiva_ai_speech_status((SELECT session_id FROM vaartiva_media_credential_state(${mid}::uuid))) AS state`
+          )[0]!.state,
+      ).catch(assistantError);
+      res.set('Cache-Control', 'private, no-store').json(state);
+    });
+    router.post(path, async (req, res) => {
+      const mid = id(req.params.meetingId, 'meeting ID'),
+        data = object(req.body, [
+          'sessionId',
+          'decision',
+          'policyVersion',
+          'requestId',
+          'expectedRevision',
+        ]),
+        sid = field(data.sessionId),
+        rid = field(data.requestId);
+      if (
+        !['GRANTED', 'DENIED', 'WITHDRAWN'].includes(String(data.decision)) ||
+        typeof data.policyVersion !== 'string' ||
+        !data.policyVersion.trim() ||
+        data.policyVersion.length > 100 ||
+        typeof data.expectedRevision !== 'string' ||
+        !/^(0|[1-9][0-9]{0,17})$/.test(data.expectedRevision)
+      )
+        throw new AppError(400, 'BAD_REQUEST', 'Invalid speech consent.');
+      await withAuthorizationContext(db, context(req, mid), async (tx) => {
+        const rows = await tx.$queryRaw<
+          { session_id: string }[]
+        >`SELECT session_id FROM vaartiva_media_credential_state(${mid}::uuid)`;
+        if (rows[0]?.session_id !== sid)
+          throw new AppError(404, 'NOT_FOUND', 'Speech unavailable.');
+      }).catch(assistantError);
+      await enforceRateLimit(
+        db,
+        `ai-speech-consent:${sid}:${isGuest ? req.guestPrincipal!.guestId : req.principal!.userId}`,
+        60000,
+        30,
+      );
+      const state = await withAuthorizationContext(
+        db,
+        context(req, mid),
+        async (tx) =>
+          (
+            await tx.$queryRaw<
+              { state: unknown }[]
+            >`SELECT vaartiva_ai_speech_decide(${sid}::uuid,${data.decision as string},${data.policyVersion as string},${rid}::uuid,${data.expectedRevision as string}::bigint) AS state`
+          )[0]!.state,
+      ).catch(assistantError);
+      res.set('Cache-Control', 'private, no-store').json(state);
+    });
+  }
+  meeting.put('/:meetingId/assistant/speech', async (req, res) => {
+    const mid = id(req.params.meetingId, 'meeting ID'),
+      data = object(req.body, ['sessionId', 'enabled']),
+      sid = field(data.sessionId),
+      p = req.principal!;
+    if (typeof data.enabled !== 'boolean')
+      throw new AppError(400, 'BAD_REQUEST', 'Speech setting required.');
+    await aiState(db, p, mid, sid);
+    await enforceRateLimit(db, `ai-speech-setting:${sid}:${p.userId}`, 60000, 20);
+    await withAssistant(
+      db,
+      p,
+      mid,
+      (tx) => tx.$queryRaw`SELECT vaartiva_ai_set_speech(${sid}::uuid,${data.enabled as boolean})`,
+    );
+    res.json({ enabled: data.enabled });
+  });
+  return { meeting, internal, guest };
+}

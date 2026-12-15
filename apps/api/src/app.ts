@@ -1,3 +1,4 @@
+import { createAssistantRouters } from './modules/meeting/assistant.routes.js';
 import express from 'express';
 import {
   createCaptureIngressRouter,
@@ -74,6 +75,38 @@ export function createApp(dependencies?: AppDependencies) {
   });
   app.use(express.json({ limit: '1mb' }));
   app.use(healthRouter);
+  let assistantRouters: ReturnType<typeof createAssistantRouters> | undefined;
+  const assistant = () =>
+    (assistantRouters ??= createAssistantRouters({
+      auth: dependencies?.auth ?? getAuth(),
+      database: dependencies?.database ?? getDatabaseClient(),
+      publicOrigin:
+        dependencies?.authConfig.publicOrigin ??
+        parseAuthConfig(process.env, parseEnvironment().nodeEnv).publicOrigin,
+    }));
+  app.use('/meetings', (req, res, next) => {
+    if (!/^\/[^/]+\/assistant(?:\/|$)/.test(req.path)) return next();
+    try {
+      assistant().meeting(req, res, next);
+    } catch (error) {
+      next(error);
+    }
+  });
+  app.use('/guest', (req, res, next) => {
+    if (!/^\/meetings\/[^/]+\/assistant\/presence$/.test(req.path)) return next();
+    try {
+      assistant().guest(req, res, next);
+    } catch (error) {
+      next(error);
+    }
+  });
+  app.use('/internal/assistant', (req, res, next) => {
+    try {
+      assistant().internal(req, res, next);
+    } catch (error) {
+      next(error);
+    }
+  });
   let captureIngress: ReturnType<typeof createCaptureIngressRouter> | undefined;
   app.use('/internal/transcripts/capture', (req, res, next) => {
     try {

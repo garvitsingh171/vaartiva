@@ -127,3 +127,22 @@ test('notes checkpoint intervals and private control origins are bounded', () =>
       /COLLABORATION_CONTROL_URL/,
     );
 });
+
+test('assistant tariffs require a complete provider-bound version and bounded integer rates', () => {
+  assert.throws(() => parseEnvironment({ ASSISTANT_INPUT_MICRO_USD_PER_MILLION: '1' }));
+  const values = {
+    ASSISTANT_PRICE_PROVIDER_ID: 'synthetic-test',
+    ASSISTANT_PRICE_VERSION: 'TEST-1',
+    ASSISTANT_INPUT_MICRO_USD_PER_MILLION: '1000000',
+    ASSISTANT_OUTPUT_MICRO_USD_PER_MILLION: '2000000',
+  };
+  assert.deepEqual(parseEnvironment(values).assistantPricing, {
+    providerId: 'synthetic-test',
+    version: 'TEST-1',
+    input: 1000000,
+    output: 2000000,
+  });
+  assert.throws(() =>
+    parseEnvironment({ ...values, ASSISTANT_OUTPUT_MICRO_USD_PER_MILLION: '-1' }),
+  );
+});

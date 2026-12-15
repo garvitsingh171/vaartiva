@@ -7,6 +7,7 @@ export type NodeEnvironment = (typeof nodeEnvironments)[number];
 
 export interface ApiEnvironment {
   embeddingEnabled: boolean;
+  assistantPricing?: { providerId: string; version: string; input: number; output: number };
   port: number;
   host: string;
   nodeEnv: NodeEnvironment;
@@ -176,7 +177,30 @@ export function parseEnvironment(environment: NodeJS.ProcessEnv = process.env): 
   };
   if (knowledge.targetChars > knowledge.maxChars || knowledge.overlapChars >= knowledge.targetChars)
     throw new Error('Knowledge overlap must be smaller than target, and target <= maximum.');
+  const priceKeys = [
+    'ASSISTANT_PRICE_PROVIDER_ID',
+    'ASSISTANT_PRICE_VERSION',
+    'ASSISTANT_INPUT_MICRO_USD_PER_MILLION',
+    'ASSISTANT_OUTPUT_MICRO_USD_PER_MILLION',
+  ];
+  const hasPrices = priceKeys.some((key) => environment[key] !== undefined);
+  let assistantPricing: ApiEnvironment['assistantPricing'];
+  if (hasPrices) {
+    if (
+      !priceKeys.every((key) => Boolean(environment[key])) ||
+      !/^[a-z][a-z0-9._-]{0,99}$/.test(environment.ASSISTANT_PRICE_PROVIDER_ID!) ||
+      !/^[A-Za-z0-9._-]{1,100}$/.test(environment.ASSISTANT_PRICE_VERSION!)
+    )
+      throw new Error('Assistant prices require a complete provider-bound, versioned tariff.');
+    assistantPricing = {
+      providerId: environment.ASSISTANT_PRICE_PROVIDER_ID!,
+      version: environment.ASSISTANT_PRICE_VERSION!,
+      input: bounded('ASSISTANT_INPUT_MICRO_USD_PER_MILLION', 0, 0, 1000000000),
+      output: bounded('ASSISTANT_OUTPUT_MICRO_USD_PER_MILLION', 0, 0, 1000000000),
+    };
+  }
   return {
+    ...(assistantPricing ? { assistantPricing } : {}),
     embeddingEnabled,
     port,
     knowledge,

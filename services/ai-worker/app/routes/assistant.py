@@ -1,0 +1,103 @@
+import hashlib
+import hmac
+from typing import Annotated, Literal
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel, ValidationError
+
+from app.assistant_runtime import AgentFailure, AssistantRuntime, StartAgentJob, StopAgentJob
+from app.security.service_auth import ServicePrincipal, authenticate
+
+router = APIRouter(prefix="/internal/assistant", tags=["assistant"])
+
+
+class AssistantCapabilities(BaseModel):
+    available: bool
+    providerId: str | None
+    voiceAvailable: bool = False
+
+
+class DispatchAccepted(BaseModel):
+    status: Literal["REQUESTED"] = "REQUESTED"
+    sessionId: UUID
+
+
+@router.get("/capabilities", response_model=AssistantCapabilities)
+def capabilities(request: Request, _principal: Annotated[ServicePrincipal, Depends(authenticate)]):
+    runtime: AssistantRuntime = request.app.state.assistant
+    return AssistantCapabilities(
+        available=runtime.available,
+        providerId=runtime.provider_id,
+        voiceAvailable=runtime.available and runtime.tts_factory is not None,
+    )
+
+
+@router.post(
+    "/start",
+    status_code=202,
+    response_model=DispatchAccepted,
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {
+                "application/json": {"schema": StartAgentJob.model_json_schema(by_alias=True)}
+            },
+        }
+    },
+)
+async def start(request: Request, principal: Annotated[ServicePrincipal, Depends(authenticate)]):
+    raw = bytearray()
+    async for chunk in request.stream():
+        raw.extend(chunk)
+        if len(raw) > 16384:
+            raise HTTPException(413, "Agent job too large")
+    if not hmac.compare_digest(hashlib.sha256(raw).hexdigest(), principal.body_sha256 or ""):
+        raise HTTPException(403, "Agent job digest mismatch")
+    try:
+        job = StartAgentJob.model_validate_json(raw)
+    except ValidationError:
+        raise HTTPException(400, "Invalid agent job") from None
+    runtime: AssistantRuntime = request.app.state.assistant
+    try:
+        await runtime.start(job)
+    except (AgentFailure, OSError, TimeoutError, ValidationError):
+        raise HTTPException(503, "Assistant unavailable or ownership refused") from None
+    return DispatchAccepted(sessionId=job.session_id)
+
+
+class StopAccepted(BaseModel):
+    status: Literal["STOPPED"] = "STOPPED"
+    sessionId: UUID
+
+
+@router.post(
+    "/stop",
+    response_model=StopAccepted,
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {
+                "application/json": {"schema": StopAgentJob.model_json_schema(by_alias=True)}
+            },
+        }
+    },
+)
+async def stop(request: Request, principal: Annotated[ServicePrincipal, Depends(authenticate)]):
+    raw = bytearray()
+    async for chunk in request.stream():
+        raw.extend(chunk)
+        if len(raw) > 1024:
+            raise HTTPException(413, "Stop job too large")
+    if not hmac.compare_digest(hashlib.sha256(raw).hexdigest(), principal.body_sha256 or ""):
+        raise HTTPException(403, "Stop job digest mismatch")
+    try:
+        job = StopAgentJob.model_validate_json(raw)
+    except ValidationError:
+        raise HTTPException(400, "Invalid stop job") from None
+    runtime: AssistantRuntime = request.app.state.assistant
+    try:
+        await runtime.stop(job)
+    except (OSError, TimeoutError):
+        raise HTTPException(503, "Media cleanup unconfirmed") from None
+    return StopAccepted(sessionId=job.session_id)

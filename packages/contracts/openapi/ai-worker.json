@@ -1,6 +1,36 @@
 {
   "components": {
     "schemas": {
+      "AssistantCapabilities": {
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "providerId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Providerid"
+          },
+          "voiceAvailable": {
+            "default": false,
+            "title": "Voiceavailable",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "available",
+          "providerId"
+        ],
+        "title": "AssistantCapabilities",
+        "type": "object"
+      },
       "CaptureAccepted": {
         "properties": {
           "sessionId": {
@@ -51,6 +81,26 @@
           "spans"
         ],
         "title": "Chunk",
+        "type": "object"
+      },
+      "DispatchAccepted": {
+        "properties": {
+          "sessionId": {
+            "format": "uuid",
+            "title": "Sessionid",
+            "type": "string"
+          },
+          "status": {
+            "const": "REQUESTED",
+            "default": "REQUESTED",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sessionId"
+        ],
+        "title": "DispatchAccepted",
         "type": "object"
       },
       "EmbeddingResponse": {
@@ -242,6 +292,26 @@
         "title": "SourceSpan",
         "type": "object"
       },
+      "StopAccepted": {
+        "properties": {
+          "sessionId": {
+            "format": "uuid",
+            "title": "Sessionid",
+            "type": "string"
+          },
+          "status": {
+            "const": "STOPPED",
+            "default": "STOPPED",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sessionId"
+        ],
+        "title": "StopAccepted",
+        "type": "object"
+      },
       "TranscriptionCapabilities": {
         "properties": {
           "activeStreams": {
@@ -335,6 +405,193 @@
         },
         "security": [],
         "summary": "Check AI worker process liveness"
+      }
+    },
+    "/internal/assistant/capabilities": {
+      "get": {
+        "operationId": "capabilities_internal_assistant_capabilities_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantCapabilities"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "ServiceBearer": []
+          }
+        ],
+        "summary": "Capabilities",
+        "tags": [
+          "assistant"
+        ]
+      }
+    },
+    "/internal/assistant/start": {
+      "post": {
+        "operationId": "start_internal_assistant_start_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "dispatchId": {
+                    "format": "uuid",
+                    "title": "Dispatchid",
+                    "type": "string"
+                  },
+                  "generation": {
+                    "minimum": 1.0,
+                    "title": "Generation",
+                    "type": "integer"
+                  },
+                  "grant": {
+                    "format": "password",
+                    "title": "Grant",
+                    "type": "string",
+                    "writeOnly": true
+                  },
+                  "identity": {
+                    "maxLength": 100,
+                    "minLength": 1,
+                    "title": "Identity",
+                    "type": "string"
+                  },
+                  "mediaToken": {
+                    "format": "password",
+                    "title": "Mediatoken",
+                    "type": "string",
+                    "writeOnly": true
+                  },
+                  "mediaUrl": {
+                    "maxLength": 500,
+                    "title": "Mediaurl",
+                    "type": "string"
+                  },
+                  "providerId": {
+                    "maxLength": 100,
+                    "minLength": 1,
+                    "title": "Providerid",
+                    "type": "string"
+                  },
+                  "roomName": {
+                    "maxLength": 100,
+                    "minLength": 1,
+                    "title": "Roomname",
+                    "type": "string"
+                  },
+                  "sessionId": {
+                    "format": "uuid",
+                    "title": "Sessionid",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "sessionId",
+                  "dispatchId",
+                  "generation",
+                  "identity",
+                  "roomName",
+                  "providerId",
+                  "mediaUrl",
+                  "mediaToken",
+                  "grant"
+                ],
+                "title": "StartAgentJob",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DispatchAccepted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "ServiceBearer": []
+          }
+        ],
+        "summary": "Start",
+        "tags": [
+          "assistant"
+        ]
+      }
+    },
+    "/internal/assistant/stop": {
+      "post": {
+        "operationId": "stop_internal_assistant_stop_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "dispatchId": {
+                    "format": "uuid",
+                    "title": "Dispatchid",
+                    "type": "string"
+                  },
+                  "generation": {
+                    "minimum": 1.0,
+                    "title": "Generation",
+                    "type": "integer"
+                  },
+                  "sessionId": {
+                    "format": "uuid",
+                    "title": "Sessionid",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "sessionId",
+                  "dispatchId",
+                  "generation"
+                ],
+                "title": "StopAgentJob",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StopAccepted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "ServiceBearer": []
+          }
+        ],
+        "summary": "Stop",
+        "tags": [
+          "assistant"
+        ]
       }
     },
     "/internal/connectivity": {

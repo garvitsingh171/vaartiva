@@ -118,6 +118,45 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/guest/meetings/{meetingId}/assistant/presence': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    /** Read canonical AI identity after current media admission verification */
+    get: operations['readGuestAiPresence'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/guest/meetings/{meetingId}/assistant/speech': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    /** Read my separate public AI playback consent */
+    get: operations['guestAssistantSpeechRead'];
+    put?: never;
+    /** Decide my separate public AI playback consent */
+    post: operations['guestAssistantSpeechDecide'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/guest/meetings/{meetingId}/chat': {
     parameters: {
       query?: never;
@@ -395,6 +434,91 @@ export interface paths {
     get: operations['getBusinessApiHealth'];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/internal/assistant/complete': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Effective-host capability and live worker owner required */
+    post: operations['completeAssistantRequest'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/internal/assistant/partial': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Publish an authorized ordered public text snapshot */
+    post: operations['streamAssistantResponse'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/internal/assistant/tick': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Effective-host capability and live worker owner required */
+    post: operations['renewAssistantOwnership'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/internal/assistant/voice': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Renew or finish a fenced public speech permit */
+    post: operations['permitAssistantSpeech'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/internal/transcripts/capture/captions': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Deliver bounded transient caption under current fenced capture authority */
+    post: operations['deliverInterimCaption'];
     delete?: never;
     options?: never;
     head?: never;
@@ -1073,6 +1197,106 @@ export interface paths {
     patch: operations['reorderMeetingAgenda'];
     trace?: never;
   };
+  '/meetings/{meetingId}/assistant': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    /** Read authoritative AI lifecycle and availability */
+    get: operations['readMeetingAssistant'];
+    /** Host explicitly dispatches or stops the public assistant */
+    put: operations['setMeetingAssistant'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/meetings/{meetingId}/assistant/interactions': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    /** Read bounded public meeting AI history with current evidence authorization */
+    get: operations['readAssistantHistory'];
+    put?: never;
+    /** Explicitly queue a public text question */
+    post: operations['askVaartiva'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/meetings/{meetingId}/assistant/interactions/{requestId}/cancel': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+        requestId: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Cancel own pending request or host cancels meeting request */
+    post: operations['cancelAssistantRequest'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/meetings/{meetingId}/assistant/presence': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    /** Read canonical AI identity after current media admission verification */
+    get: operations['readAiPresence'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/meetings/{meetingId}/assistant/speech': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    /** Read my separate public AI playback consent */
+    get: operations['meetingAssistantSpeechRead'];
+    /** Host enables or disables public AI speech */
+    put: operations['meetingAssistantSpeechEnable'];
+    /** Decide my separate public AI playback consent */
+    post: operations['meetingAssistantSpeechDecide'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/meetings/{meetingId}/chat': {
     parameters: {
       query?: never;
@@ -1657,6 +1881,25 @@ export interface paths {
      * @description Requires active HOST/CO_HOST and operator-approved capture policy. Missing approved provider/transport keeps the saved request BLOCKED. A request never grants participant consent. Retry after a startup failure by refetching the authoritative revision.
      */
     put: operations['requestTranscription'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/meetings/{meetingId}/transcription/captions': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    /** Read expiring interim captions with current registered meeting role */
+    get: operations['readLiveCaptions'];
+    put?: never;
     post?: never;
     delete?: never;
     options?: never;
@@ -3037,6 +3280,62 @@ export interface components {
       /** Format: date-time */
       updatedAt: string;
     };
+    AssistantCompletion: {
+      failed: boolean;
+      /** Format: uuid */
+      ownerToken: string;
+      /** Format: uuid */
+      requestId: string;
+      text: string | null;
+      usage: {
+        inputTokens: number | null;
+        outputTokens: number | null;
+      };
+    };
+    AssistantSpeechState: {
+      allowed: boolean;
+      canManage: boolean;
+      /** @enum {string} */
+      decision: 'UNKNOWN' | 'GRANTED' | 'DENIED' | 'WITHDRAWN';
+      enabled: boolean;
+      /** Format: uuid */
+      meetingId: string;
+      notice: string;
+      policyVersion: string;
+      revision: string;
+      /** Format: uuid */
+      sessionId: string;
+    };
+    AssistantStatus: {
+      available: boolean;
+      session: components['schemas']['PublicAiState'] | null;
+      voiceAvailable: boolean;
+    };
+    AssistantTick: {
+      busyRequestId: string | null;
+      connected: boolean;
+      /** Format: uuid */
+      ownerToken: string;
+    };
+    AssistantTickResult: {
+      current: boolean;
+      grant: string;
+      identity: string | null;
+      job: components['schemas']['AssistantWork'] | null;
+      roomName: string;
+      /** @constant */
+      validForMs: 2000;
+    };
+    AssistantWork: {
+      context: {
+        evidence: components['schemas']['EvidenceReference'];
+        text: string;
+      }[];
+      /** Format: uuid */
+      id: string;
+      prompt: string;
+      voiceRequested?: boolean;
+    };
     BadRequestErrorEnvelope: {
       error: {
         /** @constant */
@@ -3044,6 +3343,21 @@ export interface components {
         /** @constant */
         message: 'Request body must contain valid JSON';
       };
+    };
+    CaptionPartial: {
+      /** Format: date-time */
+      endedAt: string;
+      /** Format: date-time */
+      expiresAt: string;
+      /** Format: uuid */
+      id: string;
+      identity: string;
+      revision: number;
+      /** Format: date-time */
+      startedAt: string;
+      /** Format: uuid */
+      streamId: string;
+      text: string;
     };
     CaptureClaim: {
       /** Format: uuid */
@@ -4579,6 +4893,71 @@ export interface components {
       /** Format: uuid */
       id: string;
     };
+    PublicAiInteraction: {
+      /** @enum {string} */
+      audioState?:
+        | 'NONE'
+        | 'READY'
+        | 'SPEAKING'
+        | 'COMPLETED'
+        | 'FAILED'
+        | 'UNAVAILABLE'
+        | 'CANCELLED';
+      canCancel: boolean;
+      /** Format: date-time */
+      createdAt: string;
+      failureCode: string | null;
+      /** Format: uuid */
+      id: string;
+      prompt: string;
+      /** Format: uuid */
+      requesterId: string;
+      response: string | null;
+      sources: components['schemas']['EvidenceReference'][];
+      /** @enum {string} */
+      status: 'QUEUED' | 'GENERATING' | 'SPEAKING' | 'COMPLETED' | 'CANCELLED' | 'FAILED';
+      usage: {
+        estimatedTextCostMicroUsd?: number | null;
+        inputTokens: number | null;
+        outputTokens: number | null;
+        textPriceVersion?: string | null;
+        ttsRequestedCharacters?: number;
+      } | null;
+      voiceRequested?: boolean;
+    };
+    PublicAiState: {
+      allowed: boolean;
+      canManage: boolean;
+      dispatchId: string | null;
+      ended: boolean;
+      generation: number;
+      identity: string | null;
+      /** Format: uuid */
+      meetingId: string;
+      occurrenceId: string | null;
+      policyVersion: string | null;
+      providerId: string | null;
+      roomName: string;
+      /** Format: uuid */
+      sessionId: string;
+      speechEnabled?: boolean;
+      /** Format: date-time */
+      startedAt: string;
+      /** @enum {string} */
+      state:
+        | 'ABSENT'
+        | 'REQUESTED'
+        | 'DISPATCHING'
+        | 'CONNECTED'
+        | 'PROCESSING'
+        | 'SPEAKING'
+        | 'STOPPING'
+        | 'STOPPED'
+        | 'FAILED'
+        | 'UNAVAILABLE';
+      /** Format: uuid */
+      workspaceId: string;
+    };
     RemovalResult: {
       /** Format: uuid */
       membershipId: string;
@@ -5503,6 +5882,105 @@ export interface operations {
       429: components['responses']['RateLimited'];
     };
   };
+  readGuestAiPresence: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Verified public AI presence only; no transcript or knowledge capability. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            connected: boolean;
+            identity: string | null;
+          };
+        };
+      };
+      400: components['responses']['BadRequest'];
+      401: components['responses']['Unauthenticated'];
+      404: components['responses']['AccountNotFound'];
+    };
+  };
+  guestAssistantSpeechRead: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Current authorized speech state. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AssistantSpeechState'];
+        };
+      };
+      400: components['responses']['BadRequest'];
+      401: components['responses']['Unauthenticated'];
+      403: components['responses']['Forbidden'];
+      404: components['responses']['AccountNotFound'];
+      409: components['responses']['Conflict'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  guestAssistantSpeechDecide: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @enum {string} */
+          decision: 'GRANTED' | 'DENIED' | 'WITHDRAWN';
+          expectedRevision: string;
+          policyVersion: string;
+          /** Format: uuid */
+          requestId: string;
+          /** Format: uuid */
+          sessionId: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Current authorized speech state. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AssistantSpeechState'];
+        };
+      };
+      400: components['responses']['BadRequest'];
+      401: components['responses']['Unauthenticated'];
+      403: components['responses']['Forbidden'];
+      404: components['responses']['AccountNotFound'];
+      409: components['responses']['Conflict'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
   listGuestMeetingChat: {
     parameters: {
       query?: {
@@ -5941,6 +6419,209 @@ export interface operations {
           'application/json': components['schemas']['HealthResponse'];
         };
       };
+    };
+  };
+  completeAssistantRequest: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AssistantCompletion'];
+      };
+    };
+    responses: {
+      /** @description Authorized assistant result; provider activation remains gated. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            accepted: boolean;
+            speak?: boolean;
+          };
+        };
+      };
+      400: components['responses']['BadRequest'];
+      401: components['responses']['Unauthenticated'];
+      403: components['responses']['Forbidden'];
+      404: components['responses']['AccountNotFound'];
+      409: components['responses']['Conflict'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  streamAssistantResponse: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** Format: uuid */
+          ownerToken: string;
+          /** Format: uuid */
+          requestId: string;
+          revision: number;
+          text: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Authorized assistant result; provider activation remains gated. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            accepted: boolean;
+          };
+        };
+      };
+      400: components['responses']['BadRequest'];
+      401: components['responses']['Unauthenticated'];
+      403: components['responses']['Forbidden'];
+      404: components['responses']['AccountNotFound'];
+      409: components['responses']['Conflict'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  renewAssistantOwnership: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AssistantTick'];
+      };
+    };
+    responses: {
+      /** @description Authorized assistant result; provider activation remains gated. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AssistantTickResult'];
+        };
+      };
+      400: components['responses']['BadRequest'];
+      401: components['responses']['Unauthenticated'];
+      403: components['responses']['Forbidden'];
+      404: components['responses']['AccountNotFound'];
+      409: components['responses']['Conflict'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  permitAssistantSpeech: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          failed: boolean;
+          finished: boolean;
+          /** Format: uuid */
+          ownerToken: string;
+          /** Format: uuid */
+          requestId: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Current authorized speech state. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            accepted: boolean;
+            /** @enum {integer} */
+            validForMs: 0 | 500;
+          };
+        };
+      };
+      400: components['responses']['BadRequest'];
+      401: components['responses']['Unauthenticated'];
+      403: components['responses']['Forbidden'];
+      404: components['responses']['AccountNotFound'];
+      409: components['responses']['Conflict'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  deliverInterimCaption: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          event: {
+            /** Format: date-time */
+            endedAt: string;
+            /** Format: uuid */
+            eventId: string;
+            /** @constant */
+            final: false;
+            /** @constant */
+            kind: 'PARTIAL';
+            language: string | null;
+            /** Format: date-time */
+            startedAt: string;
+            text: string;
+          };
+          /** Format: uuid */
+          leaseToken: string;
+          revision: number;
+          /** Format: uuid */
+          streamId: string;
+          /** Format: uuid */
+          trackId: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Interim accepted without finalized persistence. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @constant */
+            accepted: true;
+          };
+        };
+      };
+      400: components['responses']['BadRequest'];
+      401: components['responses']['Unauthenticated'];
+      403: components['responses']['Forbidden'];
+      404: components['responses']['AccountNotFound'];
+      409: components['responses']['Conflict'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
     };
   };
   persistCaptureEvent: {
@@ -7087,6 +7768,331 @@ export interface operations {
       400: components['responses']['AccountBadRequest'];
       404: components['responses']['AccountNotFound'];
       409: components['responses']['Conflict'];
+    };
+  };
+  readMeetingAssistant: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Authorized assistant result; provider activation remains gated. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AssistantStatus'];
+        };
+      };
+      400: components['responses']['BadRequest'];
+      401: components['responses']['Unauthenticated'];
+      403: components['responses']['Forbidden'];
+      404: components['responses']['AccountNotFound'];
+      409: components['responses']['Conflict'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  setMeetingAssistant: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          enabled: boolean;
+          /** Format: uuid */
+          requestId: string;
+          /** Format: uuid */
+          sessionId: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Authorized assistant result; provider activation remains gated. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PublicAiState'];
+        };
+      };
+      400: components['responses']['BadRequest'];
+      401: components['responses']['Unauthenticated'];
+      403: components['responses']['Forbidden'];
+      404: components['responses']['AccountNotFound'];
+      409: components['responses']['Conflict'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  readAssistantHistory: {
+    parameters: {
+      query: {
+        beforeId?: string;
+        beforeTime?: string;
+        sessionId: string;
+      };
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Authorized assistant result; provider activation remains gated. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            interactions: components['schemas']['PublicAiInteraction'][];
+          };
+        };
+      };
+      400: components['responses']['BadRequest'];
+      401: components['responses']['Unauthenticated'];
+      403: components['responses']['Forbidden'];
+      404: components['responses']['AccountNotFound'];
+      409: components['responses']['Conflict'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  askVaartiva: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          question: string;
+          /** Format: uuid */
+          requestId: string;
+          /** Format: uuid */
+          sessionId: string;
+          /** @default false */
+          voiceRequested?: boolean;
+        };
+      };
+    };
+    responses: {
+      /** @description Authorized assistant result; provider activation remains gated. */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            requestId: string;
+          };
+        };
+      };
+      400: components['responses']['BadRequest'];
+      401: components['responses']['Unauthenticated'];
+      403: components['responses']['Forbidden'];
+      404: components['responses']['AccountNotFound'];
+      409: components['responses']['Conflict'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  cancelAssistantRequest: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+        requestId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** Format: uuid */
+          sessionId: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Authorized assistant result; provider activation remains gated. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            requestId: string;
+          };
+        };
+      };
+      400: components['responses']['BadRequest'];
+      401: components['responses']['Unauthenticated'];
+      403: components['responses']['Forbidden'];
+      404: components['responses']['AccountNotFound'];
+      409: components['responses']['Conflict'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  readAiPresence: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Verified public AI presence only; no transcript or knowledge capability. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            connected: boolean;
+            identity: string | null;
+          };
+        };
+      };
+      400: components['responses']['BadRequest'];
+      401: components['responses']['Unauthenticated'];
+      404: components['responses']['AccountNotFound'];
+    };
+  };
+  meetingAssistantSpeechRead: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Current authorized speech state. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AssistantSpeechState'];
+        };
+      };
+      400: components['responses']['BadRequest'];
+      401: components['responses']['Unauthenticated'];
+      403: components['responses']['Forbidden'];
+      404: components['responses']['AccountNotFound'];
+      409: components['responses']['Conflict'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  meetingAssistantSpeechEnable: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          enabled: boolean;
+          /** Format: uuid */
+          sessionId: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Current authorized speech state. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            enabled: boolean;
+          };
+        };
+      };
+      400: components['responses']['BadRequest'];
+      401: components['responses']['Unauthenticated'];
+      403: components['responses']['Forbidden'];
+      404: components['responses']['AccountNotFound'];
+      409: components['responses']['Conflict'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  meetingAssistantSpeechDecide: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @enum {string} */
+          decision: 'GRANTED' | 'DENIED' | 'WITHDRAWN';
+          expectedRevision: string;
+          policyVersion: string;
+          /** Format: uuid */
+          requestId: string;
+          /** Format: uuid */
+          sessionId: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Current authorized speech state. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AssistantSpeechState'];
+        };
+      };
+      400: components['responses']['BadRequest'];
+      401: components['responses']['Unauthenticated'];
+      403: components['responses']['Forbidden'];
+      404: components['responses']['AccountNotFound'];
+      409: components['responses']['Conflict'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
     };
   };
   listMeetingChat: {
@@ -8911,6 +9917,39 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['CaptureStatus'];
+        };
+      };
+      400: components['responses']['BadRequest'];
+      401: components['responses']['Unauthenticated'];
+      403: components['responses']['Forbidden'];
+      404: components['responses']['AccountNotFound'];
+      409: components['responses']['Conflict'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  readLiveCaptions: {
+    parameters: {
+      query: {
+        sessionId: string;
+      };
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Transient captions; finals use existing capture history. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            partials: components['schemas']['CaptionPartial'][];
+          };
         };
       };
       400: components['responses']['BadRequest'];

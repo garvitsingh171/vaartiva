@@ -108,6 +108,7 @@ class RecognitionResult:
     final: bool
     language: str | None = None
     confidence: float | None = None
+    revision: int = 1
 
 
 class ProviderStream(Protocol):
@@ -283,7 +284,8 @@ class TrackSession:
         async for result in self._stream.results():
             if not isinstance(result, RecognitionResult) or type(result.final) is not bool:
                 raise SessionFailure(GapReason.STT_PROVIDER_FAILURE)
-            if not result.final:
+            partial = getattr(self.control, "partial", None)
+            if not result.final and partial is None:
                 self.metrics["partial_results_discarded"] += 1
                 continue
             async with self._send_lock:
@@ -310,8 +312,12 @@ class TrackSession:
                 self._require_current()
                 # API rechecks the same consent revision and exact accepted interval
                 # at commit. Stable provider event IDs survive persistence retries.
-                await self.control.persist(self.permit.lease, result, self.audio_start)
-                self.metrics["finalized_results"] += 1
+                if result.final:
+                    await self.control.persist(self.permit.lease, result, self.audio_start)
+                    self.metrics["finalized_results"] += 1
+                else:
+                    await partial(self.permit.lease, result, self.audio_start)
+                    self.metrics["partial_results_delivered"] += 1
         if not self._finishing and not self._stop.is_set():
             raise SessionFailure(GapReason.STT_PROVIDER_FAILURE)
 

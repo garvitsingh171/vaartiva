@@ -227,6 +227,23 @@ export function createTranscriptionRouters(deps: {
     });
     res.set('Cache-Control', 'private, no-store').json({ events });
   });
+  meeting.get('/:meetingId/transcription/captions', async (req, res) => {
+    const mid = id(req.params.meetingId, 'meeting ID'),
+      sid = inputId(req.query.sessionId, 'session ID');
+    await enforceRateLimit(db, `captions-read:${sid}:${req.principal!.userId}`, 60000, 120);
+    const partials = await asParticipant(db, req.principal!, mid, async (tx) => {
+      const [match] = await tx.$queryRaw<
+        { allowed: boolean }[]
+      >`SELECT vaartiva_transcript_session_matches(${sid}::uuid,${mid}::uuid) AS allowed`;
+      if (!match?.allowed) throw new AppError(404, 'NOT_FOUND', 'Captions unavailable.');
+      return (
+        await tx.$queryRaw<
+          { partials: unknown[] }[]
+        >`SELECT vaartiva_read_captions(${sid}::uuid) AS partials`
+      )[0]!.partials;
+    });
+    res.set('Cache-Control', 'private, no-store').json({ partials });
+  });
   meeting.delete('/:meetingId/transcription/events', async (req, res) => {
     const mid = id(req.params.meetingId, 'meeting ID'),
       data = object(req.body, ['sessionId']),
@@ -353,6 +370,39 @@ export function createCaptureIngressRouter(db: PrismaClient) {
         )[0]!.lease;
       }).catch(translate),
     );
+  });
+  router.post('/captions', async (req, res) => {
+    const data = object(req.body, ['trackId', 'streamId', 'leaseToken', 'event', 'revision']),
+      g = await grant(req);
+    await captureContext(db, g);
+    const tid = inputId(data.trackId, 'track ID');
+    await scope(g, tid);
+    const stream = inputId(data.streamId, 'stream ID'),
+      token = inputId(data.leaseToken, 'lease token');
+    const interim = object(data.event, [
+      'eventId',
+      'kind',
+      'final',
+      'startedAt',
+      'endedAt',
+      'text',
+      'language',
+    ]);
+    if (interim.final !== false || interim.kind !== 'PARTIAL')
+      throw new AppError(400, 'BAD_REQUEST', 'Interim caption required.');
+    const event = captureEvent({ ...interim, kind: 'FINAL', final: true });
+    if (event.kind !== 'FINAL') throw new AppError(400, 'BAD_REQUEST', 'Caption text required.');
+    const rev = commandRevision(data.revision);
+    if (rev < 1) throw new AppError(400, 'BAD_REQUEST', 'Positive caption revision required.');
+    await enforceRateLimit(db, `caption-ingress:${g.sessionId}`, 60000, 1800);
+    await withKnowledge(db, g.principal, g.workspaceId, async (tx) => {
+      const [match] = await tx.$queryRaw<
+        { allowed: boolean }[]
+      >`SELECT vaartiva_transcription_stream_matches(${g.sessionId}::uuid,${tid}::uuid,${stream}::uuid,${token}::uuid) AS allowed`;
+      if (!match?.allowed) throw new AppError(404, 'NOT_FOUND', 'Stream unavailable.');
+      await tx.$queryRaw`SELECT vaartiva_store_caption(${stream}::uuid,${token}::uuid,${event.eventId}::uuid,${rev}::integer,${event.text},${new Date(event.startedAt)}::timestamptz,${new Date(event.endedAt)}::timestamptz,${g.revision}::integer)`;
+    }).catch(translate);
+    res.json({ accepted: true });
   });
   router.post('/events', async (req, res) => {
     const data = object(req.body, ['trackId', 'streamId', 'leaseToken', 'event']),

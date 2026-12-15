@@ -57,6 +57,8 @@ async function main() {
         'SELECT vaartiva_transcript_reconcile(20) AS count',
       );
       await database.query('SELECT vaartiva_transcription_retention(20)');
+      await database.query('SELECT vaartiva_ai_retention(20)');
+      await database.query('SELECT vaartiva_caption_retention(1000)');
       const memoryCleanup = await database.query<{ count: number }>(
         'SELECT vaartiva_memory_cleanup(20) AS count',
       );

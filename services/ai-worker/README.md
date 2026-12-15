@@ -240,3 +240,36 @@ as the CI workflow, then use:
 ```sh
 PYTHONPATH=.:tests LIVEKIT_TRANSCRIPTION_TEST_URL=ws://127.0.0.1:56380 uv run --locked python tests/transcription_livekit_scenario.py
 ```
+
+## Explicit public meeting assistant
+
+See [the operating contract](../../docs/architecture/interactive-assistant.md) and
+[ADR-0008](../../docs/architecture/adr/ADR-0008-conversational-providers.md).
+`assistant:manage` authenticates body-bound dispatch; producer plus an independent
+host grant authenticates callbacks. RTC joins without subscriptions/publication.
+Per-response API permits authorize microphone publication after separate playback
+consent and current audience checks. Text streams through ordered checked snapshots;
+TTS failure preserves the approved completed text. AI never subscribes to human audio.
+
+`ASSISTANT_ENABLED=false`, `ASSISTANT_PROVIDER=disabled` and
+`ASSISTANT_VOICE_ENABLED=false` are the defaults. Production enabled startup is
+rejected pending explicit activation. Google REST adapters have credential-free
+HTTP acceptance tests; their real regional configuration remains blocked by
+availability/approval. No region/global/provider fallback exists.
+
+For synthetic local development choose `AI_WORKER_ENV=development`,
+`ASSISTANT_PROVIDER=mock`, explicit local API/LiveKit origins and existing service
+credentials. Then opt into `ASSISTANT_ENABLED=true` only for that local deployment.
+The API still requires a versioned local workspace policy with provider ID
+`mock-local` and a host's dispatch. `ASSISTANT_VOICE_ENABLED=true` enables silent
+mock audio only; it does not simulate meaningful synthesized speech. Real user
+content must not be used in implementation tests. Do not switch production to
+`test`/`development` to bypass activation gates.
+
+Run `uv run --locked pytest tests/test_assistant.py tests/test_assistant_google.py
+ tests/test_assistant_service.py` from this directory (on one shell line). API
+`db:test` includes the real API/PostgreSQL/Python synthetic text scenario. CI runs
+`tests/assistant_livekit_scenario.py` after the existing transcription SFU scenario;
+it verifies official-SDK visible presence, microphone audio delivery and cleanup.
+Both SFU scenarios passed locally against a checksum-verified LiveKit 1.13.10
+release with synthetic PCM. No real meeting content or paid provider was used.

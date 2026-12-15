@@ -172,6 +172,26 @@ class CaptureControl:
                     raise
                 await asyncio.sleep(0.025 * (2**attempt))
 
+    async def partial(self, lease: Lease, result: RecognitionResult, origin_ms: int) -> None:
+        await self._request(
+            "captions",
+            {
+                "trackId": str(lease.track_id),
+                "streamId": str(lease.stream_id),
+                "leaseToken": str(lease.lease_token),
+                "revision": result.revision,
+                "event": {
+                    "eventId": str(result.event_id),
+                    "kind": "PARTIAL",
+                    "final": False,
+                    "startedAt": timestamp(origin_ms + result.start_ms),
+                    "endedAt": timestamp(origin_ms + result.end_ms),
+                    "text": result.text,
+                    "language": result.language,
+                },
+            },
+        )
+
     async def gap(self, lease: Lease, reason: GapReason) -> None:
         await self._request(
             "events",

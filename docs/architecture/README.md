@@ -84,3 +84,10 @@ Any future PR changing service responsibilities, trust boundaries, or critical c
 
 - [Knowledge scopes, immutable private uploads, scanning, versions and chunking](./knowledge.md)
 - [Knowledge implementation, verification and readiness report](./knowledge-implementation-report.md)
+
+The [interactive assistant operating contract](./interactive-assistant.md) records
+VRT-106/108/109/110/111 ownership, audience restrictions, dispatch/retention,
+disabled provider behavior and sequence diagrams. See its
+[verification report](./interactive-assistant-report.md) for actual completion limits.
+
+- [ADR-0008: Conversational providers, regional blockers and disabled activation](./adr/ADR-0008-conversational-providers.md)

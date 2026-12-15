@@ -85,6 +85,7 @@ enum GuestAdmissionStatus {
 }
 
 model User {
+  aiInteractions            MeetingAiInteraction[]
   audioTracks               MeetingAudioTrack[]
   meetingProcessingConsents MeetingProcessingConsent[]
   embeddingUsage            EmbeddingUsage[]
@@ -591,6 +592,8 @@ model CollaborativeDocumentState {
 }
 
 model MeetingMediaSession {
+  aiSession                MeetingAiSession?
+  aiInteractions           MeetingAiInteraction[]
   audioTracks              MeetingAudioTrack[]
   transcriptionRequested   Boolean                    @default(false) @map("transcription_requested")
   transcriptionRevision    Int                        @default(0) @map("transcription_revision")
@@ -1446,6 +1449,10 @@ model KnowledgePublication {
 }
 
 model KnowledgeGovernancePolicy {
+  publicAiVoiceAllowed          Boolean   @default(false) @map("public_ai_voice_allowed")
+  publicAiAllowed               Boolean   @default(false) @map("public_ai_allowed")
+  publicAiProviderId            String?   @map("public_ai_provider_id") @db.VarChar(100)
+  publicAiMaxAgeSeconds         Int?      @map("public_ai_max_age_seconds")
   liveTranscriptionAllowed      Boolean   @default(false) @map("live_transcription_allowed")
   selectiveTranscriptionAllowed Boolean   @default(false) @map("selective_transcription_allowed")
   transcriptionProviderId       String?   @map("transcription_provider_id") @db.VarChar(100)
@@ -1645,6 +1652,7 @@ model MeetingAudioTrack {
 }
 
 model MeetingTranscriptionStream {
+  captionPartials  MeetingCaptionPartial[]
   requestRevision  Int                      @map("request_revision")
   retentionSeconds Int                      @map("retention_seconds")
   id               String                   @id @db.Uuid
@@ -1688,4 +1696,61 @@ model MeetingTranscriptEvent {
   @@index([trackId, startedAt, id], map: "transcript_events_track_time_idx")
   @@index([retainUntil, id], map: "transcript_events_retention_idx")
   @@map("meeting_transcript_events")
+}
+
+model MeetingCaptionPartial {
+  streamId  String                     @map("stream_id") @db.Uuid
+  id        String                     @db.Uuid
+  revision  Int
+  body      String
+  startedAt DateTime                   @map("started_at") @db.Timestamptz(6)
+  endedAt   DateTime                   @map("ended_at") @db.Timestamptz(6)
+  expiresAt DateTime                   @map("expires_at") @db.Timestamptz(6)
+  stream    MeetingTranscriptionStream @relation(fields: [streamId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "meeting_caption_partials_stream_id_fkey")
+
+  @@id([streamId, id])
+  @@index([expiresAt], map: "meeting_caption_expiry_idx")
+  @@map("meeting_caption_partials")
+}
+
+model MeetingAiSession {
+  speechEnabled Boolean             @default(false) @map("speech_enabled")
+  sessionId     String              @id @map("session_id") @db.Uuid
+  generation    Int
+  dispatchId    String              @unique @map("dispatch_id") @db.Uuid
+  requestId     String              @map("request_id") @db.Uuid
+  status        String              @db.VarChar(16)
+  policyVersion String              @map("policy_version") @db.VarChar(100)
+  providerId    String              @map("provider_id") @db.VarChar(100)
+  ownerToken    String?             @map("owner_token") @db.Uuid
+  leaseUntil    DateTime?           @map("lease_until") @db.Timestamptz(6)
+  updatedAt     DateTime            @default(dbgenerated("clock_timestamp()")) @map("updated_at") @db.Timestamptz(6)
+  session       MeetingMediaSession @relation(fields: [sessionId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "meeting_ai_sessions_session_id_fkey")
+
+  @@map("meeting_ai_sessions")
+}
+
+model MeetingAiInteraction {
+  responseRevision Int                 @default(0) @map("response_revision")
+  voiceRequested   Boolean             @default(false) @map("voice_requested")
+  audioState       String              @default("NONE") @map("audio_state") @db.VarChar(16)
+  invalidatedAt    DateTime?           @map("invalidated_at") @db.Timestamptz(6)
+  id               String              @id @db.Uuid
+  sessionId        String              @map("session_id") @db.Uuid
+  requesterId      String              @map("requester_id") @db.Uuid
+  prompt           String
+  response         String?
+  status           String              @db.VarChar(16)
+  generation       Int
+  sources          Json                @default("[]")
+  usage            Json?
+  failureCode      String?             @map("failure_code") @db.VarChar(32)
+  createdAt        DateTime            @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime            @default(dbgenerated("clock_timestamp()")) @map("updated_at") @db.Timestamptz(6)
+  retainUntil      DateTime            @map("retain_until") @db.Timestamptz(6)
+  session          MeetingMediaSession @relation(fields: [sessionId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "meeting_ai_interactions_session_id_fkey")
+  requester        User                @relation(fields: [requesterId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "meeting_ai_interactions_requester_id_fkey")
+
+  @@index([sessionId, createdAt, id], map: "meeting_ai_history_idx")
+  @@map("meeting_ai_interactions")
 }

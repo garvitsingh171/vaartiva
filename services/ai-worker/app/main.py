@@ -1,8 +1,14 @@
+from collections.abc import Callable
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from app.assistant_media import AgentMedia, LiveKitAgentMedia
+from app.assistant_mock import MockLanguageModel, MockTextToSpeech
+from app.assistant_providers import LanguageModel, TextToSpeech
+from app.assistant_runtime import AssistantRuntime
 from app.config import Settings
+from app.routes.assistant import router as assistant_router
 from app.routes.embeddings import router as embeddings_router
 from app.routes.health import router as health_router
 from app.routes.internal import router as internal_router
@@ -20,6 +26,10 @@ def create_app(
     *,
     speech_provider: SpeechProvider | None = None,
     media_factory: MediaFactory | None = None,
+    llm_factory: Callable[[], LanguageModel] | None = None,
+    assistant_media: AgentMedia | None = None,
+    assistant_provider_id: str | None = None,
+    tts_factory: Callable[[], TextToSpeech] | None = None,
 ) -> FastAPI:
     application_settings = settings if settings is not None else Settings()
     if (
@@ -45,12 +55,37 @@ def create_app(
             "Transcription requires an approved provider adapter and installed media SDK"
         )
 
+    if (
+        llm_factory is not None or tts_factory is not None
+    ) and application_settings.ai_worker_env != "test":
+        raise ValueError("Injected conversational providers are test-only")
+    if application_settings.assistant_provider == "mock":
+        if llm_factory is not None or tts_factory is not None:
+            raise ValueError("Choose configured or injected providers, not both")
+        llm_factory, assistant_provider_id = MockLanguageModel, MockLanguageModel.provider_id
+        if application_settings.assistant_voice_enabled:
+            tts_factory = MockTextToSpeech
+    assistant = AssistantRuntime(
+        application_settings,
+        assistant_media or LiveKitAgentMedia(),
+        llm_factory,
+        tts_factory=tts_factory,
+    )
+    assistant.provider_id = assistant_provider_id
+    if application_settings.assistant_enabled and (
+        not assistant.available or not assistant_provider_id
+    ):
+        raise ValueError("Assistant requires a configured provider and installed media transport")
+
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
         try:
             yield
         finally:
-            await runtime.aclose()
+            try:
+                await assistant.aclose()
+            finally:
+                await runtime.aclose()
 
     app = FastAPI(
         title="Vaartiva AI Worker",
@@ -67,9 +102,11 @@ def create_app(
     app.state.settings = application_settings
     app.state.service_keys = load_keys(application_settings.service_auth_public_keys)
     app.state.transcription = runtime
+    app.state.assistant = assistant
     app.include_router(health_router)
     app.include_router(internal_router)
     app.include_router(knowledge_router)
     app.include_router(embeddings_router)
     app.include_router(transcription_router)
+    app.include_router(assistant_router)
     return app
