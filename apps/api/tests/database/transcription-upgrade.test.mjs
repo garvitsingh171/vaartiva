@@ -155,7 +155,10 @@ test(
           'SELECT migration_name,checksum FROM _prisma_migrations WHERE finished_at IS NOT NULL',
         )
       ).rows;
-      assert.equal(history.length, 56);
+      assert.equal(
+        history.length,
+        (await readdir(directory)).filter((name) => /^\d{14}_/.test(name)).length,
+      );
       for (const migration of baseline)
         assert.equal(
           history.find((r) => r.migration_name === migration).checksum,

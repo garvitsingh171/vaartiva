@@ -1,0 +1,297 @@
+'use client';
+import { useEffect, useRef, useState } from 'react';
+import type { components } from '@vaartiva/contracts/business-api';
+import type { EvidenceReference, EvidenceResolution } from '@vaartiva/contracts/knowledge';
+import { businessRequest } from '../lib/account-api';
+
+type Interaction = components['schemas']['PublicAiInteraction'];
+export function AskVaartiva({
+  meetingId,
+  sessionId,
+  workspaceId,
+  available,
+  ended,
+  voiceAvailable = false,
+}: {
+  meetingId: string;
+  sessionId: string;
+  workspaceId: string;
+  available: boolean;
+  ended: boolean;
+  voiceAvailable?: boolean;
+}) {
+  const base = `/api/business/meetings/${meetingId}/assistant/interactions`;
+  const [voiced, setVoiced] = useState(false);
+  const [draft, setDraft] = useState(''),
+    [items, setItems] = useState<Interaction[]>([]),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState(''),
+    [loading, setLoading] = useState(true),
+    [retry, setRetry] = useState(0),
+    [pages, setPages] = useState(1),
+    [more, setMore] = useState(false),
+    [before, setBefore] = useState(''),
+    [nextCursor, setNextCursor] = useState(''),
+    [evidence, setEvidence] = useState('');
+  const lock = useRef(false),
+    pending = useRef<{ id: string; question: string; voiceRequested: boolean } | null>(null);
+  useEffect(() => {
+    const abort = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    async function sync() {
+      try {
+        const collected: Interaction[] = [];
+        let cursor = before;
+        for (let i = 0; i < pages; i++) {
+          const page = await businessRequest<{ interactions: Interaction[] }>(
+            `${base}?sessionId=${sessionId}${cursor}`,
+            { signal: abort.signal },
+          );
+          collected.push(...page.interactions);
+          const last = page.interactions.at(-1);
+          if (!abort.signal.aborted) setMore(page.interactions.length === 50);
+          if (!last || page.interactions.length < 50) break;
+          cursor = `&beforeTime=${encodeURIComponent(last.createdAt)}&beforeId=${last.id}`;
+        }
+        if (!abort.signal.aborted) {
+          const last = collected.at(-1);
+          setNextCursor(
+            last ? `&beforeTime=${encodeURIComponent(last.createdAt)}&beforeId=${last.id}` : '',
+          );
+          setItems([...new Map(collected.map((i) => [i.id, i])).values()].reverse());
+          setError('');
+        }
+      } catch {
+        if (!abort.signal.aborted) {
+          setItems([]);
+          setError('Ask history unavailable. Retry to verify current access.');
+        }
+      } finally {
+        if (!abort.signal.aborted) {
+          setLoading(false);
+          timer = setTimeout(() => void sync(), 2000);
+        }
+      }
+    }
+    void sync();
+    return () => {
+      abort.abort();
+      clearTimeout(timer);
+    };
+  }, [base, sessionId, retry, pages, before]);
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    const question = draft.trim();
+    if (lock.current || !question || Array.from(question).length > 2000 || !available || ended)
+      return;
+    lock.current = true;
+    setBusy(true);
+    setError('');
+    const request =
+      pending.current?.question === question &&
+      pending.current.voiceRequested === (voiced && voiceAvailable)
+        ? pending.current
+        : { id: crypto.randomUUID(), question, voiceRequested: voiced && voiceAvailable };
+    pending.current = request;
+    try {
+      await businessRequest(base, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sessionId,
+          requestId: request.id,
+          question,
+          ...(request.voiceRequested ? { voiceRequested: true } : {}),
+        }),
+      });
+      pending.current = null;
+      setBefore('');
+      setPages(1);
+      setDraft('');
+      setRetry((v) => v + 1);
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : 'Could not submit. Retry uses the same request ID.',
+      );
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
+  async function cancel(item: Interaction) {
+    if (lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      await businessRequest(`${base}/${item.id}/cancel`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionId }),
+      });
+      setRetry((v) => v + 1);
+    } catch {
+      setError('Cancellation was not confirmed. Retry cancellation.');
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
+  async function resolve(reference: EvidenceReference) {
+    setEvidence('');
+    try {
+      const result = await businessRequest<{ results: EvidenceResolution[] }>(
+        `/api/business/workspaces/${workspaceId}/knowledge/evidence/resolve`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ references: [reference] }),
+        },
+      );
+      const resolved = result.results[0];
+      setEvidence(resolved?.available ? resolved.text : 'This evidence is no longer available.');
+    } catch {
+      setEvidence('Evidence could not be authorized.');
+    }
+  }
+  return (
+    <section className="mt-4" aria-label="Ask Vaartiva">
+      <h3 className="font-semibold">Ask Vaartiva</h3>
+      <p id="ask-public-notice" className="mt-2 text-sm">
+        Your submitted question and answer are shared with authorized meeting participants. Keep
+        private information out of your question. Drafts stay on this device until you submit.
+      </p>
+      <p className="text-sm">
+        Only approved public meeting knowledge can be used. Spoken replies require separate
+        participant consent. {!voiceAvailable && 'Audio responses are unavailable.'}
+      </p>
+      {loading && <p role="status">Loading Ask history…</p>}
+      {error && (
+        <p role="alert">
+          {error}{' '}
+          <button className="text-button" onClick={() => setRetry((v) => v + 1)}>
+            Retry Ask history
+          </button>
+        </p>
+      )}
+      {more && (
+        <button
+          className="text-button"
+          onClick={() => {
+            if (pages < 4) setPages((p) => p + 1);
+            else {
+              setBefore(nextCursor);
+              setPages(1);
+            }
+          }}
+        >
+          Load earlier questions
+        </button>
+      )}
+      {(before || pages > 1) && (
+        <button
+          className="text-button"
+          onClick={() => {
+            setBefore('');
+            setPages(1);
+          }}
+        >
+          Return to latest questions
+        </button>
+      )}
+      <ol
+        className="mt-3 max-h-80 space-y-4 overflow-y-auto"
+        aria-label="Public AI conversation"
+        tabIndex={0}
+      >
+        {items.map((item) => (
+          <li key={item.id} className="rounded-lg border border-border p-3 break-words">
+            <p className="text-sm">
+              Participant question ·{' '}
+              <time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleTimeString()}</time>
+            </p>
+            <p className="whitespace-pre-wrap">{item.prompt}</p>
+            <p className="mt-2 font-semibold">Vaartiva AI</p>
+            <p className="whitespace-pre-wrap">
+              {item.response ??
+                (item.status === 'QUEUED'
+                  ? 'Queued'
+                  : item.status === 'GENERATING'
+                    ? 'Generating…'
+                    : item.status === 'CANCELLED'
+                      ? 'Cancelled'
+                      : item.status === 'FAILED'
+                        ? 'Response unavailable. Submit a new question to retry.'
+                        : 'No response available.')}
+            </p>
+            {item.status === 'GENERATING' && item.response && <p role="status">Generating…</p>}
+            {item.voiceRequested && (
+              <p role="status">
+                Audio: {item.audioState?.toLowerCase() ?? 'pending'}.{' '}
+                {['FAILED', 'UNAVAILABLE'].includes(item.audioState ?? '') &&
+                  'The text response remains available.'}
+              </p>
+            )}
+            {item.canCancel && ['QUEUED', 'GENERATING', 'SPEAKING'].includes(item.status) && (
+              <button className="text-button" disabled={busy} onClick={() => void cancel(item)}>
+                Cancel request
+              </button>
+            )}
+            {item.sources.map((source, i) => (
+              <button key={i} className="text-button mr-3" onClick={() => void resolve(source)}>
+                View evidence {i + 1}
+              </button>
+            ))}
+          </li>
+        ))}
+      </ol>
+      {!items.length && !loading && !error && <p>No public questions yet.</p>}
+      {evidence && (
+        <blockquote
+          className="mt-3 whitespace-pre-wrap break-words"
+          aria-label="Authorized evidence"
+        >
+          {evidence}
+        </blockquote>
+      )}
+      <form className="form-stack mt-3" onSubmit={(event) => void submit(event)}>
+        <label htmlFor="ask-vaartiva-input">Public question for Vaartiva</label>
+        <textarea
+          id="ask-vaartiva-input"
+          rows={3}
+          maxLength={2000}
+          value={draft}
+          aria-describedby="ask-public-notice"
+          disabled={busy || !available || ended}
+          onChange={(event) => setDraft(event.target.value)}
+        />
+        <p className="text-sm">{Array.from(draft).length}/2000 characters</p>
+        <label>
+          <input
+            type="checkbox"
+            checked={voiced && voiceAvailable}
+            disabled={!voiceAvailable || busy || ended}
+            onChange={(e) => setVoiced(e.target.checked)}
+          />{' '}
+          Speak this response to everyone
+        </label>
+        <button
+          className="primary-button"
+          type="submit"
+          disabled={busy || !draft.trim() || !available || ended}
+        >
+          {busy ? 'Submitting…' : 'Ask Vaartiva publicly'}
+        </button>
+        {!available && !ended && (
+          <p role="status">
+            Ask Vaartiva is unavailable until an approved provider and connected AI participant are
+            available.
+          </p>
+        )}
+        {ended && <p>Meeting ended. Retained conversation is available for review.</p>}
+      </form>
+    </section>
+  );
+}

@@ -28,6 +28,54 @@ class Settings(BaseSettings):
     embedding_approved_policy_version: str = ""
     embedding_timeout_seconds: int = Field(default=20, ge=1, le=30)
 
+    assistant_enabled: bool = False
+    assistant_provider: Literal["disabled", "mock", "google"] = "disabled"
+    assistant_voice_enabled: bool = False
+    assistant_google_project: str = ""
+    assistant_google_model: str = "gemini-3.8-flash"
+    assistant_google_region: str = "asia-south1"
+    assistant_tts_region: str = "asia-south1"
+    assistant_tts_language: Literal["en-IN", "hi-IN"] = "en-IN"
+    assistant_tts_voice: str = "en-IN-Chirp3-HD-Aoede"
+    assistant_max_output_tokens: int = Field(default=2048, ge=1, le=8192)
+    assistant_api_url: str = ""
+    assistant_livekit_url: str = ""
+    assistant_max_meetings: int = Field(default=4, ge=1, le=8)
+    assistant_timeout_seconds: float = Field(default=20, gt=0, le=30)
+
+    @model_validator(mode="after")
+    def assistant_configuration(self):
+        if self.ai_worker_env == "production" and self.assistant_provider == "mock":
+            raise ValueError("Mock providers cannot be selected in production")
+        if not self.assistant_enabled:
+            return self
+        if self.ai_worker_env == "production":
+            raise ValueError("Production conversational processing has not been activated")
+        if self.assistant_provider == "google":
+            raise ValueError(
+                "Selected Google model/voice is not available in the approved India region"
+            )
+        if self.ai_worker_env != "test" and self.assistant_provider != "mock":
+            raise ValueError("Development requires an explicitly selected mock provider")
+        if len(self.transcript_producer_key.get_secret_value().encode()) < 32:
+            raise ValueError("Assistant requires the existing producer credential")
+        for value, schemes in (
+            (self.assistant_api_url, ("http", "https")),
+            (self.assistant_livekit_url, ("ws", "wss")),
+        ):
+            url = urlsplit(value)
+            if (
+                url.scheme not in schemes
+                or not url.hostname
+                or url.username
+                or url.password
+                or url.query
+                or url.fragment
+                or url.path not in ("", "/")
+            ):
+                raise ValueError("Assistant requires explicit service origins")
+        return self
+
     transcription_enabled: bool = False
     transcription_deepgram_api_key: SecretStr = SecretStr("")
     transcription_deepgram_endpoint: Literal["wss://api.in.deepgram.com/v1/listen"] = (

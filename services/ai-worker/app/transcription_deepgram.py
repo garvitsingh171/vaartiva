@@ -181,14 +181,16 @@ class DeepgramStream:
         start_ms, end_ms = round(start * 1000), round((start + duration) * 1000)
         if start_ms >= end_ms:
             raise ValueError("Empty spoken interval")
+        self._caption_revision = getattr(self, "_caption_revision", 0) + 1
         return RecognitionResult(
-            uuid5(self.namespace, f"{final}:{start_ms}:{end_ms}"),
+            uuid5(self.namespace, f"segment:{start_ms}"),
             start_ms,
             end_ms,
             text,
             final,
             language,
             confidence,
+            self._caption_revision,
         )
 
     async def results(self) -> AsyncIterator[RecognitionResult]:

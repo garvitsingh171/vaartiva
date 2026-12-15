@@ -67,6 +67,9 @@ class LiveKitMedia:
         room = rtc.Room()
         try:
             await room.connect(url, token, options=rtc.RoomOptions(auto_subscribe=False))
+        except asyncio.CancelledError:
+            await room.disconnect()
+            raise
         except Exception:
             await room.disconnect()
             raise SessionFailure(GapReason.TRACK_UNAVAILABLE) from None

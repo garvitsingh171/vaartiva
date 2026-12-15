@@ -113,6 +113,7 @@ def authenticate(
                     "knowledge:process",
                     "knowledge:embed",
                     "transcription:manage",
+                    "assistant:manage",
                 )
                 for item in scope
             )
@@ -122,7 +123,14 @@ def authenticate(
         log_denial("service.authentication.failed")
         raise unauthorized from None
     required = (
-        "transcription:manage"
+        "assistant:manage"
+        if request.url.path
+        in (
+            "/internal/assistant/capabilities",
+            "/internal/assistant/start",
+            "/internal/assistant/stop",
+        )
+        else "transcription:manage"
         if request.url.path
         in ("/internal/transcription/capabilities", "/internal/transcription/start")
         else "knowledge:embed"
@@ -137,7 +145,7 @@ def authenticate(
     body_digest = claims.get("bodySha256")
     if (
         required in ("knowledge:process", "knowledge:embed")
-        or required == "transcription:manage"
+        or required in ("transcription:manage", "assistant:manage")
         and request.method == "POST"
     ) and (
         not isinstance(body_digest, str)

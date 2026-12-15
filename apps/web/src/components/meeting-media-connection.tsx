@@ -1,6 +1,8 @@
 'use client';
+import { AssistantSpeechConsent } from './assistant-speech-consent';
 
 import { TranscriptionConsent } from './transcription-consent';
+import { MeetingAssistant } from './meeting-assistant';
 
 import {
   initialRoomState,
@@ -18,7 +20,7 @@ import {
   type RemoteTrack,
   type RemoteTrackPublication,
 } from 'livekit-client';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   availablePresentations,
   engagementParticipantRows,
@@ -165,8 +167,39 @@ export default function MeetingMediaConnection({
   const shareBusy = useRef(false);
   const stage = useRef<HTMLDivElement>(null);
   const [view, setView] = useState(() => initialRoomState(meetingId));
+  const [aiIdentity, setAiIdentity] = useState<string | null>(null);
+  useEffect(() => {
+    if (!credentialPath.includes('/guest/')) return;
+    const abort = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    async function sync() {
+      try {
+        const r = await fetch(`/api/business/guest/meetings/${meetingId}/assistant/presence`, {
+          credentials: 'same-origin',
+          cache: 'no-store',
+          signal: abort.signal,
+        });
+        if (!r.ok) throw Error('Presence unavailable');
+        const p = (await r.json()) as { identity: string | null; connected: boolean };
+        if (!abort.signal.aborted) setAiIdentity(p.connected ? p.identity : null);
+      } catch {
+        if (!abort.signal.aborted) setAiIdentity(null);
+      } finally {
+        if (!abort.signal.aborted) timer = setTimeout(() => void sync(), 2000);
+      }
+    }
+    void sync();
+    return () => {
+      abort.abort();
+      clearTimeout(timer);
+    };
+  }, [credentialPath, meetingId]);
   const [media, setMedia] = useState<Record<string, Media>>({});
   const [error, setError] = useState('');
+  const speakerNames = useMemo(
+    () => Object.fromEntries(Object.values(view.participants).map((p) => [p.identity, p.name])),
+    [view.participants],
+  );
   const [recoveryAttempt, setRecoveryAttempt] = useState(0);
   const [businessRecovery, setBusinessRecovery] = useState('');
   const [offline, setOffline] = useState(false);
@@ -1122,6 +1155,12 @@ export default function MeetingMediaConnection({
           synchronizationKey={view.connection}
         />
       )}
+      {active && !view.terminal && !view.ended && (
+        <AssistantSpeechConsent meetingId={meetingId} guest={credentialPath.includes('/guest/')} />
+      )}
+      {active && !view.terminal && !credentialPath.includes('/guest/') && (
+        <MeetingAssistant meetingId={meetingId} names={speakerNames} onIdentity={setAiIdentity} />
+      )}
       {handoffRevision && (
         <div className="room-handoff" role="alert">
           <p>
@@ -1234,7 +1273,11 @@ export default function MeetingMediaConnection({
                 <article
                   key={p.identity}
                   className={p.speaking ? 'room-tile room-tile-speaking' : 'room-tile'}
-                  aria-label={p.local ? 'Your participant tile' : `${p.name} participant tile`}
+                  aria-label={
+                    p.local
+                      ? 'Your participant tile'
+                      : `${p.identity === aiIdentity ? 'Vaartiva AI · AI participant' : p.name} participant tile`
+                  }
                 >
                   {p.local && currentRoom ? (
                     <LocalVideo room={currentRoom} />
@@ -1252,7 +1295,7 @@ export default function MeetingMediaConnection({
                         <RemoteTrackView
                           key={cameraTrack.sid}
                           track={media[cameraTrack.sid].track}
-                          label={`${p.name} camera`}
+                          label={`${p.identity === aiIdentity ? 'Vaartiva AI · AI participant' : p.name} camera`}
                         />
                       ) : (
                         <div className="room-camera-placeholder" aria-label="Camera off">
@@ -1263,8 +1306,10 @@ export default function MeetingMediaConnection({
                     })()
                   )}
                   <div className="room-tile-caption">
-                    <span title={p.name}>
-                      {p.name}
+                    <span
+                      title={p.identity === aiIdentity ? 'Vaartiva AI · AI participant' : p.name}
+                    >
+                      {p.identity === aiIdentity ? 'Vaartiva AI · AI participant' : p.name}
                       {p.local ? ' (you)' : ''}
                     </span>
                     <small>
@@ -1509,6 +1554,9 @@ export default function MeetingMediaConnection({
                 ))}
               </ol>
               <ul>
+                {aiIdentity && view.participants[aiIdentity] && (
+                  <li>Vaartiva AI · Verified AI participant · Connected · Listening off</li>
+                )}
                 {admitted.map((item) => (
                   <li key={item.identity}>
                     {item.name}

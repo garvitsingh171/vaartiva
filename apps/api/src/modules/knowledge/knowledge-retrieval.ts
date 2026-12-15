@@ -3,6 +3,7 @@ import type { CitationReference, EvidenceReference } from '@vaartiva/contracts/k
 import { embeddingConfiguration, validateVectors } from './embedding-processor.js';
 
 export interface KnowledgeSearchFilter {
+  publicSessionId?: string;
   transcriptsOnly?: boolean;
   excludeTranscripts?: boolean;
   scopeId?: string;
@@ -47,6 +48,7 @@ export function authorizedKnowledgeChunks(workspaceId: string, filter: Knowledge
  WHERE s.workspace_id=${workspaceId}::uuid AND d.deleted_at IS NULL
  AND v.status='READY' AND v.scan_status='CLEAN' AND v.cleaned_at IS NULL AND r.status='READY'
  AND vaartiva_knowledge_document_access(d.id,'read')
+ ${filter.publicSessionId ? Prisma.sql`AND vaartiva_public_ai_source(${filter.publicSessionId}::uuid,d.id,v.id,r.id)` : Prisma.empty}
  ${filter.meetingsOnly ? Prisma.sql`AND s.visibility='MEETING' AND vaartiva_meeting_role(s.meeting_id) IS NOT NULL` : Prisma.empty}
  ${filter.meetingIds?.length ? Prisma.sql`AND s.meeting_id IN (${Prisma.join(filter.meetingIds.map((id) => Prisma.sql`${id}::uuid`))})` : Prisma.empty}
  ${filter.meetingsOnly && filter.dateFrom ? Prisma.sql`AND COALESCE(m.started_at,m.scheduled_at,m.created_at)>=${filter.dateFrom}::timestamptz` : Prisma.empty}

@@ -1,0 +1,192 @@
+import { createHash } from 'node:crypto';
+import { AccessToken } from 'livekit-server-sdk';
+import { SignJWT, jwtVerify } from 'jose';
+import type { PrismaClient } from '../../database/client.js';
+import { parseEnvironment } from '../../config/env.js';
+import { AppError } from '../../middleware/app-error.js';
+import { workerConfig, signWorkerToken } from '../../integrations/ai-worker/client.js';
+import { transcriptGrantKey } from '../knowledge/transcript-ingestion.js';
+import { id } from './agenda.routes.js';
+import { aiState, type AiAuthority } from './assistant.service.js';
+
+export async function assistantCapability(): Promise<{
+  available: boolean;
+  providerId: string | null;
+  voiceAvailable?: boolean;
+}> {
+  try {
+    const c = workerConfig(),
+      token = await signWorkerToken(c, undefined, 'assistant:manage');
+    const r = await fetch(`${c.url}/internal/assistant/capabilities`, {
+      headers: { authorization: `Bearer ${token}` },
+      redirect: 'error',
+      signal: AbortSignal.timeout(1500),
+    });
+    if (!r.ok || Number(r.headers.get('content-length') ?? 0) > 1024)
+      return { available: false, providerId: null };
+    const raw = await r.text();
+    if (raw.length > 1024) return { available: false, providerId: null };
+    const value: unknown = JSON.parse(raw);
+    if (
+      !value ||
+      typeof value !== 'object' ||
+      !('available' in value) ||
+      value.available !== true ||
+      !('providerId' in value) ||
+      typeof value.providerId !== 'string'
+    )
+      return { available: false, providerId: null };
+    return {
+      available: true,
+      providerId: value.providerId,
+      voiceAvailable: 'voiceAvailable' in value && value.voiceAvailable === true,
+    };
+  } catch {
+    return { available: false, providerId: null };
+  }
+}
+export async function issueAssistantGrant(g: AiAuthority) {
+  return new SignJWT({
+    meetingId: g.meetingId,
+    sessionId: g.sessionId,
+    userSessionId: g.principal.sessionId,
+    generation: g.generation,
+    dispatchId: g.dispatchId,
+  })
+    .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
+    .setIssuer('vaartiva-api')
+    .setAudience('vaartiva-public-assistant')
+    .setSubject(g.principal.userId)
+    .setIssuedAt()
+    .setExpirationTime('90s')
+    .sign(transcriptGrantKey());
+}
+export async function verifyAssistantGrant(token: string | undefined): Promise<AiAuthority> {
+  try {
+    if (!token || token.length > 2048) throw Error('Missing grant');
+    const { payload: p } = await jwtVerify(token, transcriptGrantKey(), {
+      algorithms: ['HS256'],
+      issuer: 'vaartiva-api',
+      audience: 'vaartiva-public-assistant',
+      maxTokenAge: '90s',
+    });
+    const field = (v: unknown) => id(typeof v === 'string' ? v : undefined, 'capability scope');
+    if (typeof p.generation !== 'number' || !Number.isSafeInteger(p.generation) || p.generation < 1)
+      throw Error('Invalid generation');
+    return {
+      principal: { kind: 'registered', userId: field(p.sub), sessionId: field(p.userSessionId) },
+      meetingId: field(p.meetingId),
+      sessionId: field(p.sessionId),
+      generation: p.generation,
+      dispatchId: field(p.dispatchId),
+    };
+  } catch {
+    throw new AppError(401, 'UNAUTHENTICATED', 'Assistant grant expired or invalid.');
+  }
+}
+export async function dispatchAssistant(db: PrismaClient, g: AiAuthority) {
+  const state = await aiState(db, g.principal, g.meetingId, g.sessionId),
+    livekit = parseEnvironment().livekit;
+  if (!livekit || state.generation !== g.generation || state.dispatchId !== g.dispatchId)
+    throw new AppError(503, 'AI_UNAVAILABLE', 'Assistant dispatch unavailable.');
+  // Joining grants visible presence only. Microphone publication requires a
+  // separate owner/request/audience-bound speech permit; AI never subscribes.
+  const media = new AccessToken(livekit.apiKey, livekit.apiSecret, {
+    identity: state.identity!,
+    name: 'Vaartiva AI',
+    ttl: 15,
+    metadata: JSON.stringify({
+      kind: 'PUBLIC_AI',
+      sessionId: g.sessionId,
+      generation: g.generation,
+    }),
+  });
+  media.addGrant({
+    roomJoin: true,
+    room: state.roomName,
+    canSubscribe: false,
+    canPublish: false,
+    canPublishData: false,
+    canUpdateOwnMetadata: false,
+    recorder: false,
+    hidden: false,
+  });
+  const body = JSON.stringify({
+    sessionId: g.sessionId,
+    dispatchId: g.dispatchId,
+    generation: g.generation,
+    identity: state.identity,
+    roomName: state.roomName,
+    providerId: state.providerId,
+    mediaUrl: livekit.url,
+    mediaToken: await media.toJwt(),
+    grant: await issueAssistantGrant(g),
+  });
+  const c = workerConfig(),
+    token = await signWorkerToken(
+      c,
+      createHash('sha256').update(body).digest('hex'),
+      'assistant:manage',
+    );
+  try {
+    const r = await fetch(`${c.url}/internal/assistant/start`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body,
+      redirect: 'error',
+      signal: AbortSignal.timeout(3000),
+    });
+    if (!r.ok) throw Error('Dispatch rejected');
+  } catch {
+    throw new AppError(
+      503,
+      'AI_UNAVAILABLE',
+      'Assistant could not join. Retry its saved dispatch request.',
+    );
+  }
+}
+
+export async function stopAssistant(g: AiAuthority) {
+  const body = JSON.stringify({
+      sessionId: g.sessionId,
+      dispatchId: g.dispatchId,
+      generation: g.generation,
+    }),
+    c = workerConfig();
+  const token = await signWorkerToken(
+    c,
+    createHash('sha256').update(body).digest('hex'),
+    'assistant:manage',
+  );
+  const response = await fetch(`${c.url}/internal/assistant/stop`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    body,
+    redirect: 'error',
+    signal: AbortSignal.timeout(4000),
+  });
+  if (response.status !== 200 || Number(response.headers.get('content-length') ?? 0) > 1024)
+    throw new AppError(
+      503,
+      'AI_UNAVAILABLE',
+      'Assistant media cleanup could not be confirmed. Retry removal.',
+    );
+  const raw = await response.text();
+  if (raw.length > 1024)
+    throw new AppError(503, 'AI_UNAVAILABLE', 'Assistant cleanup acknowledgement invalid.');
+  let result: unknown;
+  try {
+    result = JSON.parse(raw);
+  } catch {
+    throw new AppError(503, 'AI_UNAVAILABLE', 'Assistant cleanup acknowledgement invalid.');
+  }
+  if (
+    !result ||
+    typeof result !== 'object' ||
+    !('status' in result) ||
+    result.status !== 'STOPPED' ||
+    !('sessionId' in result) ||
+    result.sessionId !== g.sessionId
+  )
+    throw new AppError(503, 'AI_UNAVAILABLE', 'Assistant cleanup acknowledgement invalid.');
+}

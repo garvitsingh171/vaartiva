@@ -142,6 +142,7 @@ jobs:
           docker cp tests/fixtures/livekit-transcription.yaml vaartiva-transcription-livekit:/test.yaml
           docker start vaartiva-transcription-livekit
           uv run --locked python tests/transcription_livekit_scenario.py
+          uv run --locked python tests/assistant_livekit_scenario.py
 
   validate-web:
     name: Install, check, lint, and build web

@@ -38,6 +38,7 @@ export async function signWorkerToken(
   capability:
     | 'knowledge:process'
     | 'knowledge:embed'
+    | 'assistant:manage'
     | 'transcription:manage' = 'knowledge:process',
 ): Promise<string> {
   const pem = await readFile(config.privateKeyFile, 'utf8');
@@ -49,7 +50,9 @@ export async function signWorkerToken(
   return new SignJWT({
     purpose: 'service-auth',
     scope: [
-      bodySha256 || capability === 'transcription:manage' ? capability : 'internal:connectivity',
+      bodySha256 || capability === 'transcription:manage' || capability === 'assistant:manage'
+        ? capability
+        : 'internal:connectivity',
     ],
     ...(bodySha256 ? { bodySha256 } : {}),
   })
