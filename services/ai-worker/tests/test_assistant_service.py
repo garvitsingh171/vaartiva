@@ -96,3 +96,24 @@ def test_stop_is_body_bound_scoped_and_idempotent(service):
         assert result.status_code == 200 and result.json()["status"] == "STOPPED"
         assert client.post(path, content=body, headers=headers).status_code == 200
         assert client.post(path, content=body + " ", headers=headers).status_code == 403
+
+
+def test_turn_cancellation_is_body_bound_scoped_and_idempotent(service):
+    app, token = service
+    rid = str(uuid4())
+    body = json.dumps(
+        {"sessionId": str(uuid4()), "dispatchId": str(uuid4()), "generation": 1, "requestId": rid}
+    )
+    digest = hashlib.sha256(body.encode()).hexdigest()
+    with TestClient(app) as client:
+        path = "/internal/assistant/cancel"
+        assert client.post(path, content=body).status_code == 401
+        denied = {"authorization": "Bearer " + token("transcription:manage", digest=digest)}
+        assert client.post(path, content=body, headers=denied).status_code == 403
+        headers = {"authorization": "Bearer " + token("assistant:manage", digest=digest)}
+        for _ in range(2):
+            assert client.post(path, content=body, headers=headers).json() == {
+                "status": "CANCELLED",
+                "requestId": rid,
+            }
+        assert client.post(path, content=body + " ", headers=headers).status_code == 403

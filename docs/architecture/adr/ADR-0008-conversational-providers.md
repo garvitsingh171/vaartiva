@@ -1,6 +1,6 @@
 # ADR-0008: Conversational provider adapters and regional activation gates
 
-- **Status:** Accepted for provider-independent orchestration and adapter implementation; external regional configuration and production activation are blocked.
+- **Status:** Accepted for provider-independent orchestration and adapter implementation; Tokyo LLM and Singapore TTS configuration approved; real processing and production activation remain blocked.
 - **Date:** 2026-12-15
 - **Owners:** API authorization/persistence; Python provider sessions and media output.
 - **Related:** ADR-0001, ADR-0002, ADR-0003; interactive assistant operating contract.
@@ -32,7 +32,7 @@ It launched on 2 September 2026; its retirement is 2 September 2027 or later.
 The same lifecycle table lists Gemini 2.5 Flash as retired on 20 October 2026;
 that model is not an available fallback.
 
-Proposed Vertex endpoint, **not approved/configured for real calls**:
+Approved Tokyo endpoint configuration, **not activated for real calls**:
 `https://asia-northeast1-aiplatform.googleapis.com/v1/projects/PROJECT/locations/asia-northeast1/publishers/google/models/gemini-3.8-flash:streamGenerateContent?alt=sse`.
 The API uses JSON text input and separate system instructions; search, caching,
 code execution and function tools are not requested.
@@ -50,17 +50,26 @@ marks Chirp 3 HD supported in **Singapore `asia-southeast1`**, and leaves **Mumb
 Neural2 is not a verified Mumbai alternative. No TTS retirement date is published
 in those references; recheck the catalog and release notes before activation.
 
-Proposed TTS endpoint, **not approved/configured for real calls**:
+Approved Singapore endpoint configuration, **not activated for real calls**:
 `https://asia-southeast1-texttospeech.googleapis.com/v1/text:synthesize`.
 The adapter requests 24 kHz mono LINEAR16 WAV, validates its header, strips it,
 and emits bounded PCM frames. No voice cloning or language autodetection is used.
 An explicit configured language/voice pair is required.
 
-Explicit approval was requested for Tokyo LLM plus Singapore TTS. Until it is
-received, real Google constructors and enabled Google configuration fail closed;
-Mumbai URLs in HTTP-only fixtures are intercepted by `httpx.MockTransport` and
-are **not evidence of Mumbai availability**. No alternative regional configuration
-has been installed. Approval of regions would still not activate production.
+On 15 December 2026, during the VRT-112–116 follow-up, the project owner explicitly
+approved Tokyo LLM plus Singapore TTS **configuration only**, with production off
+and no paid/real-data calls. The approved regions were rechecked against the public
+model specification and endpoint matrix above. Constructors now accept only these
+regional endpoints, the pinned model and the two listed Aoede voices. HTTP tests
+intercept the approved regional URLs; Mumbai is rejected rather than simulated as
+an available region. Configuring the disabled app constructs lazy factories and
+performs neither ADC discovery nor provider I/O.
+
+This approval does not activate Google processing. Enabled Google startup still
+fails closed pending a separate activation decision, including for nonproduction
+real-provider tests. Production assistant-enabled startup remains rejected. No
+credentials, project billing, paid calls, real meeting/personal data or genuine
+speech evaluation have been provisioned or authorized by this configuration change.
 
 ## Pricing and usage
 

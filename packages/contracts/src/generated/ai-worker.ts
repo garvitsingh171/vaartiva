@@ -19,6 +19,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/internal/assistant/cancel': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Cancel */
+    post: operations['cancel_internal_assistant_cancel_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/internal/assistant/capabilities': {
     parameters: {
       query?: never;
@@ -170,6 +187,20 @@ export interface components {
        * @default false
        */
       voiceAvailable: boolean;
+    };
+    /** CancelAccepted */
+    CancelAccepted: {
+      /**
+       * Requestid
+       * Format: uuid
+       */
+      requestId: string;
+      /**
+       * Status
+       * @default CANCELLED
+       * @constant
+       */
+      status: 'CANCELLED';
     };
     /** CaptureAccepted */
     CaptureAccepted: {
@@ -358,6 +389,48 @@ export interface operations {
            *     }
            */
           'application/json': components['schemas']['HealthResponse'];
+        };
+      };
+    };
+  };
+  cancel_internal_assistant_cancel_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /**
+           * Dispatchid
+           * Format: uuid
+           */
+          dispatchId: string;
+          /** Generation */
+          generation: number;
+          /**
+           * Requestid
+           * Format: uuid
+           */
+          requestId: string;
+          /**
+           * Sessionid
+           * Format: uuid
+           */
+          sessionId: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CancelAccepted'];
         };
       };
     };

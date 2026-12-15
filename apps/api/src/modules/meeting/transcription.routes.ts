@@ -25,6 +25,8 @@ import {
   utcTimestamp,
 } from './transcription-persistence.js';
 import { transcriptionCapabilities, startTranscriptionWorker } from './transcription-worker.js';
+import { cancelAssistantTurn } from './assistant-worker.js';
+import { parseEnvironment } from '../../config/env.js';
 
 function inputId(value: unknown, label: string) {
   return id(typeof value === 'string' ? value : undefined, label);
@@ -330,6 +332,41 @@ export function createCaptureIngressRouter(db: PrismaClient) {
           )[0]!.lease,
       ).catch(translate),
     );
+  });
+  router.post('/barge-in', async (req, res) => {
+    const data = object(req.body, ['trackId', 'streamId', 'leaseToken', 'activityId']),
+      g = await grant(req);
+    const tid = inputId(data.trackId, 'track ID'),
+      stream = inputId(data.streamId, 'stream ID'),
+      token = inputId(data.leaseToken, 'lease token'),
+      activity = inputId(data.activityId, 'activity ID');
+    await captureContext(db, g);
+    await scope(g, tid);
+    if (!parseEnvironment().assistantBargeInEnabled) {
+      res.json({ accepted: false });
+      return;
+    }
+    await enforceRateLimit(db, `capture-barge-in:${g.sessionId}`, 60000, 120);
+    const result = await withKnowledge(
+      db,
+      g.principal,
+      g.workspaceId,
+      async (tx) =>
+        (
+          await tx.$queryRaw<
+            { turn: { requestId: string; generation: number; dispatchId: string } | null }[]
+          >`
+        SELECT vaartiva_ai_capture_barge_in(${g.sessionId}::uuid,${tid}::uuid,${stream}::uuid,${token}::uuid,${g.revision}::integer,${activity}::uuid) AS turn`
+        )[0]?.turn,
+    ).catch(translate);
+    // Cancellation is authoritative before signalling. Existing heartbeat/permit
+    // expiry fences output if direct worker delivery is unavailable.
+    if (result)
+      await cancelAssistantTurn(
+        { ...g, generation: result.generation, dispatchId: result.dispatchId },
+        result.requestId,
+      );
+    res.json({ accepted: Boolean(result) });
   });
   router.post('/streams/renew', async (req, res) => {
     const data = object(req.body, [

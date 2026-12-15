@@ -1449,6 +1449,7 @@ model KnowledgePublication {
 }
 
 model KnowledgeGovernancePolicy {
+  transcriptAiContextAllowed    Boolean   @default(false) @map("transcript_ai_context_allowed")
   publicAiVoiceAllowed          Boolean   @default(false) @map("public_ai_voice_allowed")
   publicAiAllowed               Boolean   @default(false) @map("public_ai_allowed")
   publicAiProviderId            String?   @map("public_ai_provider_id") @db.VarChar(100)
@@ -1731,25 +1732,31 @@ model MeetingAiSession {
 }
 
 model MeetingAiInteraction {
-  responseRevision Int                 @default(0) @map("response_revision")
-  voiceRequested   Boolean             @default(false) @map("voice_requested")
-  audioState       String              @default("NONE") @map("audio_state") @db.VarChar(16)
-  invalidatedAt    DateTime?           @map("invalidated_at") @db.Timestamptz(6)
-  id               String              @id @db.Uuid
-  sessionId        String              @map("session_id") @db.Uuid
-  requesterId      String              @map("requester_id") @db.Uuid
-  prompt           String
-  response         String?
-  status           String              @db.VarChar(16)
-  generation       Int
-  sources          Json                @default("[]")
-  usage            Json?
-  failureCode      String?             @map("failure_code") @db.VarChar(32)
-  createdAt        DateTime            @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(6)
-  updatedAt        DateTime            @default(dbgenerated("clock_timestamp()")) @map("updated_at") @db.Timestamptz(6)
-  retainUntil      DateTime            @map("retain_until") @db.Timestamptz(6)
-  session          MeetingMediaSession @relation(fields: [sessionId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "meeting_ai_interactions_session_id_fkey")
-  requester        User                @relation(fields: [requesterId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "meeting_ai_interactions_requester_id_fkey")
+  streamSegments      Json                @default("[]") @map("stream_segments")
+  stateVersion        BigInt              @default(1) @map("state_version")
+  executionStage      String              @default("QUEUED") @map("execution_stage") @db.VarChar(16)
+  deadlineAt          DateTime            @default(dbgenerated("(clock_timestamp() + '00:01:30'::interval)")) @map("deadline_at") @db.Timestamptz(6)
+  contextMetadata     Json                @default("{}") @map("context_metadata")
+  publishedCharacters Int                 @default(0) @map("published_characters")
+  responseRevision    Int                 @default(0) @map("response_revision")
+  voiceRequested      Boolean             @default(false) @map("voice_requested")
+  audioState          String              @default("NONE") @map("audio_state") @db.VarChar(16)
+  invalidatedAt       DateTime?           @map("invalidated_at") @db.Timestamptz(6)
+  id                  String              @id @db.Uuid
+  sessionId           String              @map("session_id") @db.Uuid
+  requesterId         String              @map("requester_id") @db.Uuid
+  prompt              String
+  response            String?
+  status              String              @db.VarChar(16)
+  generation          Int
+  sources             Json                @default("[]")
+  usage               Json?
+  failureCode         String?             @map("failure_code") @db.VarChar(32)
+  createdAt           DateTime            @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime            @default(dbgenerated("clock_timestamp()")) @map("updated_at") @db.Timestamptz(6)
+  retainUntil         DateTime            @map("retain_until") @db.Timestamptz(6)
+  session             MeetingMediaSession @relation(fields: [sessionId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "meeting_ai_interactions_session_id_fkey")
+  requester           User                @relation(fields: [requesterId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "meeting_ai_interactions_requester_id_fkey")
 
   @@index([sessionId, createdAt, id], map: "meeting_ai_history_idx")
   @@map("meeting_ai_interactions")

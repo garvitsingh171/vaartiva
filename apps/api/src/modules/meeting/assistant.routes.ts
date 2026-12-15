@@ -1,4 +1,5 @@
 import { parseEnvironment } from '../../config/env.js';
+import { assemblePublicContext } from './assistant-context.js';
 import { voicePermission, removeAssistantMedia } from './assistant-voice.js';
 import { knowledgeDatabaseCode } from '../knowledge/knowledge.service.js';
 import { requireGuestSession } from '../guest/guest.session.js';
@@ -28,6 +29,7 @@ import {
   assistantCapability,
   dispatchAssistant,
   stopAssistant,
+  cancelAssistantTurn,
   issueAssistantGrant,
   verifyAssistantGrant,
 } from './assistant-worker.js';
@@ -196,6 +198,9 @@ export function createAssistantRouters(deps: {
       ) {
         item.response = null;
         item.sources = [];
+        item.context = {};
+        item.segments = [];
+        item.publishedCharacters = 0;
         item.status = 'FAILED';
         item.failureCode = 'CONTEXT_UNAVAILABLE';
       }
@@ -230,14 +235,30 @@ export function createAssistantRouters(deps: {
       data = object(req.body, ['sessionId']),
       sid = field(data.sessionId),
       p = req.principal!;
-    await aiState(db, p, mid, sid);
+    const state = await aiState(db, p, mid, sid);
     await enforceRateLimit(db, `ai-cancel:${sid}:${p.userId}`, 60000, 60);
-    await withAssistant(
+    const changed = await withAssistant(
       db,
       p,
       mid,
-      (tx) => tx.$queryRaw`SELECT vaartiva_ai_cancel(${sid}::uuid,${rid}::uuid)`,
+      async (tx) =>
+        (
+          await tx.$queryRaw<
+            { cancelled: boolean }[]
+          >`SELECT vaartiva_ai_cancel(${sid}::uuid,${rid}::uuid) AS cancelled`
+        )[0]?.cancelled === true,
     );
+    if (changed && state.dispatchId)
+      await cancelAssistantTurn(
+        {
+          principal: p,
+          meetingId: mid,
+          sessionId: sid,
+          generation: state.generation,
+          dispatchId: state.dispatchId,
+        },
+        rid,
+      );
     res.json({ requestId: rid });
   });
   internal.use((req, res, next) => {
@@ -278,7 +299,29 @@ export function createAssistantRouters(deps: {
     } else if (data.connected) {
       const work = await aiWork(db, g, owner, 'claim');
       if (work?.prompt) {
-        const context = await publicAiContext(db, g, work.prompt);
+        let assembled;
+        try {
+          assembled = await assemblePublicContext(db, g, work.prompt);
+        } catch {
+          await withAssistant(
+            db,
+            g.principal,
+            g.meetingId,
+            (tx) =>
+              tx.$queryRaw`SELECT vaartiva_ai_failure(${g.sessionId}::uuid,${g.dispatchId}::uuid,${g.generation}::integer,${owner}::uuid,${work.id}::uuid,'CONTEXT_UNAVAILABLE')`,
+          );
+          console.warn(JSON.stringify({ event: 'assistant.context.failed' }));
+          res.json({
+            validForMs: lease.validForMs,
+            grant: await issueAssistantGrant(g),
+            current: false,
+            job: null,
+            roomName: state.roomName,
+            identity: state.identity,
+          });
+          return;
+        }
+        const context = assembled.items;
         const attached = await aiWork(
           db,
           g,
@@ -287,6 +330,7 @@ export function createAssistantRouters(deps: {
           work.id,
           null,
           context.map((c) => c.evidence),
+          assembled.metadata,
         );
         if (attached)
           job = {
@@ -327,10 +371,18 @@ export function createAssistantRouters(deps: {
         /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(data.text))
     )
       throw new AppError(400, 'BAD_REQUEST', 'Invalid generated response.');
-    const usage = object(data.usage, ['inputTokens', 'outputTokens']);
+    const usage = object(data.usage, ['inputTokens', 'outputTokens', 'ttsRequestedCharacters']);
     for (const v of [usage.inputTokens, usage.outputTokens])
       if (v !== null && (typeof v !== 'number' || !Number.isSafeInteger(v) || v < 0 || v > 1000000))
         throw new AppError(400, 'BAD_REQUEST', 'Invalid usage.');
+    if (
+      usage.ttsRequestedCharacters !== undefined &&
+      (typeof usage.ttsRequestedCharacters !== 'number' ||
+        !Number.isSafeInteger(usage.ttsRequestedCharacters) ||
+        usage.ttsRequestedCharacters < 0 ||
+        usage.ttsRequestedCharacters > 32000)
+    )
+      throw new AppError(400, 'BAD_REQUEST', 'Invalid speech usage.');
     const prices = parseEnvironment().assistantPricing;
     const provider = (await aiState(db, g.principal, g.meetingId, g.sessionId)).providerId;
     const known =
@@ -360,6 +412,79 @@ export function createAssistantRouters(deps: {
       trackedUsage,
     );
     res.json({ accepted: Boolean(accepted), speak: accepted?.speak === true });
+  });
+  internal.post('/failure', async (req, res) => {
+    const data = object(req.body, ['ownerToken', 'requestId', 'code']);
+    const g = await verifyAssistantGrant(/^Bearer (.+)$/.exec(req.get('authorization') ?? '')?.[1]);
+    const owner = field(data.ownerToken),
+      rid = field(data.requestId);
+    if (
+      typeof data.code !== 'string' ||
+      ![
+        'LLM_FIRST_TOKEN_TIMEOUT',
+        'LLM_INACTIVITY_TIMEOUT',
+        'LLM_TIMEOUT',
+        'TTS_FIRST_AUDIO_TIMEOUT',
+        'TTS_INACTIVITY_TIMEOUT',
+        'AUDIO_TIMEOUT',
+        'TURN_TIMEOUT',
+        'PROVIDER_RATE_LIMITED',
+        'PROVIDER_UNAVAILABLE',
+        'INVALID_PROVIDER_RESPONSE',
+        'CONTEXT_UNAVAILABLE',
+        'EXECUTION_FAILED',
+      ].includes(data.code)
+    )
+      throw new AppError(400, 'BAD_REQUEST', 'Invalid failure classification.');
+    const code = data.code;
+    const accepted = await withAssistant(
+      db,
+      g.principal,
+      g.meetingId,
+      async (tx) =>
+        (
+          await tx.$queryRaw<
+            { accepted: boolean }[]
+          >`SELECT vaartiva_ai_failure(${g.sessionId}::uuid,${g.dispatchId}::uuid,${g.generation}::integer,${owner}::uuid,${rid}::uuid,${code}) AS accepted`
+        )[0]?.accepted === true,
+    );
+    res.json({ accepted });
+  });
+  internal.post('/segment', async (req, res) => {
+    const data = object(req.body, [
+      'ownerToken',
+      'requestId',
+      'sequence',
+      'start',
+      'end',
+      'published',
+    ]);
+    const g = await verifyAssistantGrant(/^Bearer (.+)$/.exec(req.get('authorization') ?? '')?.[1]);
+    const owner = field(data.ownerToken),
+      rid = field(data.requestId);
+    const integer = (v: unknown, max: number) => {
+      if (typeof v !== 'number' || !Number.isSafeInteger(v) || v < 0 || v > max)
+        throw new AppError(400, 'BAD_REQUEST', 'Invalid stream coordinates.');
+      return v;
+    };
+    const sequence = integer(data.sequence, 63),
+      start = integer(data.start, 32000),
+      end = integer(data.end, 32000);
+    if (typeof data.published !== 'boolean' || end <= start || end - start > 1000)
+      throw new AppError(400, 'BAD_REQUEST', 'Invalid segment.');
+    const published = data.published;
+    const accepted = await withAssistant(
+      db,
+      g.principal,
+      g.meetingId,
+      async (tx) =>
+        (
+          await tx.$queryRaw<
+            { accepted: boolean }[]
+          >`SELECT vaartiva_ai_segment(${g.sessionId}::uuid,${g.dispatchId}::uuid,${g.generation}::integer,${owner}::uuid,${rid}::uuid,${sequence}::integer,${start}::integer,${end}::integer,${published}) AS accepted`
+        )[0]?.accepted === true,
+    );
+    res.json({ accepted });
   });
   internal.post('/partial', async (req, res) => {
     const data = object(req.body, ['ownerToken', 'requestId', 'revision', 'text']),
@@ -511,6 +636,71 @@ export function createAssistantRouters(deps: {
       (tx) => tx.$queryRaw`SELECT vaartiva_ai_set_speech(${sid}::uuid,${data.enabled as boolean})`,
     );
     res.json({ enabled: data.enabled });
+  });
+  meeting.get('/:meetingId/assistant/context', async (req, res) => {
+    const mid = id(req.params.meetingId, 'meeting ID'),
+      p = req.principal!;
+    const latest = await withAssistant(
+      db,
+      p,
+      mid,
+      async (tx) =>
+        (
+          await tx.$queryRaw<
+            { state: AiState | null }[]
+          >`SELECT vaartiva_ai_latest(${mid}::uuid) AS state`
+        )[0]?.state,
+    );
+    if (!latest) throw new AppError(404, 'NOT_FOUND', 'Meeting session unavailable.');
+    await enforceRateLimit(db, `ai-context:${latest.sessionId}:${p.userId}`, 60000, 120);
+    const state = await withAssistant(
+      db,
+      p,
+      mid,
+      async (tx) =>
+        (
+          await tx.$queryRaw<
+            { state: unknown }[]
+          >`SELECT vaartiva_ai_context_status(${latest.sessionId}::uuid) AS state`
+        )[0]?.state,
+    );
+    res.json(state);
+  });
+  meeting.post('/:meetingId/assistant/context', async (req, res) => {
+    const mid = id(req.params.meetingId, 'meeting ID'),
+      p = req.principal!;
+    const data = object(req.body, [
+      'sessionId',
+      'decision',
+      'policyVersion',
+      'requestId',
+      'expectedRevision',
+    ]);
+    const sid = field(data.sessionId),
+      rid = field(data.requestId);
+    await aiState(db, p, mid, sid);
+    if (
+      typeof data.decision !== 'string' ||
+      !['GRANTED', 'DENIED', 'WITHDRAWN'].includes(data.decision) ||
+      typeof data.policyVersion !== 'string' ||
+      !/^APPROVED-[A-Za-z0-9._-]{1,90}$/.test(data.policyVersion) ||
+      typeof data.expectedRevision !== 'string' ||
+      !/^(0|[1-9][0-9]{0,17})$/.test(data.expectedRevision)
+    )
+      throw new AppError(400, 'BAD_REQUEST', 'Invalid context consent.');
+    const decision = data.decision,
+      version = data.policyVersion,
+      revision = data.expectedRevision;
+    await enforceRateLimit(db, `ai-context-consent:${sid}:${p.userId}`, 60000, 30);
+    const state = await withAssistant(db, p, mid, async (tx) => {
+      await tx.$queryRaw`SELECT vaartiva_decide_processing_consent(${sid}::uuid,'PUBLIC_AI_CONTEXT',${decision},${version},${rid}::uuid,${revision}::bigint)`;
+      return (
+        await tx.$queryRaw<
+          { state: unknown }[]
+        >`SELECT vaartiva_ai_context_status(${sid}::uuid) AS state`
+      )[0]?.state;
+    });
+    res.json(state);
   });
   return { meeting, internal, guest };
 }

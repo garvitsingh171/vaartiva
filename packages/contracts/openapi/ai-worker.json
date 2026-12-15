@@ -31,6 +31,26 @@
         "title": "AssistantCapabilities",
         "type": "object"
       },
+      "CancelAccepted": {
+        "properties": {
+          "requestId": {
+            "format": "uuid",
+            "title": "Requestid",
+            "type": "string"
+          },
+          "status": {
+            "const": "CANCELLED",
+            "default": "CANCELLED",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "requestId"
+        ],
+        "title": "CancelAccepted",
+        "type": "object"
+      },
       "CaptureAccepted": {
         "properties": {
           "sessionId": {
@@ -405,6 +425,72 @@
         },
         "security": [],
         "summary": "Check AI worker process liveness"
+      }
+    },
+    "/internal/assistant/cancel": {
+      "post": {
+        "operationId": "cancel_internal_assistant_cancel_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "dispatchId": {
+                    "format": "uuid",
+                    "title": "Dispatchid",
+                    "type": "string"
+                  },
+                  "generation": {
+                    "minimum": 1.0,
+                    "title": "Generation",
+                    "type": "integer"
+                  },
+                  "requestId": {
+                    "format": "uuid",
+                    "title": "Requestid",
+                    "type": "string"
+                  },
+                  "sessionId": {
+                    "format": "uuid",
+                    "title": "Sessionid",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "sessionId",
+                  "dispatchId",
+                  "generation",
+                  "requestId"
+                ],
+                "title": "CancelTurnJob",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CancelAccepted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "ServiceBearer": []
+          }
+        ],
+        "summary": "Cancel",
+        "tags": [
+          "assistant"
+        ]
       }
     },
     "/internal/assistant/capabilities": {

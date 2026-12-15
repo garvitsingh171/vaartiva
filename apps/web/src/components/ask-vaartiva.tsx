@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import type { components } from '@vaartiva/contracts/business-api';
 import type { EvidenceReference, EvidenceResolution } from '@vaartiva/contracts/knowledge';
 import { businessRequest } from '../lib/account-api';
+import { AssistantSpeechConsent } from './assistant-speech-consent';
+import { reconcileAssistantSnapshot, assistantStatus } from '../lib/assistant-state';
 
 type Interaction = components['schemas']['PublicAiInteraction'];
 export function AskVaartiva({
@@ -22,6 +24,7 @@ export function AskVaartiva({
 }) {
   const base = `/api/business/meetings/${meetingId}/assistant/interactions`;
   const [voiced, setVoiced] = useState(false);
+  const [cancelling, setCancelling] = useState<string | null>(null);
   const [draft, setDraft] = useState(''),
     [items, setItems] = useState<Interaction[]>([]),
     [busy, setBusy] = useState(false),
@@ -58,7 +61,11 @@ export function AskVaartiva({
           setNextCursor(
             last ? `&beforeTime=${encodeURIComponent(last.createdAt)}&beforeId=${last.id}` : '',
           );
-          setItems([...new Map(collected.map((i) => [i.id, i])).values()].reverse());
+          const snapshot = [...new Map(collected.map((i) => [i.id, i])).values()].reverse();
+          reconcileAssistantSnapshot([], snapshot, meetingId, sessionId);
+          setItems((previous) =>
+            reconcileAssistantSnapshot(previous, snapshot, meetingId, sessionId),
+          );
           setError('');
         }
       } catch {
@@ -78,7 +85,7 @@ export function AskVaartiva({
       abort.abort();
       clearTimeout(timer);
     };
-  }, [base, sessionId, retry, pages, before]);
+  }, [base, meetingId, sessionId, retry, pages, before]);
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     const question = draft.trim();
@@ -124,6 +131,7 @@ export function AskVaartiva({
     if (lock.current) return;
     lock.current = true;
     setBusy(true);
+    setCancelling(item.id);
     setError('');
     try {
       await businessRequest(`${base}/${item.id}/cancel`, {
@@ -135,6 +143,7 @@ export function AskVaartiva({
     } catch {
       setError('Cancellation was not confirmed. Retry cancellation.');
     } finally {
+      setCancelling(null);
       lock.current = false;
       setBusy(false);
     }
@@ -159,6 +168,7 @@ export function AskVaartiva({
   return (
     <section className="mt-4" aria-label="Ask Vaartiva">
       <h3 className="font-semibold">Ask Vaartiva</h3>
+      <AssistantSpeechConsent meetingId={meetingId} purpose="context" />
       <p id="ask-public-notice" className="mt-2 text-sm">
         Your submitted question and answer are shared with authorized meeting participants. Keep
         private information out of your question. Drafts stay on this device until you submit.
@@ -214,24 +224,21 @@ export function AskVaartiva({
             </p>
             <p className="whitespace-pre-wrap">{item.prompt}</p>
             <p className="mt-2 font-semibold">Vaartiva AI</p>
-            <p className="whitespace-pre-wrap">
-              {item.response ??
-                (item.status === 'QUEUED'
-                  ? 'Queued'
-                  : item.status === 'GENERATING'
-                    ? 'Generating…'
-                    : item.status === 'CANCELLED'
-                      ? 'Cancelled'
-                      : item.status === 'FAILED'
-                        ? 'Response unavailable. Submit a new question to retry.'
-                        : 'No response available.')}
+            <p className="whitespace-pre-wrap">{item.response}</p>
+            <p role="status">
+              {cancelling === item.id ? 'Cancellation requested…' : assistantStatus(item)}
             </p>
-            {item.status === 'GENERATING' && item.response && <p role="status">Generating…</p>}
+            {item.context?.transcriptAvailability === 'ABSENT_OR_RESTRICTED' && (
+              <p className="text-sm">No eligible transcript context was used.</p>
+            )}
             {item.voiceRequested && (
               <p role="status">
                 Audio: {item.audioState?.toLowerCase() ?? 'pending'}.{' '}
                 {['FAILED', 'UNAVAILABLE'].includes(item.audioState ?? '') &&
-                  'The text response remains available.'}
+                  'The text response remains available.'}{' '}
+                Publication does not confirm playback on your device.
+                {Boolean(item.publishedCharacters) &&
+                  ` Audio publication confirmed for ${item.publishedCharacters} characters; displayed text may be ahead.`}
               </p>
             )}
             {item.canCancel && ['QUEUED', 'GENERATING', 'SPEAKING'].includes(item.status) && (
@@ -239,6 +246,20 @@ export function AskVaartiva({
                 Cancel request
               </button>
             )}
+            {['FAILED', 'TIMED_OUT'].includes(item.status) &&
+              item.failureCode !== 'CONTEXT_UNAVAILABLE' && (
+                <button
+                  className="text-button"
+                  disabled={busy || !available || ended}
+                  onClick={() => {
+                    pending.current = null;
+                    setDraft(item.prompt);
+                    setVoiced(item.voiceRequested === true);
+                  }}
+                >
+                  Prepare retry
+                </button>
+              )}
             {item.sources.map((source, i) => (
               <button key={i} className="text-button mr-3" onClick={() => void resolve(source)}>
                 View evidence {i + 1}

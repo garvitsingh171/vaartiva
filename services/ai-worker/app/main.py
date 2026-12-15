@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from app.assistant_google import GoogleAccessTokens, GoogleTextToSpeech, VertexLanguageModel
 from app.assistant_media import AgentMedia, LiveKitAgentMedia
 from app.assistant_mock import MockLanguageModel, MockTextToSpeech
 from app.assistant_providers import LanguageModel, TextToSpeech
@@ -65,6 +66,34 @@ def create_app(
         llm_factory, assistant_provider_id = MockLanguageModel, MockLanguageModel.provider_id
         if application_settings.assistant_voice_enabled:
             tts_factory = MockTextToSpeech
+    elif application_settings.assistant_provider == "google":
+        if llm_factory is not None or tts_factory is not None:
+            raise ValueError("Choose configured or injected providers, not both")
+        # Factories are lazy: configuring the approved regions performs no ADC
+        # lookup or provider I/O. Settings still rejects real runtime activation.
+        tokens = GoogleAccessTokens()
+
+        def google_model():
+            return VertexLanguageModel(
+                application_settings.assistant_google_project,
+                application_settings.assistant_google_region,
+                application_settings.assistant_google_model,
+                tokens,
+                max_tokens=application_settings.assistant_max_output_tokens,
+            )
+
+        llm_factory, assistant_provider_id = google_model, VertexLanguageModel.provider_id
+        if application_settings.assistant_voice_enabled:
+
+            def google_voice():
+                return GoogleTextToSpeech(
+                    f"https://{application_settings.assistant_tts_region}-texttospeech.googleapis.com",
+                    application_settings.assistant_tts_voice,
+                    application_settings.assistant_tts_language,
+                    tokens,
+                )
+
+            tts_factory = google_voice
     assistant = AssistantRuntime(
         application_settings,
         assistant_media or LiveKitAgentMedia(),

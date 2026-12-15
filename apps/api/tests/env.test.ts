@@ -4,6 +4,9 @@ import { parseEnvironment } from '../src/config/env.js';
 
 test('environment defaults are suitable for local development', () => {
   assert.deepEqual(parseEnvironment({}), {
+    assistantContextTimeoutMs: 1000,
+    assistantBargeInEnabled: false,
+    assistantContextBudget: { total: 24576, output: 8192, instructions: 1024, overhead: 512 },
     embeddingEnabled: false,
     port: 5000,
     host: '127.0.0.1',
@@ -30,6 +33,9 @@ test('valid environment values allow an explicit public bind address', () => {
       COLLABORATION_GRANT_SECRET: 'a-production-grant-secret-with-at-least-32-bytes',
     }),
     {
+      assistantContextTimeoutMs: 1000,
+      assistantBargeInEnabled: false,
+      assistantContextBudget: { total: 24576, output: 8192, instructions: 1024, overhead: 512 },
       embeddingEnabled: false,
       port: 8080,
       host: '0.0.0.0',
@@ -54,6 +60,18 @@ test('invalid ports are rejected', () => {
   for (const PORT of ['0', '65536', '1.5', 'four']) {
     assert.throws(() => parseEnvironment({ PORT }), /PORT must be an integer/);
   }
+});
+
+test('automatic barge-in is an explicit independently validated API switch', () => {
+  assert.equal(
+    parseEnvironment({ ASSISTANT_BARGE_IN_ENABLED: 'true' }).assistantBargeInEnabled,
+    true,
+  );
+  for (const value of ['TRUE', '1', ''])
+    assert.throws(
+      () => parseEnvironment({ ASSISTANT_BARGE_IN_ENABLED: value }),
+      /ASSISTANT_BARGE_IN_ENABLED/,
+    );
 });
 
 test('empty hosts and unsupported environments are rejected', () => {

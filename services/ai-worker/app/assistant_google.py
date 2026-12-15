@@ -66,15 +66,13 @@ class VertexLanguageModel:
         transport: httpx.AsyncBaseTransport | None = None,
     ):
         if (
-            location != "asia-south1"
+            location != "asia-northeast1"
             or model != "gemini-3.8-flash"
             or not project
             or any(c not in "abcdefghijklmnopqrstuvwxyz0123456789-" for c in project)
             or not 1 <= max_tokens <= 8192
         ):
             raise ValueError("Unapproved Vertex model, project or processing location")
-        if not isinstance(transport, httpx.MockTransport):
-            raise ValueError("Google regional configuration is awaiting approval")
         self.url = (
             f"https://{location}-aiplatform.googleapis.com/v1/projects/{project}/"
             f"locations/{location}/publishers/google/models/{model}:streamGenerateContent"
@@ -98,6 +96,7 @@ class VertexLanguageModel:
                                     {
                                         "question": request.question,
                                         "public_context": request.context,
+                                        "source_metadata": request.source_metadata,
                                     },
                                     ensure_ascii=False,
                                 )
@@ -183,14 +182,11 @@ class GoogleTextToSpeech:
         *,
         transport: httpx.AsyncBaseTransport | None = None,
     ):
-        # This adapter is implemented for the approved voice. Activation validation
-        # separately blocks the unverified India endpoint; tests inject HTTP transport.
-        if endpoint != "https://asia-south1-texttospeech.googleapis.com":
+        # Configuration approval is regional; runtime activation remains separate.
+        if endpoint != "https://asia-southeast1-texttospeech.googleapis.com":
             raise ValueError("Unapproved TTS processing location")
-        if language not in ("en-IN", "hi-IN") or not voice.startswith(language + "-"):
+        if language not in ("en-IN", "hi-IN") or voice != language + "-Chirp3-HD-Aoede":
             raise ValueError("TTS voice must match its explicit language")
-        if not isinstance(transport, httpx.MockTransport):
-            raise ValueError("Google TTS regional configuration is awaiting approval")
         self.url, self.voice, self.language = endpoint + "/v1/text:synthesize", voice, language
         self.tokens = tokens
         self.client = httpx.AsyncClient(

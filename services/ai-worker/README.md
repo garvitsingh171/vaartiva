@@ -254,8 +254,17 @@ TTS failure preserves the approved completed text. AI never subscribes to human 
 `ASSISTANT_ENABLED=false`, `ASSISTANT_PROVIDER=disabled` and
 `ASSISTANT_VOICE_ENABLED=false` are the defaults. Production enabled startup is
 rejected pending explicit activation. Google REST adapters have credential-free
-HTTP acceptance tests; their real regional configuration remains blocked by
-availability/approval. No region/global/provider fallback exists.
+HTTP acceptance tests. Tokyo (`asia-northeast1`) LLM and Singapore
+(`asia-southeast1`) TTS configuration is approved under ADR-0008; lazy factories
+load no credentials and make no requests while disabled. Enabling real Google
+processing still fails closed pending separate activation approval. No
+region/global/provider fallback exists.
+
+Optional barge-in uses speaker metadata from the existing consented transcription
+subscriber; the public AI retains no subscription permission. Both API and worker
+require `ASSISTANT_BARGE_IN_ENABLED=true`, which defaults to false. An active
+capture lease, current consent, exact verified track and requester-owned speaking
+turn are required. See the [operating contract](../../docs/architecture/interactive-assistant.md#optional-voice-interruption).
 
 For synthetic local development choose `AI_WORKER_ENV=development`,
 `ASSISTANT_PROVIDER=mock`, explicit local API/LiveKit origins and existing service

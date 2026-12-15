@@ -128,6 +128,20 @@ class CaptureControl:
             raise SessionFailure(GapReason.WORKER_INTERRUPTED)
         return permit
 
+    async def barge_in(self, lease: Lease, activity_id: UUID) -> bool:
+        value = await self._request(
+            "barge-in",
+            {
+                "trackId": str(lease.track_id),
+                "streamId": str(lease.stream_id),
+                "leaseToken": str(lease.lease_token),
+                "activityId": str(activity_id),
+            },
+        )
+        if type(value.get("accepted")) is not bool:
+            raise SessionFailure(GapReason.WORKER_INTERRUPTED)
+        return value["accepted"]
+
     async def renew(
         self, lease: Lease, audio_start_ms: int | None, audio_end_ms: int | None, active: bool
     ) -> Permit:

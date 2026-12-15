@@ -190,3 +190,44 @@ export async function stopAssistant(g: AiAuthority) {
   )
     throw new AppError(503, 'AI_UNAVAILABLE', 'Assistant cleanup acknowledgement invalid.');
 }
+
+/** Cancellation is committed by the API first; delivery failure leaves the
+ * existing heartbeat/permit expiry as the bounded fallback. */
+export async function cancelAssistantTurn(g: AiAuthority, requestId: string): Promise<boolean> {
+  try {
+    const body = JSON.stringify({
+      sessionId: g.sessionId,
+      dispatchId: g.dispatchId,
+      generation: g.generation,
+      requestId,
+    });
+    const c = workerConfig();
+    const token = await signWorkerToken(
+      c,
+      createHash('sha256').update(body).digest('hex'),
+      'assistant:manage',
+    );
+    const response = await fetch(`${c.url}/internal/assistant/cancel`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body,
+      redirect: 'error',
+      signal: AbortSignal.timeout(2500),
+    });
+    if (!response.ok || Number(response.headers.get('content-length') ?? 0) > 1024) return false;
+    const raw = await response.text();
+    if (raw.length > 1024) return false;
+    const result: unknown = JSON.parse(raw);
+    return Boolean(
+      result &&
+        typeof result === 'object' &&
+        'status' in result &&
+        result.status === 'CANCELLED' &&
+        'requestId' in result &&
+        result.requestId === requestId,
+    );
+  } catch {
+    console.warn(JSON.stringify({ event: 'assistant.cancel.delivery_unconfirmed' }));
+    return false;
+  }
+}

@@ -79,6 +79,38 @@ class LiveKitMedia:
 class LiveKitRoom:
     def __init__(self, room: rtc.Room):
         self.room = room
+        self._active_identities: set[str] = set()
+        self._subscriptions: set[tuple[str, str, str]] = set()
+        room.on("active_speakers_changed", self._speakers_changed)
+
+    def _speakers_changed(self, speakers):
+        self._active_identities = {p.identity for p in speakers}
+
+    def active_microphones(self) -> tuple[tuple[str, str, str], ...]:
+        """Metadata only for tracks already subscribed through audio(permit).
+
+        LiveKit scopes speaker updates to subscribers. This never subscribes or
+        reads PCM; the runtime separately rechecks each live capture permit.
+        """
+        rtc = importlib.import_module("livekit.rtc")
+        if not self.room.isconnected():
+            return ()
+        result = []
+        for identity in self._active_identities:
+            participant = self.room.remote_participants.get(identity)
+            if participant is None:
+                continue
+            microphones = [
+                p
+                for p in participant.track_publications.values()
+                if p.source == rtc.TrackSource.SOURCE_MICROPHONE
+                and not p.muted
+                and p.track is not None
+                and (identity, participant.sid, p.sid) in self._subscriptions
+            ]
+            if len(microphones) == 1:
+                result.append((identity, participant.sid, microphones[0].sid))
+        return tuple(sorted(result))
 
     async def audio(self, track: TrackAuthority, permit: Permit) -> AsyncIterator[AudioFrame]:
         rtc = importlib.import_module("livekit.rtc")
@@ -98,7 +130,9 @@ class LiveKitRoom:
 
         self.room.on("track_subscribed", on_subscribed)
         stream = None
+        key = (track.identity, track.participant_sid, track.track_sid)
         try:
+            self._subscriptions.add(key)
             publication.set_subscribed(True)
             if publication.track is None:
                 async with asyncio.timeout(max(0, permit.deadline - time.monotonic())):
@@ -124,6 +158,7 @@ class LiveKitRoom:
                 yield AudioFrame(pcm, origin_ms + offset, origin_ms + offset + 20)
                 offset += 20
         finally:
+            self._subscriptions.discard(key)
             try:
                 publication.set_subscribed(False)
             finally:
@@ -134,4 +169,9 @@ class LiveKitRoom:
                         await stream.aclose()
 
     async def aclose(self) -> None:
-        await self.room.disconnect()
+        self._active_identities.clear()
+        self._subscriptions.clear()
+        try:
+            self.room.off("active_speakers_changed", self._speakers_changed)
+        finally:
+            await self.room.disconnect()

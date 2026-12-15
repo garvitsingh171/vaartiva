@@ -5,8 +5,7 @@ import type { AuthPrincipal } from '../../auth/require-auth.js';
 import { withAuthorizationContext } from '../../database/authorization-context.js';
 import { AppError } from '../../middleware/app-error.js';
 import { knowledgeDatabaseCode } from '../knowledge/knowledge.service.js';
-import { retrieveLexical, searchInput } from '../knowledge/knowledge-search.js';
-import { candidateEvidence } from '../knowledge/knowledge-retrieval.js';
+import { assemblePublicContext } from './assistant-context.js';
 import { resolveEvidence } from '../knowledge/evidence.js';
 
 export type AiState = components['schemas']['PublicAiState'];
@@ -103,22 +102,7 @@ export async function aiWork(
 /** No requester-private lookup can enter this audience. This is an extra filter
  * on the existing authorized retrieval, before ranking and context construction. */
 export async function publicAiContext(db: PrismaClient, g: AiAuthority, prompt: string) {
-  const state = await aiState(db, g.principal, g.meetingId, g.sessionId);
-  return withAssistant(db, g.principal, g.meetingId, async (tx) => {
-    const candidates = await retrieveLexical(
-      tx,
-      state.workspaceId,
-      {
-        ...searchInput({ query: Array.from(prompt).slice(0, 512).join(''), semantic: false }),
-        meetingId: g.meetingId,
-        publicSessionId: g.sessionId,
-      },
-      'lexical',
-    );
-    return candidates
-      .slice(0, 4)
-      .map((c) => ({ text: c.text.slice(0, 3000), evidence: candidateEvidence(c) }));
-  });
+  return (await assemblePublicContext(db, g, prompt)).items;
 }
 export async function publicSourcesCurrent(
   db: PrismaClient,
@@ -127,18 +111,15 @@ export async function publicSourcesCurrent(
 ) {
   if (sources.length > 4) return false;
   const state = await aiState(db, g.principal, g.meetingId, g.sessionId);
+  const permitted = await withAssistant(db, g.principal, g.meetingId, async (tx) => {
+    const [row] = await tx.$queryRaw<
+      { allowed: boolean }[]
+    >`SELECT vaartiva_public_ai_validate_refs(${g.sessionId}::uuid,${JSON.stringify(sources)}::jsonb) AS allowed`;
+    return row?.allowed === true;
+  });
+  if (!permitted) return false;
   for (const source of sources) {
-    if (source.type !== 'DOCUMENT_VERSION') return false;
-    const permitted = await withAssistant(db, g.principal, g.meetingId, async (tx) => {
-      const [row] = await tx.$queryRaw<
-        { allowed: boolean }[]
-      >`SELECT vaartiva_public_ai_source(${g.sessionId}::uuid,${source.documentId}::uuid,${source.citation.versionId}::uuid,${source.citation.runId}::uuid) AS allowed`;
-      return row?.allowed ?? false;
-    });
-    if (
-      !permitted ||
-      !(await resolveEvidence(db, g.principal, state.workspaceId, source)).available
-    )
+    if (!(await resolveEvidence(db, g.principal, state.workspaceId, source)).available)
       return false;
   }
   return true;

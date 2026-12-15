@@ -33,8 +33,8 @@ class Settings(BaseSettings):
     assistant_voice_enabled: bool = False
     assistant_google_project: str = ""
     assistant_google_model: str = "gemini-3.8-flash"
-    assistant_google_region: str = "asia-south1"
-    assistant_tts_region: str = "asia-south1"
+    assistant_google_region: str = "asia-northeast1"
+    assistant_tts_region: str = "asia-southeast1"
     assistant_tts_language: Literal["en-IN", "hi-IN"] = "en-IN"
     assistant_tts_voice: str = "en-IN-Chirp3-HD-Aoede"
     assistant_max_output_tokens: int = Field(default=2048, ge=1, le=8192)
@@ -42,18 +42,37 @@ class Settings(BaseSettings):
     assistant_livekit_url: str = ""
     assistant_max_meetings: int = Field(default=4, ge=1, le=8)
     assistant_timeout_seconds: float = Field(default=20, gt=0, le=30)
+    assistant_first_token_seconds: float = Field(default=5, gt=0, le=20)
+    assistant_inactivity_seconds: float = Field(default=5, gt=0, le=20)
+    assistant_first_audio_seconds: float = Field(default=5, gt=0, le=20)
+    assistant_audio_inactivity_seconds: float = Field(default=3, gt=0, le=10)
+    assistant_publication_seconds: float = Field(default=0.5, gt=0, le=2)
+    assistant_turn_seconds: float = Field(default=60, gt=0, le=90)
+    assistant_barge_in_enabled: bool = False
+    assistant_barge_in_activation_seconds: float = Field(default=0.8, ge=0.3, le=3)
+    assistant_barge_in_silence_seconds: float = Field(default=1.5, ge=0.5, le=5)
 
     @model_validator(mode="after")
     def assistant_configuration(self):
         if self.ai_worker_env == "production" and self.assistant_provider == "mock":
             raise ValueError("Mock providers cannot be selected in production")
+        if self.assistant_provider == "google" and (
+            self.assistant_google_region != "asia-northeast1"
+            or self.assistant_google_model != "gemini-3.8-flash"
+            or self.assistant_tts_region != "asia-southeast1"
+            or self.assistant_tts_voice != self.assistant_tts_language + "-Chirp3-HD-Aoede"
+        ):
+            raise ValueError(
+                "Google configuration must use the approved Tokyo model and Singapore voice"
+            )
         if not self.assistant_enabled:
             return self
         if self.ai_worker_env == "production":
             raise ValueError("Production conversational processing has not been activated")
         if self.assistant_provider == "google":
             raise ValueError(
-                "Selected Google model/voice is not available in the approved India region"
+                "Regional configuration is approved; real Google processing requires "
+                "separate activation approval"
             )
         if self.ai_worker_env != "test" and self.assistant_provider != "mock":
             raise ValueError("Development requires an explicitly selected mock provider")

@@ -11,6 +11,7 @@ from uuid import UUID, uuid4
 import httpx
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.assistant_barge_in import BargeInDetector
 from app.config import Settings
 from app.transcription import (
     GapReason,
@@ -110,6 +111,10 @@ class TranscriptionRuntime:
         # Records only the current observation, not every publication ever seen.
         excluded: set[tuple[UUID, str, GapReason]] = set()
         room = None
+        barge_in = BargeInDetector(
+            self.settings.assistant_barge_in_activation_seconds,
+            self.settings.assistant_barge_in_silence_seconds,
+        )
         client = httpx.AsyncClient(
             base_url=self.settings.transcription_api_url,
             timeout=self.settings.transcription_api_timeout_seconds,
@@ -211,6 +216,7 @@ class TranscriptionRuntime:
                 excluded = observations
                 attempts = {tid: n for tid, n in attempts.items() if tid in current}
                 retry_at = {tid: n for tid, n in retry_at.items() if tid in current}
+                await self._barge_in(room, control, running, current, barge_in, time.monotonic())
                 await asyncio.sleep(0.5)
         except (SessionFailure, OSError, TimeoutError):
             self.metrics["eligibility_or_media_failures"] += 1
@@ -235,6 +241,45 @@ class TranscriptionRuntime:
                         logger.error('{"event":"transcription.media.cleanup_failed"}')
             finally:
                 await client.aclose()
+
+    async def _barge_in(
+        self,
+        room,
+        control,
+        running: dict[UUID, RunningTrack],
+        current: dict[UUID, TrackAuthority],
+        detector: BargeInDetector,
+        now: float,
+    ):
+        signal = getattr(room, "active_microphones", None)
+        if self.settings.assistant_barge_in_enabled and callable(signal):
+            eligible = {
+                (
+                    owned.authority.identity,
+                    owned.authority.participant_sid,
+                    owned.authority.track_sid,
+                ): owned
+                for owned in running.values()
+                if not owned.task.done()
+                and owned.session.state == State.ACTIVE
+                and owned.session.permit.deadline > now
+                and current.get(owned.authority.track_id) is not None
+                and current[owned.authority.track_id].eligible
+                and current[owned.authority.track_id].consent_revision
+                == owned.authority.consent_revision
+            }
+            speaker = detector.observe(tuple(s for s in signal() if s in eligible), now)
+            if speaker is not None:
+                try:
+                    accepted = await control.barge_in(
+                        eligible[speaker].session.permit.lease, uuid4()
+                    )
+                    self.metrics["barge_in_accepted" if accepted else "barge_in_rejected"] += 1
+                except SessionFailure:
+                    # An optional interruption failure cannot stop capture or
+                    # relax its independent permit/consent enforcement.
+                    self.metrics["barge_in_delivery_failures"] += 1
+                    logger.warning('{"event":"transcription.barge_in.delivery_failed"}')
 
     async def aclose(self) -> None:
         tasks = list(self.jobs.values())

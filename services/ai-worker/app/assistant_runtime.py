@@ -1,8 +1,10 @@
 """Explicit API-authorized public sessions. The API owns all durable state."""
 
 import asyncio
+import json
 import logging
 import time
+from collections import Counter
 from collections.abc import Callable
 from typing import Literal
 from uuid import UUID, uuid4
@@ -14,10 +16,12 @@ from app.assistant_media import AgentMedia, AgentRoom
 from app.assistant_providers import (
     InferenceInput,
     LanguageModel,
+    ProviderFailure,
     TextToSpeech,
     generate,
     speak,
 )
+from app.assistant_segments import segment_ends
 from app.config import Settings
 
 logger = logging.getLogger("vaartiva.assistant")
@@ -43,6 +47,10 @@ class StopAgentJob(BaseModel):
     generation: int = Field(ge=1, strict=True)
 
 
+class CancelTurnJob(StopAgentJob):
+    request_id: UUID = Field(alias="requestId")
+
+
 class Citation(BaseModel):
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
     version_id: UUID = Field(alias="versionId")
@@ -59,10 +67,30 @@ class Evidence(BaseModel):
     citation: Citation
 
 
+class TranscriptEvidence(BaseModel):
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+    type: Literal["TRANSCRIPT_SEGMENT"]
+    segment_id: UUID = Field(alias="segmentId")
+    session_id: UUID = Field(alias="sessionId")
+    meeting_id: UUID = Field(alias="meetingId")
+    occurrence_id: UUID | None = Field(alias="occurrenceId")
+    revision: int = Field(ge=1)
+    citation: Citation
+
+
+class TranscriptAttribution(BaseModel):
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+    speaker_membership_id: UUID = Field(alias="speakerMembershipId")
+    started_at: str = Field(alias="startedAt", max_length=40)
+    ended_at: str = Field(alias="endedAt", max_length=40)
+    language: None = None
+
+
 class Context(BaseModel):
     model_config = ConfigDict(extra="forbid")
     text: str = Field(max_length=3000)
-    evidence: Evidence
+    evidence: Evidence | TranscriptEvidence
+    transcript: TranscriptAttribution | None = None
 
 
 class Work(BaseModel):
@@ -107,6 +135,7 @@ class AgentControl:
             f"/internal/assistant/{path}",
             json=data,
             headers={"Authorization": f"Bearer {self.grant.get_secret_value()}"},
+            timeout=1.5 if path == "tick" else 0.5,
         )
         if response.status_code != 200 or len(response.content) > 65536:
             raise AgentFailure("API authority unavailable")
@@ -156,6 +185,27 @@ class AgentControl:
         if result.get("accepted") is not True:
             raise AgentFailure("Response disclosure no longer authorized")
 
+    async def fail(self, work: Work, code: str) -> None:
+        await self.request(
+            "failure", {"ownerToken": str(self.owner), "requestId": str(work.id), "code": code}
+        )
+
+    async def segment(
+        self, work: Work, sequence: int, start: int, end: int, *, published: bool = False
+    ) -> bool:
+        result = await self.request(
+            "segment",
+            {
+                "ownerToken": str(self.owner),
+                "requestId": str(work.id),
+                "sequence": sequence,
+                "start": start,
+                "end": end,
+                "published": published,
+            },
+        )
+        return result.get("accepted") is True
+
     async def voice(self, work: Work, *, finished: bool = False, failed: bool = False):
         before = time.monotonic()
         result = await self.request(
@@ -184,67 +234,175 @@ class AgentSession:
         factory: Callable[[], LanguageModel],
         timeout: float,
         tts_factory: Callable[[], TextToSpeech] | None = None,
+        settings: Settings | None = None,
+        metrics: Counter[str] | None = None,
     ):
         self.job, self.control, self.media = job, control, media
         self.factory, self.timeout, self.tts_factory = factory, timeout, tts_factory
+        self.settings = settings or Settings(_env_file=None)
+        self.metrics = metrics if metrics is not None else Counter()
+        self.started = 0.0
+        self.first_text = self.first_audio = self.first_publication = False
+        self.tts_characters = 0
+        self.turn_deadline = float("inf")
         self.room: AgentRoom | None = None
         self.deadline = 0.0
         self.task: asyncio.Task[None] | None = None
         self.inference: asyncio.Task[None] | None = None
         self.current_work: Work | None = None
+        self.cancelled: set[UUID] = set()
+
+    def check_output(self, work: Work) -> None:
+        if work.id in self.cancelled or time.monotonic() >= self.deadline:
+            self.metrics["stale_output_rejected"] += 1
+            raise AgentFailure("Turn output fenced")
+        if time.monotonic() >= self.turn_deadline:
+            raise ProviderFailure("TURN_TIMEOUT")
+
+    async def cancel_turn(self, request_id: UUID) -> None:
+        # The API has already committed cancellation. Fence before the first await.
+        if len(self.cancelled) >= 1200 and request_id not in self.cancelled:
+            raise AgentFailure("Cancellation capacity exhausted")
+        self.cancelled.add(request_id)
+        if self.current_work is None or self.current_work.id != request_id:
+            return
+        if self.inference is not None:
+            before = time.monotonic()
+            task = self.inference
+            if not task.cancelling():
+                task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+            if self.inference is task:
+                self.inference, self.current_work = None, None
+            self.metrics["cancel_cleanup_ms"] += round((time.monotonic() - before) * 1000)
+            self.metrics["cancel_cleanups"] += 1
 
     async def infer(self, work: Work) -> None:
-        revision, sent, last = 0, 0, 0.0
+        self.started = time.monotonic()
+        self.first_text = self.first_audio = self.first_publication = False
+        self.tts_characters = 0
+        self.metrics["turns_started"] += 1
+        self.metrics["active_turns"] += 1
+        self.turn_deadline = time.monotonic() + self.settings.assistant_turn_seconds
+        try:
+            async with asyncio.timeout_at(self.turn_deadline):
+                await self.execute(work)
+        except TimeoutError:
+            self.metrics["timeout_TURN_TIMEOUT"] += 1
+            if work.id not in self.cancelled and time.monotonic() < self.deadline:
+                await self.control.fail(work, "TURN_TIMEOUT")
+        finally:
+            elapsed = round((time.monotonic() - self.started) * 1000)
+            self.metrics["active_turns"] -= 1
+            self.metrics["turn_duration_ms"] += elapsed
+            logger.info(
+                json.dumps({"event": "assistant.turn.execution_finished", "durationMs": elapsed})
+            )
 
-        async def partial(text: str):
-            nonlocal revision, sent, last
+    async def execute(self, work: Work) -> None:
+        revision, sent, last = 0, 0, 0.0
+        committed, sequence = 0, 0
+        audio_available = work.voice_requested and self.tts_factory is not None
+
+        async def partial(text: str, final: bool = False):
+            nonlocal revision, sent, last, committed, sequence, audio_available
             now = time.monotonic()
-            if now >= self.deadline:
-                raise AgentFailure("Ownership expired")
-            if not sent or len(text) - sent >= 1000 or now - last >= 0.3:
+            self.check_output(work)
+            if not self.first_text:
+                self.first_text = True
+                self.metrics["first_text_ms"] += round((now - self.started) * 1000)
+                self.metrics["first_text_samples"] += 1
+            ends = segment_ends(text, committed, final=final) if audio_available else []
+            if len(text) != sent and (
+                final or ends or not sent or len(text) - sent >= 1000 or now - last >= 0.3
+            ):
                 revision += 1
                 await self.control.partial(work, revision, text)
                 sent, last = len(text), now
+            # Await synthesis/publication before reading more provider output.
+            # There is no unbounded producer queue or background orphan task.
+            for end in ends:
+                self.check_output(work)
+                if sequence >= 64:
+                    raise ProviderFailure("INVALID_PROVIDER_RESPONSE")
+                if not await self.control.segment(work, sequence, committed, end):
+                    audio_available = False
+                    break
+                audio_available = await self.speech(
+                    work, text[committed:end], (sequence, committed, end)
+                )
+                committed, sequence = end, sequence + 1
+                if not audio_available:
+                    break
 
         try:
+            self.check_output(work)
             result = await generate(
                 self.factory,
-                InferenceInput(work.prompt, tuple(c.text for c in work.context)),
+                InferenceInput(
+                    work.prompt,
+                    tuple(c.text for c in work.context),
+                    source_metadata=tuple(
+                        c.model_dump(mode="json", by_alias=True, exclude={"text"})
+                        for c in work.context
+                    ),
+                ),
                 self.timeout,
                 on_text=partial,
+                first_token_timeout=self.settings.assistant_first_token_seconds,
+                inactivity_timeout=self.settings.assistant_inactivity_seconds,
             )
-            if time.monotonic() >= self.deadline:
-                raise AgentFailure("Ownership expired")
+            self.check_output(work)
+            await partial(result.text, final=True)
             voiced = await self.control.complete(
                 work,
                 result.text,
                 {
                     "inputTokens": result.usage.input_tokens,
                     "outputTokens": result.usage.output_tokens,
+                    "ttsRequestedCharacters": self.tts_characters,
                 },
             )
             if voiced:
-                await self.speech(work, result.text)
+                # A finalization mismatch must degrade safely, never synthesize
+                # the entire answer again or leave a speech stage hanging.
+                await self.control.voice(work, finished=True, failed=True)
         except asyncio.CancelledError:
             raise
-        except Exception:
+        except Exception as error:
             # No provider exception text/prompt enters operational logs or responses.
             logger.warning('{"event":"assistant.generation.failed"}')
-            if time.monotonic() < self.deadline:
-                await self.control.complete(work, None, {"inputTokens": None, "outputTokens": None})
+            if work.id not in self.cancelled and time.monotonic() < self.deadline:
+                if isinstance(error, ProviderFailure):
+                    self.metrics["failure_" + error.code] += 1
+                    await self.control.fail(work, error.code)
+                else:
+                    await self.control.complete(
+                        work, None, {"inputTokens": None, "outputTokens": None}
+                    )
 
-    async def speech(self, work: Work, text: str) -> None:
+    async def speech(
+        self, work: Work, text: str, segment: tuple[int, int, int] | None = None
+    ) -> bool:
         failed = True
         try:
             if self.tts_factory is None or self.room is None:
                 raise AgentFailure("Speech unavailable")
             deadline = await self.control.voice(work)
             output = await self.room.audio_output()
+            self.tts_characters += len(text)
             session = self
 
             class AuthorizedOutput:
                 async def publish(self, chunk):
                     nonlocal deadline
+                    session.check_output(work)
+                    if not session.first_audio:
+                        session.first_audio = True
+                        session.metrics["first_synthesized_audio_ms"] += round(
+                            (time.monotonic() - session.started) * 1000
+                        )
+                        session.metrics["first_synthesized_audio_samples"] += 1
                     now = time.monotonic()
                     if now >= session.deadline:
                         raise AgentFailure("Speech permit expired")
@@ -252,20 +410,49 @@ class AgentSession:
                         deadline = await session.control.voice(work)
                     if time.monotonic() >= min(deadline, session.deadline):
                         raise AgentFailure("Late speech permit")
+                    session.check_output(work)
                     await output.publish(chunk)
+                    if not session.first_publication:
+                        session.first_publication = True
+                        session.metrics["first_published_audio_ms"] += round(
+                            (time.monotonic() - session.started) * 1000
+                        )
+                        session.metrics["first_published_audio_samples"] += 1
 
                 async def finish(self):
                     await output.finish()
+                    session.check_output(work)
+                    if segment is not None:
+                        # Confirm the server observed this microphone publication
+                        # before marking segment audio as published.
+                        await session.control.voice(work)
+                        if not await session.control.segment(work, *segment, published=True):
+                            raise AgentFailure("Segment publication fenced")
 
                 async def clear(self):
                     await output.clear()
 
-            await speak(self.tts_factory, text, AuthorizedOutput(), authorized=True)
+            await speak(
+                self.tts_factory,
+                text,
+                AuthorizedOutput(),
+                authorized=True,
+                first_audio_timeout=self.settings.assistant_first_audio_seconds,
+                inactivity_timeout=self.settings.assistant_audio_inactivity_seconds,
+                publication_timeout=self.settings.assistant_publication_seconds,
+            )
             failed = False
         except asyncio.CancelledError:
             raise
-        except Exception:
-            logger.warning('{"event":"assistant.speech.failed"}')
+        except Exception as error:
+            self.metrics["text_only_degradations"] += 1
+            code = (
+                error.code
+                if isinstance(error, ProviderFailure)
+                else ("AUDIO_TIMEOUT" if isinstance(error, TimeoutError) else "EXECUTION_FAILED")
+            )
+            self.metrics["audio_failure_" + code] += 1
+            logger.warning(json.dumps({"event": "assistant.speech.failed", "code": code}))
         finally:
             try:
                 await self.control.voice(work, finished=True, failed=failed)
@@ -273,6 +460,7 @@ class AgentSession:
                 # An authority failure tears down RTC, including all queued audio.
                 if self.room is not None:
                     await self.room.aclose()
+        return not failed
 
     async def run(self) -> None:
         try:
@@ -290,8 +478,14 @@ class AgentSession:
                 if not self.room.connected or time.monotonic() >= self.deadline:
                     raise AgentFailure("Media or ownership lost")
                 if self.inference is not None and self.inference.done():
-                    await self.inference  # retrieve exceptions before claiming more work
-                    self.inference, self.current_work = None, None
+                    task, work = self.inference, self.current_work
+                    try:
+                        await task
+                    except asyncio.CancelledError:
+                        if work is None or work.id not in self.cancelled:
+                            raise
+                    if self.inference is task:
+                        self.inference, self.current_work = None, None
                 tick, deadline = await self.control.tick(
                     True, self.current_work.id if self.current_work else None
                 )
@@ -299,9 +493,8 @@ class AgentSession:
                     raise AgentFailure("Late renewal")
                 self.deadline = deadline
                 if not tick.current and self.inference is not None:
-                    self.inference.cancel()
-                    await asyncio.gather(self.inference, return_exceptions=True)
-                    self.inference, self.current_work = None, None
+                    if self.current_work is not None:
+                        await self.cancel_turn(self.current_work.id)
                 if tick.job is not None and self.inference is None:
                     self.current_work = tick.job
                     self.inference = asyncio.create_task(self.infer(tick.job))
@@ -312,7 +505,8 @@ class AgentSession:
             logger.warning('{"event":"assistant.session.stopped"}')
         finally:
             if self.inference is not None:
-                self.inference.cancel()
+                if not self.inference.cancelling():
+                    self.inference.cancel()
                 await asyncio.gather(self.inference, return_exceptions=True)
             try:
                 if self.room is not None:
@@ -337,6 +531,7 @@ class AssistantRuntime:
         self.lock = asyncio.Lock()
         self.closing = False
         self.provider_id: str | None = None
+        self.metrics: Counter[str] = Counter()
 
     @property
     def available(self) -> bool:
@@ -381,6 +576,8 @@ class AssistantRuntime:
                 self.factory,
                 self.settings.assistant_timeout_seconds,
                 self.tts_factory,
+                self.settings,
+                self.metrics,
             )
             session.deadline = deadline
             session.task = asyncio.create_task(session.run())
@@ -410,6 +607,17 @@ class AssistantRuntime:
             await session.control.aclose()
             if self.sessions.get(job.session_id) is session:
                 del self.sessions[job.session_id]
+
+    async def cancel_turn(self, job: CancelTurnJob) -> None:
+        async with self.lock:
+            session = self.sessions.get(job.session_id)
+            if session is None or (
+                session.job.generation != job.generation
+                or session.job.dispatch_id != job.dispatch_id
+            ):
+                return
+            async with asyncio.timeout(2):
+                await session.cancel_turn(job.request_id)
 
     async def aclose(self) -> None:
         self.closing = True

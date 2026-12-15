@@ -12,6 +12,7 @@ import jwt
 from livekit import rtc
 from test_transcription import Provider, lease
 
+from app.assistant_barge_in import BargeInDetector
 from app.transcription import GapReason, Permit, SessionFailure, TrackSession
 from app.transcription_media import LiveKitMedia
 
@@ -131,19 +132,27 @@ async def scenario():
         session = TrackSession(control, provider, permit)
         audio = recorder.audio(authority, permit)
 
+        activity = BargeInDetector(0.8, 1.5)
+        interruptions = []
+
         async def finite():
             try:
-                for _ in range(8):
+                for _ in range(120):
                     frame = await anext(audio)
                     assert frame.valid()
+                    speaker = activity.observe(recorder.active_microphones(), time.monotonic())
+                    if speaker is not None:
+                        interruptions.append(speaker)
                     yield frame
             finally:
                 await audio.aclose()
 
         async with asyncio.timeout(10):
             await session.run(finite())
-        assert len(provider.stream.accepted) == 8
-        assert provider.stream.closed and len(control.finals) == 8
+        assert len(provider.stream.accepted) == 120
+        assert provider.stream.closed and len(control.finals) == 120
+        assert len(interruptions) == 1 and interruptions[0][0] == identities[0]
+        assert not recorder.active_microphones(), "Stopped streams must not supply activity"
         assert publications[1].track is None, "declining publication must remain unsubscribed"
         assert session.metrics["active_sessions"] == 0
         print(

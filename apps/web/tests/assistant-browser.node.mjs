@@ -61,6 +61,12 @@ test(
         decision: 'UNKNOWN',
         revision: '0',
       };
+      let contextConsent = {
+        ...speech,
+        canManage: false,
+        enabled: true,
+        notice: 'Synthetic transcript context notice.',
+      };
       let release, entered;
       const received = new Promise((r) => (entered = r));
       server = createServer(async (req, res) => {
@@ -80,7 +86,17 @@ test(
         for await (const p of req) parts.push(p);
         const body = parts.length ? JSON.parse(Buffer.concat(parts).toString()) : null;
         let data;
-        if (req.url.endsWith('/assistant/speech')) {
+        if (req.url.endsWith('/assistant/context')) {
+          if (req.method === 'POST') {
+            assert.equal(body.expectedRevision, contextConsent.revision);
+            contextConsent = {
+              ...contextConsent,
+              decision: body.decision,
+              revision: String(Number(contextConsent.revision) + 1),
+            };
+          }
+          data = contextConsent;
+        } else if (req.url.endsWith('/assistant/speech')) {
           if (req.method === 'POST') {
             assert.equal(body.expectedRevision, speech.revision);
             speech = {
@@ -223,6 +239,13 @@ test(
       await follow.click();
       assert.ok((await transcript.evaluate((e) => e.scrollTop)) > 0);
       await page.locator('summary').filter({ hasText: 'Ask Vaartiva' }).click();
+      await page
+        .getByRole('button', { name: 'I agree to public AI transcript context', exact: true })
+        .click();
+      await page
+        .getByRole('button', { name: 'Revoke public AI transcript context consent', exact: true })
+        .waitFor();
+      assert.equal(contextConsent.decision, 'GRANTED');
       await page.getByLabel('Public question for Vaartiva').fill('Explicit public question');
       await page.getByLabel('Speak this response to everyone').check();
       const send = page.getByRole('button', { name: 'Ask Vaartiva publicly', exact: true });
@@ -235,11 +258,12 @@ test(
       );
       assert.equal(await page.locator('form button[type="submit"]').isDisabled(), true);
       release();
-      await page.getByText('Generating…', { exact: true }).waitFor();
+      await page.getByText('Thinking…', { exact: true }).waitFor();
       assert.equal(submissions, 1);
       assert.equal(voiceRequested, true);
       interactions = interactions.map((i) => ({ ...i, response: 'Incremental public text' }));
       await page.getByText('Incremental public text', { exact: true }).waitFor();
+      await page.getByText('Responding…', { exact: true }).waitFor();
       await page.getByRole('button', { name: 'Cancel request', exact: true }).click();
       await page.getByText('Cancelled', { exact: true }).waitFor();
       interactions = interactions.map((i) => ({
@@ -274,6 +298,13 @@ test(
         .getByRole('button', { name: 'I agree to public AI speech', exact: true })
         .waitFor();
       assert.equal(speech.decision, 'WITHDRAWN');
+      await page
+        .getByRole('button', { name: 'Revoke public AI transcript context consent', exact: true })
+        .click();
+      await page
+        .getByRole('button', { name: 'I agree to public AI transcript context', exact: true })
+        .waitFor();
+      assert.equal(contextConsent.decision, 'WITHDRAWN');
       const a11y = await new AxeBuilder({ page }).analyze();
       assert.deepEqual(a11y.violations, []);
     } finally {

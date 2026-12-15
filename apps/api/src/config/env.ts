@@ -8,6 +8,9 @@ export type NodeEnvironment = (typeof nodeEnvironments)[number];
 export interface ApiEnvironment {
   embeddingEnabled: boolean;
   assistantPricing?: { providerId: string; version: string; input: number; output: number };
+  assistantContextBudget: { total: number; output: number; instructions: number; overhead: number };
+  assistantContextTimeoutMs: number;
+  assistantBargeInEnabled: boolean;
   port: number;
   host: string;
   nodeEnv: NodeEnvironment;
@@ -38,6 +41,11 @@ function isNodeEnvironment(value: string): value is NodeEnvironment {
 }
 
 export function parseEnvironment(environment: NodeJS.ProcessEnv = process.env): ApiEnvironment {
+  if (
+    environment.ASSISTANT_BARGE_IN_ENABLED !== undefined &&
+    !['true', 'false'].includes(environment.ASSISTANT_BARGE_IN_ENABLED)
+  )
+    throw new Error('ASSISTANT_BARGE_IN_ENABLED must be true or false.');
   if (
     environment.EMBEDDING_ENABLED !== undefined &&
     !['true', 'false'].includes(environment.EMBEDDING_ENABLED)
@@ -200,6 +208,14 @@ export function parseEnvironment(environment: NodeJS.ProcessEnv = process.env): 
     };
   }
   return {
+    assistantBargeInEnabled: environment.ASSISTANT_BARGE_IN_ENABLED === 'true',
+    assistantContextTimeoutMs: bounded('ASSISTANT_CONTEXT_TIMEOUT_MS', 1000, 100, 1000),
+    assistantContextBudget: {
+      total: bounded('ASSISTANT_CONTEXT_TOKENS', 24576, 18432, 32768),
+      output: 8192,
+      instructions: 1024,
+      overhead: 512,
+    },
     ...(assistantPricing ? { assistantPricing } : {}),
     embeddingEnabled,
     port,

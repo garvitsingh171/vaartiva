@@ -19,6 +19,7 @@ test('OpenAPI, shared event payloads and API validators agree on finalized and g
     ['TrackAuthority', 'TrackAuthority'],
     ['Lease', 'CaptureLease'],
     ['Event', 'CaptureEvent'],
+    ['BargeIn', 'CaptureBargeIn'],
   ])
     assert.deepEqual(schema.$defs[definition!], openapi.components.schemas[component!]);
   const validate = ajv.compile(schema.$defs.Event);

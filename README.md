@@ -342,7 +342,8 @@ Web captions/transcript history and explicit public Ask interactions reuse the
 consent, verified tracks, capture and knowledge publication boundaries. Canonical
 AI identity, fenced Python dispatch and deterministic LLM/TTS adapter tests are
 implemented, including separate playback consent, checked incremental text and a
-fenced LiveKit microphone publisher. Google regional configuration and production
-activation remain blocked; production STT stays disabled. See the
+fenced LiveKit microphone publisher. Tokyo LLM and Singapore TTS configuration is
+approved; real Google processing and production activation remain disabled, as does
+production STT. See the
 [operating contract and audit](docs/architecture/interactive-assistant.md) and
 [verification report](docs/architecture/interactive-assistant-report.md).

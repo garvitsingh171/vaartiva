@@ -457,6 +457,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/internal/assistant/failure': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Effective-host capability and live worker owner required */
+    post: operations['failAssistantRequest'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/internal/assistant/partial': {
     parameters: {
       query?: never;
@@ -468,6 +485,23 @@ export interface paths {
     put?: never;
     /** Publish an authorized ordered public text snapshot */
     post: operations['streamAssistantResponse'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/internal/assistant/segment': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Effective-host capability and live worker owner required */
+    post: operations['commitAssistantSegment'];
     delete?: never;
     options?: never;
     head?: never;
@@ -502,6 +536,23 @@ export interface paths {
     put?: never;
     /** Renew or finish a fenced public speech permit */
     post: operations['permitAssistantSpeech'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/internal/transcripts/capture/barge-in': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Current capture grant, consent and active stream lease required */
+    post: operations['interruptAssistantFromCapture'];
     delete?: never;
     options?: never;
     head?: never;
@@ -1211,6 +1262,26 @@ export interface paths {
     /** Host explicitly dispatches or stops the public assistant */
     put: operations['setMeetingAssistant'];
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/meetings/{meetingId}/assistant/context': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    /** Read my separate public AI transcript-context consent */
+    get: operations['meetingAssistantContextRead'];
+    put?: never;
+    /** Decide my separate public AI transcript-context consent */
+    post: operations['meetingAssistantContextDecide'];
     delete?: never;
     options?: never;
     head?: never;
@@ -3290,6 +3361,7 @@ export interface components {
       usage: {
         inputTokens: number | null;
         outputTokens: number | null;
+        ttsRequestedCharacters?: number;
       };
     };
     AssistantSpeechState: {
@@ -3330,6 +3402,15 @@ export interface components {
       context: {
         evidence: components['schemas']['EvidenceReference'];
         text: string;
+        transcript?: {
+          /** Format: date-time */
+          endedAt: string;
+          language: null;
+          /** Format: uuid */
+          speakerMembershipId: string;
+          /** Format: date-time */
+          startedAt: string;
+        };
       }[];
       /** Format: uuid */
       id: string;
@@ -3358,6 +3439,16 @@ export interface components {
       /** Format: uuid */
       streamId: string;
       text: string;
+    };
+    CaptureBargeIn: {
+      /** Format: uuid */
+      activityId: string;
+      /** Format: uuid */
+      leaseToken: string;
+      /** Format: uuid */
+      streamId: string;
+      /** Format: uuid */
+      trackId: string;
     };
     CaptureClaim: {
       /** Format: uuid */
@@ -4904,18 +4995,61 @@ export interface components {
         | 'UNAVAILABLE'
         | 'CANCELLED';
       canCancel: boolean;
+      context?: {
+        /** @constant */
+        accounting?: 'UTF8_BYTES_V1';
+        assemblyDurationMs?: number;
+        /** @constant */
+        continuity?: 'NOT_ESTABLISHED';
+        estimatedTokens?: number;
+        omittedItems?: number;
+        reservedOutputTokens?: number;
+        tokenLimit?: number;
+        /** @enum {unknown} */
+        transcriptAvailability?: 'AVAILABLE' | 'ABSENT_OR_RESTRICTED';
+        /** @constant */
+        visibility?: 'PUBLIC_MEETING';
+      };
       /** Format: date-time */
       createdAt: string;
+      /** @enum {string} */
+      executionStage?: 'QUEUED' | 'CONTEXT' | 'LLM' | 'TTS' | 'AUDIO' | 'DONE';
       failureCode: string | null;
+      generation?: number;
       /** Format: uuid */
       id: string;
+      identity?: string;
+      /** Format: uuid */
+      meetingId?: string;
       prompt: string;
+      publishedCharacters?: number;
       /** Format: uuid */
       requesterId: string;
       response: string | null;
+      responseRevision?: number;
+      /** @constant */
+      schemaVersion?: 1;
+      segments?: {
+        /** @enum {unknown} */
+        audioState: 'COMMITTED' | 'PUBLISHED';
+        end: number;
+        sequence: number;
+        start: number;
+      }[];
+      /** Format: uuid */
+      sessionId?: string;
       sources: components['schemas']['EvidenceReference'][];
       /** @enum {string} */
-      status: 'QUEUED' | 'GENERATING' | 'SPEAKING' | 'COMPLETED' | 'CANCELLED' | 'FAILED';
+      status:
+        | 'QUEUED'
+        | 'GENERATING'
+        | 'SPEAKING'
+        | 'COMPLETED'
+        | 'CANCELLED'
+        | 'FAILED'
+        | 'TIMED_OUT';
+      /** Format: date-time */
+      updatedAt?: string;
       usage: {
         estimatedTextCostMicroUsd?: number | null;
         inputTokens: number | null;
@@ -4923,6 +5057,7 @@ export interface components {
         textPriceVersion?: string | null;
         ttsRequestedCharacters?: number;
       } | null;
+      version?: string;
       voiceRequested?: boolean;
     };
     PublicAiState: {
@@ -6455,6 +6590,58 @@ export interface operations {
       503: components['responses']['KnowledgeError'];
     };
   };
+  failAssistantRequest: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @enum {string} */
+          code:
+            | 'LLM_FIRST_TOKEN_TIMEOUT'
+            | 'LLM_INACTIVITY_TIMEOUT'
+            | 'LLM_TIMEOUT'
+            | 'TTS_FIRST_AUDIO_TIMEOUT'
+            | 'TTS_INACTIVITY_TIMEOUT'
+            | 'AUDIO_TIMEOUT'
+            | 'TURN_TIMEOUT'
+            | 'PROVIDER_RATE_LIMITED'
+            | 'PROVIDER_UNAVAILABLE'
+            | 'INVALID_PROVIDER_RESPONSE'
+            | 'CONTEXT_UNAVAILABLE'
+            | 'EXECUTION_FAILED';
+          /** Format: uuid */
+          ownerToken: string;
+          /** Format: uuid */
+          requestId: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Authorized assistant result; provider activation remains gated. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            accepted: boolean;
+          };
+        };
+      };
+      400: components['responses']['BadRequest'];
+      401: components['responses']['Unauthenticated'];
+      403: components['responses']['Forbidden'];
+      404: components['responses']['AccountNotFound'];
+      409: components['responses']['Conflict'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
   streamAssistantResponse: {
     parameters: {
       query?: never;
@@ -6471,6 +6658,48 @@ export interface operations {
           requestId: string;
           revision: number;
           text: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Authorized assistant result; provider activation remains gated. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            accepted: boolean;
+          };
+        };
+      };
+      400: components['responses']['BadRequest'];
+      401: components['responses']['Unauthenticated'];
+      403: components['responses']['Forbidden'];
+      404: components['responses']['AccountNotFound'];
+      409: components['responses']['Conflict'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  commitAssistantSegment: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          end: number;
+          /** Format: uuid */
+          ownerToken: string;
+          published: boolean;
+          /** Format: uuid */
+          requestId: string;
+          sequence: number;
+          start: number;
         };
       };
     };
@@ -6556,6 +6785,39 @@ export interface operations {
             accepted: boolean;
             /** @enum {integer} */
             validForMs: 0 | 500;
+          };
+        };
+      };
+      400: components['responses']['BadRequest'];
+      401: components['responses']['Unauthenticated'];
+      403: components['responses']['Forbidden'];
+      404: components['responses']['AccountNotFound'];
+      409: components['responses']['Conflict'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  interruptAssistantFromCapture: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CaptureBargeIn'];
+      };
+    };
+    responses: {
+      /** @description Authorized assistant result; provider activation remains gated. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            accepted: boolean;
           };
         };
       };
@@ -7827,6 +8089,77 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['PublicAiState'];
+        };
+      };
+      400: components['responses']['BadRequest'];
+      401: components['responses']['Unauthenticated'];
+      403: components['responses']['Forbidden'];
+      404: components['responses']['AccountNotFound'];
+      409: components['responses']['Conflict'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  meetingAssistantContextRead: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Current authorized context consent state. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AssistantSpeechState'];
+        };
+      };
+      400: components['responses']['BadRequest'];
+      401: components['responses']['Unauthenticated'];
+      403: components['responses']['Forbidden'];
+      404: components['responses']['AccountNotFound'];
+      409: components['responses']['Conflict'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  meetingAssistantContextDecide: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @enum {string} */
+          decision: 'GRANTED' | 'DENIED' | 'WITHDRAWN';
+          expectedRevision: string;
+          policyVersion: string;
+          /** Format: uuid */
+          requestId: string;
+          /** Format: uuid */
+          sessionId: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Current authorized context consent state. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AssistantSpeechState'];
         };
       };
       400: components['responses']['BadRequest'];
