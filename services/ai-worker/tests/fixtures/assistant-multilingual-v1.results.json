@@ -1,0 +1,778 @@
+{
+  "datasetVersion": "vaartiva-multilingual-v1",
+  "normalization": "nfc-casefold-whitespace-v1",
+  "provider": "deterministic-fixture",
+  "model": "text-only",
+  "providerVersion": "1",
+  "configuration": {
+    "mode": "TEXT_FIXTURES",
+    "externalCalls": false
+  },
+  "environment": {
+    "python": "3.12.3",
+    "system": "Linux"
+  },
+  "provenance": {
+    "kind": "SELF_AUTHORED_SYNTHETIC_TEXT",
+    "usage": "Repository evaluation fixtures; no third-party voices or meeting content",
+    "audioAvailable": false,
+    "accentMeasurement": false
+  },
+  "sampleSize": 12,
+  "summary": {
+    "raw": {
+      "wordErrors": 8,
+      "words": 130,
+      "characterErrors": 38,
+      "characters": 813,
+      "wer": 0.06153846153846154,
+      "cer": 0.046740467404674045
+    },
+    "normalized": {
+      "wordErrors": 8,
+      "words": 130,
+      "characterErrors": 37,
+      "characters": 813,
+      "wer": 0.06153846153846154,
+      "cer": 0.04551045510455105
+    }
+  },
+  "missingSegmentRate": 0.08333333333333333,
+  "accentAccuracy": null,
+  "humanListening": null,
+  "cases": [
+    {
+      "id": "hinglish-deploy",
+      "language": "hinglish",
+      "tags": ["code-switch", "everyday", "pause"],
+      "scores": {
+        "missing": false,
+        "raw": {
+          "wordErrors": 0,
+          "words": 12,
+          "wer": 0.0,
+          "characterErrors": 0,
+          "characters": 87,
+          "cer": 0.0
+        },
+        "normalized": {
+          "wordErrors": 0,
+          "words": 12,
+          "wer": 0.0,
+          "characterErrors": 0,
+          "characters": 87,
+          "cer": 0.0
+        },
+        "technicalTerms": {
+          "correct": 0,
+          "total": 0,
+          "accuracy": null
+        },
+        "entities": {
+          "correct": 0,
+          "total": 0,
+          "accuracy": null
+        },
+        "numericExpressions": {
+          "correct": 0,
+          "total": 0,
+          "accuracy": null
+        },
+        "codeSwitchSpans": {
+          "correct": 2,
+          "total": 2,
+          "accuracy": 1.0
+        }
+      },
+      "attributionCorrect": null,
+      "responseConstraints": {
+        "technicalTerms": {
+          "correct": 0,
+          "total": 0,
+          "accuracy": null
+        },
+        "evidenceWithinBoundary": true,
+        "semanticCorrectness": null,
+        "languageFluency": null
+      },
+      "timing": {
+        "finalizationMs": null,
+        "firstAudioMs": null
+      },
+      "error": null,
+      "humanReview": null
+    },
+    {
+      "id": "indian-english-pool",
+      "language": "en-IN",
+      "tags": ["indian-english-target", "technical"],
+      "scores": {
+        "missing": false,
+        "raw": {
+          "wordErrors": 1,
+          "words": 10,
+          "wer": 0.1,
+          "characterErrors": 3,
+          "characters": 82,
+          "cer": 0.036585365853658534
+        },
+        "normalized": {
+          "wordErrors": 1,
+          "words": 10,
+          "wer": 0.1,
+          "characterErrors": 2,
+          "characters": 82,
+          "cer": 0.024390243902439025
+        },
+        "technicalTerms": {
+          "correct": 0,
+          "total": 1,
+          "accuracy": 0.0
+        },
+        "entities": {
+          "correct": 0,
+          "total": 0,
+          "accuracy": null
+        },
+        "numericExpressions": {
+          "correct": 0,
+          "total": 0,
+          "accuracy": null
+        },
+        "codeSwitchSpans": {
+          "correct": 0,
+          "total": 0,
+          "accuracy": null
+        }
+      },
+      "attributionCorrect": null,
+      "responseConstraints": {
+        "technicalTerms": {
+          "correct": 0,
+          "total": 0,
+          "accuracy": null
+        },
+        "evidenceWithinBoundary": true,
+        "semanticCorrectness": null,
+        "languageFluency": null
+      },
+      "timing": {
+        "finalizationMs": null,
+        "firstAudioMs": null
+      },
+      "error": null,
+      "humanReview": null
+    },
+    {
+      "id": "hinglish-livekit",
+      "language": "hinglish",
+      "tags": ["code-switch", "reconnect"],
+      "scores": {
+        "missing": false,
+        "raw": {
+          "wordErrors": 0,
+          "words": 13,
+          "wer": 0.0,
+          "characterErrors": 0,
+          "characters": 82,
+          "cer": 0.0
+        },
+        "normalized": {
+          "wordErrors": 0,
+          "words": 13,
+          "wer": 0.0,
+          "characterErrors": 0,
+          "characters": 82,
+          "cer": 0.0
+        },
+        "technicalTerms": {
+          "correct": 1,
+          "total": 1,
+          "accuracy": 1.0
+        },
+        "entities": {
+          "correct": 0,
+          "total": 0,
+          "accuracy": null
+        },
+        "numericExpressions": {
+          "correct": 0,
+          "total": 0,
+          "accuracy": null
+        },
+        "codeSwitchSpans": {
+          "correct": 1,
+          "total": 1,
+          "accuracy": 1.0
+        }
+      },
+      "attributionCorrect": null,
+      "responseConstraints": {
+        "technicalTerms": {
+          "correct": 0,
+          "total": 0,
+          "accuracy": null
+        },
+        "evidenceWithinBoundary": true,
+        "semanticCorrectness": null,
+        "languageFluency": null
+      },
+      "timing": {
+        "finalizationMs": null,
+        "firstAudioMs": null
+      },
+      "error": null,
+      "humanReview": null
+    },
+    {
+      "id": "roman-jwt",
+      "language": "hinglish",
+      "tags": ["romanized-hindi", "acronym"],
+      "scores": {
+        "missing": false,
+        "raw": {
+          "wordErrors": 0,
+          "words": 10,
+          "wer": 0.0,
+          "characterErrors": 0,
+          "characters": 68,
+          "cer": 0.0
+        },
+        "normalized": {
+          "wordErrors": 0,
+          "words": 10,
+          "wer": 0.0,
+          "characterErrors": 0,
+          "characters": 68,
+          "cer": 0.0
+        },
+        "technicalTerms": {
+          "correct": 1,
+          "total": 1,
+          "accuracy": 1.0
+        },
+        "entities": {
+          "correct": 0,
+          "total": 0,
+          "accuracy": null
+        },
+        "numericExpressions": {
+          "correct": 0,
+          "total": 0,
+          "accuracy": null
+        },
+        "codeSwitchSpans": {
+          "correct": 1,
+          "total": 1,
+          "accuracy": 1.0
+        }
+      },
+      "attributionCorrect": null,
+      "responseConstraints": {
+        "technicalTerms": {
+          "correct": 0,
+          "total": 0,
+          "accuracy": null
+        },
+        "evidenceWithinBoundary": true,
+        "semanticCorrectness": null,
+        "languageFluency": null
+      },
+      "timing": {
+        "finalizationMs": null,
+        "firstAudioMs": null
+      },
+      "error": null,
+      "humanReview": null
+    },
+    {
+      "id": "roman-prisma",
+      "language": "hinglish",
+      "tags": ["romanized-hindi", "technical"],
+      "scores": {
+        "missing": false,
+        "raw": {
+          "wordErrors": 0,
+          "words": 12,
+          "wer": 0.0,
+          "characterErrors": 0,
+          "characters": 81,
+          "cer": 0.0
+        },
+        "normalized": {
+          "wordErrors": 0,
+          "words": 12,
+          "wer": 0.0,
+          "characterErrors": 0,
+          "characters": 81,
+          "cer": 0.0
+        },
+        "technicalTerms": {
+          "correct": 1,
+          "total": 1,
+          "accuracy": 1.0
+        },
+        "entities": {
+          "correct": 0,
+          "total": 0,
+          "accuracy": null
+        },
+        "numericExpressions": {
+          "correct": 0,
+          "total": 0,
+          "accuracy": null
+        },
+        "codeSwitchSpans": {
+          "correct": 0,
+          "total": 0,
+          "accuracy": null
+        }
+      },
+      "attributionCorrect": null,
+      "responseConstraints": {
+        "technicalTerms": {
+          "correct": 0,
+          "total": 0,
+          "accuracy": null
+        },
+        "evidenceWithinBoundary": true,
+        "semanticCorrectness": null,
+        "languageFluency": null
+      },
+      "timing": {
+        "finalizationMs": null,
+        "firstAudioMs": null
+      },
+      "error": null,
+      "humanReview": null
+    },
+    {
+      "id": "hindi-everyday",
+      "language": "hi-IN",
+      "tags": ["devanagari", "everyday", "name"],
+      "scores": {
+        "missing": false,
+        "raw": {
+          "wordErrors": 0,
+          "words": 8,
+          "wer": 0.0,
+          "characterErrors": 0,
+          "characters": 40,
+          "cer": 0.0
+        },
+        "normalized": {
+          "wordErrors": 0,
+          "words": 8,
+          "wer": 0.0,
+          "characterErrors": 0,
+          "characters": 40,
+          "cer": 0.0
+        },
+        "technicalTerms": {
+          "correct": 1,
+          "total": 1,
+          "accuracy": 1.0
+        },
+        "entities": {
+          "correct": 1,
+          "total": 1,
+          "accuracy": 1.0
+        },
+        "numericExpressions": {
+          "correct": 0,
+          "total": 0,
+          "accuracy": null
+        },
+        "codeSwitchSpans": {
+          "correct": 1,
+          "total": 1,
+          "accuracy": 1.0
+        }
+      },
+      "attributionCorrect": null,
+      "responseConstraints": {
+        "technicalTerms": {
+          "correct": 0,
+          "total": 0,
+          "accuracy": null
+        },
+        "evidenceWithinBoundary": true,
+        "semanticCorrectness": null,
+        "languageFluency": null
+      },
+      "timing": {
+        "finalizationMs": null,
+        "firstAudioMs": null
+      },
+      "error": null,
+      "humanReview": null
+    },
+    {
+      "id": "hindi-formal",
+      "language": "hi-IN",
+      "tags": ["formal-hindi", "technical"],
+      "scores": {
+        "missing": false,
+        "raw": {
+          "wordErrors": 0,
+          "words": 13,
+          "wer": 0.0,
+          "characterErrors": 0,
+          "characters": 86,
+          "cer": 0.0
+        },
+        "normalized": {
+          "wordErrors": 0,
+          "words": 13,
+          "wer": 0.0,
+          "characterErrors": 0,
+          "characters": 86,
+          "cer": 0.0
+        },
+        "technicalTerms": {
+          "correct": 2,
+          "total": 2,
+          "accuracy": 1.0
+        },
+        "entities": {
+          "correct": 0,
+          "total": 0,
+          "accuracy": null
+        },
+        "numericExpressions": {
+          "correct": 0,
+          "total": 0,
+          "accuracy": null
+        },
+        "codeSwitchSpans": {
+          "correct": 1,
+          "total": 1,
+          "accuracy": 1.0
+        }
+      },
+      "attributionCorrect": null,
+      "responseConstraints": {
+        "technicalTerms": {
+          "correct": 1,
+          "total": 1,
+          "accuracy": 1.0
+        },
+        "evidenceWithinBoundary": true,
+        "semanticCorrectness": null,
+        "languageFluency": null
+      },
+      "timing": {
+        "finalizationMs": null,
+        "firstAudioMs": null
+      },
+      "error": null,
+      "humanReview": null
+    },
+    {
+      "id": "versions",
+      "language": "en-IN",
+      "tags": ["version", "numeric"],
+      "scores": {
+        "missing": false,
+        "raw": {
+          "wordErrors": 1,
+          "words": 9,
+          "wer": 0.1111111111111111,
+          "characterErrors": 2,
+          "characters": 60,
+          "cer": 0.03333333333333333
+        },
+        "normalized": {
+          "wordErrors": 1,
+          "words": 9,
+          "wer": 0.1111111111111111,
+          "characterErrors": 2,
+          "characters": 60,
+          "cer": 0.03333333333333333
+        },
+        "technicalTerms": {
+          "correct": 3,
+          "total": 3,
+          "accuracy": 1.0
+        },
+        "entities": {
+          "correct": 0,
+          "total": 0,
+          "accuracy": null
+        },
+        "numericExpressions": {
+          "correct": 2,
+          "total": 3,
+          "accuracy": 0.6666666666666666
+        },
+        "codeSwitchSpans": {
+          "correct": 0,
+          "total": 0,
+          "accuracy": null
+        }
+      },
+      "attributionCorrect": null,
+      "responseConstraints": {
+        "technicalTerms": {
+          "correct": 0,
+          "total": 0,
+          "accuracy": null
+        },
+        "evidenceWithinBoundary": true,
+        "semanticCorrectness": null,
+        "languageFluency": null
+      },
+      "timing": {
+        "finalizationMs": null,
+        "firstAudioMs": null
+      },
+      "error": null,
+      "humanReview": null
+    },
+    {
+      "id": "numbers-hindi",
+      "language": "hi-IN",
+      "tags": ["dates", "currency", "numeric"],
+      "scores": {
+        "missing": false,
+        "raw": {
+          "wordErrors": 0,
+          "words": 10,
+          "wer": 0.0,
+          "characterErrors": 0,
+          "characters": 43,
+          "cer": 0.0
+        },
+        "normalized": {
+          "wordErrors": 0,
+          "words": 10,
+          "wer": 0.0,
+          "characterErrors": 0,
+          "characters": 43,
+          "cer": 0.0
+        },
+        "technicalTerms": {
+          "correct": 0,
+          "total": 0,
+          "accuracy": null
+        },
+        "entities": {
+          "correct": 0,
+          "total": 0,
+          "accuracy": null
+        },
+        "numericExpressions": {
+          "correct": 3,
+          "total": 3,
+          "accuracy": 1.0
+        },
+        "codeSwitchSpans": {
+          "correct": 0,
+          "total": 0,
+          "accuracy": null
+        }
+      },
+      "attributionCorrect": null,
+      "responseConstraints": {
+        "technicalTerms": {
+          "correct": 0,
+          "total": 0,
+          "accuracy": null
+        },
+        "evidenceWithinBoundary": true,
+        "semanticCorrectness": null,
+        "languageFluency": null
+      },
+      "timing": {
+        "finalizationMs": null,
+        "firstAudioMs": null
+      },
+      "error": null,
+      "humanReview": null
+    },
+    {
+      "id": "technical-acronyms",
+      "language": "hinglish",
+      "tags": ["code-switch", "acronym", "long-sentence"],
+      "scores": {
+        "missing": false,
+        "raw": {
+          "wordErrors": 0,
+          "words": 17,
+          "wer": 0.0,
+          "characterErrors": 0,
+          "characters": 94,
+          "cer": 0.0
+        },
+        "normalized": {
+          "wordErrors": 0,
+          "words": 17,
+          "wer": 0.0,
+          "characterErrors": 0,
+          "characters": 94,
+          "cer": 0.0
+        },
+        "technicalTerms": {
+          "correct": 7,
+          "total": 7,
+          "accuracy": 1.0
+        },
+        "entities": {
+          "correct": 0,
+          "total": 0,
+          "accuracy": null
+        },
+        "numericExpressions": {
+          "correct": 0,
+          "total": 0,
+          "accuracy": null
+        },
+        "codeSwitchSpans": {
+          "correct": 1,
+          "total": 1,
+          "accuracy": 1.0
+        }
+      },
+      "attributionCorrect": null,
+      "responseConstraints": {
+        "technicalTerms": {
+          "correct": 0,
+          "total": 0,
+          "accuracy": null
+        },
+        "evidenceWithinBoundary": true,
+        "semanticCorrectness": null,
+        "languageFluency": null
+      },
+      "timing": {
+        "finalizationMs": null,
+        "firstAudioMs": null
+      },
+      "error": null,
+      "humanReview": null
+    },
+    {
+      "id": "ambiguous",
+      "language": "hinglish",
+      "tags": ["ambiguity", "meaning"],
+      "scores": {
+        "missing": false,
+        "raw": {
+          "wordErrors": 0,
+          "words": 10,
+          "wer": 0.0,
+          "characterErrors": 0,
+          "characters": 57,
+          "cer": 0.0
+        },
+        "normalized": {
+          "wordErrors": 0,
+          "words": 10,
+          "wer": 0.0,
+          "characterErrors": 0,
+          "characters": 57,
+          "cer": 0.0
+        },
+        "technicalTerms": {
+          "correct": 2,
+          "total": 2,
+          "accuracy": 1.0
+        },
+        "entities": {
+          "correct": 0,
+          "total": 0,
+          "accuracy": null
+        },
+        "numericExpressions": {
+          "correct": 0,
+          "total": 0,
+          "accuracy": null
+        },
+        "codeSwitchSpans": {
+          "correct": 0,
+          "total": 0,
+          "accuracy": null
+        }
+      },
+      "attributionCorrect": null,
+      "responseConstraints": {
+        "technicalTerms": {
+          "correct": 0,
+          "total": 0,
+          "accuracy": null
+        },
+        "evidenceWithinBoundary": true,
+        "semanticCorrectness": null,
+        "languageFluency": null
+      },
+      "timing": {
+        "finalizationMs": null,
+        "firstAudioMs": null
+      },
+      "error": null,
+      "humanReview": null
+    },
+    {
+      "id": "interrupted",
+      "language": "hi-IN",
+      "tags": ["interruption", "noise-test-pipeline-only"],
+      "scores": {
+        "missing": true,
+        "raw": {
+          "wordErrors": 6,
+          "words": 6,
+          "wer": 1.0,
+          "characterErrors": 33,
+          "characters": 33,
+          "cer": 1.0
+        },
+        "normalized": {
+          "wordErrors": 6,
+          "words": 6,
+          "wer": 1.0,
+          "characterErrors": 33,
+          "characters": 33,
+          "cer": 1.0
+        },
+        "technicalTerms": {
+          "correct": 0,
+          "total": 1,
+          "accuracy": 0.0
+        },
+        "entities": {
+          "correct": 0,
+          "total": 0,
+          "accuracy": null
+        },
+        "numericExpressions": {
+          "correct": 0,
+          "total": 0,
+          "accuracy": null
+        },
+        "codeSwitchSpans": {
+          "correct": 0,
+          "total": 0,
+          "accuracy": null
+        }
+      },
+      "attributionCorrect": null,
+      "responseConstraints": {
+        "technicalTerms": {
+          "correct": 0,
+          "total": 0,
+          "accuracy": null
+        },
+        "evidenceWithinBoundary": true,
+        "semanticCorrectness": null,
+        "languageFluency": null
+      },
+      "timing": {
+        "finalizationMs": null,
+        "firstAudioMs": null
+      },
+      "error": null,
+      "humanReview": null
+    }
+  ],
+  "datasetSha256": "e29164ada3fd2f1bf68f2129d79652d5c244198f952d93e5ebbd5572daab4d28"
+}

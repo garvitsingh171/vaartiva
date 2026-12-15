@@ -44,6 +44,8 @@ async def scenario():
     @listener.on("track_subscribed")
     def track_subscribed(track, publication, participant):
         nonlocal stream
+        if participant.identity != identity:
+            return
         assert participant.identity == identity
         assert publication.source == rtc.TrackSource.SOURCE_MICROPHONE
         stream = rtc.AudioStream(track, sample_rate=24000, num_channels=1)

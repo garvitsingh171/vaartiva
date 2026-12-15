@@ -314,6 +314,29 @@
           "required": ["eventId", "kind", "startedAt", "endedAt", "reason"]
         }
       ]
+    },
+    "BargeIn": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "trackId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "streamId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "leaseToken": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "activityId": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "required": ["trackId", "streamId", "leaseToken", "activityId"]
     }
   }
 }

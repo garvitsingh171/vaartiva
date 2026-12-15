@@ -8,11 +8,13 @@ type State = components['schemas']['AssistantSpeechState'];
 export function AssistantSpeechConsent({
   meetingId,
   guest = false,
+  purpose = 'speech',
 }: {
   meetingId: string;
   guest?: boolean;
+  purpose?: 'speech' | 'context';
 }) {
-  const base = `/api/business/${guest ? 'guest/' : ''}meetings/${meetingId}/assistant/speech`;
+  const base = `/api/business/${guest ? 'guest/' : ''}meetings/${meetingId}/assistant/${purpose}`;
   const [state, setState] = useState<State | null>(null),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false),
@@ -27,7 +29,7 @@ export function AssistantSpeechConsent({
   } | null>(null);
   async function request(path: string, init?: RequestInit): Promise<State> {
     const response = await fetch(path, { credentials: 'same-origin', cache: 'no-store', ...init });
-    if (!response.ok) throw new Error('Speech consent unavailable. Refresh and retry.');
+    if (!response.ok) throw new Error('Consent unavailable. Refresh and retry.');
     return response.json() as Promise<State>;
   }
   useEffect(() => {
@@ -43,7 +45,7 @@ export function AssistantSpeechConsent({
       } catch {
         if (!abort.signal.aborted && !lock.current) {
           setState(null);
-          setError('Speech consent unavailable.');
+          setError('Consent unavailable.');
         }
       } finally {
         if (!abort.signal.aborted) timer = setTimeout(() => void sync(), 2000);
@@ -92,18 +94,27 @@ export function AssistantSpeechConsent({
       }
       refresh((r) => r + 1);
     } catch {
-      setError('Speech setting changed or could not be saved. Refresh before retrying.');
+      setError('Consent changed or could not be saved. Refresh before retrying.');
     } finally {
       lock.current = false;
       setBusy(false);
     }
   }
   return (
-    <section className="mt-3" aria-label="AI voice consent">
+    <section
+      className="mt-3"
+      aria-label={purpose === 'context' ? 'AI transcript context consent' : 'AI voice consent'}
+    >
       <p>
-        AI speech is audible to everyone in this meeting. It requires each participant’s separate
-        consent and an explicit spoken-response request. This does not enable AI listening or
-        transcription.
+        {purpose === 'context' ? (
+          'Allow finalized indexed contributions made after everyone consents to be used for public meeting AI answers. The approved processor and all authorized meeting readers may receive this context. This does not enable capture, indexing, training or private memory. Withdrawal stops new use and hides derived answers; it cannot retract content already received.'
+        ) : (
+          <>
+            AI speech is audible to everyone in this meeting. It requires each participant’s
+            separate consent and an explicit spoken-response request. This does not enable AI
+            listening or transcription.
+          </>
+        )}
       </p>
       {error && (
         <p role="alert">
@@ -116,24 +127,24 @@ export function AssistantSpeechConsent({
               refresh((r) => r + 1);
             }}
           >
-            Refresh speech consent
+            Refresh {purpose} consent
           </button>
         </p>
       )}
       {state && (
         <>
           <p>
-            {state.notice} Your speech consent: {state.decision.toLowerCase()}. Meeting speech:{' '}
-            {state.enabled ? 'enabled' : 'disabled'}.
+            {state.notice} Your {purpose} consent: {state.decision.toLowerCase()}. Meeting {purpose}
+            : {state.enabled ? 'enabled' : 'disabled'}.
           </p>
           <ConsentChoiceButtons
             decision={state.decision}
-            label="public AI speech"
+            label={purpose === 'context' ? 'public AI transcript context' : 'public AI speech'}
             busy={busy}
             canGrant={state.allowed}
             onDecision={(decision) => void change(decision)}
           />
-          {state.canManage && (
+          {state.canManage && purpose === 'speech' && (
             <button
               type="button"
               className="text-button"

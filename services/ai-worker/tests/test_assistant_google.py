@@ -23,7 +23,7 @@ class Tokens:
 def model(handler):
     return VertexLanguageModel(
         "synthetic-project",
-        "asia-south1",
+        "asia-northeast1",
         "gemini-3.8-flash",
         Tokens(),
         transport=httpx.MockTransport(handler),
@@ -32,7 +32,7 @@ def model(handler):
 
 def test_vertex_sse_separates_instructions_counts_reasoning_and_closes():
     def handler(request):
-        assert request.url.host == "asia-south1-aiplatform.googleapis.com"
+        assert request.url.host == "asia-northeast1-aiplatform.googleapis.com"
         data = json.loads(request.content)
         assert data["generationConfig"]["thinkingConfig"] == {"thinkingLevel": "LOW"}
         assert "tools" not in data
@@ -97,7 +97,7 @@ def test_tts_validates_wav_and_yields_pcm_frames():
 
     async def scenario():
         provider = GoogleTextToSpeech(
-            "https://asia-south1-texttospeech.googleapis.com",
+            "https://asia-southeast1-texttospeech.googleapis.com",
             "en-IN-Chirp3-HD-Aoede",
             "en-IN",
             Tokens(),
@@ -128,6 +128,46 @@ def test_mock_is_explicit_and_production_stays_disabled():
         Settings(_env_file=None, assistant_enabled=True, assistant_provider="google")
 
 
+def test_approved_regional_configuration_is_lazy_and_does_not_activate_processing(monkeypatch):
+    from app.assistant_google import GoogleAccessTokens
+
+    async def forbidden(_self):
+        raise AssertionError("Configuration must not request credentials or make calls")
+
+    monkeypatch.setattr(GoogleAccessTokens, "token", forbidden)
+    app = create_app(
+        Settings(
+            _env_file=None,
+            assistant_provider="google",
+            assistant_google_project="synthetic-project",
+            assistant_voice_enabled=True,
+        )
+    )
+    assert not app.state.assistant.available
+    assert app.state.assistant.provider_id == VertexLanguageModel.provider_id
+
+    async def scenario():
+        model = app.state.assistant.factory()
+        voice = app.state.assistant.tts_factory()
+        assert "asia-northeast1-aiplatform.googleapis.com" in model.url
+        assert voice.url == "https://asia-southeast1-texttospeech.googleapis.com/v1/text:synthesize"
+        await model.aclose()
+        await voice.aclose()
+        await app.state.assistant.aclose()
+
+    asyncio.run(scenario())
+    for changes in [
+        dict(assistant_google_region="asia-south1"),
+        dict(assistant_google_region="global"),
+        dict(assistant_tts_region="asia-south1"),
+        dict(assistant_tts_voice="en-IN-Unapproved"),
+    ]:
+        with pytest.raises(ValueError):
+            Settings(_env_file=None, assistant_provider="google", **changes)
+    with pytest.raises(ValueError, match="separate activation"):
+        Settings(_env_file=None, assistant_provider="google", assistant_enabled=True)
+
+
 @pytest.mark.parametrize(
     "status,payload",
     [
@@ -139,7 +179,7 @@ def test_mock_is_explicit_and_production_stays_disabled():
 def test_tts_invalid_audio_and_rate_limits_close_resources(status, payload):
     async def scenario():
         provider = GoogleTextToSpeech(
-            "https://asia-south1-texttospeech.googleapis.com",
+            "https://asia-southeast1-texttospeech.googleapis.com",
             "en-IN-Chirp3-HD-Aoede",
             "en-IN",
             Tokens(),

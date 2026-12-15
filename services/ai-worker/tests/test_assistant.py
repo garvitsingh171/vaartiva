@@ -273,9 +273,12 @@ def test_voice_failure_and_cancellation_preserve_text_and_close_audio():
         async def partial(self, _work, _revision, text):
             self.partials.append(text)
 
+        async def segment(self, *_args, **_kwargs):
+            return True
+
         async def complete(self, _work, text, _usage):
             self.completed.append(text)
-            return True
+            return False
 
         async def voice(self, _work, *, finished=False, failed=False):
             if finished:
@@ -291,8 +294,8 @@ def test_voice_failure_and_cancellation_preserve_text_and_close_audio():
         work = Work(id=uuid4(), prompt="Synthetic question", context=[], voiceRequested=True)
         task = asyncio.create_task(session.infer(work))
         await voice.entered.wait()
-        assert control.completed == ["Public answer"]
-        assert control.partials == ["Public "]
+        assert control.completed == []
+        assert control.partials == ["Public ", "Public answer"]
         if cancel:
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
@@ -300,7 +303,7 @@ def test_voice_failure_and_cancellation_preserve_text_and_close_audio():
             voice.release.set()
             await task
         assert output.cleared and voice.closed and control.finished == [True]
-        assert control.completed == ["Public answer"]
+        assert control.completed == ([] if cancel else ["Public answer"])
 
     output = None
     asyncio.run(scenario(False))

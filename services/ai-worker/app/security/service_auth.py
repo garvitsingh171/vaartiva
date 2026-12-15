@@ -129,6 +129,7 @@ def authenticate(
             "/internal/assistant/capabilities",
             "/internal/assistant/start",
             "/internal/assistant/stop",
+            "/internal/assistant/cancel",
         )
         else "transcription:manage"
         if request.url.path

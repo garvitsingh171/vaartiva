@@ -16,6 +16,7 @@ import { publicAiContext } from '../../dist/modules/meeting/assistant.service.js
 import { issueAssistantGrant } from '../../dist/modules/meeting/assistant-worker.js';
 import { createAssistantRouters } from '../../dist/modules/meeting/assistant.routes.js';
 import { errorHandler } from '../../dist/middleware/error-handler.js';
+import { RoomServiceClient, TrackSource } from 'livekit-server-sdk';
 
 async function publishedContext(f) {
   const source = await seedKnowledge(f, {
@@ -85,16 +86,26 @@ test(
     const prior = {
       TRANSCRIPT_PRODUCER_KEY: process.env.TRANSCRIPT_PRODUCER_KEY,
       TRANSCRIPT_GRANT_SECRET: process.env.TRANSCRIPT_GRANT_SECRET,
+      LIVEKIT_URL: process.env.LIVEKIT_URL,
+      LIVEKIT_API_KEY: process.env.LIVEKIT_API_KEY,
+      LIVEKIT_API_SECRET: process.env.LIVEKIT_API_SECRET,
+      LIVEKIT_DEPLOYMENT_MODE: process.env.LIVEKIT_DEPLOYMENT_MODE,
     };
     process.env.TRANSCRIPT_PRODUCER_KEY = 'synthetic-public-ai-producer-key-at-least-32';
     process.env.TRANSCRIPT_GRANT_SECRET = 'synthetic-public-ai-signing-secret-at-least-32';
+    Object.assign(process.env, {
+      LIVEKIT_URL: 'ws://media.test',
+      LIVEKIT_API_KEY: 'synthetic-key',
+      LIVEKIT_API_SECRET: 'synthetic-secret-at-least-32-characters',
+      LIVEKIT_DEPLOYMENT_MODE: 'self_hosted',
+    });
     t.after(() => {
       for (const [k, v] of Object.entries(prior))
         if (v === undefined) delete process.env[k];
         else process.env[k] = v;
     });
     await f.owner.query(
-      "UPDATE knowledge_governance_policies SET version='APPROVED-AI-TEST',public_ai_allowed=true,public_ai_provider_id='synthetic-test',public_ai_max_age_seconds=3600 WHERE workspace_id=$1",
+      "UPDATE knowledge_governance_policies SET version='APPROVED-AI-TEST',public_ai_allowed=true,public_ai_provider_id='synthetic-test',public_ai_max_age_seconds=3600,public_ai_voice_allowed=true WHERE workspace_id=$1",
       [f.workspaceId],
     );
     await publishedContext(f);
@@ -215,12 +226,24 @@ test(
       }),
     );
     await waitFor('READY');
-    const enqueue = async (question) => {
+    t.mock.method(RoomServiceClient.prototype, 'listParticipants', async () => [
+      { identity: state.identity, tracks: [{ source: TrackSource.MICROPHONE, muted: false }] },
+      ...f.participants.map((id) => ({ identity: `r_${id}`, tracks: [] })),
+    ]);
+    t.mock.method(RoomServiceClient.prototype, 'updateParticipant', async () => ({}));
+    await f.as(0, (tx) => tx.$queryRaw`SELECT vaartiva_ai_set_speech(${f.sessionId}::uuid,true)`);
+    for (const i of [0, 1])
+      await f.as(
+        i,
+        (tx) =>
+          tx.$queryRaw`SELECT vaartiva_ai_speech_decide(${f.sessionId}::uuid,'GRANTED','APPROVED-AI-TEST',${randomUUID()}::uuid,0)`,
+      );
+    const enqueue = async (question, voice = false) => {
       const rid = randomUUID();
       await f.as(
         1,
         (tx) =>
-          tx.$queryRaw`SELECT vaartiva_ai_enqueue(${f.sessionId}::uuid,${rid}::uuid,${question})`,
+          tx.$queryRaw`SELECT vaartiva_ai_enqueue_voice(${f.sessionId}::uuid,${rid}::uuid,${question},${voice})`,
       );
       return rid;
     };
@@ -231,6 +254,45 @@ test(
     assert.equal(row.status, 'COMPLETED');
     assert.ok(row.response.includes('Budget public approved'));
     assert.ok(!JSON.stringify(row).includes('SECRET-PRIVATE'));
+    const voiced = await enqueue('VOICE', true);
+    await waitFor(`COMPLETED:${voiced}`);
+    const spoken = (
+      await f.owner.query(
+        'SELECT status,audio_state,response,published_characters,stream_segments FROM meeting_ai_interactions WHERE id=$1',
+        [voiced],
+      )
+    ).rows[0];
+    assert.equal(spoken.status, 'COMPLETED');
+    assert.equal(spoken.audio_state, 'COMPLETED');
+    assert.equal(spoken.published_characters, Array.from(spoken.response).length);
+    assert.equal(spoken.stream_segments.length, 2);
+    assert.ok(spoken.stream_segments.every((s) => s.audioState === 'PUBLISHED'));
+    const audioFail = await enqueue('AUDIO_FAIL', true);
+    await waitFor(`COMPLETED:${audioFail}`);
+    const degraded = (
+      await f.owner.query(
+        'SELECT status,audio_state,response FROM meeting_ai_interactions WHERE id=$1',
+        [audioFail],
+      )
+    ).rows[0];
+    assert.equal(degraded.status, 'COMPLETED');
+    assert.equal(degraded.audio_state, 'FAILED');
+    assert.equal(degraded.response, spoken.response);
+    const audioCancel = await enqueue('PAUSE_AUDIO', true);
+    await waitFor(`AUDIO_ENTER:${audioCancel}`);
+    await f.as(
+      1,
+      (tx) => tx.$queryRaw`SELECT vaartiva_ai_cancel(${f.sessionId}::uuid,${audioCancel}::uuid)`,
+    );
+    await waitFor(`VOICE_CLOSED:${audioCancel}`);
+    await waitFor(`AUDIO_CLEARED:${audioCancel}`);
+    const interrupted = (
+      await f.owner.query('SELECT status,response FROM meeting_ai_interactions WHERE id=$1', [
+        audioCancel,
+      ])
+    ).rows[0];
+    assert.equal(interrupted.status, 'CANCELLED');
+    assert.equal(interrupted.response, null);
     const cancel = await enqueue('PAUSE');
     await waitFor(`ENTER:${cancel}`);
     await f.as(
@@ -248,7 +310,7 @@ test(
     assert.equal(
       (await f.owner.query('SELECT status FROM meeting_ai_interactions WHERE id=$1', [failed]))
         .rows[0].status,
-      'FAILED',
+      'TIMED_OUT',
     );
     // Revoke while another sourced generation is blocked in its provider.
     const revoked = await enqueue('BUDGET');
@@ -270,6 +332,8 @@ test(
         (await tx.$queryRaw`SELECT vaartiva_ai_history(${f.sessionId}::uuid,NULL,NULL) AS h`)[0].h,
     );
     assert.equal(history.find((r) => r.id === done).response, null);
+    assert.deepEqual(history.find((r) => r.id === done).context, {});
+    assert.deepEqual(history.find((r) => r.id === done).segments, []);
     await f.owner.query(
       'UPDATE meeting_media_sessions SET ended_at=clock_timestamp() WHERE id=$1',
       [f.sessionId],

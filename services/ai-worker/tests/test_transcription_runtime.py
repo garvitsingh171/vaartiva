@@ -133,3 +133,58 @@ def test_cancel_during_claim_returns_reserved_slot_and_closes_media(monkeypatch)
         assert runtime._reserved == 0 and media.room.closed
 
     asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(
+    "restriction",
+    ["none", "disabled", "expired", "revoked", "changed", "starting", "finished", "delivery"],
+)
+def test_barge_in_reuses_only_current_active_capture_streams(restriction):
+    from types import SimpleNamespace
+
+    from app.assistant_barge_in import BargeInDetector
+    from app.transcription import Permit, State
+    from app.transcription_runtime import RunningTrack
+
+    async def scenario():
+        value = lease()
+        signal = ((value.identity, value.participant_sid, value.track_sid),)
+        room = SimpleNamespace(active_microphones=lambda: signal)
+        session = SimpleNamespace(
+            state=State.STARTING if restriction == "starting" else State.ACTIVE,
+            permit=Permit(value, 0 if restriction == "expired" else 10),
+        )
+        owned = RunningTrack(
+            value, session, SimpleNamespace(done=lambda: restriction == "finished")
+        )
+        running = {value.track_id: owned}
+        current = {
+            value.track_id: value.model_copy(
+                update={"eligible": False}
+                if restriction == "revoked"
+                else {"consent_revision": "2"}
+                if restriction == "changed"
+                else {}
+            )
+        }
+        calls = []
+
+        class Control:
+            async def barge_in(self, observed, activity_id):
+                calls.append(observed)
+                if restriction == "delivery":
+                    raise SessionFailure(GapReason.WORKER_INTERRUPTED)
+                return True
+
+        runtime = TranscriptionRuntime(
+            settings(assistant_barge_in_enabled=restriction != "disabled"), Provider(), Media()
+        )
+        detector = BargeInDetector(0.8, 1.5)
+        for now in [1, 1.9, 2.2]:
+            await runtime._barge_in(room, Control(), running, current, detector, now)
+        assert len(calls) == (1 if restriction in ("none", "delivery") else 0)
+        assert running[value.track_id] is owned
+        if restriction == "delivery":
+            assert runtime.metrics["barge_in_delivery_failures"] == 1
+
+    asyncio.run(scenario())

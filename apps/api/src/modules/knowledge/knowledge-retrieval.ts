@@ -15,6 +15,7 @@ export interface KnowledgeSearchFilter {
 }
 export interface KnowledgeCandidate {
   transcript?: {
+    speakerMembershipId?: string;
     segmentId: string;
     sessionId: string;
     meetingId: string;

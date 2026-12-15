@@ -38,6 +38,31 @@ def test_callback_client_binds_session_and_preserves_service_and_stream_credenti
     asyncio.run(scenario())
 
 
+def test_barge_in_relays_only_the_current_stream_capability():
+    async def scenario():
+        value, activity_id = lease(), uuid4()
+
+        async def handle(request):
+            assert request.url.path == "/internal/transcripts/capture/barge-in"
+            assert request.headers["authorization"] == "Bearer synthetic-grant"
+            assert request.headers["x-transcript-service-key"] == "synthetic-key"
+            assert json.loads(request.content) == {
+                "trackId": str(value.track_id),
+                "streamId": str(value.stream_id),
+                "leaseToken": str(value.lease_token),
+                "activityId": str(activity_id),
+            }
+            return httpx.Response(200, json={"accepted": True})
+
+        async with httpx.AsyncClient(
+            base_url="http://api.test", transport=httpx.MockTransport(handle)
+        ) as client:
+            control = CaptureControl(client, "synthetic-key", "synthetic-grant", value.session_id)
+            assert await control.barge_in(value, activity_id) is True
+
+    asyncio.run(scenario())
+
+
 def test_request_latency_is_subtracted_from_authorization_validity(monkeypatch):
     async def scenario():
         value, now = lease(), [1.0]

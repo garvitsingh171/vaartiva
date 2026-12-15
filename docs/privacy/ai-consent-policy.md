@@ -74,3 +74,35 @@ A participant's attendance must never be treated as blanket consent to be record
 - Whether selective per-participant nonconsenting-track exclusion can be proven end to end; **default to whole-room pause** until proven.
 - Provider list, contractual retention, and region controls.
 - Whether hosts can establish meetings that disallow optional AI features altogether.
+
+## 9. Public transcript context (VRT-113)
+
+The project owner authorized design of a separate consent/public-audience policy
+on 15 December 2026. This is implemented behind the operator-owned
+`transcript_ai_context_allowed=false` default. It does not activate external
+processing or approve a provider region. ADR-0008's activation restrictions remain.
+
+`PUBLIC_AI_CONTEXT` is an independent, revision-checked ledger purpose. It permits
+finalized **indexed** contributions made after all required contributors' current
+grants to be used in explicit public Ask answers. Capture and indexing grants are
+still required independently. Raw capture events and provisional captions never
+enter this context path. Meeting attendance, host authority, voice consent,
+indexing, or an individual document grant cannot supply this new consent.
+
+The operator must approve a new governance version and a notice identifying the
+purpose, exact approved processor/model/region, public meeting readership and
+speech audience, existing retention/deletion terms and withdrawal consequences.
+The registered roster must separately grant the purpose under that version.
+Admitted guests and accounts without durable meeting roles block transcript
+context; their attendance remains available. Only current meeting/session sources
+with verified attribution, valid capture/indexing consent, clean finalized indexing
+and exact authorized evidence are eligible. No private/organization memory enters
+public context. This narrowly supersedes the earlier prohibition on transcript
+use in public AI context; it does not enable generic transcript publication.
+
+Withdrawal immediately blocks subsequent context/output acceptance and invalidates
+derived AI answers without erasing the separately authorized indexed transcript.
+Existing holds and retention govern physical cleanup. Regranting does not restore
+invalidated answers. Changing provider, purpose, recipients or material retention
+requires a new policy version and new consent. Already received text/audio and
+external processing cannot be recalled. No model-training permission is granted.

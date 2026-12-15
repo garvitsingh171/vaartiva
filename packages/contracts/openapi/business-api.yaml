@@ -7512,6 +7512,49 @@ paths:
           $ref: '#/components/responses/KnowledgeError'
         '503':
           $ref: '#/components/responses/KnowledgeError'
+
+  /internal/transcripts/capture/barge-in:
+    post:
+      operationId: interruptAssistantFromCapture
+      summary: Current capture grant, consent and active stream lease required
+      tags:
+        - Transcription
+      responses:
+        '200':
+          description: Authorized assistant result; provider activation remains gated.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  accepted:
+                    type: boolean
+                required:
+                  - accepted
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/AccountNotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/KnowledgeError'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
+      security:
+        - transcriptProducerKey: []
+          transcriptionCaptureGrant: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CaptureBargeIn'
   /internal/transcripts/capture/tracks:
     post:
       operationId: reconcileCaptureTracks
@@ -8202,6 +8245,140 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/AssistantTick'
+
+  /internal/assistant/segment:
+    post:
+      operationId: commitAssistantSegment
+      summary: Effective-host capability and live worker owner required
+      tags:
+        - Transcription
+      responses:
+        '200':
+          description: Authorized assistant result; provider activation remains gated.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  accepted:
+                    type: boolean
+                required:
+                  - accepted
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/AccountNotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/KnowledgeError'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
+      security:
+        - transcriptProducerKey: []
+          publicAssistantGrant: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                ownerToken:
+                  type: string
+                  format: uuid
+                requestId:
+                  type: string
+                  format: uuid
+                sequence:
+                  type: integer
+                  minimum: 0
+                  maximum: 63
+                start:
+                  type: integer
+                  minimum: 0
+                  maximum: 32000
+                end:
+                  type: integer
+                  minimum: 1
+                  maximum: 32000
+                published:
+                  type: boolean
+              required: [ownerToken, requestId, sequence, start, end, published]
+  /internal/assistant/failure:
+    post:
+      operationId: failAssistantRequest
+      summary: Effective-host capability and live worker owner required
+      tags:
+        - Transcription
+      responses:
+        '200':
+          description: Authorized assistant result; provider activation remains gated.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  accepted:
+                    type: boolean
+                required:
+                  - accepted
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/AccountNotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/KnowledgeError'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
+      security:
+        - transcriptProducerKey: []
+          publicAssistantGrant: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                ownerToken:
+                  type: string
+                  format: uuid
+                requestId:
+                  type: string
+                  format: uuid
+                code:
+                  type: string
+                  enum:
+                    [
+                      LLM_FIRST_TOKEN_TIMEOUT,
+                      LLM_INACTIVITY_TIMEOUT,
+                      LLM_TIMEOUT,
+                      TTS_FIRST_AUDIO_TIMEOUT,
+                      TTS_INACTIVITY_TIMEOUT,
+                      AUDIO_TIMEOUT,
+                      TURN_TIMEOUT,
+                      PROVIDER_RATE_LIMITED,
+                      PROVIDER_UNAVAILABLE,
+                      INVALID_PROVIDER_RESPONSE,
+                      CONTEXT_UNAVAILABLE,
+                      EXECUTION_FAILED,
+                    ]
+              required: [ownerToken, requestId, code]
   /internal/assistant/complete:
     post:
       operationId: completeAssistantRequest
@@ -8326,6 +8503,101 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '404':
           $ref: '#/components/responses/AccountNotFound'
+  /meetings/{meetingId}/assistant/context:
+    parameters:
+      - in: path
+        name: meetingId
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: meetingAssistantContextRead
+      summary: Read my separate public AI transcript-context consent
+      tags:
+        - meetings
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Current authorized context consent state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssistantSpeechState'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/AccountNotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/KnowledgeError'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
+    post:
+      operationId: meetingAssistantContextDecide
+      summary: Decide my separate public AI transcript-context consent
+      tags:
+        - meetings
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Current authorized context consent state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssistantSpeechState'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/AccountNotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/KnowledgeError'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                sessionId:
+                  type: string
+                  format: uuid
+                requestId:
+                  type: string
+                  format: uuid
+                decision:
+                  type: string
+                  enum:
+                    - GRANTED
+                    - DENIED
+                    - WITHDRAWN
+                policyVersion:
+                  type: string
+                expectedRevision:
+                  type: string
+                  pattern: ^(0|[1-9][0-9]{0,17})$
+              required:
+                - sessionId
+                - requestId
+                - decision
+                - policyVersion
+                - expectedRevision
   /meetings/{meetingId}/assistant/speech:
     parameters:
       - in: path
@@ -8817,6 +9089,81 @@ components:
       type: object
       additionalProperties: false
       properties:
+        schemaVersion:
+          const: 1
+        sessionId:
+          type: string
+          format: uuid
+        meetingId:
+          type: string
+          format: uuid
+        generation:
+          type: integer
+          minimum: 1
+        identity:
+          type: string
+        version:
+          type: string
+          pattern: '^[1-9][0-9]*$'
+        updatedAt:
+          type: string
+          format: date-time
+        responseRevision:
+          type: integer
+          minimum: 0
+        executionStage:
+          type: string
+          enum: [QUEUED, CONTEXT, LLM, TTS, AUDIO, DONE]
+        publishedCharacters:
+          type: integer
+          minimum: 0
+        context:
+          type: object
+          additionalProperties: false
+          properties:
+            transcriptAvailability:
+              enum: [AVAILABLE, ABSENT_OR_RESTRICTED]
+            continuity:
+              const: NOT_ESTABLISHED
+            visibility:
+              const: PUBLIC_MEETING
+            estimatedTokens:
+              type: integer
+              minimum: 0
+            tokenLimit:
+              type: integer
+              minimum: 1
+            reservedOutputTokens:
+              type: integer
+              minimum: 1
+            accounting:
+              const: UTF8_BYTES_V1
+            omittedItems:
+              type: integer
+              minimum: 0
+            assemblyDurationMs:
+              type: integer
+              minimum: 0
+        segments:
+          type: array
+          maxItems: 64
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              sequence:
+                type: integer
+                minimum: 0
+                maximum: 63
+              start:
+                type: integer
+                minimum: 0
+              end:
+                type: integer
+                minimum: 1
+              audioState:
+                enum: [COMMITTED, PUBLISHED]
+            required: [sequence, start, end, audioState]
         voiceRequested:
           type: boolean
         audioState:
@@ -8845,6 +9192,7 @@ components:
             - COMPLETED
             - CANCELLED
             - FAILED
+            - TIMED_OUT
         sources:
           type: array
           maxItems: 4
@@ -8917,6 +9265,24 @@ components:
         - session
         - available
         - voiceAvailable
+    CaptureBargeIn:
+      type: object
+      additionalProperties: false
+      properties:
+        trackId:
+          type: string
+          format: uuid
+        streamId:
+          type: string
+          format: uuid
+        leaseToken:
+          type: string
+          format: uuid
+        activityId:
+          type: string
+          format: uuid
+      required: [trackId, streamId, leaseToken, activityId]
+
     AssistantTick:
       type: object
       additionalProperties: false
@@ -8955,6 +9321,22 @@ components:
             properties:
               text:
                 type: string
+              transcript:
+                type: object
+                additionalProperties: false
+                properties:
+                  speakerMembershipId:
+                    type: string
+                    format: uuid
+                  startedAt:
+                    type: string
+                    format: date-time
+                  endedAt:
+                    type: string
+                    format: date-time
+                  language:
+                    type: 'null'
+                required: [speakerMembershipId, startedAt, endedAt, language]
               evidence:
                 $ref: '#/components/schemas/EvidenceReference'
             required:
@@ -9011,6 +9393,10 @@ components:
           type: object
           additionalProperties: false
           properties:
+            ttsRequestedCharacters:
+              type: integer
+              minimum: 0
+              maximum: 32000
             inputTokens:
               anyOf:
                 - type: integer

@@ -10,13 +10,13 @@ explicit voice requests, separate playback consent, and bounded LiveKit audio
 publication. Production LLM/STT/TTS processing remains disabled. No real meeting
 content, personal data, paid credentials or real-provider calls were used.
 
-The remaining external-provider blocker is regional approval. Google provider and
-replacement-selection approval has been received; the latest stable Flash and the
-selected Chirp voices are unavailable at the requested Mumbai endpoints. Tokyo
-LLM plus Singapore TTS was proposed for explicit approval. Real Google configuration
-fails closed until that decision; no global endpoint or substitute region is used.
-[ADR-0008](./adr/ADR-0008-conversational-providers.md) records official availability,
-exact model/voice IDs, proposed endpoints, pricing and lifecycle.
+Tokyo LLM and Singapore TTS configuration has now been explicitly approved and
+implemented; real processing and production remain disabled. Mumbai is unavailable
+for the selected model/voices. [ADR-0008](./adr/ADR-0008-conversational-providers.md)
+records the exact approved endpoints and activation boundary. Sections 1–24 record
+the original VRT-106/108–111 increment; section 25 records the first VRT-112–116
+checkpoint. **Section 26 supersedes their outstanding region/speaker-signal
+blockers and gives the current verification and manual setup requirements.**
 
 ## 2. Repository audit findings
 
@@ -45,8 +45,8 @@ The same STT stream supplies captions and finalized transcript persistence.
 | VRT-106 | Complete | Fenced interim snapshots, final precedence, transcript windows/gaps, follow-live, replay, authorization and browser/accessibility tests. Production STT activation is separate. |
 | VRT-108 | Complete for implemented scope | Signed canonical identity, fixed metadata, verified registered/guest presence, minimal join token, server-observed speaking state, generation fencing and live local SFU presence. |
 | VRT-109 | Complete for implemented scope | Authenticated real dispatcher, exclusive short lease, bounded capacity, explicit recovery, authenticated stop including in-flight connection cancellation, shutdown and actual RTC cleanup. Deployment load/SLO testing remains an activation gate. |
-| VRT-110 | Partially complete: external configuration blocked | Existing STT, neutral LLM/TTS interfaces, deterministic local adapters, Google REST/ADC boundaries, streaming text, usage/cost estimates and consent-fenced real audio publisher implemented and tested. Real Google configuration awaits approval of supported regions. |
-| VRT-111 | Complete for implemented scope | Explicit public input, stable retry IDs, bounded durable history, incremental authorized snapshots, cancellation, evidence authorization, safe plain-text rendering and optional per-request speech choice. Real-provider answers remain unavailable while regional configuration is blocked. |
+| VRT-110 | Implemented; real processing disabled | Existing STT, neutral LLM/TTS interfaces, deterministic local adapters, Google REST/ADC boundaries, streaming text, usage/cost estimates and consent-fenced real audio publisher implemented and tested. Approved Tokyo/Singapore configuration is implemented; real processing requires separate activation. |
+| VRT-111 | Complete for implemented scope | Explicit public input, stable retry IDs, bounded durable history, incremental authorized snapshots, cancellation, evidence authorization, safe plain-text rendering and optional per-request speech choice. Real-provider answers remain unavailable while activation is disabled. |
 
 The combined real-provider rollout is **not complete or activated**. Voice-input
 invocation remains explicitly deferred by the original request; AI never listens
@@ -136,13 +136,14 @@ Deepgram Nova-3 India remains the existing STT implementation; no duplicate STT
 subscription was added. `LanguageModel`, `TextToSpeech` and `AudioOutput` isolate
 provider payloads. Explicit development `mock` mode and injected test adapters need
 no real credentials and cannot enable production processing. Mock audio is disclosed
-silence. Google adapters have HTTP-only acceptance tests; their constructors allow
-only intercepted mock transports while regional configuration is blocked. Lazy
-ADC support adds only the required `google-auth[requests]` dependency/lock entries.
+silence. Google adapters have credential-free HTTP acceptance tests and approved
+regional configuration. Lazy factories and ADC perform no credential/network I/O
+while disabled. Real Google enabled startup remains rejected. The existing
+`google-auth[requests]` dependency is reused without a dependency upgrade.
 
-The selected stable replacement is `gemini-3.8-flash`; proposed region is Tokyo.
-The voices are `en-IN-Chirp3-HD-Aoede` and `hi-IN-Chirp3-HD-Aoede`; proposed TTS
-region is Singapore. These regions are not configured for real calls. Official
+The selected stable replacement is `gemini-3.8-flash`; approved region is Tokyo.
+The voices are `en-IN-Chirp3-HD-Aoede` and `hi-IN-Chirp3-HD-Aoede`; approved TTS
+region is Singapore. Endpoint configuration does not activate real calls. Official
 pricing/lifecycle and exact endpoints are in ADR-0008. No model alias follows future
 releases, no automatic retries switch providers, and no preview model is selected.
 
@@ -232,9 +233,9 @@ public secret or actual `.env` file was changed.
 
 ## 21. Manual configuration requirements
 
-1. Explicitly approve or reject **Tokyo `asia-northeast1` for Gemini 3.8 Flash**
-   and **Singapore `asia-southeast1` for Chirp 3 HD**. India is unavailable for the
-   selected combination. Region approval allows adapter configuration only.
+1. **Done:** owner approved Tokyo `asia-northeast1` for Gemini 3.8 Flash and
+   Singapore `asia-southeast1` for Chirp 3 HD configuration. India is unavailable
+   for the selected combination. This approval does not activate real processing.
 2. Review/apply pending forward migrations through the existing migration identity
    using `bun run db:migrate:deploy` against the intended environment. No reset or
    editing of applied files is required.
@@ -255,8 +256,8 @@ fixtures; no paid key is needed. Mock voice is silent and clearly labeled.
 
 ## 22. Remaining blockers and limits
 
-Real Google regional configuration is blocked pending the decision above. Its
-availability/pricing/lifecycle are verified documentation facts, not a successful
+Real Google processing remains disabled pending separate activation. Regional
+availability/pricing/lifecycle are documentation facts, not a successful
 account-specific provider smoke test. No production end-to-end latency, scale,
 billing reconciliation or provider-side deletion guarantee is claimed. API/browser
 polling adds approximately two seconds of delivery delay; this is not a measured
@@ -296,3 +297,366 @@ The final worker cleanup refinement was followed by the 180-test worker suite an
 an additional focused API/Python integration rerun. Runtime source, contracts,
 Prisma schema/migration, dependencies and the complete changed-path inventory were
 reviewed. Temporary services created for verification were stopped after testing.
+
+
+## 25. VRT-112–116 implementation review (15 December 2026)
+
+**Historical checkpoint:** section 26 supersedes the partial VRT-112 status,
+regional approval requirement, and verification counts in this section.
+
+This incremental report supplements sections 1–24. Work is local on
+`feat/vrt-112-116-realtime-ai`; no push, remote PR, merge, provider activation or
+shared infrastructure/database change was performed. The tree was clean before
+implementation. Discovery and independent acceptance boundaries are recorded in
+[the operating contract](./interactive-assistant.md#vrt-112116-discovery-and-implementation-plan).
+
+### Status and issue deliverables
+
+| Issue | Classification | Delivered / remaining |
+| --- | --- | --- |
+| VRT-112 | Partially implemented | Canonical SQL transitions, authenticated direct cancellation, generation/output fencing, duplicate cleanup, role checks and controlled barge-in authorization/debounce are implemented and tested. The real SFU active-speaker probe did not demonstrate a usable signal; automatic barge-in remains disabled and its end-to-end activation is blocked. |
+| VRT-113 | Implemented and verified | Dedicated public context assembler, separate approved-purpose policy and participant choice, finalized indexed transcript evidence/attribution, deterministic bounded selection, source rechecks and invalidation. Raw captures and provisional speech remain excluded. |
+| VRT-114 | Implemented and verified | Versioned synthetic dataset, provider-independent runner, raw/normalized metrics, human-review dimensions/rubric, configuration/provenance and reproducible JSON results. Real STT, accents, semantic fluency and TTS listening performance are unverified. |
+| VRT-115 | Implemented and verified | Meaningful-progress and overall deadlines, durable timeout/failure classification, authoritative status snapshots, accessible cancellation and explicit fresh-request retry/reconnect handling. |
+| VRT-116 | Implemented and verified | Incremental committed text/sentence audio, contiguous idempotent segments, source/generation fences, bounded awaited backpressure, publication metadata and text-only recovery. Client playout/word timing remain unavailable. |
+
+The owner explicitly approved designing the new public transcript purpose during
+this task. That approval is not provider/region/production activation. Accepted
+ADRs 0001–0008 and existing ownership, membership, guest, consent, human approval,
+retention and audit boundaries are preserved. No new service, package, table,
+provider, broker, authentication system, native feature or dependency upgrade was
+introduced. Source documents inspected include root/web AGENTS; README; relevant
+PRD/MVP/release/SLO sections; all ADRs; assistant, transcription, knowledge/evidence,
+service-auth, RLS/trust documentation; security and privacy/retention policies;
+environment examples, CI, contracts, schema/migration history and relevant tests.
+
+### State, contracts and persistence
+
+The API owns immutable interaction UUIDs, media-session generations and durable
+outcomes; Python owns execution/cleanup. Media-session row locks serialize all
+claims/cancellation/completion. Legal/illegal transitions and terminal stability
+are enforced in SQL; final text cannot rewrite an accepted prefix. Context and
+LLM stages are distinct from audio progress. Cancelling commits a terminal fence
+before the body-bound private worker command; heartbeat and short media permits
+provide fallback. Repeated cancellation cannot interrupt cleanup or clear a newer
+task. The existing bounded FIFO remains the concurrency policy.
+
+Full authorized history snapshots carry schema version, meeting/session, canonical
+identity, generation, turn/version/update time, response revision, context metadata,
+segment offsets and published-character progress. The existing polling transport
+is reused. Worker cancellation/failure/barge-in/segment callbacks are scoped and
+strictly validated. Source restrictions redact response, sources and context/stream
+metadata; stale replay cannot resurrect a cancelled turn. Published audio progress
+never claims client playback or word-level timing.
+
+Three additive forward migrations (`20270127`, `20270128`, `20270129`) extend the
+existing interaction/governance rows and checked functions. Historical migrations
+were not edited. A populated pre-change assistant database preserved answers and
+migration checksums, deployed the new history twice idempotently and matched the
+Prisma schema. All applications were to disposable test databases. Existing
+production/shared databases were not reset, migrated or inspected for secrets.
+
+### Security and consent review
+
+Public context is selected inside authorized tenant/meeting predicates and resolved
+against existing exact evidence before dispatch. Private knowledge, private grants,
+organization/personal memory, other sessions, raw captures and provisional captions
+are excluded. Guests/unknown recipients block transcript disclosure. All roster
+contributors need current PUBLIC_AI_CONTEXT, capture and indexing grants, and the
+operator must explicitly approve the new policy/version. Contributions preceding
+that consent are ineligible. Revocation invalidates derived AI responses; separate
+speech/context refusal does not invalidate independently indexed transcripts.
+
+Service authentication, audience-bound capabilities, requester identity, current
+track/connection and consent checks remain server-owned. Barge-in is requester-only
+and cannot grant moderation rights. No client active-speaker packet is accepted as
+authorization. Model data is untrusted structured content, separate from system
+instructions; no tools or side effects are granted. Logs contain fixed event names,
+safe codes and durations, never raw speech, prompts or credentials.
+
+### Evaluation and measured evidence
+
+[Machine-readable fixture results](../../services/ai-worker/tests/fixtures/assistant-multilingual-v1.results.json)
+record the dataset SHA/version, provider/model/version/configuration, Python/OS,
+12 cases, per-case metrics and raw/normalized aggregates. The fixture deliberately
+contains incorrect terms/version and one missing segment: 8/130 word errors,
+normalized WER **0.061538**, normalized CER **0.045510**, raw CER **0.046740**, missing
+segment rate **1/12**. These measure scorer behavior, not model quality. Hindi and
+Romanized Hindi remain distinct; numeric/version errors are not normalized away.
+Human semantic/fluency/pronunciation/intelligibility/naturalness scores remain
+unmeasured unless a separately attributed rubric review is supplied.
+
+Provider evaluation was explicitly attempted in safe offline mode: it returned
+SKIPPED/exit 2 because approved activation and consented licensed speech are absent.
+No credentials were loaded or external inference call made. Genuine accent/noise
+and voice quality, provider cost reconciliation and production p50/p95 latency are
+unmeasured. Process counters and monotonic timings are diagnostic infrastructure,
+not production histogram/SLO evidence. No accuracy threshold or SLO was invented.
+
+### Quality checks and scenarios
+
+- `bun install --frozen-lockfile --ignore-scripts`: passed, no dependency changes.
+- `uv sync --locked --offline`: passed against the existing worker environment.
+- `bun run check`: passed format, architecture boundaries, lint, type checks,
+  unit/browser/contracts/collaboration checks and API/web production builds. Test
+  tasks actually executed; unchanged dependency/build targets may use Turbo cache.
+- Complete database regression command with `node --test --test-concurrency=2
+  tests/database/*.test.mjs`: **89/89 passed**, using disposable PostgreSQL,
+  Moto and real ClamAV with the safe synthetic test signature. A subsequently added
+  populated assistant upgrade passed separately. Final focused reruns passed all
+  affected state/privacy/streaming/upgrade scenarios after review fixes.
+- `uv run --locked --offline --no-sync pytest -q`: **199 passed**, one existing
+  Starlette per-request-cookie deprecation warning; no Python type-check command
+  is configured in this repository.
+- Ruff lint/format, Prisma validate, generated TypeScript and FastAPI OpenAPI
+  compatibility checks passed. Fresh and populated database tests include schema
+  diff validation and migration checksum/idempotency checks.
+- Official local LiveKit 1.13.10 + installed RTC SDK synthetic presence, audio
+  delivery, queue/track cleanup: passed with automatic barge-in disabled.
+- Opt-in active-speaker probe: **failed** to obtain a usable signal, including
+  synthetic modulated audio/DTX-disabled attempts. Its explicit command is
+  `ASSISTANT_REQUIRE_BARGE_SIGNAL=1 LIVEKIT_TRANSCRIPTION_TEST_URL=ws://127.0.0.1:56380
+  PYTHONPATH=.:tests uv run --locked --no-sync python tests/assistant_livekit_scenario.py`.
+  This is a barge-in activation gate, not a passing result or a production promise.
+
+Scenario A passes authorized context → incremental text → segmented audio → final
+state across Express/PostgreSQL/Python with deterministic providers/media, plus
+independent real RTC output acceptance. B passes cancellation during generation,
+TTS and publication, resource cleanup and safe subsequent turns. C passes first
+progress/inactivity/overall deadlines and classified timeout recovery. D passes
+private/public exclusions, guest restrictions, consent/source invalidation and
+redaction. E passes multilingual fixture/context/stream preservation; real provider
+speech/language performance is unverified. F passes TTS failure with one preserved
+text answer and no hanging speech state.
+
+Concurrency evidence includes competing claims, multiple cancellation requests,
+late completion, stale owners, every state-transition pair, cancellation/completion
+races, duplicated/out-of-order segments, pre-text segment rejection, prefix rewrite
+rejection and cleanup barriers. Browser tests cover context/speech choices, pending
+requests, authoritative statuses, cancellation, reconnect, safe text and accessibility.
+
+The initial restricted root baseline passed format/lint/type checks but failed
+browser/API socket fixtures. Sandboxed Python TestClient runs hung and were
+terminated. Unrestricted local test execution resolved these environment failures.
+Intermediate introduced failures (new environment expectations, regenerated
+contracts and new status assertions) were fixed. Early integration attempts used
+a stale API build/missing PYTHONPATH; rebuilt runs passed. The active-speaker probe
+is the remaining observed functional verification blocker, not an environment pass.
+
+### Configuration, limitations and merge assessment
+
+New bounded worker deadline and barge-in settings, and API context budget/deadline,
+are documented in the existing environment examples and operating addendum. Actual
+`.env` secrets were not changed. Operators must review/deploy the additive migrations,
+approve the purpose-specific notice/policy/retention and collect fresh consent.
+Production providers remain disabled under ADR-0008; provider-region approval,
+account/IAM/cost/privacy setup and separate activation remain outstanding.
+
+Keep automatic barge-in disabled until the signal gate and real echo/noise tests
+pass. The detector is duration-based and does not perform acoustic echo cancellation.
+Requester media disconnection does not itself revoke durable membership; worker
+media loss and actual account/role/consent changes are fenced by the established
+leases. Already delivered audio may remain briefly buffered. No browser word timing
+or per-client playback acknowledgment is available. No public/private scope is
+widened as a recovery action.
+
+The change is reviewable as a disabled-provider increment. It is **not ready to
+close all five issues or enable production**: VRT-112's automatic interruption
+source is unresolved. Disposable test services were stopped after verification. No remote PR was
+created because pushing was expressly unauthorized. Review the operating contract, SQL/security tests and the remaining
+activation gate before deciding merge scope.
+
+### Changed-file inventory
+
+See section 26 for the final changed-file inventory, including the capture relay
+and approved regional configuration follow-up.
+
+## 26. Follow-up closure and current handoff (15 December 2026)
+
+The owner requested completion of partial implementation and explicitly approved
+Tokyo LLM plus Singapore TTS configuration with production off. The SFU signal
+blocker is resolved in code and local synthetic acceptance. No new manual decision
+is needed for these configuration or interruption implementation changes.
+
+| Issue | Current classification | Verification boundary |
+| --- | --- | --- |
+| VRT-112 | Implemented and verified | Durable turn controls, cancellation races, requester-only consent-fenced capture activity relay, real synthetic SFU signal/debounce and worker output cleanup. Optional automatic interruption stays off pending deployment echo/noise evaluation. |
+| VRT-113 | Implemented and verified | Authorized finalized context, separate public-purpose consent, bounded selection/evidence, source invalidation and tenant/audience exclusion tests. Policy activation and participant consent remain operator actions. |
+| VRT-114 | Implemented and verified | Reusable provider-independent scorer/runner, versioned multilingual fixtures, reproducible results and human-review rubric. Real provider/accent/TTS performance is unverified; opt-in mode safely skips without activation/data. |
+| VRT-115 | Implemented and verified | Stage/overall deadlines, cleanup, durable failure/timeout status, accessible manual cancel, reconnect and explicit fresh-request recovery. |
+| VRT-116 | Implemented and verified | Incremental prefix-preserving text, ordered sentence audio segments, generation/source fencing, bounded backpressure and text-only failure recovery. Publication progress is not client playout acknowledgment. |
+
+### Root cause, ownership and review
+
+LiveKit 1.13.10 sends speaker updates only to subscribers (or the speaker itself),
+which explains the unsuccessful earlier probe on the public AI. Widening its media
+permissions would violate the accepted design. The existing consented transcription
+subscriber now observes metadata for its already permitted active microphone
+subscriptions and relays only track/stream/lease/activity UUIDs. The API owns the
+cancellation decision; the worker retains execution and cleanup ownership.
+
+The new private capture route requires both existing producer authentication and
+an exact capture grant. It rechecks current request revision, participant/track,
+consent sequence, active provider lease and requester-owned AI speaking turn under
+the media-session lock. API and worker switches independently default to false.
+An additive fourth migration, `20270130000000_capture_barge_in`, reuses content-free
+access audit receipts and a partial unique index to reject repeated activity,
+including replay of an idle observation against a later turn. Receipts are bounded
+at 1,200 per session and the ingress at 120/minute. The existing authenticated
+cancel command runs after commit; heartbeat/output-permit fallback is preserved.
+A relay delivery failure cannot stop transcription or relax capture permissions.
+No extra subscriptions, audio processing, business tables or persistence owner
+were introduced.
+
+The review checked generation/terminal fences, one active AI speaker, post-cancel
+output denial, lease cleanup, source/privacy rechecks, retry identities, bounded
+buffers and provider restrictions against the existing API/SQL, Python and browser
+tests. Already transmitted audio cannot be retracted. Real-room echo and overlapping
+speech quality still need deployment testing. Configuration approval does not
+waive provider activation, workspace approval or participant consent.
+
+### Current verification evidence
+
+- Full worker suite rerun after regional configuration: **209 passed**, one existing
+  Starlette per-request-cookie deprecation warning. Ruff lint and format passed
+  for all 55 Python files. The actual FastAPI OpenAPI export matches its contract.
+- Final `bun run check`: **passed**. All five test tasks executed without cache
+  (133 API tests, 62 web tests, 17 contract tests, 8 collaboration tests and 6
+  existing mobile boundary tests; no native feature work). API/web lint and type
+  checks executed, with unchanged dependencies cached. API production build
+  executed successfully; web/collaboration builds used Turbo cache. Formatting
+  and architecture checks passed. Final documentation formatting was checked
+  separately after writing this handoff.
+- Earlier follow-up disposable database regression: **90/90 passed**, including the
+  capture relay, disabled gates, capabilities, wrong lease, consent withdrawal,
+  requester ownership, idle/repeated activity replay, populated upgrade, migration
+  checksums and schema diff. No historical migration was edited or shared database
+  migrated.
+- Earlier follow-up official LiveKit 1.13.10 synthetic capture scenario passed:
+  one sustained eligible speaker produces one debounced interruption; denied
+  microphone remains unsubscribed; cleanup removes activity. The separate public
+  AI audio/cleanup scenario passed with no human subscription permission.
+- Those database/RTC runs preceded the final Python-only regional configuration
+  change and documentation edits. At final handoff the local Docker daemon socket
+  is unavailable, preventing another database/RTC rerun or cleanup confirmation.
+  This environment limit does not constitute a new passing result. Temporary
+  follow-up container names, if they reappear when Docker starts, are
+  `vaartiva-barge-livekit`, `vaartiva-barge-postgres`, `vaartiva-barge-moto`, and
+  `vaartiva-barge-clamav`; stop only those task-owned containers after use.
+- Google HTTP tests use intercepted synthetic responses. Configuring the approved
+  endpoints performs no credential lookup or provider calls; real Google enabled
+  startup and production processing remain rejected. No paid or real-data call
+  was made.
+
+The synthetic multilingual metrics in section 25 remain scorer validation, not
+speech quality or production latency evidence. There is no configured Python type
+checker, browser word timing or client playback acknowledgment to report.
+
+### Manual setup and activation requirements
+
+1. Review and deploy the **four** new forward migrations (`20270127`–`20270130`)
+   through the existing migration identity only after selecting/authorizing the
+   intended environment. Use the documented migration workflow; no reset is needed.
+   Only disposable local databases were migrated in this task.
+2. Provision the GCP project, enabled APIs, billing/budget and least-privilege
+   ADC/IAM using secret management, together with existing API/worker signing,
+   producer credentials, internal TLS origins and LiveKit configuration. Never
+   paste credentials into chat or browser environment values. Tokyo/Singapore
+   configuration is already approved; no repeat regional approval is required.
+3. Approve the versioned workspace public-context notice, policy and retention
+   configuration, then obtain each required participant's purpose-specific consent.
+   Owner approval to design this policy is not consent on participants' behalf.
+4. Supply consented/licensed real speech and independent bilingual listening
+   reviews for real Hindi/Hinglish/accent/TTS measurements. Real provider tests
+   require separate explicit activation and paid-test budget authorization. Keep
+   real content/results in approved private storage.
+5. Keep production STT/LLM/TTS and optional barge-in disabled until their existing
+   deployment gates are met. Real Google startup is intentionally rejected even
+   with credentials configured; a separately authorized activation change and
+   account-specific smoke/load/privacy/cost validation are still required.
+
+All five software deliverables are reviewable as a disabled-provider increment.
+Real deployment and provider performance are outside the verified local scope.
+Changes remain local and uncommitted; nothing was pushed, merged or published.
+
+### Final changed-file inventory
+
+**Business API and Prisma**
+
+- `apps/api/.env.example`
+- `apps/api/prisma/migrations/20270127000000_ai_turn_controls/migration.sql`
+- `apps/api/prisma/migrations/20270128000000_ai_transcript_context/migration.sql`
+- `apps/api/prisma/migrations/20270129000000_ai_stream_segments/migration.sql`
+- `apps/api/prisma/migrations/20270130000000_capture_barge_in/migration.sql`
+- `apps/api/prisma/schema.prisma`
+- `apps/api/src/config/env.ts`
+- `apps/api/src/modules/knowledge/knowledge-retrieval.ts`
+- `apps/api/src/modules/meeting/assistant-context.ts`
+- `apps/api/src/modules/meeting/assistant-worker.ts`
+- `apps/api/src/modules/meeting/assistant.routes.ts`
+- `apps/api/src/modules/meeting/assistant.service.ts`
+- `apps/api/src/modules/meeting/transcription.routes.ts`
+- `apps/api/tests/assistant-context.test.ts`
+- `apps/api/tests/database/assistant-barge.test.mjs`
+- `apps/api/tests/database/assistant-context.test.mjs`
+- `apps/api/tests/database/assistant-pipeline.test.mjs`
+- `apps/api/tests/database/assistant-turns.test.mjs`
+- `apps/api/tests/database/assistant-upgrade.test.mjs`
+- `apps/api/tests/env.test.ts`
+- `apps/api/tests/transcription-contracts.test.ts`
+
+**Web client**
+
+- `apps/web/src/components/ask-vaartiva.tsx`
+- `apps/web/src/components/assistant-speech-consent.tsx`
+- `apps/web/src/lib/assistant-state.ts`
+- `apps/web/tests/assistant-browser.node.mjs`
+- `apps/web/tests/assistant-state.test.mjs`
+
+**AI worker**
+
+- `services/ai-worker/.env.example`
+- `services/ai-worker/README.md`
+- `services/ai-worker/app/assistant_barge_in.py`
+- `services/ai-worker/app/assistant_evaluation.py`
+- `services/ai-worker/app/assistant_google.py`
+- `services/ai-worker/app/assistant_providers.py`
+- `services/ai-worker/app/assistant_runtime.py`
+- `services/ai-worker/app/assistant_segments.py`
+- `services/ai-worker/app/config.py`
+- `services/ai-worker/app/main.py`
+- `services/ai-worker/app/routes/assistant.py`
+- `services/ai-worker/app/security/service_auth.py`
+- `services/ai-worker/app/transcription_client.py`
+- `services/ai-worker/app/transcription_media.py`
+- `services/ai-worker/app/transcription_runtime.py`
+- `services/ai-worker/tests/assistant_livekit_scenario.py`
+- `services/ai-worker/tests/assistant_scenario.py`
+- `services/ai-worker/tests/fixtures/assistant-multilingual-v1.json`
+- `services/ai-worker/tests/fixtures/assistant-multilingual-v1.results.json`
+- `services/ai-worker/tests/test_assistant.py`
+- `services/ai-worker/tests/test_assistant_evaluation.py`
+- `services/ai-worker/tests/test_assistant_google.py`
+- `services/ai-worker/tests/test_assistant_service.py`
+- `services/ai-worker/tests/test_assistant_streaming.py`
+- `services/ai-worker/tests/test_assistant_turns.py`
+- `services/ai-worker/tests/test_contracts.py`
+- `services/ai-worker/tests/test_transcription_client.py`
+- `services/ai-worker/tests/test_transcription_runtime.py`
+- `services/ai-worker/tests/transcription_livekit_scenario.py`
+
+**Shared contracts**
+
+- `packages/contracts/events/transcription.v1.schema.json`
+- `packages/contracts/openapi/ai-worker.json`
+- `packages/contracts/openapi/business-api.yaml`
+- `packages/contracts/src/generated/ai-worker.ts`
+- `packages/contracts/src/generated/business-api.ts`
+
+**Documentation**
+
+- `README.md`
+- `docs/architecture/adr/ADR-0008-conversational-providers.md`
+- `docs/architecture/interactive-assistant-report.md`
+- `docs/architecture/interactive-assistant.md`
+- `docs/privacy/ai-consent-policy.md`
