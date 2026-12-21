@@ -85,6 +85,7 @@ enum GuestAdmissionStatus {
 }
 
 model User {
+  agentExecutions           AgentExecution[]
   aiInteractions            MeetingAiInteraction[]
   audioTracks               MeetingAudioTrack[]
   meetingProcessingConsents MeetingProcessingConsent[]
@@ -120,6 +121,7 @@ model User {
 }
 
 model Session {
+  agentExecutions   AgentExecution[]
   id                String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   userId            String             @map("user_id") @db.Uuid
   token             String             @unique(map: "auth_sessions_token_uq")
@@ -178,6 +180,7 @@ model RateLimit {
 }
 
 model Workspace {
+  agentExecutions             AgentExecution[]
   knowledgeDeletionOperations KnowledgeDeletionOperation[]
   knowledgeGovernancePolicy   KnowledgeGovernancePolicy?
   publications                KnowledgePublication[]
@@ -418,7 +421,8 @@ model RetentionRun {
 }
 
 model Meeting {
-  activities CollaborationActivity[]
+  agentExecutions AgentExecution[]
+  activities      CollaborationActivity[]
 
   knowledgeScopes        KnowledgeScope[]
   id                     String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
@@ -484,7 +488,8 @@ model MeetingSchedule {
 }
 
 model MeetingOccurrence {
-  activities CollaborationActivity[]
+  agentExecutions AgentExecution[]
+  activities      CollaborationActivity[]
 
   id                     String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   workspaceId            String                  @map("workspace_id") @db.Uuid
@@ -1760,4 +1765,39 @@ model MeetingAiInteraction {
 
   @@index([sessionId, createdAt, id], map: "meeting_ai_history_idx")
   @@map("meeting_ai_interactions")
+}
+
+model AgentExecution {
+  id           String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId  String             @map("workspace_id") @db.Uuid
+  requesterId  String             @map("requester_id") @db.Uuid
+  sessionId    String             @map("session_id") @db.Uuid
+  meetingId    String?            @map("meeting_id") @db.Uuid
+  occurrenceId String?            @map("occurrence_id") @db.Uuid
+  agentId      String             @map("agent_id")
+  version      String
+  purpose      String
+  audience     String             @default("private")
+  question     String
+  identity     String             @unique(map: "agent_executions_identity_uq")
+  status       String             @default("QUEUED")
+  sources      Json
+  output       Json?
+  usage        Json?
+  attempts     Int                @default(0)
+  leaseToken   String?            @map("lease_token") @db.Uuid
+  leaseUntil   DateTime?          @map("lease_until") @db.Timestamptz(6)
+  deadline     DateTime           @db.Timestamptz(6)
+  errorCode    String?            @map("error_code")
+  createdAt    DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime           @default(now()) @map("updated_at") @db.Timestamptz(6)
+  workspace    Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "agent_executions_workspace_fk")
+  requester    User               @relation(fields: [requesterId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "agent_executions_requester_fk")
+  session      Session            @relation(fields: [sessionId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "agent_executions_session_fk")
+  meeting      Meeting?           @relation(fields: [workspaceId, meetingId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction, map: "agent_executions_meeting_fk")
+  occurrence   MeetingOccurrence? @relation(fields: [workspaceId, meetingId, occurrenceId], references: [workspaceId, meetingId, id], onDelete: Cascade, onUpdate: NoAction, map: "agent_executions_occurrence_fk")
+
+  @@index([status, createdAt], map: "agent_executions_queue_idx")
+  @@index([workspaceId, requesterId], map: "agent_executions_owner_idx")
+  @@map("agent_executions")
 }

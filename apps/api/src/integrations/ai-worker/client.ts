@@ -36,6 +36,7 @@ export async function signWorkerToken(
   config: WorkerConfig,
   bodySha256?: string,
   capability:
+    | 'agents:execute'
     | 'knowledge:process'
     | 'knowledge:embed'
     | 'assistant:manage'

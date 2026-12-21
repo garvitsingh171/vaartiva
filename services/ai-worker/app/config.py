@@ -28,6 +28,7 @@ class Settings(BaseSettings):
     embedding_approved_policy_version: str = ""
     embedding_timeout_seconds: int = Field(default=20, ge=1, le=30)
 
+    agents_enabled: bool = False
     assistant_enabled: bool = False
     assistant_provider: Literal["disabled", "mock", "google"] = "disabled"
     assistant_voice_enabled: bool = False
@@ -54,6 +55,13 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def assistant_configuration(self):
+        if self.agents_enabled and (
+            self.ai_worker_env == "production"
+            or self.assistant_provider == "google"
+            or self.assistant_provider == "disabled"
+            and self.ai_worker_env != "test"
+        ):
+            raise ValueError("Agent processing requires local mock or injected test provider")
         if self.ai_worker_env == "production" and self.assistant_provider == "mock":
             raise ValueError("Mock providers cannot be selected in production")
         if self.assistant_provider == "google" and (

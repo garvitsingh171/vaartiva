@@ -19,6 +19,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/internal/agents/cancel': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Cancel Agent */
+    post: operations['cancelSpecializedAgent'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/internal/agents/execute': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Execute Agent */
+    post: operations['executeSpecializedAgent'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/internal/assistant/cancel': {
     parameters: {
       query?: never;
@@ -389,6 +423,138 @@ export interface operations {
            *     }
            */
           'application/json': components['schemas']['HealthResponse'];
+        };
+      };
+    };
+  };
+  cancelSpecializedAgent: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+    };
+  };
+  executeSpecializedAgent: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /**
+           * Attempt
+           * @default 1
+           */
+          attempt?: number;
+          /** Expires At */
+          expires_at: number;
+          /** ExecutionRequest */
+          request: {
+            /** Agent Id */
+            agent_id: string;
+            /**
+             * Audience
+             * @enum {string}
+             */
+            audience: 'private' | 'meeting';
+            /**
+             * Correlation Id
+             * Format: uuid
+             */
+            correlation_id: string;
+            /**
+             * Execution Id
+             * Format: uuid
+             */
+            execution_id: string;
+            /** Meeting Id */
+            meeting_id?: string | null;
+            /** Occurrence Id */
+            occurrence_id?: string | null;
+            /** AgentInput */
+            payload: {
+              /** Question */
+              question: string;
+            };
+            /**
+             * Purpose
+             * @enum {string}
+             */
+            purpose: 'knowledge' | 'decision_analysis' | 'summary';
+            /** Version */
+            version: string;
+            /**
+             * Workspace Id
+             * Format: uuid
+             */
+            workspace_id: string;
+          };
+          /** Sources */
+          sources: {
+            /** Evidence */
+            evidence: {
+              /** Citation */
+              citation: {
+                /** Block */
+                block: number;
+                /** End */
+                end: number;
+                /**
+                 * Runid
+                 * Format: uuid
+                 */
+                runId: string;
+                /** Start */
+                start: number;
+                /**
+                 * Versionid
+                 * Format: uuid
+                 */
+                versionId: string;
+              };
+              /**
+               * Documentid
+               * Format: uuid
+               */
+              documentId: string;
+              /**
+               * Type
+               * @constant
+               */
+              type: 'DOCUMENT_VERSION';
+            };
+            /** Reference */
+            reference: string;
+            /** Text */
+            text: string;
+          }[];
+        };
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
         };
       };
     };

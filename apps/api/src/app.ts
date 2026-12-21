@@ -1,3 +1,4 @@
+import { createAgentRouter } from './modules/meeting/agent-execution.routes.js';
 import { createAssistantRouters } from './modules/meeting/assistant.routes.js';
 import express from 'express';
 import {
@@ -399,6 +400,22 @@ export function createApp(dependencies?: AppDependencies) {
         parseAuthConfig(process.env, parseEnvironment().nodeEnv).publicOrigin,
     });
     activityRouter(request, response, next);
+  });
+  let agentRouter: ReturnType<typeof createAgentRouter> | undefined;
+  app.use('/workspaces', (request, response, next) => {
+    if (!/^\/[^/]+\/(agents|agent-executions)(\/|$)/.test(request.path)) return next();
+    try {
+      const authConfig =
+        dependencies?.authConfig ?? parseAuthConfig(process.env, parseEnvironment().nodeEnv);
+      agentRouter ??= createAgentRouter({
+        auth: dependencies?.auth ?? getAuth(),
+        database: dependencies?.database ?? getDatabaseClient(),
+        publicOrigin: authConfig.publicOrigin,
+      });
+      agentRouter(request, response, next);
+    } catch (error) {
+      next(error);
+    }
   });
   let knowledgeRouter: ReturnType<typeof createKnowledgeRouter> | undefined;
   app.use('/workspaces', (request, response, next) => {

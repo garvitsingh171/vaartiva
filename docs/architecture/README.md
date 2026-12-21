@@ -91,3 +91,5 @@ disabled provider behavior and sequence diagrams. See its
 [verification report](./interactive-assistant-report.md) for actual completion limits.
 
 - [ADR-0008: Conversational providers, regional blockers and disabled activation](./adr/ADR-0008-conversational-providers.md)
+
+- [Foundational specialized agents: operating contract and acceptance evidence](./foundational-agents.md)

@@ -282,3 +282,17 @@ Run `uv run --locked pytest tests/test_assistant.py tests/test_assistant_google.
 it verifies official-SDK visible presence, microphone audio delivery and cleanup.
 Both SFU scenarios passed locally against a checksum-verified LiveKit 1.13.10
 release with synthetic PCM. No real meeting content or paid provider was used.
+
+## Foundational specialized agents
+
+Versioned knowledge, advisory decision and summary agents use the existing provider
+interface. The API owns authenticated requests, scoped retrieval, durable jobs,
+lease fencing, cancellation and private draft persistence. Python verifies body-bound
+service tokens, enforces execution limits and validates structured output. No new
+queue infrastructure or agent framework is required.
+
+`AGENTS_ENABLED=false` is the default in both runtimes. Local simulations require
+`ASSISTANT_PROVIDER=mock`; production and real-provider activation remain blocked.
+Results explicitly identify simulations. Transcripts and public agent output remain
+disabled. See the [operating contract and implementation report](../../docs/architecture/foundational-agents.md)
+for API routes, the bounded job command, source policy, tests and acceptance evidence.
