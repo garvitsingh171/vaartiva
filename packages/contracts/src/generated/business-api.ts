@@ -676,6 +676,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/internal/transcripts/capture/turn-observation': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Local synthetic mode only; report leased authorized human activity metadata */
+    post: operations['observeFacilitationTurn'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/internal/transcripts/segments': {
     parameters: {
       query?: never;
@@ -1288,6 +1305,64 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/meetings/{meetingId}/assistant/facilitation': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    /** Read independent purpose consent and local feature status */
+    get: operations['getFacilitationControls'];
+    /** Host configures synthetic facilitation without overriding participant consent */
+    put: operations['setFacilitationControls'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/meetings/{meetingId}/assistant/facilitation/consent': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Record or withdraw only the requester's independent purpose consent */
+    post: operations['decideFacilitationConsent'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/meetings/{meetingId}/assistant/facilitation/synthetic-keyword': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Synthetic local fixtures only: independently consented, current human track and explicit destination */
+    post: operations['activateSyntheticKeyword'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/meetings/{meetingId}/assistant/interactions': {
     parameters: {
       query?: never;
@@ -1437,6 +1512,50 @@ export interface paths {
     get: operations['listEngagementParticipants'];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/meetings/{meetingId}/facilitator': {
+    parameters: {
+      query?: {
+        occurrenceId?: string;
+      };
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    /**
+     * Read recipient-private structured reminders without AI processing
+     * @description Current registered membership and durable meeting authority are required. Only current structured agenda and decision state is projected. No transcript, audio, inference, autonomous mutation or public delivery occurs. Both speech and keyword activation remain unavailable. Acknowledgement and dismissal are durable and requester-specific; neither mutates application resources.
+     */
+    get: operations['getMeetingFacilitator'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/meetings/{meetingId}/facilitator/{suggestionId}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+        suggestionId: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Acknowledge or dismiss only the requester's current informational suggestion */
+    post: operations['respondToFacilitatorSuggestion'];
     delete?: never;
     options?: never;
     head?: never;
@@ -3242,6 +3361,108 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/workspaces/{workspaceId}/private-assistant': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    /** List only the requester's private conversations */
+    get: operations['listPrivateAssistantConversations'];
+    put?: never;
+    /** Create an owner-scoped private conversation with a durable request identifier */
+    post: operations['createPrivateAssistantConversation'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/private-assistant/{conversationId}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        conversationId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    /** Read a private conversation under current source permissions */
+    get: operations['getPrivateAssistantConversation'];
+    put?: never;
+    post?: never;
+    /** Tombstone private conversation, purge messages and fence active executions */
+    delete: operations['deletePrivateAssistantConversation'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/private-assistant/{conversationId}/events': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        conversationId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    /** Stream authorized full lifecycle snapshots; only validated completed outputs are exposed */
+    get: operations['streamPrivateAssistantConversation'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/private-assistant/{conversationId}/messages': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        conversationId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Submit an idempotent private question; never publish through public Ask */
+    post: operations['sendPrivateAssistantMessage'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/private-assistant/{conversationId}/messages/{messageId}/cancel': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        conversationId: string;
+        messageId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Cancel only an owned private response */
+    post: operations['cancelPrivateAssistantMessage'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/workspaces/{workspaceId}/tasks': {
     parameters: {
       query?: never;
@@ -3463,6 +3684,8 @@ export interface components {
       identity: string | null;
       job: components['schemas']['AssistantWork'] | null;
       roomName: string;
+      /** @description Optional local-only short silence proof. Missing or zero suppresses proactive speech. */
+      turnClearMs?: number;
       /** @constant */
       validForMs: 2000;
     };
@@ -3480,6 +3703,8 @@ export interface components {
           startedAt: string;
         };
       }[];
+      /** @description Local structured proactive fact; skips LLM and still uses all speech fences. */
+      deterministicText?: string;
       /** Format: uuid */
       id: string;
       prompt: string;
@@ -4119,6 +4344,95 @@ export interface components {
         };
     ExpectedScheduleVersion: {
       expectedVersion: number;
+    };
+    FacilitationStatus: {
+      available: boolean;
+      canManage: boolean;
+      consents: {
+        KEYWORD_ACTIVATION: {
+          /** @enum {string} */
+          decision: 'UNKNOWN' | 'GRANTED' | 'DENIED' | 'WITHDRAWN';
+          revision: string;
+        };
+        PROACTIVE_FACILITATION: {
+          /** @enum {string} */
+          decision: 'UNKNOWN' | 'GRANTED' | 'DENIED' | 'WITHDRAWN';
+          revision: string;
+        };
+      };
+      ended: boolean;
+      keywordAllowed: boolean;
+      keywordEnabled: boolean;
+      keywordPhrases: ('hey vaartiva' | 'हे वार्तिवा' | 'हे वार्टीवा')[];
+      /** @constant */
+      localOnly: true;
+      /** Format: uuid */
+      meetingId: string;
+      notice: string;
+      policyVersion: string;
+      proactiveAllowed: boolean;
+      proactiveEnabled: boolean;
+      revision: number;
+      /** Format: uuid */
+      sessionId: string;
+      /** Format: uuid */
+      workspaceId: string;
+    };
+    FacilitatorSnapshot: {
+      enabled: boolean;
+      /** @constant */
+      keywordActivation: false;
+      /** Format: uuid */
+      meetingId: string;
+      /** Format: uuid */
+      occurrenceId: string | null;
+      /** @constant */
+      proactiveSpeech: false;
+      /** Format: uuid */
+      recipientId: string;
+      suggestions: components['schemas']['FacilitatorSuggestion'][];
+      /** Format: uuid */
+      workspaceId: string;
+    };
+    FacilitatorSuggestion: {
+      actions: ('acknowledge' | 'dismiss')[];
+      /** @constant */
+      audience: 'private';
+      /** @enum {string} */
+      category: 'agenda_attention' | 'unresolved_decision';
+      /** Format: date-time */
+      detectedAt: string;
+      /** Format: date-time */
+      expiresAt: string;
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      meetingId: string;
+      /** Format: uuid */
+      occurrenceId: string | null;
+      /** @enum {integer} */
+      priority: 1 | 2;
+      /** @constant */
+      provenance: 'structured_rule';
+      /** Format: uuid */
+      recipientId: string;
+      recommendation: string;
+      /** @constant */
+      schemaVersion: 1;
+      source: {
+        /** Format: uuid */
+        id: string;
+        /** @enum {string} */
+        kind: 'agenda' | 'decision';
+        revision: number;
+      };
+      /** @constant */
+      status: 'available';
+      title: string;
+      /** @constant */
+      type: 'facilitator.suggestion.v1';
+      /** Format: uuid */
+      workspaceId: string;
     };
     FileComment: {
       author: {
@@ -5040,6 +5354,122 @@ export interface components {
       optionIds: string[];
       /** Format: uuid */
       requestId: string;
+    };
+    PrivateAssistantMessage: {
+      /** @enum {string|null} */
+      agentId: 'knowledge-specialist' | 'decision-analyst' | null;
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: uuid */
+      id: string;
+      question: string;
+      response:
+        | components['schemas']['PrivateKnowledgeAnswer']
+        | components['schemas']['PrivateDecisionAnalysis']
+        | null;
+      simulation: boolean;
+      sources: {
+        evidence: components['schemas']['EvidenceReference'];
+        reference: string;
+      }[];
+      /** @enum {string} */
+      status:
+        | 'QUEUED'
+        | 'PROCESSING'
+        | 'COMPLETED'
+        | 'FAILED'
+        | 'CANCELLED'
+        | 'TIMED_OUT'
+        | 'INVALIDATED';
+    };
+    PrivateAssistantSnapshot: {
+      /** @constant */
+      audience: 'private';
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      meetingId: string;
+      messages: components['schemas']['PrivateAssistantMessage'][];
+      /** Format: uuid */
+      occurrenceId: string | null;
+      /** Format: uuid */
+      ownerId: string;
+      /** Format: uuid */
+      workspaceId: string;
+    };
+    PrivateConversationList: {
+      conversations: {
+        /** Format: date-time */
+        createdAt: string;
+        /** Format: uuid */
+        id: string;
+        /** Format: date-time */
+        updatedAt: string;
+      }[];
+      enabled: boolean;
+    };
+    /** DecisionAnalysis */
+    PrivateDecisionAnalysis: {
+      /** Candidates */
+      candidates: components['schemas']['PrivateDecisionAnalysisDecisionCandidate'][];
+      /** Limitations */
+      limitations: string[];
+    };
+    /** DecisionCandidate */
+    PrivateDecisionAnalysisDecisionCandidate: {
+      /** Alternatives */
+      alternatives: string[];
+      /**
+       * Approval
+       * @default unconfirmed
+       * @constant
+       */
+      approval: 'unconfirmed';
+      /** Assumptions */
+      assumptions: string[];
+      /**
+       * Classification
+       * @enum {string}
+       */
+      classification: 'topic' | 'proposal' | 'recommendation' | 'disputed' | 'unresolved';
+      /** Evidence */
+      evidence: string[];
+      /** Open Questions */
+      open_questions: string[];
+      /**
+       * Owner
+       * @default null
+       */
+      owner: null;
+      /** Problem */
+      problem: string;
+      /** Proposed Decision */
+      proposed_decision: string | null;
+      /** Rationale */
+      rationale: string;
+      /** Risks */
+      risks: string[];
+      /** Title */
+      title: string;
+    };
+    /** KnowledgeAnswer */
+    PrivateKnowledgeAnswer: {
+      /** Claims */
+      claims: components['schemas']['PrivateKnowledgeAnswerClaim'][];
+      /** Limitations */
+      limitations: string[];
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: 'answered' | 'insufficient_context';
+    };
+    /** Claim */
+    PrivateKnowledgeAnswerClaim: {
+      /** Evidence */
+      evidence: string[];
+      /** Text */
+      text: string;
     };
     Profile: {
       avatarUrl: string | null;
@@ -6681,7 +7111,8 @@ export interface operations {
             | 'PROVIDER_UNAVAILABLE'
             | 'INVALID_PROVIDER_RESPONSE'
             | 'CONTEXT_UNAVAILABLE'
-            | 'EXECUTION_FAILED';
+            | 'EXECUTION_FAILED'
+            | 'HUMAN_TURN';
           /** Format: uuid */
           ownerToken: string;
           /** Format: uuid */
@@ -7105,7 +7536,57 @@ export interface operations {
         };
         content: {
           'application/json': {
+            /**
+             * @description Optional local-only independent-purpose metadata lease; never grants audio capture.
+             * @enum {integer}
+             */
+            facilitationObserverMs?: 0 | 500;
             tracks: components['schemas']['TrackAuthority'][];
+          };
+        };
+      };
+      400: components['responses']['BadRequest'];
+      401: components['responses']['Unauthenticated'];
+      403: components['responses']['Forbidden'];
+      404: components['responses']['AccountNotFound'];
+      409: components['responses']['Conflict'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  observeFacilitationTurn: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          leases: {
+            /** Format: uuid */
+            leaseToken: string;
+            /** Format: uuid */
+            streamId: string;
+            /** Format: uuid */
+            trackId: string;
+          }[];
+          /** @description Unix milliseconds; less than one second old. */
+          observedAt: number;
+          speaking: boolean;
+        };
+      };
+    };
+    responses: {
+      /** @description Fails closed unless all current unmuted human tracks have fresh independent capture leases and purpose consent. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            accepted: boolean;
           };
         };
       };
@@ -8239,6 +8720,197 @@ export interface operations {
       503: components['responses']['KnowledgeError'];
     };
   };
+  getFacilitationControls: {
+    parameters: {
+      query: {
+        sessionId: string;
+      };
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Read independent purpose consent and local feature status */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['FacilitationStatus'];
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  setFacilitationControls: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          expectedRevision: number;
+          keywordEnabled: boolean;
+          proactiveEnabled: boolean;
+          /** Format: uuid */
+          sessionId: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Host configures synthetic facilitation without overriding participant consent */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['FacilitationStatus'];
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  decideFacilitationConsent: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @enum {string} */
+          decision: 'GRANTED' | 'DENIED' | 'WITHDRAWN';
+          expectedRevision: string;
+          policyVersion: string;
+          /** @enum {string} */
+          purpose: 'PROACTIVE_FACILITATION' | 'KEYWORD_ACTIVATION';
+          /** Format: uuid */
+          requestId: string;
+          /** Format: uuid */
+          sessionId: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Record or withdraw only the requester's independent purpose consent */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['FacilitationStatus'];
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  activateSyntheticKeyword: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          capturedAt: number;
+          consentRevision: string;
+          /** Format: uuid */
+          conversationId?: string;
+          /** @enum {string} */
+          destination: 'public' | 'private';
+          /** @constant */
+          finalized: true;
+          /** @constant */
+          origin: 'human';
+          /** Format: uuid */
+          requestId: string;
+          /** Format: uuid */
+          sessionId: string;
+          /** @constant */
+          synthetic: true;
+          text: string;
+          /** Format: uuid */
+          trackId: string;
+        };
+      };
+    };
+    responses: {
+      /** @description No configured activation phrase matched; no execution created. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @constant */
+            activated: false;
+          };
+        };
+      };
+      /** @description Synthetic local fixtures only: independently consented, current human track and explicit destination */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json':
+            | {
+                /** @constant */
+                activated: false;
+              }
+            | {
+                /** @constant */
+                activated: true;
+                /** Format: uuid */
+                requestId: string;
+              }
+            | {
+                /** @constant */
+                activated: true;
+                /** Format: uuid */
+                id: string;
+              };
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
   readAssistantHistory: {
     parameters: {
       query: {
@@ -8864,6 +9536,77 @@ export interface operations {
         };
       };
       404: components['responses']['AccountNotFound'];
+    };
+  };
+  getMeetingFacilitator: {
+    parameters: {
+      query?: {
+        occurrenceId?: string;
+      };
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Bounded complete snapshot; refetch after existing agenda notifications and reconnect. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['FacilitatorSnapshot'];
+        };
+      };
+      400: components['responses']['AccountBadRequest'];
+      401: components['responses']['Unauthenticated'];
+      404: components['responses']['AccountNotFound'];
+      429: components['responses']['RateLimited'];
+    };
+  };
+  respondToFacilitatorSuggestion: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+        suggestionId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @enum {string} */
+          action: 'acknowledge' | 'dismiss';
+          /** Format: uuid */
+          occurrenceId?: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Acknowledge or dismiss only the requester's current informational suggestion */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            status: 'ACCEPTED' | 'DISMISSED';
+          };
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
     };
   };
   listGuestInvitations: {
@@ -14642,6 +15385,247 @@ export interface operations {
           'application/json': components['schemas']['ErrorEnvelope'];
         };
       };
+    };
+  };
+  listPrivateAssistantConversations: {
+    parameters: {
+      query: {
+        meetingId: string;
+        occurrenceId?: string;
+      };
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description List only the requester's private conversations */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PrivateConversationList'];
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  createPrivateAssistantConversation: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** Format: uuid */
+          meetingId: string;
+          /** Format: uuid */
+          occurrenceId?: string;
+          /** Format: uuid */
+          requestId: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Create an owner-scoped private conversation with a durable request identifier */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+          };
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  getPrivateAssistantConversation: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        conversationId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Read a private conversation under current source permissions */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PrivateAssistantSnapshot'];
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  deletePrivateAssistantConversation: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        conversationId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Tombstone private conversation, purge messages and fence active executions */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @constant */
+            deleted: true;
+          };
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  streamPrivateAssistantConversation: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        conversationId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Stream authorized full lifecycle snapshots; only validated completed outputs are exposed */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'text/event-stream': string;
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  sendPrivateAssistantMessage: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        conversationId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @enum {string} */
+          agentId?: 'knowledge-specialist' | 'decision-analyst';
+          question: string;
+          /** Format: uuid */
+          requestId: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Submit an idempotent private question; never publish through public Ask */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+          };
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  cancelPrivateAssistantMessage: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        conversationId: string;
+        messageId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': Record<string, never>;
+      };
+    };
+    responses: {
+      /** @description Cancel only an owned private response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            cancelled: boolean;
+          };
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
     };
   };
   listWorkspaceTasks: {

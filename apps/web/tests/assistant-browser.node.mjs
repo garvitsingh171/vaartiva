@@ -252,7 +252,7 @@ test(
       await send.click();
       await received;
       assert.equal(
-        await page.locator('details').evaluate((e) => e.open),
+        await page.locator('details').filter({has:page.locator('summary').filter({hasText:'Ask Vaartiva'})}).evaluate((e) => e.open),
         true,
         await page.locator('body').innerText(),
       );

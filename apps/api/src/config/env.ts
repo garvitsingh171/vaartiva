@@ -6,6 +6,7 @@ const nodeEnvironments = ['development', 'test', 'production'] as const;
 export type NodeEnvironment = (typeof nodeEnvironments)[number];
 
 export interface ApiEnvironment {
+  facilitator: ReturnType<typeof facilitatorPolicy>;
   embeddingEnabled: boolean;
   assistantPricing?: { providerId: string; version: string; input: number; output: number };
   assistantContextBudget: { total: number; output: number; instructions: number; overhead: number };
@@ -40,7 +41,35 @@ function isNodeEnvironment(value: string): value is NodeEnvironment {
   return nodeEnvironments.some((nodeEnvironment) => nodeEnvironment === value);
 }
 
+/** Conservative operator tuning may only tighten the local delivery budget. */
+export function facilitatorPolicy(environment: NodeJS.ProcessEnv = process.env) {
+  const bound = (key: string, fallback: number, min: number, max: number) => {
+    const raw = environment[key];
+    const value = raw === undefined ? fallback : Number(raw);
+    if (
+      (raw !== undefined && !/^\d+$/.test(raw)) ||
+      !Number.isSafeInteger(value) ||
+      value < min ||
+      value > max
+    )
+      throw new Error(`${key} must be an integer from ${min} to ${max}.`);
+    return value;
+  };
+  return {
+    settleMs: bound('FACILITATOR_SETTLE_MS', 2000, 2000, 10000),
+    lifetimeMs: bound('FACILITATOR_LIFETIME_SECONDS', 900, 60, 900) * 1000,
+    cooldownMs: bound('FACILITATOR_COOLDOWN_SECONDS', 30, 30, 300) * 1000,
+    categoryCooldownMs: bound('FACILITATOR_CATEGORY_COOLDOWN_SECONDS', 60, 60, 600) * 1000,
+    hourlyLimit: bound('FACILITATOR_HOURLY_LIMIT', 40, 1, 40),
+  };
+}
+
 export function parseEnvironment(environment: NodeJS.ProcessEnv = process.env): ApiEnvironment {
+  for (const name of ['FACILITATION_ENABLED', 'FACILITATOR_REMINDERS_ENABLED'])
+    if (environment[name] !== undefined && !['true', 'false'].includes(environment[name]!))
+      throw new Error(`${name} must be true or false.`);
+  if (environment.NODE_ENV === 'production' && environment.FACILITATION_ENABLED === 'true')
+    throw new Error('Production facilitation activation is not approved.');
   if (
     environment.ASSISTANT_BARGE_IN_ENABLED !== undefined &&
     !['true', 'false'].includes(environment.ASSISTANT_BARGE_IN_ENABLED)
@@ -208,6 +237,7 @@ export function parseEnvironment(environment: NodeJS.ProcessEnv = process.env): 
     };
   }
   return {
+    facilitator: facilitatorPolicy(environment),
     assistantBargeInEnabled: environment.ASSISTANT_BARGE_IN_ENABLED === 'true',
     assistantContextTimeoutMs: bounded('ASSISTANT_CONTEXT_TIMEOUT_MS', 1000, 100, 1000),
     assistantContextBudget: {

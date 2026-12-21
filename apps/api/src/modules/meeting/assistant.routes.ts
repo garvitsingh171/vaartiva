@@ -13,6 +13,17 @@ import { enforceRateLimit } from '../access/rate-limit.js';
 import { authenticateTranscriptProducer } from '../knowledge/transcript-ingestion.js';
 import { evidenceReference } from '../knowledge/evidence.js';
 import { id, object } from './agenda.routes.js';
+import { consentRevision } from '../knowledge/transcript-indexing.js';
+import {
+  facilitationStatus,
+  setFacilitation,
+  decideFacilitation,
+  requireLocalFacilitation,
+  facilitationRuntimeEnabled,
+  queueProactiveSuggestion,
+  matchActivationPhrase,
+} from './facilitation-controls.js';
+import { privateConversationSnapshot, sendPrivateMessage } from './private-assistant.service.js';
 import { transcriptCursorTimestamp } from './transcription-persistence.js';
 import {
   aiState,
@@ -50,6 +61,178 @@ export function createAssistantRouters(deps: {
     next();
   });
   guest.use(requireSameOrigin(deps.publicOrigin), requireGuestSession(db));
+  meeting.get('/:meetingId/assistant/facilitation', async (req, res) => {
+    if (Object.keys(req.query).some((key) => key !== 'sessionId'))
+      throw new AppError(400, 'BAD_REQUEST', 'Invalid facilitation query.');
+    await enforceRateLimit(db, `facilitation-read:${req.principal!.userId}`, 60000, 90);
+    res.json(
+      await facilitationStatus(
+        db,
+        req.principal!,
+        id(req.params.meetingId, 'meeting ID'),
+        id(req.query.sessionId as string, 'session ID'),
+      ),
+    );
+  });
+  meeting.put('/:meetingId/assistant/facilitation', async (req, res) => {
+    const b = object(req.body, [
+      'sessionId',
+      'expectedRevision',
+      'proactiveEnabled',
+      'keywordEnabled',
+    ]);
+    if (
+      !Number.isSafeInteger(b.expectedRevision) ||
+      (b.expectedRevision as number) < 1 ||
+      (b.expectedRevision as number) > 2147483646 ||
+      typeof b.proactiveEnabled !== 'boolean' ||
+      typeof b.keywordEnabled !== 'boolean'
+    )
+      throw new AppError(400, 'BAD_REQUEST', 'Specify current revision and feature choices.');
+    await enforceRateLimit(db, `facilitation-controls:${req.principal!.userId}`, 60000, 20);
+    res.json(
+      await setFacilitation(
+        db,
+        req.principal!,
+        id(req.params.meetingId, 'meeting ID'),
+        id(b.sessionId as string, 'session ID'),
+        b.expectedRevision as number,
+        b.proactiveEnabled,
+        b.keywordEnabled,
+      ),
+    );
+  });
+  meeting.post('/:meetingId/assistant/facilitation/consent', async (req, res) => {
+    const b = object(req.body, [
+      'sessionId',
+      'requestId',
+      'purpose',
+      'decision',
+      'policyVersion',
+      'expectedRevision',
+    ]);
+    if (
+      (b.purpose !== 'KEYWORD_ACTIVATION' && b.purpose !== 'PROACTIVE_FACILITATION') ||
+      !['GRANTED', 'DENIED', 'WITHDRAWN'].includes(b.decision as string) ||
+      typeof b.policyVersion !== 'string' ||
+      !/^APPROVED-[A-Za-z0-9._-]{1,90}$/.test(b.policyVersion)
+    )
+      throw new AppError(400, 'BAD_REQUEST', 'Invalid purpose consent command.');
+    await enforceRateLimit(db, `facilitation-consent:${req.principal!.userId}`, 60000, 30);
+    res.json(
+      await decideFacilitation(
+        db,
+        req.principal!,
+        id(req.params.meetingId, 'meeting ID'),
+        id(b.sessionId as string, 'session ID'),
+        b.purpose,
+        b.decision as 'GRANTED' | 'DENIED' | 'WITHDRAWN',
+        b.policyVersion,
+        id(b.requestId as string, 'request ID'),
+        consentRevision(b.expectedRevision),
+      ),
+    );
+  });
+  meeting.post('/:meetingId/assistant/facilitation/synthetic-keyword', async (req, res) => {
+    requireLocalFacilitation();
+    const b = object(req.body, [
+      'sessionId',
+      'requestId',
+      'trackId',
+      'consentRevision',
+      'text',
+      'finalized',
+      'origin',
+      'capturedAt',
+      'destination',
+      'conversationId',
+      'synthetic',
+    ]);
+    const mid = id(req.params.meetingId, 'meeting ID'),
+      sid = id(b.sessionId as string, 'session ID'),
+      rid = id(b.requestId as string, 'request ID'),
+      track = id(b.trackId as string, 'track ID'),
+      p = req.principal!;
+    if (
+      b.synthetic !== true ||
+      b.finalized !== true ||
+      b.origin !== 'human' ||
+      typeof b.text !== 'string' ||
+      typeof b.capturedAt !== 'number' ||
+      !Number.isFinite(b.capturedAt) ||
+      Date.now() - b.capturedAt < 0 ||
+      Date.now() - b.capturedAt > 3000 ||
+      (b.destination !== 'public' && b.destination !== 'private')
+    )
+      throw new AppError(
+        400,
+        'BAD_REQUEST',
+        'Only current finalized synthetic human fixtures are accepted.',
+      );
+    const state = await aiState(db, p, mid, sid),
+      revision = BigInt(consentRevision(b.consentRevision));
+    await enforceRateLimit(db, `keyword:${sid}:${p.userId}`, 60000, 6);
+    const allowed = await withAssistant(
+      db,
+      p,
+      mid,
+      async (tx) =>
+        (
+          await tx.$queryRaw<
+            { ok: boolean }[]
+          >`SELECT vaartiva_keyword_authorized(${sid}::uuid,${track}::uuid,${revision}) AS ok`
+        )[0]?.ok,
+    );
+    if (!allowed)
+      throw new AppError(
+        409,
+        'ACTIVATION_STALE',
+        'Keyword consent or attributed track is unavailable.',
+      );
+    const keywordPolicy = await facilitationStatus(db, p, mid, sid);
+    const text = matchActivationPhrase(b.text, keywordPolicy.keywordPhrases);
+    if (!text) {
+      res.json({ activated: false });
+      return;
+    }
+    if (b.destination === 'private') {
+      const cid = id(b.conversationId as string, 'conversation ID'),
+        conversation = await privateConversationSnapshot(db, p, state.workspaceId, cid);
+      if (
+        conversation.meetingId !== mid ||
+        conversation.occurrenceId !== (state.occurrenceId ?? null)
+      )
+        throw new AppError(404, 'NOT_FOUND', 'Private conversation unavailable.');
+      res.status(202).json({
+        activated: true,
+        ...(await sendPrivateMessage(
+          db,
+          p,
+          state.workspaceId,
+          cid,
+          rid,
+          question(text),
+          'knowledge-specialist',
+          { sessionId: sid, trackId: track, consentSequence: revision },
+        )),
+      });
+    } else {
+      if (b.conversationId !== undefined)
+        throw new AppError(
+          400,
+          'BAD_REQUEST',
+          'Public activation cannot target a private conversation.',
+        );
+      await withAssistant(
+        db,
+        p,
+        mid,
+        (tx) =>
+          tx.$queryRaw`SELECT vaartiva_enqueue_keyword(${sid}::uuid,${rid}::uuid,${track}::uuid,${revision},${question(text)})`,
+      );
+      res.status(202).json({ activated: true, requestId: rid });
+    }
+  });
   for (const [router, path, isGuest] of [
     [meeting, '/:meetingId/assistant/presence', false],
     [guest, '/meetings/:meetingId/assistant/presence', true],
@@ -290,6 +473,7 @@ export function createAssistantRouters(deps: {
         prompt: string;
         context: Awaited<ReturnType<typeof publicAiContext>>;
         voiceRequested: boolean;
+        deterministicText?: string;
       } | null = null;
     if (data.busyRequestId !== null) {
       const rid = field(data.busyRequestId),
@@ -297,11 +481,26 @@ export function createAssistantRouters(deps: {
       current = Boolean(check && (await publicSourcesCurrent(db, g, check.sources ?? [])));
       if (!current) await aiWork(db, g, owner, 'fail', rid);
     } else if (data.connected) {
-      const work = await aiWork(db, g, owner, 'claim');
+      let work = await aiWork(db, g, owner, 'claim');
+      if (!work && (await queueProactiveSuggestion(db, g)))
+        work = await aiWork(db, g, owner, 'claim');
+      if (
+        work?.invocationKind &&
+        work.invocationKind !== 'EXPLICIT' &&
+        !facilitationRuntimeEnabled()
+      ) {
+        await aiWork(db, g, owner, 'fail', work.id);
+        work = null;
+      }
       if (work?.prompt) {
         let assembled;
         try {
-          assembled = await assemblePublicContext(db, g, work.prompt);
+          assembled = work.deterministicText
+            ? {
+                items: [],
+                metadata: { visibility: 'PUBLIC_MEETING', provenance: 'structured_rule' },
+              }
+            : await assemblePublicContext(db, g, work.prompt);
         } catch {
           await withAssistant(
             db,
@@ -338,11 +537,27 @@ export function createAssistantRouters(deps: {
             prompt: work.prompt,
             context,
             voiceRequested: work.voiceRequested === true,
+            ...(work.deterministicText ? { deterministicText: work.deterministicText } : {}),
           };
       }
     }
     res.json({
       validForMs: lease.validForMs,
+      ...(facilitationRuntimeEnabled()
+        ? {
+            turnClearMs: await withAssistant(
+              db,
+              g.principal,
+              g.meetingId,
+              async (tx) =>
+                (
+                  await tx.$queryRaw<
+                    { ms: number }[]
+                  >`SELECT vaartiva_proactive_turn_ms(${g.sessionId}::uuid) AS ms`
+                )[0]?.ms ?? 0,
+            ),
+          }
+        : {}),
       grant: await issueAssistantGrant(g),
       current,
       job,
@@ -433,6 +648,7 @@ export function createAssistantRouters(deps: {
         'INVALID_PROVIDER_RESPONSE',
         'CONTEXT_UNAVAILABLE',
         'EXECUTION_FAILED',
+        'HUMAN_TURN',
       ].includes(data.code)
     )
       throw new AppError(400, 'BAD_REQUEST', 'Invalid failure classification.');

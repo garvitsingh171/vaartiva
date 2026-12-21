@@ -93,6 +93,8 @@ export async function aiWork(
               sources?: EvidenceReference[];
               voiceRequested?: boolean;
               speak?: boolean;
+              deterministicText?: string;
+              invocationKind?: 'EXPLICIT' | 'PROACTIVE' | 'KEYWORD';
             } | null;
           }[]
         >`SELECT vaartiva_ai_work(${g.sessionId}::uuid,${g.dispatchId}::uuid,${g.generation}::integer,${owner}::uuid,${requestId}::uuid,${op},${text},${JSON.stringify(sources)}::jsonb,${JSON.stringify(usage)}::jsonb) AS work`

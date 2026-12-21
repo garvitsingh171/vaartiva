@@ -1,4 +1,5 @@
 import { createAgentRouter } from './modules/meeting/agent-execution.routes.js';
+import { createPrivateAssistantRouter } from './modules/meeting/private-assistant.routes.js';
 import { createAssistantRouters } from './modules/meeting/assistant.routes.js';
 import express from 'express';
 import {
@@ -402,6 +403,22 @@ export function createApp(dependencies?: AppDependencies) {
     activityRouter(request, response, next);
   });
   let agentRouter: ReturnType<typeof createAgentRouter> | undefined;
+  let privateAssistantRouter: ReturnType<typeof createPrivateAssistantRouter> | undefined;
+  app.use('/workspaces', (request, response, next) => {
+    if (!/^\/[^/]+\/private-assistant(\/|$)/.test(request.path)) return next();
+    try {
+      privateAssistantRouter ??= createPrivateAssistantRouter({
+        auth: dependencies?.auth ?? getAuth(),
+        database: dependencies?.database ?? getDatabaseClient(),
+        publicOrigin:
+          dependencies?.authConfig.publicOrigin ??
+          parseAuthConfig(process.env, parseEnvironment().nodeEnv).publicOrigin,
+      });
+      privateAssistantRouter(request, response, next);
+    } catch (error) {
+      next(error);
+    }
+  });
   app.use('/workspaces', (request, response, next) => {
     if (!/^\/[^/]+\/(agents|agent-executions)(\/|$)/.test(request.path)) return next();
     try {

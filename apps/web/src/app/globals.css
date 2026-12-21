@@ -234,6 +234,13 @@ body {
 .room-panel-tabs {
   display: none;
 }
+.room-reminders {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--v-border-subtle);
+  border-radius: 0.75rem;
+  padding: 0.75rem;
+}
 .room-audio-layer {
   position: absolute;
   width: 0;
@@ -272,6 +279,11 @@ body {
   .room-shell-connected .room-engagement section {
     flex: 1 1 0;
     min-height: 0;
+  }
+  .room-shell-connected .room-reminders {
+    grid-column: 2;
+    max-height: 240px;
+    overflow: auto;
   }
 }
 .room-engagement section {
@@ -326,7 +338,10 @@ body {
     font-weight: 700;
   }
   .room-engagement-participants .room-chat-panel,
-  .room-engagement-chat .room-participant-panel {
+  .room-engagement-chat .room-participant-panel,
+  .room-engagement-suggestions,
+  .room-reminders-participants,
+  .room-reminders-chat {
     display: none;
   }
   .room-engagement {

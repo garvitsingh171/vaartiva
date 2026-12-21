@@ -51,12 +51,15 @@ test('personal export includes collaboration attribution and explicitly excludes
     invitations: [],
     privacyRequests: [],
     securityActivity: [],
+    privateQuestions:[{question:'Own private question'}],
     collaborationActivity: {
       noteCheckpoints: [{ id: 'own-checkpoint' }],
       decisionAttribution: [{ id: 'own-decision', createdByMe: true }],
     },
   });
   assert.ok(archive.bytes.includes(Buffer.from('collaboration-activity.json')));
+  assert.ok(archive.bytes.includes(Buffer.from('private-assistant-authored-questions.json')));
+  assert.ok(archive.bytes.includes(Buffer.from('Own private question')));
   assert.ok(archive.bytes.includes(Buffer.from('own-checkpoint')));
   assert.ok(archive.bytes.includes(Buffer.from('own-decision')));
   assert.ok(archive.bytes.includes(Buffer.from('require shared-content review')));

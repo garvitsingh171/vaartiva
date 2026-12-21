@@ -27,6 +27,7 @@ import {
 import { transcriptionCapabilities, startTranscriptionWorker } from './transcription-worker.js';
 import { cancelAssistantTurn } from './assistant-worker.js';
 import { parseEnvironment } from '../../config/env.js';
+import { facilitationRuntimeEnabled } from './facilitation-controls.js';
 
 function inputId(value: unknown, label: string) {
   return id(typeof value === 'string' ? value : undefined, label);
@@ -308,7 +309,63 @@ export function createCaptureIngressRouter(db: PrismaClient) {
     const tracks = await reconcileAudioTracks(db, g.principal, g.workspaceId, g.sessionId).catch(
       translate,
     );
-    res.json({ tracks: await Promise.all(tracks.map((t) => scope(g, t.id))) });
+    const observer =
+      facilitationRuntimeEnabled() &&
+      (await withKnowledge(
+        db,
+        g.principal,
+        g.workspaceId,
+        async (tx) =>
+          (
+            await tx.$queryRaw<
+              { ok: boolean }[]
+            >`SELECT vaartiva_facilitation_observer_allowed(${g.sessionId}::uuid) AS ok`
+          )[0]?.ok,
+      ));
+    res.json({
+      tracks: await Promise.all(tracks.map((t) => scope(g, t.id))),
+      ...(facilitationRuntimeEnabled() ? { facilitationObserverMs: observer ? 500 : 0 } : {}),
+    });
+  });
+  router.post('/turn-observation', async (req, res) => {
+    const g = await grant(req);
+    await captureContext(db, g);
+    if (!facilitationRuntimeEnabled()) {
+      res.json({ accepted: false });
+      return;
+    }
+    const data = object(req.body, ['leases', 'speaking', 'observedAt']);
+    if (
+      !Array.isArray(data.leases) ||
+      data.leases.length > 24 ||
+      typeof data.speaking !== 'boolean' ||
+      typeof data.observedAt !== 'number' ||
+      !Number.isSafeInteger(data.observedAt) ||
+      Date.now() - data.observedAt < 0 ||
+      Date.now() - data.observedAt >= 1000
+    )
+      throw new AppError(400, 'BAD_REQUEST', 'Invalid turn observation.');
+    const leases = data.leases.map((value) => {
+      const e = object(value, ['trackId', 'streamId', 'leaseToken']);
+      return {
+        trackId: inputId(e.trackId, 'track ID'),
+        streamId: inputId(e.streamId, 'stream ID'),
+        leaseToken: inputId(e.leaseToken, 'lease token'),
+      };
+    });
+    await enforceRateLimit(db, `capture-turn:${g.sessionId}`, 60000, 180);
+    const accepted = await withKnowledge(
+      db,
+      g.principal,
+      g.workspaceId,
+      async (tx) =>
+        (
+          await tx.$queryRaw<
+            { ok: boolean }[]
+          >`SELECT vaartiva_record_turn_observation(${g.sessionId}::uuid,${g.revision}::integer,${JSON.stringify(leases)}::jsonb,${data.speaking as boolean},${BigInt(data.observedAt as number)}) AS ok`
+        )[0]?.ok === true,
+    );
+    res.json({ accepted });
   });
   router.post('/streams/claim', async (req, res) => {
     const data = object(req.body, ['trackId', 'streamId', 'ownerId']),

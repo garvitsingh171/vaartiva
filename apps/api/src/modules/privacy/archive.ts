@@ -22,6 +22,7 @@ export function createExportArchive(
     memberships: unknown;
     meetings: unknown;
     meetingChat?: unknown;
+    privateQuestions?: unknown;
     collaborationActivity?: unknown;
     invitations: unknown;
     privacyRequests: unknown;
@@ -36,6 +37,7 @@ export function createExportArchive(
     ['memberships.json', snapshot.memberships],
     ['meetings.json', snapshot.meetings],
     ['meeting-chat-authored.json', snapshot.meetingChat ?? []],
+    ['private-assistant-authored-questions.json',snapshot.privateQuestions??[]],
     [
       'collaboration-activity.json',
       snapshot.collaborationActivity ?? {
@@ -55,7 +57,7 @@ export function createExportArchive(
   ].map(([name, value]) => ({ name: name as string, bytes: Buffer.from(JSON.stringify(value)) }));
   if (avatar) files.push({ name: 'files/avatar.webp', bytes: avatar });
   const manifest = {
-    schemaVersion: 3,
+    schemaVersion: 4,
     policyVersion: 'VRT-036-DRAFT-1',
     generatedAt: new Date().toISOString(),
     included: files.map((file) => file.name),
@@ -64,6 +66,7 @@ export function createExportArchive(
       'other members’ private information',
       'shared notes, canvas bytes, task/decision/poll/comment bodies and workspace file bytes (require shared-content review)',
       'individual ballot selections, recordings, transcripts, summaries, and autonomous agent execution data',
+      'generated private assistant answers (require current source authorization in the private assistant)',
     ],
     files: files.map((file) => ({
       name: file.name,

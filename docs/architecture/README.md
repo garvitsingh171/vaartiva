@@ -93,3 +93,6 @@ disabled provider behavior and sequence diagrams. See its
 - [ADR-0008: Conversational providers, regional blockers and disabled activation](./adr/ADR-0008-conversational-providers.md)
 
 - [Foundational specialized agents: operating contract and acceptance evidence](./foundational-agents.md)
+
+- [Proactive facilitation: bounded reminder scope, approval gates and remaining deliverables](./proactive-facilitation.md)
+- [VRT-122–126 implementation status, validation and independent acceptance gaps](./proactive-facilitation-report.md)

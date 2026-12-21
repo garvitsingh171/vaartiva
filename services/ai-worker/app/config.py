@@ -28,6 +28,7 @@ class Settings(BaseSettings):
     embedding_approved_policy_version: str = ""
     embedding_timeout_seconds: int = Field(default=20, ge=1, le=30)
 
+    facilitation_enabled: bool = False
     agents_enabled: bool = False
     assistant_enabled: bool = False
     assistant_provider: Literal["disabled", "mock", "google"] = "disabled"
@@ -55,6 +56,10 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def assistant_configuration(self):
+        if self.facilitation_enabled and (
+            self.ai_worker_env == "production" or self.assistant_provider != "mock"
+        ):
+            raise ValueError("Facilitation requires explicitly enabled local mock processing")
         if self.agents_enabled and (
             self.ai_worker_env == "production"
             or self.assistant_provider == "google"

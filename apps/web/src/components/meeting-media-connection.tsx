@@ -3,6 +3,7 @@ import { AssistantSpeechConsent } from './assistant-speech-consent';
 
 import { TranscriptionConsent } from './transcription-consent';
 import { MeetingAssistant } from './meeting-assistant';
+import { MeetingSuggestions } from './meeting-suggestions';
 
 import {
   initialRoomState,
@@ -151,12 +152,14 @@ export default function MeetingMediaConnection({
   meetingId,
   title = 'Meeting',
   initialMedia = disabledMedia,
+  occurrenceId,
 }: {
   credentialPath: string;
   active: boolean;
   meetingId: string;
   title?: string;
   initialMedia?: InitialMedia;
+  occurrenceId?: string;
 }) {
   const owner = useRef<Room | null>(null);
   const connectionId = useRef<string | null>(null);
@@ -231,7 +234,7 @@ export default function MeetingMediaConnection({
   const [admittedParticipants, setAdmittedParticipants] = useState<AdmittedParticipant[]>([]);
   const [removalRetries, setRemovalRetries] = useState<AdmittedParticipant[]>([]);
   const [participantSearch, setParticipantSearch] = useState('');
-  const [panelTab, setPanelTab] = useState<'participants' | 'chat'>('participants');
+  const [panelTab, setPanelTab] = useState<'participants' | 'chat' | 'suggestions'>('participants');
   const [unreadChat, setUnreadChat] = useState(0);
   const [waiting, setWaiting] = useState<WaitingParticipant[]>([]);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -1469,6 +1472,15 @@ export default function MeetingMediaConnection({
             >
               Chat{unreadChat ? ` (${unreadChat} new)` : ''}
             </button>
+            {!credentialPath.includes('/guest/') && (
+              <button
+                type="button"
+                aria-pressed={panelTab === 'suggestions'}
+                onClick={() => setPanelTab('suggestions')}
+              >
+                Reminders
+              </button>
+            )}
           </div>
           <div className={`room-engagement room-engagement-${panelTab}`}>
             <section className="room-participant-panel" aria-label="Participants and raised hands">
@@ -1669,6 +1681,15 @@ export default function MeetingMediaConnection({
               </form>
             </section>
           </div>
+          {!credentialPath.includes('/guest/') && (
+            <div className={`room-reminders room-reminders-${panelTab}`}>
+              <MeetingSuggestions
+                key={`${meetingId}:${occurrenceId ?? 'meeting'}`}
+                meetingId={meetingId}
+                occurrenceId={occurrenceId}
+              />
+            </div>
+          )}
           {engagementError && (
             <p role="alert" className="form-error">
               {engagementError}

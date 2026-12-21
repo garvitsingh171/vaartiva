@@ -33,6 +33,7 @@ class CaptureControl:
         self.session_id = session_id
         self._refresh_at = time.monotonic() + 45
         self._grant_lock = asyncio.Lock()
+        self.facilitation_observer_until = 0.0
 
     async def _raw(self, path: str, body: dict[str, object]) -> dict:
         try:
@@ -84,7 +85,12 @@ class CaptureControl:
         return await self._raw(path, body)
 
     async def tracks(self) -> list[TrackAuthority]:
+        started = time.monotonic()
         value = await self._request("tracks", {})
+        observer_ms = value.get("facilitationObserverMs", 0)
+        if type(observer_ms) is not int or observer_ms not in (0, 500):
+            raise SessionFailure(GapReason.WORKER_INTERRUPTED)
+        self.facilitation_observer_until = started + observer_ms / 1000
         tracks = value.get("tracks")
         if not isinstance(tracks, list) or len(tracks) > 24:
             raise SessionFailure(GapReason.WORKER_INTERRUPTED)
@@ -127,6 +133,26 @@ class CaptureControl:
         ):
             raise SessionFailure(GapReason.WORKER_INTERRUPTED)
         return permit
+
+    async def turn_observation(self, leases: list[Lease], speaking: bool) -> bool:
+        value = await self._request(
+            "turn-observation",
+            {
+                "leases": [
+                    {
+                        "trackId": str(item.track_id),
+                        "streamId": str(item.stream_id),
+                        "leaseToken": str(item.lease_token),
+                    }
+                    for item in leases
+                ],
+                "speaking": speaking,
+                "observedAt": int(time.time() * 1000),
+            },
+        )
+        if type(value.get("accepted")) is not bool:
+            raise SessionFailure(GapReason.WORKER_INTERRUPTED)
+        return value["accepted"]
 
     async def barge_in(self, lease: Lease, activity_id: UUID) -> bool:
         value = await self._request(

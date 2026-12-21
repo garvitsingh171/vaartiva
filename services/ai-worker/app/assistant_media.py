@@ -10,6 +10,7 @@ class AgentRoom(Protocol):
     name: str
     identity: str
     connected: bool
+    human_speaking: bool
 
     async def audio_output(self) -> AudioOutput: ...
     async def aclose(self) -> None: ...
@@ -36,6 +37,11 @@ class AgentPresence:
     @property
     def connected(self) -> bool:
         return self.transport.room.isconnected()
+
+    @property
+    def human_speaking(self) -> bool:
+        # SFU metadata only; never subscribe to a human microphone.
+        return any(p.startswith(("r_", "a_", "g_")) for p in self.transport.speaker_identities)
 
     async def audio_output(self) -> AudioOutput:
         return LiveKitAudioOutput(self)

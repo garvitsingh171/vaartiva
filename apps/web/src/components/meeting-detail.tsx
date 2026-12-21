@@ -279,6 +279,7 @@ export function MeetingDetail({
                 credentialPath={`/api/business/meetings/${encodeURIComponent(meeting.id)}/media-token`}
                 meetingId={meeting.id}
                 title={meeting.title}
+                occurrenceId={occurrenceId}
                 active
               />
             )}

@@ -217,6 +217,7 @@ class TranscriptionRuntime:
                 attempts = {tid: n for tid, n in attempts.items() if tid in current}
                 retry_at = {tid: n for tid, n in retry_at.items() if tid in current}
                 await self._barge_in(room, control, running, current, barge_in, time.monotonic())
+                await self._facilitation_turn(room, control, running, current, time.monotonic())
                 await asyncio.sleep(0.5)
         except (SessionFailure, OSError, TimeoutError):
             self.metrics["eligibility_or_media_failures"] += 1
@@ -241,6 +242,33 @@ class TranscriptionRuntime:
                         logger.error('{"event":"transcription.media.cleanup_failed"}')
             finally:
                 await client.aclose()
+
+    async def _facilitation_turn(self, room, control, running, current, now):
+        if (
+            not self.settings.facilitation_enabled
+            or now >= control.facilitation_observer_until
+            or not getattr(room, "speaker_snapshot_known", False)
+        ):
+            return
+        leases = [
+            owned.session.permit.lease
+            for owned in running.values()
+            if not owned.task.done()
+            and owned.session.state == State.ACTIVE
+            and owned.session.permit.deadline > now
+            and current.get(owned.authority.track_id) is not None
+            and current[owned.authority.track_id].eligible
+            and current[owned.authority.track_id].consent_revision
+            == owned.authority.consent_revision
+        ]
+        try:
+            accepted = await control.turn_observation(leases, bool(room.active_microphones()))
+            self.metrics[
+                "turn_observation_accepted" if accepted else "turn_observation_rejected"
+            ] += 1
+        except SessionFailure:
+            self.metrics["turn_observation_unavailable"] += 1
+            logger.warning('{"event":"transcription.turn_observation.unavailable"}')
 
     async def _barge_in(
         self,
