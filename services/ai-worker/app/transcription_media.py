@@ -80,10 +80,20 @@ class LiveKitRoom:
     def __init__(self, room: rtc.Room):
         self.room = room
         self._active_identities: set[str] = set()
+        self._speaker_snapshot_known = False
         self._subscriptions: set[tuple[str, str, str]] = set()
         room.on("active_speakers_changed", self._speakers_changed)
 
+    @property
+    def speaker_snapshot_known(self) -> bool:
+        return self._speaker_snapshot_known
+
+    @property
+    def speaker_identities(self) -> tuple[str, ...]:
+        return tuple(sorted(self._active_identities))
+
     def _speakers_changed(self, speakers):
+        self._speaker_snapshot_known = True
         self._active_identities = {p.identity for p in speakers}
 
     def active_microphones(self) -> tuple[tuple[str, str, str], ...]:

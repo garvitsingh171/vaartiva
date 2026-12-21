@@ -14,10 +14,12 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from app.assistant_media import AgentMedia, AgentRoom
 from app.assistant_providers import (
+    GeneratedResponse,
     InferenceInput,
     LanguageModel,
     ProviderFailure,
     TextToSpeech,
+    Usage,
     generate,
     speak,
 )
@@ -95,6 +97,9 @@ class Context(BaseModel):
 
 class Work(BaseModel):
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
+    deterministic_text: str | None = Field(
+        default=None, alias="deterministicText", min_length=1, max_length=500
+    )
     voice_requested: bool = Field(default=False, alias="voiceRequested", strict=True)
     id: UUID
     prompt: str = Field(min_length=1, max_length=2000)
@@ -103,6 +108,7 @@ class Work(BaseModel):
 
 class Tick(BaseModel):
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
+    turn_clear_ms: int = Field(default=0, alias="turnClearMs", ge=0, le=1000, strict=True)
     valid_for_ms: Literal[2000] = Field(alias="validForMs")
     grant: SecretStr
     current: bool = Field(strict=True)
@@ -245,6 +251,7 @@ class AgentSession:
         self.first_text = self.first_audio = self.first_publication = False
         self.tts_characters = 0
         self.turn_deadline = float("inf")
+        self.turn_clear_deadline = 0.0
         self.room: AgentRoom | None = None
         self.deadline = 0.0
         self.task: asyncio.Task[None] | None = None
@@ -253,6 +260,11 @@ class AgentSession:
         self.cancelled: set[UUID] = set()
 
     def check_output(self, work: Work) -> None:
+        if work.deterministic_text and (
+            time.monotonic() >= self.turn_clear_deadline
+            or getattr(self.room, "human_speaking", True)
+        ):
+            raise ProviderFailure("HUMAN_TURN")
         if work.id in self.cancelled or time.monotonic() >= self.deadline:
             self.metrics["stale_output_rejected"] += 1
             raise AgentFailure("Turn output fenced")
@@ -336,22 +348,37 @@ class AgentSession:
                     break
 
         try:
+            if work.deterministic_text is not None and not self.settings.facilitation_enabled:
+                raise ProviderFailure("PROVIDER_UNAVAILABLE")
+            if work.deterministic_text is not None:
+                quiet_deadline = min(self.turn_deadline, self.deadline, time.monotonic() + 3)
+                while time.monotonic() >= self.turn_clear_deadline or getattr(
+                    self.room, "human_speaking", True
+                ):
+                    if work.id in self.cancelled or time.monotonic() >= quiet_deadline:
+                        raise ProviderFailure("HUMAN_TURN")
+                    await asyncio.sleep(0.05)
             self.check_output(work)
-            result = await generate(
-                self.factory,
-                InferenceInput(
-                    work.prompt,
-                    tuple(c.text for c in work.context),
-                    source_metadata=tuple(
-                        c.model_dump(mode="json", by_alias=True, exclude={"text"})
-                        for c in work.context
+            if work.deterministic_text is not None:
+                if work.context or not work.voice_requested:
+                    raise ProviderFailure("INVALID_PROVIDER_RESPONSE")
+                result = GeneratedResponse(work.deterministic_text, Usage(0, 0))
+            else:
+                result = await generate(
+                    self.factory,
+                    InferenceInput(
+                        work.prompt,
+                        tuple(c.text for c in work.context),
+                        source_metadata=tuple(
+                            c.model_dump(mode="json", by_alias=True, exclude={"text"})
+                            for c in work.context
+                        ),
                     ),
-                ),
-                self.timeout,
-                on_text=partial,
-                first_token_timeout=self.settings.assistant_first_token_seconds,
-                inactivity_timeout=self.settings.assistant_inactivity_seconds,
-            )
+                    self.timeout,
+                    on_text=partial,
+                    first_token_timeout=self.settings.assistant_first_token_seconds,
+                    inactivity_timeout=self.settings.assistant_inactivity_seconds,
+                )
             self.check_output(work)
             await partial(result.text, final=True)
             voiced = await self.control.complete(
@@ -492,6 +519,7 @@ class AgentSession:
                 if time.monotonic() >= self.deadline:
                     raise AgentFailure("Late renewal")
                 self.deadline = deadline
+                self.turn_clear_deadline = time.monotonic() + tick.turn_clear_ms / 1000
                 if not tick.current and self.inference is not None:
                     if self.current_work is not None:
                         await self.cancel_turn(self.current_work.id)

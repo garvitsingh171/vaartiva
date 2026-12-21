@@ -12,6 +12,8 @@ import {
   updateAgendaItem,
 } from './agenda.service.js';
 import { agendaEventKey, subscribeAgenda, type AgendaEvent } from './agenda.events.js';
+import { facilitatorSnapshot, respondToFacilitatorSuggestion } from './facilitator.service.js';
+import { enforceRateLimit } from '../access/rate-limit.js';
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const statuses = ['PENDING', 'IN_PROGRESS', 'COMPLETED', 'SKIPPED'] as const;
@@ -119,6 +121,50 @@ export function createAgendaRouter(dependencies: {
     response.set('Cache-Control', 'private, no-store');
     next();
   });
+  router.get('/:meetingId/facilitator', async (req, res) => {
+    const meetingId = id(req.params.meetingId, 'meeting ID');
+    if (Object.keys(req.query).some((key) => key !== 'occurrenceId'))
+      throw new AppError(400, 'BAD_REQUEST', 'Invalid facilitator query.');
+    await enforceRateLimit(
+      dependencies.database,
+      `facilitator:${req.principal!.userId}:${meetingId}`,
+      60000,
+      60,
+    );
+    res.json(
+      await facilitatorSnapshot(
+        dependencies.database,
+        req.principal!,
+        meetingId,
+        occurrence(req.query.occurrenceId) ?? null,
+      ),
+    );
+  });
+  router.post(
+    '/:meetingId/facilitator/:suggestionId',
+    requireSameOrigin(dependencies.publicOrigin),
+    async (req, res) => {
+      const data = object(req.body, ['occurrenceId', 'action']);
+      if (data.action !== 'acknowledge' && data.action !== 'dismiss')
+        throw new AppError(400, 'BAD_REQUEST', 'Choose a supported suggestion action.');
+      await enforceRateLimit(
+        dependencies.database,
+        `facilitator-action:${req.principal!.userId}`,
+        60000,
+        30,
+      );
+      res.json(
+        await respondToFacilitatorSuggestion(
+          dependencies.database,
+          req.principal!,
+          id(req.params.meetingId, 'meeting ID'),
+          occurrence(data.occurrenceId) ?? null,
+          id(req.params.suggestionId, 'suggestion ID'),
+          data.action,
+        ),
+      );
+    },
+  );
   router.get(
     '/:meetingId/agenda/events',
     requireSameOrigin(dependencies.publicOrigin),

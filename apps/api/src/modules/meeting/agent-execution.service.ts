@@ -60,41 +60,54 @@ export async function queueAgent(
     question,
     sources,
   });
-  return withKnowledge(db, p, scope.workspaceId, async (tx) => {
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${identity},0)) IS NULL AS locked`;
-    const old = await tx.agentExecution.findUnique({ where: { identity } });
-    if (old) return { id: old.id, status: old.status };
-    const row = await tx.agentExecution.create({
-      data: {
-        workspaceId: scope.workspaceId,
-        requesterId: p.userId,
-        sessionId: p.sessionId,
-        meetingId: scope.meetingId,
-        occurrenceId: scope.occurrenceId,
-        agentId: agent,
-        version: '1.0.0',
-        purpose: purposes[agent],
-        question,
-        identity,
-        sources: sources.map(({ text, ...source }) => ({
-          ...source,
-          textHash: sourceDigest(text),
-        })) as unknown as Prisma.InputJsonValue,
-        deadline: new Date(Date.now() + 120000),
-      },
-    });
-    await recordAccessChange(tx, {
-      workspaceId: scope.workspaceId,
-      actorUserId: p.userId,
-      ...(scope.meetingId ? { meetingId: scope.meetingId } : {}),
-      action: 'agent.queued',
-      targetType: 'agent_execution',
-      targetId: row.id,
-      requestId: row.id,
-    });
-    return { id: row.id, status: row.status };
-  });
+  return withKnowledge(db, p, scope.workspaceId, (tx) =>
+    insertAgentExecution(tx, p, scope, agent, question, sources, identity),
+  );
 }
+/** Trusted API callers supply already-authorized sources; insertion shares their transaction. */
+export async function insertAgentExecution(
+  tx: Prisma.TransactionClient,
+  p: AuthPrincipal,
+  scope: AgentScope,
+  agent: AgentId,
+  question: string,
+  sources: AgentSource[],
+  identity: string,
+) {
+  await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${identity},0)) IS NULL AS locked`;
+  const old = await tx.agentExecution.findUnique({ where: { identity } });
+  if (old) return { id: old.id, status: old.status };
+  const row = await tx.agentExecution.create({
+    data: {
+      workspaceId: scope.workspaceId,
+      requesterId: p.userId,
+      sessionId: p.sessionId,
+      meetingId: scope.meetingId,
+      occurrenceId: scope.occurrenceId,
+      agentId: agent,
+      version: '1.0.0',
+      purpose: purposes[agent],
+      question,
+      identity,
+      sources: sources.map(({ text, ...source }) => ({
+        ...source,
+        textHash: sourceDigest(text),
+      })) as unknown as Prisma.InputJsonValue,
+      deadline: new Date(Date.now() + 120000),
+    },
+  });
+  await recordAccessChange(tx, {
+    workspaceId: scope.workspaceId,
+    actorUserId: p.userId,
+    ...(scope.meetingId ? { meetingId: scope.meetingId } : {}),
+    action: 'agent.queued',
+    targetType: 'agent_execution',
+    targetId: row.id,
+    requestId: row.id,
+  });
+  return { id: row.id, status: row.status };
+}
+
 export async function getAgent(db: PrismaClient, p: AuthPrincipal, w: string, id: string) {
   const row = await withKnowledge(db, p, w, (tx) =>
     tx.agentExecution.findFirst({ where: { id, workspaceId: w, requesterId: p.userId } }),
@@ -235,6 +248,7 @@ export async function processAgent(
         },
       });
       if (!changed.count) throw unavailable();
+      await tx.$queryRaw`SELECT vaartiva_complete_private_message(${id}::uuid)`;
       await recordAccessChange(tx, {
         workspaceId: w,
         actorUserId: p.userId,

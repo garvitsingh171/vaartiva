@@ -4,6 +4,8 @@ import type { components } from '@vaartiva/contracts/business-api';
 import { businessRequest } from '../lib/account-api';
 import { MeetingCaptions } from './meeting-captions';
 import { AskVaartiva } from './ask-vaartiva';
+import { PrivateAssistant } from './private-assistant';
+import { FacilitationControls } from './facilitation-controls';
 
 type Status = components['schemas']['AssistantStatus'];
 export function MeetingAssistant({
@@ -16,6 +18,7 @@ export function MeetingAssistant({
   onIdentity: (identity: string | null) => void;
 }) {
   const base = `/api/business/meetings/${meetingId}/assistant`;
+  const [privateOpen, setPrivateOpen] = useState(false);
   const [status, setStatus] = useState<Status | null>(null),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false),
@@ -156,6 +159,24 @@ export function MeetingAssistant({
             ended={s.ended}
             startedAt={s.startedAt}
           />
+          <FacilitationControls
+            key={`facilitation:${s.sessionId}`}
+            meetingId={meetingId}
+            sessionId={s.sessionId}
+          />
+          <details className="mt-3" onToggle={(event) => setPrivateOpen(event.currentTarget.open)}>
+            <summary className="cursor-pointer font-semibold">
+              Private personal assistant · only you
+            </summary>
+            {privateOpen && (
+              <PrivateAssistant
+                key={`${s.workspaceId}:${meetingId}:${s.occurrenceId ?? 'meeting'}`}
+                workspaceId={s.workspaceId}
+                meetingId={meetingId}
+                occurrenceId={s.occurrenceId ?? undefined}
+              />
+            )}
+          </details>
           <details className="mt-3">
             <summary className="cursor-pointer font-semibold">
               Ask Vaartiva · public meeting questions

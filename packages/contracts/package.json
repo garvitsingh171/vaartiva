@@ -41,6 +41,18 @@
     "./agents": {
       "types": "./src/agents.d.ts",
       "default": "./src/agents.js"
+    },
+    "./facilitator": {
+      "types": "./src/facilitator.d.ts",
+      "default": "./src/facilitator.js"
+    },
+    "./private-assistant": {
+      "types": "./src/private-assistant.d.ts",
+      "default": "./src/private-assistant.js"
+    },
+    "./facilitation": {
+      "types": "./src/facilitation.d.ts",
+      "default": "./src/facilitation.js"
     }
   },
   "scripts": {

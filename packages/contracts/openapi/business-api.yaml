@@ -15,6 +15,747 @@ security:
   - sessionCookie: []
   - nativeBearer: []
 paths:
+  /workspaces/{workspaceId}/private-assistant:
+    {
+      'parameters':
+        [
+          {
+            'name': 'workspaceId',
+            'in': 'path',
+            'required': true,
+            'schema': { 'type': 'string', 'format': 'uuid' },
+          },
+        ],
+      'get':
+        {
+          'operationId': 'listPrivateAssistantConversations',
+          'tags': ['Meeting'],
+          'summary': "List only the requester's private conversations",
+          'responses':
+            {
+              '200':
+                {
+                  'description': "List only the requester's private conversations",
+                  'content':
+                    {
+                      'application/json':
+                        { 'schema': { '$ref': '#/components/schemas/PrivateConversationList' } },
+                    },
+                },
+              '400': { '$ref': '#/components/responses/KnowledgeError' },
+              '401': { '$ref': '#/components/responses/KnowledgeError' },
+              '404': { '$ref': '#/components/responses/KnowledgeError' },
+              '409': { '$ref': '#/components/responses/KnowledgeError' },
+              '429': { '$ref': '#/components/responses/KnowledgeError' },
+              '503': { '$ref': '#/components/responses/KnowledgeError' },
+            },
+          'parameters':
+            [
+              {
+                'name': 'meetingId',
+                'in': 'query',
+                'required': true,
+                'schema': { 'type': 'string', 'format': 'uuid' },
+              },
+              {
+                'name': 'occurrenceId',
+                'in': 'query',
+                'required': false,
+                'schema': { 'type': 'string', 'format': 'uuid' },
+              },
+            ],
+        },
+      'post':
+        {
+          'operationId': 'createPrivateAssistantConversation',
+          'tags': ['Meeting'],
+          'summary': 'Create an owner-scoped private conversation with a durable request identifier',
+          'responses':
+            {
+              '201':
+                {
+                  'description': 'Create an owner-scoped private conversation with a durable request identifier',
+                  'content':
+                    {
+                      'application/json':
+                        {
+                          'schema':
+                            {
+                              'type': 'object',
+                              'additionalProperties': false,
+                              'required': ['id'],
+                              'properties': { 'id': { 'type': 'string', 'format': 'uuid' } },
+                            },
+                        },
+                    },
+                },
+              '400': { '$ref': '#/components/responses/KnowledgeError' },
+              '401': { '$ref': '#/components/responses/KnowledgeError' },
+              '404': { '$ref': '#/components/responses/KnowledgeError' },
+              '409': { '$ref': '#/components/responses/KnowledgeError' },
+              '429': { '$ref': '#/components/responses/KnowledgeError' },
+              '503': { '$ref': '#/components/responses/KnowledgeError' },
+            },
+          'requestBody':
+            {
+              'required': true,
+              'content':
+                {
+                  'application/json':
+                    {
+                      'schema':
+                        {
+                          'type': 'object',
+                          'additionalProperties': false,
+                          'required': ['requestId', 'meetingId'],
+                          'properties':
+                            {
+                              'requestId': { 'type': 'string', 'format': 'uuid' },
+                              'meetingId': { 'type': 'string', 'format': 'uuid' },
+                              'occurrenceId': { 'type': 'string', 'format': 'uuid' },
+                            },
+                        },
+                    },
+                },
+            },
+        },
+    }
+  /workspaces/{workspaceId}/private-assistant/{conversationId}:
+    {
+      'parameters':
+        [
+          {
+            'name': 'workspaceId',
+            'in': 'path',
+            'required': true,
+            'schema': { 'type': 'string', 'format': 'uuid' },
+          },
+          {
+            'name': 'conversationId',
+            'in': 'path',
+            'required': true,
+            'schema': { 'type': 'string', 'format': 'uuid' },
+          },
+        ],
+      'get':
+        {
+          'operationId': 'getPrivateAssistantConversation',
+          'tags': ['Meeting'],
+          'summary': 'Read a private conversation under current source permissions',
+          'responses':
+            {
+              '200':
+                {
+                  'description': 'Read a private conversation under current source permissions',
+                  'content':
+                    {
+                      'application/json':
+                        { 'schema': { '$ref': '#/components/schemas/PrivateAssistantSnapshot' } },
+                    },
+                },
+              '400': { '$ref': '#/components/responses/KnowledgeError' },
+              '401': { '$ref': '#/components/responses/KnowledgeError' },
+              '404': { '$ref': '#/components/responses/KnowledgeError' },
+              '409': { '$ref': '#/components/responses/KnowledgeError' },
+              '429': { '$ref': '#/components/responses/KnowledgeError' },
+              '503': { '$ref': '#/components/responses/KnowledgeError' },
+            },
+        },
+      'delete':
+        {
+          'operationId': 'deletePrivateAssistantConversation',
+          'tags': ['Meeting'],
+          'summary': 'Tombstone private conversation, purge messages and fence active executions',
+          'responses':
+            {
+              '200':
+                {
+                  'description': 'Tombstone private conversation, purge messages and fence active executions',
+                  'content':
+                    {
+                      'application/json':
+                        {
+                          'schema':
+                            {
+                              'type': 'object',
+                              'additionalProperties': false,
+                              'required': ['deleted'],
+                              'properties': { 'deleted': { 'type': 'boolean', 'const': true } },
+                            },
+                        },
+                    },
+                },
+              '400': { '$ref': '#/components/responses/KnowledgeError' },
+              '401': { '$ref': '#/components/responses/KnowledgeError' },
+              '404': { '$ref': '#/components/responses/KnowledgeError' },
+              '409': { '$ref': '#/components/responses/KnowledgeError' },
+              '429': { '$ref': '#/components/responses/KnowledgeError' },
+              '503': { '$ref': '#/components/responses/KnowledgeError' },
+            },
+        },
+    }
+  /workspaces/{workspaceId}/private-assistant/{conversationId}/events:
+    {
+      'parameters':
+        [
+          {
+            'name': 'workspaceId',
+            'in': 'path',
+            'required': true,
+            'schema': { 'type': 'string', 'format': 'uuid' },
+          },
+          {
+            'name': 'conversationId',
+            'in': 'path',
+            'required': true,
+            'schema': { 'type': 'string', 'format': 'uuid' },
+          },
+        ],
+      'get':
+        {
+          'operationId': 'streamPrivateAssistantConversation',
+          'tags': ['Meeting'],
+          'summary': 'Stream authorized full lifecycle snapshots; only validated completed outputs are exposed',
+          'responses':
+            {
+              '200':
+                {
+                  'description': 'Stream authorized full lifecycle snapshots; only validated completed outputs are exposed',
+                  'content': { 'text/event-stream': { 'schema': { 'type': 'string' } } },
+                },
+              '400': { '$ref': '#/components/responses/KnowledgeError' },
+              '401': { '$ref': '#/components/responses/KnowledgeError' },
+              '404': { '$ref': '#/components/responses/KnowledgeError' },
+              '409': { '$ref': '#/components/responses/KnowledgeError' },
+              '429': { '$ref': '#/components/responses/KnowledgeError' },
+              '503': { '$ref': '#/components/responses/KnowledgeError' },
+            },
+        },
+    }
+  /workspaces/{workspaceId}/private-assistant/{conversationId}/messages:
+    {
+      'parameters':
+        [
+          {
+            'name': 'workspaceId',
+            'in': 'path',
+            'required': true,
+            'schema': { 'type': 'string', 'format': 'uuid' },
+          },
+          {
+            'name': 'conversationId',
+            'in': 'path',
+            'required': true,
+            'schema': { 'type': 'string', 'format': 'uuid' },
+          },
+        ],
+      'post':
+        {
+          'operationId': 'sendPrivateAssistantMessage',
+          'tags': ['Meeting'],
+          'summary': 'Submit an idempotent private question; never publish through public Ask',
+          'responses':
+            {
+              '202':
+                {
+                  'description': 'Submit an idempotent private question; never publish through public Ask',
+                  'content':
+                    {
+                      'application/json':
+                        {
+                          'schema':
+                            {
+                              'type': 'object',
+                              'additionalProperties': false,
+                              'required': ['id'],
+                              'properties': { 'id': { 'type': 'string', 'format': 'uuid' } },
+                            },
+                        },
+                    },
+                },
+              '400': { '$ref': '#/components/responses/KnowledgeError' },
+              '401': { '$ref': '#/components/responses/KnowledgeError' },
+              '404': { '$ref': '#/components/responses/KnowledgeError' },
+              '409': { '$ref': '#/components/responses/KnowledgeError' },
+              '429': { '$ref': '#/components/responses/KnowledgeError' },
+              '503': { '$ref': '#/components/responses/KnowledgeError' },
+            },
+          'requestBody':
+            {
+              'required': true,
+              'content':
+                {
+                  'application/json':
+                    {
+                      'schema':
+                        {
+                          'type': 'object',
+                          'additionalProperties': false,
+                          'required': ['requestId', 'question'],
+                          'properties':
+                            {
+                              'requestId': { 'type': 'string', 'format': 'uuid' },
+                              'question': { 'type': 'string', 'minLength': 1, 'maxLength': 2000 },
+                              'agentId':
+                                {
+                                  'type': 'string',
+                                  'enum': ['knowledge-specialist', 'decision-analyst'],
+                                },
+                            },
+                        },
+                    },
+                },
+            },
+        },
+    }
+  /workspaces/{workspaceId}/private-assistant/{conversationId}/messages/{messageId}/cancel:
+    {
+      'parameters':
+        [
+          {
+            'name': 'workspaceId',
+            'in': 'path',
+            'required': true,
+            'schema': { 'type': 'string', 'format': 'uuid' },
+          },
+          {
+            'name': 'conversationId',
+            'in': 'path',
+            'required': true,
+            'schema': { 'type': 'string', 'format': 'uuid' },
+          },
+          {
+            'name': 'messageId',
+            'in': 'path',
+            'required': true,
+            'schema': { 'type': 'string', 'format': 'uuid' },
+          },
+        ],
+      'post':
+        {
+          'operationId': 'cancelPrivateAssistantMessage',
+          'tags': ['Meeting'],
+          'summary': 'Cancel only an owned private response',
+          'responses':
+            {
+              '200':
+                {
+                  'description': 'Cancel only an owned private response',
+                  'content':
+                    {
+                      'application/json':
+                        {
+                          'schema':
+                            {
+                              'type': 'object',
+                              'additionalProperties': false,
+                              'required': ['cancelled'],
+                              'properties': { 'cancelled': { 'type': 'boolean' } },
+                            },
+                        },
+                    },
+                },
+              '400': { '$ref': '#/components/responses/KnowledgeError' },
+              '401': { '$ref': '#/components/responses/KnowledgeError' },
+              '404': { '$ref': '#/components/responses/KnowledgeError' },
+              '409': { '$ref': '#/components/responses/KnowledgeError' },
+              '429': { '$ref': '#/components/responses/KnowledgeError' },
+              '503': { '$ref': '#/components/responses/KnowledgeError' },
+            },
+          'requestBody':
+            {
+              'required': true,
+              'content':
+                {
+                  'application/json':
+                    {
+                      'schema':
+                        {
+                          'type': 'object',
+                          'additionalProperties': false,
+                          'required': [],
+                          'properties': {},
+                        },
+                    },
+                },
+            },
+        },
+    }
+  /meetings/{meetingId}/assistant/facilitation:
+    {
+      'parameters':
+        [
+          {
+            'name': 'meetingId',
+            'in': 'path',
+            'required': true,
+            'schema': { 'type': 'string', 'format': 'uuid' },
+          },
+        ],
+      'get':
+        {
+          'operationId': 'getFacilitationControls',
+          'tags': ['Meeting'],
+          'summary': 'Read independent purpose consent and local feature status',
+          'responses':
+            {
+              '200':
+                {
+                  'description': 'Read independent purpose consent and local feature status',
+                  'content':
+                    {
+                      'application/json':
+                        { 'schema': { '$ref': '#/components/schemas/FacilitationStatus' } },
+                    },
+                },
+              '400': { '$ref': '#/components/responses/KnowledgeError' },
+              '401': { '$ref': '#/components/responses/KnowledgeError' },
+              '404': { '$ref': '#/components/responses/KnowledgeError' },
+              '409': { '$ref': '#/components/responses/KnowledgeError' },
+              '429': { '$ref': '#/components/responses/KnowledgeError' },
+              '503': { '$ref': '#/components/responses/KnowledgeError' },
+            },
+          'parameters':
+            [
+              {
+                'name': 'sessionId',
+                'in': 'query',
+                'required': true,
+                'schema': { 'type': 'string', 'format': 'uuid' },
+              },
+            ],
+        },
+      'put':
+        {
+          'operationId': 'setFacilitationControls',
+          'tags': ['Meeting'],
+          'summary': 'Host configures synthetic facilitation without overriding participant consent',
+          'responses':
+            {
+              '200':
+                {
+                  'description': 'Host configures synthetic facilitation without overriding participant consent',
+                  'content':
+                    {
+                      'application/json':
+                        { 'schema': { '$ref': '#/components/schemas/FacilitationStatus' } },
+                    },
+                },
+              '400': { '$ref': '#/components/responses/KnowledgeError' },
+              '401': { '$ref': '#/components/responses/KnowledgeError' },
+              '404': { '$ref': '#/components/responses/KnowledgeError' },
+              '409': { '$ref': '#/components/responses/KnowledgeError' },
+              '429': { '$ref': '#/components/responses/KnowledgeError' },
+              '503': { '$ref': '#/components/responses/KnowledgeError' },
+            },
+          'requestBody':
+            {
+              'required': true,
+              'content':
+                {
+                  'application/json':
+                    {
+                      'schema':
+                        {
+                          'type': 'object',
+                          'additionalProperties': false,
+                          'required':
+                            ['sessionId', 'expectedRevision', 'proactiveEnabled', 'keywordEnabled'],
+                          'properties':
+                            {
+                              'sessionId': { 'type': 'string', 'format': 'uuid' },
+                              'expectedRevision':
+                                { 'type': 'integer', 'minimum': 1, 'maximum': 2147483646 },
+                              'proactiveEnabled': { 'type': 'boolean' },
+                              'keywordEnabled': { 'type': 'boolean' },
+                            },
+                        },
+                    },
+                },
+            },
+        },
+    }
+  /meetings/{meetingId}/assistant/facilitation/consent:
+    {
+      'parameters':
+        [
+          {
+            'name': 'meetingId',
+            'in': 'path',
+            'required': true,
+            'schema': { 'type': 'string', 'format': 'uuid' },
+          },
+        ],
+      'post':
+        {
+          'operationId': 'decideFacilitationConsent',
+          'tags': ['Meeting'],
+          'summary': "Record or withdraw only the requester's independent purpose consent",
+          'responses':
+            {
+              '200':
+                {
+                  'description': "Record or withdraw only the requester's independent purpose consent",
+                  'content':
+                    {
+                      'application/json':
+                        { 'schema': { '$ref': '#/components/schemas/FacilitationStatus' } },
+                    },
+                },
+              '400': { '$ref': '#/components/responses/KnowledgeError' },
+              '401': { '$ref': '#/components/responses/KnowledgeError' },
+              '404': { '$ref': '#/components/responses/KnowledgeError' },
+              '409': { '$ref': '#/components/responses/KnowledgeError' },
+              '429': { '$ref': '#/components/responses/KnowledgeError' },
+              '503': { '$ref': '#/components/responses/KnowledgeError' },
+            },
+          'requestBody':
+            {
+              'required': true,
+              'content':
+                {
+                  'application/json':
+                    {
+                      'schema':
+                        {
+                          'type': 'object',
+                          'additionalProperties': false,
+                          'required':
+                            [
+                              'sessionId',
+                              'requestId',
+                              'purpose',
+                              'decision',
+                              'policyVersion',
+                              'expectedRevision',
+                            ],
+                          'properties':
+                            {
+                              'sessionId': { 'type': 'string', 'format': 'uuid' },
+                              'requestId': { 'type': 'string', 'format': 'uuid' },
+                              'purpose':
+                                {
+                                  'type': 'string',
+                                  'enum': ['PROACTIVE_FACILITATION', 'KEYWORD_ACTIVATION'],
+                                },
+                              'decision':
+                                { 'type': 'string', 'enum': ['GRANTED', 'DENIED', 'WITHDRAWN'] },
+                              'policyVersion':
+                                { 'type': 'string', 'minLength': 1, 'maxLength': 100 },
+                              'expectedRevision':
+                                { 'type': 'string', 'pattern': '^(0|[1-9][0-9]{0,18})$' },
+                            },
+                        },
+                    },
+                },
+            },
+        },
+    }
+  /meetings/{meetingId}/assistant/facilitation/synthetic-keyword:
+    {
+      'parameters':
+        [
+          {
+            'name': 'meetingId',
+            'in': 'path',
+            'required': true,
+            'schema': { 'type': 'string', 'format': 'uuid' },
+          },
+        ],
+      'post':
+        {
+          'operationId': 'activateSyntheticKeyword',
+          'tags': ['Meeting'],
+          'summary': 'Synthetic local fixtures only: independently consented, current human track and explicit destination',
+          'responses':
+            {
+              '200':
+                {
+                  'description': 'No configured activation phrase matched; no execution created.',
+                  'content':
+                    {
+                      'application/json':
+                        {
+                          'schema':
+                            {
+                              'type': 'object',
+                              'additionalProperties': false,
+                              'required': ['activated'],
+                              'properties': { 'activated': { 'type': 'boolean', 'const': false } },
+                            },
+                        },
+                    },
+                },
+              '202':
+                {
+                  'description': 'Synthetic local fixtures only: independently consented, current human track and explicit destination',
+                  'content':
+                    {
+                      'application/json':
+                        {
+                          'schema':
+                            {
+                              'oneOf':
+                                [
+                                  {
+                                    'type': 'object',
+                                    'additionalProperties': false,
+                                    'required': ['activated'],
+                                    'properties':
+                                      { 'activated': { 'const': false, 'type': 'boolean' } },
+                                  },
+                                  {
+                                    'type': 'object',
+                                    'additionalProperties': false,
+                                    'required': ['activated', 'requestId'],
+                                    'properties':
+                                      {
+                                        'activated': { 'const': true, 'type': 'boolean' },
+                                        'requestId': { 'type': 'string', 'format': 'uuid' },
+                                      },
+                                  },
+                                  {
+                                    'type': 'object',
+                                    'additionalProperties': false,
+                                    'required': ['activated', 'id'],
+                                    'properties':
+                                      {
+                                        'activated': { 'const': true, 'type': 'boolean' },
+                                        'id': { 'type': 'string', 'format': 'uuid' },
+                                      },
+                                  },
+                                ],
+                            },
+                        },
+                    },
+                },
+              '400': { '$ref': '#/components/responses/KnowledgeError' },
+              '401': { '$ref': '#/components/responses/KnowledgeError' },
+              '404': { '$ref': '#/components/responses/KnowledgeError' },
+              '409': { '$ref': '#/components/responses/KnowledgeError' },
+              '429': { '$ref': '#/components/responses/KnowledgeError' },
+              '503': { '$ref': '#/components/responses/KnowledgeError' },
+            },
+          'requestBody':
+            {
+              'required': true,
+              'content':
+                {
+                  'application/json':
+                    {
+                      'schema':
+                        {
+                          'type': 'object',
+                          'additionalProperties': false,
+                          'required':
+                            [
+                              'sessionId',
+                              'requestId',
+                              'trackId',
+                              'consentRevision',
+                              'text',
+                              'finalized',
+                              'origin',
+                              'capturedAt',
+                              'destination',
+                              'synthetic',
+                            ],
+                          'properties':
+                            {
+                              'sessionId': { 'type': 'string', 'format': 'uuid' },
+                              'requestId': { 'type': 'string', 'format': 'uuid' },
+                              'trackId': { 'type': 'string', 'format': 'uuid' },
+                              'consentRevision':
+                                { 'type': 'string', 'pattern': '^(0|[1-9][0-9]{0,18})$' },
+                              'text': { 'type': 'string', 'minLength': 1, 'maxLength': 2000 },
+                              'finalized': { 'const': true, 'type': 'boolean' },
+                              'origin': { 'const': 'human', 'type': 'string' },
+                              'capturedAt': { 'type': 'number' },
+                              'destination': { 'type': 'string', 'enum': ['public', 'private'] },
+                              'conversationId': { 'type': 'string', 'format': 'uuid' },
+                              'synthetic': { 'type': 'boolean', 'const': true },
+                            },
+                        },
+                    },
+                },
+            },
+        },
+    }
+  /meetings/{meetingId}/facilitator/{suggestionId}:
+    {
+      'parameters':
+        [
+          {
+            'name': 'meetingId',
+            'in': 'path',
+            'required': true,
+            'schema': { 'type': 'string', 'format': 'uuid' },
+          },
+          {
+            'name': 'suggestionId',
+            'in': 'path',
+            'required': true,
+            'schema': { 'type': 'string', 'format': 'uuid' },
+          },
+        ],
+      'post':
+        {
+          'operationId': 'respondToFacilitatorSuggestion',
+          'tags': ['Meeting'],
+          'summary': "Acknowledge or dismiss only the requester's current informational suggestion",
+          'responses':
+            {
+              '200':
+                {
+                  'description': "Acknowledge or dismiss only the requester's current informational suggestion",
+                  'content':
+                    {
+                      'application/json':
+                        {
+                          'schema':
+                            {
+                              'type': 'object',
+                              'additionalProperties': false,
+                              'required': ['id', 'status'],
+                              'properties':
+                                {
+                                  'id': { 'type': 'string', 'format': 'uuid' },
+                                  'status': { 'type': 'string', 'enum': ['ACCEPTED', 'DISMISSED'] },
+                                },
+                            },
+                        },
+                    },
+                },
+              '400': { '$ref': '#/components/responses/KnowledgeError' },
+              '401': { '$ref': '#/components/responses/KnowledgeError' },
+              '404': { '$ref': '#/components/responses/KnowledgeError' },
+              '409': { '$ref': '#/components/responses/KnowledgeError' },
+              '429': { '$ref': '#/components/responses/KnowledgeError' },
+              '503': { '$ref': '#/components/responses/KnowledgeError' },
+            },
+          'requestBody':
+            {
+              'required': true,
+              'content':
+                {
+                  'application/json':
+                    {
+                      'schema':
+                        {
+                          'type': 'object',
+                          'additionalProperties': false,
+                          'required': ['action'],
+                          'properties':
+                            {
+                              'occurrenceId': { 'type': 'string', 'format': 'uuid' },
+                              'action': { 'type': 'string', 'enum': ['acknowledge', 'dismiss'] },
+                            },
+                        },
+                    },
+                },
+            },
+        },
+    }
   /workspaces/{workspaceId}/agents:
     get:
       operationId: listSpecializedAgents
@@ -1452,6 +2193,24 @@ paths:
         '404': *a2
         '409': *a2
         '503': *a2
+  /meetings/{meetingId}/facilitator:
+    parameters:
+      - { name: meetingId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: occurrenceId, in: query, required: false, schema: { type: string, format: uuid } }
+    get:
+      operationId: getMeetingFacilitator
+      tags: [Meeting]
+      summary: Read recipient-private structured reminders without AI processing
+      description: Current registered membership and durable meeting authority are required. Only current structured agenda and decision state is projected. No transcript, audio, inference, autonomous mutation or public delivery occurs. Both speech and keyword activation remain unavailable. Acknowledgement and dismissal are durable and requester-specific; neither mutates application resources.
+      responses:
+        '200':
+          description: Bounded complete snapshot; refetch after existing agenda notifications and reconnect.
+          content:
+            { application/json: { schema: { $ref: '#/components/schemas/FacilitatorSnapshot' } } }
+        '400': { $ref: '#/components/responses/AccountBadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
   /meetings/{meetingId}/agenda:
     parameters:
       - { name: meetingId, in: path, required: true, schema: { type: string, format: uuid } }
@@ -7702,6 +8461,10 @@ paths:
                 type: object
                 additionalProperties: false
                 properties:
+                  facilitationObserverMs:
+                    type: integer
+                    enum: [0, 500]
+                    description: Optional local-only independent-purpose metadata lease; never grants audio capture.
                   tracks:
                     type: array
                     items:
@@ -7732,6 +8495,59 @@ paths:
         authority. Audio never traverses this API. No client track mappings are accepted. Monotonic snapshot
         reservation fences reordered responses. Old mappings expire after two seconds without a trusted
         observation.'
+  /internal/transcripts/capture/turn-observation:
+    post:
+      operationId: observeFacilitationTurn
+      summary: Local synthetic mode only; report leased authorized human activity metadata
+      tags: [Transcription]
+      security:
+        - transcriptProducerKey: []
+          transcriptionCaptureGrant: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [leases, speaking, observedAt]
+              properties:
+                speaking: { type: boolean }
+                observedAt:
+                  {
+                    type: integer,
+                    minimum: 0,
+                    description: Unix milliseconds; less than one second old.,
+                  }
+                leases:
+                  type: array
+                  maxItems: 24
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [trackId, streamId, leaseToken]
+                    properties:
+                      trackId: { type: string, format: uuid }
+                      streamId: { type: string, format: uuid }
+                      leaseToken: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Fails closed unless all current unmuted human tracks have fresh independent capture leases and purpose consent.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [accepted]
+                properties:
+                  accepted: { type: boolean }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/KnowledgeError' }
+        '503': { $ref: '#/components/responses/KnowledgeError' }
   /internal/transcripts/capture/streams/claim:
     post:
       operationId: claimCaptureStream
@@ -8500,6 +9316,7 @@ paths:
                       INVALID_PROVIDER_RESPONSE,
                       CONTEXT_UNAVAILABLE,
                       EXECUTION_FAILED,
+                      HUMAN_TURN,
                     ]
               required: [ownerToken, requestId, code]
   /internal/assistant/complete:
@@ -9129,6 +9946,433 @@ components:
       description: Opaque client connection attempt ID; server verifies current ownership for writes.
       schema: { type: string, format: uuid }
   schemas:
+    PrivateKnowledgeAnswerClaim:
+      {
+        'additionalProperties': false,
+        'properties':
+          {
+            'text': { 'maxLength': 2000, 'minLength': 1, 'title': 'Text', 'type': 'string' },
+            'evidence':
+              {
+                'items': { 'pattern': '^source-[0-3]$', 'type': 'string' },
+                'maxItems': 4,
+                'minItems': 1,
+                'title': 'Evidence',
+                'type': 'array',
+              },
+          },
+        'required': ['text', 'evidence'],
+        'title': 'Claim',
+        'type': 'object',
+      }
+    PrivateKnowledgeAnswer:
+      {
+        'additionalProperties': false,
+        'properties':
+          {
+            'status':
+              { 'enum': ['answered', 'insufficient_context'], 'title': 'Status', 'type': 'string' },
+            'claims':
+              {
+                'items': { '$ref': '#/components/schemas/PrivateKnowledgeAnswerClaim' },
+                'maxItems': 12,
+                'title': 'Claims',
+                'type': 'array',
+              },
+            'limitations':
+              {
+                'items': { 'maxLength': 2000, 'minLength': 1, 'type': 'string' },
+                'maxItems': 8,
+                'title': 'Limitations',
+                'type': 'array',
+              },
+          },
+        'required': ['status', 'claims', 'limitations'],
+        'title': 'KnowledgeAnswer',
+        'type': 'object',
+      }
+    PrivateDecisionAnalysisDecisionCandidate:
+      {
+        'additionalProperties': false,
+        'properties':
+          {
+            'title': { 'maxLength': 200, 'minLength': 1, 'title': 'Title', 'type': 'string' },
+            'classification':
+              {
+                'enum': ['topic', 'proposal', 'recommendation', 'disputed', 'unresolved'],
+                'title': 'Classification',
+                'type': 'string',
+              },
+            'problem': { 'maxLength': 2000, 'minLength': 1, 'title': 'Problem', 'type': 'string' },
+            'proposed_decision':
+              {
+                'anyOf':
+                  [{ 'maxLength': 2000, 'minLength': 1, 'type': 'string' }, { 'type': 'null' }],
+                'title': 'Proposed Decision',
+              },
+            'alternatives':
+              {
+                'items': { 'maxLength': 2000, 'minLength': 1, 'type': 'string' },
+                'maxItems': 8,
+                'title': 'Alternatives',
+                'type': 'array',
+              },
+            'rationale':
+              { 'maxLength': 2000, 'minLength': 1, 'title': 'Rationale', 'type': 'string' },
+            'risks':
+              {
+                'items': { 'maxLength': 2000, 'minLength': 1, 'type': 'string' },
+                'maxItems': 8,
+                'title': 'Risks',
+                'type': 'array',
+              },
+            'assumptions':
+              {
+                'items': { 'maxLength': 2000, 'minLength': 1, 'type': 'string' },
+                'maxItems': 8,
+                'title': 'Assumptions',
+                'type': 'array',
+              },
+            'open_questions':
+              {
+                'items': { 'maxLength': 2000, 'minLength': 1, 'type': 'string' },
+                'maxItems': 8,
+                'title': 'Open Questions',
+                'type': 'array',
+              },
+            'evidence':
+              {
+                'items': { 'pattern': '^source-[0-3]$', 'type': 'string' },
+                'maxItems': 4,
+                'minItems': 1,
+                'title': 'Evidence',
+                'type': 'array',
+              },
+            'owner': { 'default': null, 'title': 'Owner', 'type': 'null' },
+            'approval':
+              {
+                'const': 'unconfirmed',
+                'default': 'unconfirmed',
+                'title': 'Approval',
+                'type': 'string',
+              },
+          },
+        'required':
+          [
+            'title',
+            'classification',
+            'problem',
+            'proposed_decision',
+            'alternatives',
+            'rationale',
+            'risks',
+            'assumptions',
+            'open_questions',
+            'evidence',
+          ],
+        'title': 'DecisionCandidate',
+        'type': 'object',
+      }
+    PrivateDecisionAnalysis:
+      {
+        'additionalProperties': false,
+        'properties':
+          {
+            'candidates':
+              {
+                'items':
+                  { '$ref': '#/components/schemas/PrivateDecisionAnalysisDecisionCandidate' },
+                'maxItems': 8,
+                'title': 'Candidates',
+                'type': 'array',
+              },
+            'limitations':
+              {
+                'items': { 'maxLength': 2000, 'minLength': 1, 'type': 'string' },
+                'maxItems': 8,
+                'title': 'Limitations',
+                'type': 'array',
+              },
+          },
+        'required': ['candidates', 'limitations'],
+        'title': 'DecisionAnalysis',
+        'type': 'object',
+      }
+    PrivateAssistantMessage:
+      {
+        'type': 'object',
+        'additionalProperties': false,
+        'required':
+          ['id', 'question', 'createdAt', 'status', 'response', 'sources', 'agentId', 'simulation'],
+        'properties':
+          {
+            'id': { 'type': 'string', 'format': 'uuid' },
+            'question': { 'type': 'string', 'minLength': 1, 'maxLength': 2000 },
+            'createdAt': { 'type': 'string', 'format': 'date-time' },
+            'status':
+              {
+                'type': 'string',
+                'enum':
+                  [
+                    'QUEUED',
+                    'PROCESSING',
+                    'COMPLETED',
+                    'FAILED',
+                    'CANCELLED',
+                    'TIMED_OUT',
+                    'INVALIDATED',
+                  ],
+              },
+            'response':
+              {
+                'anyOf':
+                  [
+                    { '$ref': '#/components/schemas/PrivateKnowledgeAnswer' },
+                    { '$ref': '#/components/schemas/PrivateDecisionAnalysis' },
+                    { 'type': 'null' },
+                  ],
+              },
+            'sources':
+              {
+                'type': 'array',
+                'maxItems': 4,
+                'items':
+                  {
+                    'type': 'object',
+                    'additionalProperties': false,
+                    'required': ['reference', 'evidence'],
+                    'properties':
+                      {
+                        'reference': { 'type': 'string', 'pattern': '^source-[0-3]$' },
+                        'evidence': { '$ref': '#/components/schemas/EvidenceReference' },
+                      },
+                  },
+              },
+            'agentId':
+              {
+                'type': ['string', 'null'],
+                'enum': ['knowledge-specialist', 'decision-analyst', null],
+              },
+            'simulation': { 'type': 'boolean' },
+          },
+      }
+    PrivateAssistantSnapshot:
+      {
+        'type': 'object',
+        'additionalProperties': false,
+        'required':
+          ['id', 'workspaceId', 'meetingId', 'occurrenceId', 'ownerId', 'audience', 'messages'],
+        'properties':
+          {
+            'id': { 'type': 'string', 'format': 'uuid' },
+            'workspaceId': { 'type': 'string', 'format': 'uuid' },
+            'meetingId': { 'type': 'string', 'format': 'uuid' },
+            'occurrenceId': { 'type': ['string', 'null'], 'format': 'uuid' },
+            'ownerId': { 'type': 'string', 'format': 'uuid' },
+            'audience': { 'const': 'private', 'type': 'string' },
+            'messages':
+              {
+                'type': 'array',
+                'maxItems': 20,
+                'items': { '$ref': '#/components/schemas/PrivateAssistantMessage' },
+              },
+          },
+      }
+    PrivateConversationList:
+      {
+        'type': 'object',
+        'additionalProperties': false,
+        'required': ['enabled', 'conversations'],
+        'properties':
+          {
+            'enabled': { 'type': 'boolean' },
+            'conversations':
+              {
+                'type': 'array',
+                'maxItems': 10,
+                'items':
+                  {
+                    'type': 'object',
+                    'additionalProperties': false,
+                    'required': ['id', 'createdAt', 'updatedAt'],
+                    'properties':
+                      {
+                        'id': { 'type': 'string', 'format': 'uuid' },
+                        'createdAt': { 'type': 'string', 'format': 'date-time' },
+                        'updatedAt': { 'type': 'string', 'format': 'date-time' },
+                      },
+                  },
+              },
+          },
+      }
+    FacilitationStatus:
+      {
+        'type': 'object',
+        'additionalProperties': false,
+        'required':
+          [
+            'sessionId',
+            'meetingId',
+            'workspaceId',
+            'policyVersion',
+            'notice',
+            'keywordPhrases',
+            'revision',
+            'consents',
+            'localOnly',
+            'proactiveEnabled',
+            'keywordEnabled',
+            'proactiveAllowed',
+            'keywordAllowed',
+            'canManage',
+            'ended',
+            'available',
+          ],
+        'properties':
+          {
+            'sessionId': { 'type': 'string', 'format': 'uuid' },
+            'meetingId': { 'type': 'string', 'format': 'uuid' },
+            'workspaceId': { 'type': 'string', 'format': 'uuid' },
+            'policyVersion': { 'type': 'string', 'minLength': 1, 'maxLength': 100 },
+            'notice': { 'type': 'string', 'minLength': 1, 'maxLength': 4000 },
+            'keywordPhrases':
+              {
+                'type': 'array',
+                'minItems': 1,
+                'maxItems': 3,
+                'items':
+                  { 'type': 'string', 'enum': ['hey vaartiva', 'हे वार्तिवा', 'हे वार्टीवा'] },
+              },
+            'revision': { 'type': 'integer', 'minimum': 1 },
+            'consents':
+              {
+                'type': 'object',
+                'additionalProperties': false,
+                'required': ['PROACTIVE_FACILITATION', 'KEYWORD_ACTIVATION'],
+                'properties':
+                  {
+                    'PROACTIVE_FACILITATION':
+                      {
+                        'type': 'object',
+                        'additionalProperties': false,
+                        'required': ['decision', 'revision'],
+                        'properties':
+                          {
+                            'decision':
+                              {
+                                'type': 'string',
+                                'enum': ['UNKNOWN', 'GRANTED', 'DENIED', 'WITHDRAWN'],
+                              },
+                            'revision': { 'type': 'string', 'pattern': '^(0|[1-9][0-9]{0,18})$' },
+                          },
+                      },
+                    'KEYWORD_ACTIVATION':
+                      {
+                        'type': 'object',
+                        'additionalProperties': false,
+                        'required': ['decision', 'revision'],
+                        'properties':
+                          {
+                            'decision':
+                              {
+                                'type': 'string',
+                                'enum': ['UNKNOWN', 'GRANTED', 'DENIED', 'WITHDRAWN'],
+                              },
+                            'revision': { 'type': 'string', 'pattern': '^(0|[1-9][0-9]{0,18})$' },
+                          },
+                      },
+                  },
+              },
+            'localOnly': { 'type': 'boolean', 'const': true },
+            'proactiveEnabled': { 'type': 'boolean' },
+            'keywordEnabled': { 'type': 'boolean' },
+            'proactiveAllowed': { 'type': 'boolean' },
+            'keywordAllowed': { 'type': 'boolean' },
+            'canManage': { 'type': 'boolean' },
+            'ended': { 'type': 'boolean' },
+            'available': { 'type': 'boolean' },
+          },
+      }
+    FacilitatorSnapshot:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          enabled,
+          workspaceId,
+          meetingId,
+          occurrenceId,
+          recipientId,
+          suggestions,
+          proactiveSpeech,
+          keywordActivation,
+        ]
+      properties:
+        enabled: { type: boolean }
+        workspaceId: { type: string, format: uuid }
+        meetingId: { type: string, format: uuid }
+        occurrenceId: { type: [string, 'null'], format: uuid }
+        recipientId: { type: string, format: uuid }
+        proactiveSpeech: { type: boolean, const: false }
+        keywordActivation: { type: boolean, const: false }
+        suggestions:
+          type: array
+          maxItems: 4
+          items: { $ref: '#/components/schemas/FacilitatorSuggestion' }
+    FacilitatorSuggestion:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          id,
+          type,
+          schemaVersion,
+          workspaceId,
+          meetingId,
+          occurrenceId,
+          recipientId,
+          audience,
+          category,
+          priority,
+          title,
+          recommendation,
+          source,
+          detectedAt,
+          expiresAt,
+          provenance,
+          status,
+          actions,
+        ]
+      properties:
+        id: { type: string, format: uuid }
+        type: { type: string, const: facilitator.suggestion.v1 }
+        schemaVersion: { type: integer, const: 1 }
+        workspaceId: { type: string, format: uuid }
+        meetingId: { type: string, format: uuid }
+        occurrenceId: { type: [string, 'null'], format: uuid }
+        recipientId: { type: string, format: uuid }
+        audience: { type: string, const: private }
+        category: { type: string, enum: [agenda_attention, unresolved_decision] }
+        priority: { type: integer, enum: [1, 2] }
+        title: { type: string, minLength: 1, maxLength: 200 }
+        recommendation: { type: string, minLength: 1, maxLength: 500 }
+        source:
+          type: object
+          additionalProperties: false
+          required: [kind, id, revision]
+          properties:
+            kind: { type: string, enum: [agenda, decision] }
+            id: { type: string, format: uuid }
+            revision: { type: integer, minimum: 1 }
+        detectedAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+        provenance: { type: string, const: structured_rule }
+        status: { type: string, const: available }
+        actions:
+          type: array
+          minItems: 2
+          maxItems: 2
+          items: { type: string, enum: [acknowledge, dismiss] }
     PublicAiState:
       type: object
       additionalProperties: false
@@ -9428,6 +10672,11 @@ components:
       type: object
       additionalProperties: false
       properties:
+        deterministicText:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          description: Local structured proactive fact; skips LLM and still uses all speech fences.
         voiceRequested:
           type: boolean
         id:
@@ -9473,6 +10722,11 @@ components:
       type: object
       additionalProperties: false
       properties:
+        turnClearMs:
+          type: integer
+          minimum: 0
+          maximum: 1000
+          description: Optional local-only short silence proof. Missing or zero suppresses proactive speech.
         validForMs:
           type: integer
           const: 2000

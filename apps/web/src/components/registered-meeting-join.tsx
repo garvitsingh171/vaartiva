@@ -267,6 +267,7 @@ export default function RegisteredMeetingJoin({
           credentialPath={`/api/business/meetings/${encodeURIComponent(admission.meetingId)}/media-token`}
           meetingId={admission.meetingId}
           title={title || 'Meeting'}
+          occurrenceId={admission.occurrenceId ?? undefined}
           initialMedia={initialMedia}
           active={status === 'ADMITTED'}
         />

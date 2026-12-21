@@ -49,6 +49,7 @@ export async function agentSources(
   p: AuthPrincipal,
   scope: AgentScope,
   question: string,
+  privateMeetingUnion = false,
 ): Promise<AgentSource[]> {
   await authorizeAgent(db, p, scope);
   const candidates = await withKnowledge(db, p, scope.workspaceId, (tx) =>
@@ -56,9 +57,16 @@ export async function agentSources(
       tx,
       scope.workspaceId,
       {
-        ...searchInput({ query: Array.from(question).slice(0, 512).join(''), semantic: false }),
+        ...searchInput({
+          query: Array.from(question.replace(/\s+/gu, ' ')).slice(0, 512).join(''),
+          semantic: false,
+        }),
         excludeTranscripts: true,
-        ...(scope.meetingId ? { meetingId: scope.meetingId } : {}),
+        ...(scope.meetingId
+          ? privateMeetingUnion
+            ? { privateMeetingId: scope.meetingId }
+            : { meetingId: scope.meetingId }
+          : {}),
       },
       'lexical',
     ),
@@ -81,17 +89,35 @@ export async function revalidateAgentSources(
   row: AgentExecution,
 ) {
   await authorizeAgent(db, p, row);
-  const stored = row.sources as unknown as (AgentSource & { textHash: string })[];
+  await withKnowledge(db, p, row.workspaceId, async (tx) => {
+    const message = await tx.privateAssistantMessage.findUnique({ where: { executionId: row.id } });
+    if (message?.keywordSessionId) {
+      const [allowed] = await tx.$queryRaw<
+        { ok: boolean }[]
+      >`SELECT vaartiva_keyword_authorized(${message.keywordSessionId}::uuid,${message.keywordTrackId}::uuid,${message.keywordConsentSequence}) AS ok`;
+      if (!allowed?.ok) throw unavailable();
+    }
+  });
+  return revalidateSourceSnapshot(db, p, row, row.sources);
+}
+export async function revalidateSourceSnapshot(
+  db: PrismaClient,
+  p: AuthPrincipal,
+  scope: AgentScope,
+  snapshot: Prisma.JsonValue,
+) {
+  await authorizeAgent(db, p, scope);
+  const stored = snapshot as unknown as (AgentSource & { textHash: string })[];
   const sources: AgentSource[] = [];
   for (const s of stored) {
     if (s.evidence.type !== 'DOCUMENT_VERSION') throw unavailable();
     const evidence = s.evidence;
-    const resolved = await resolveEvidence(db, p, row.workspaceId, evidence);
+    const resolved = await resolveEvidence(db, p, scope.workspaceId, evidence);
     if (!resolved.available || sourceDigest(resolved.text) !== s.textHash) throw unavailable();
     sources.push({ reference: s.reference, evidence: s.evidence, text: resolved.text });
     // resolveEvidence allows historical citation navigation; execution additionally
     // requires the currently active, non-transcript version and clean run.
-    const current = await withKnowledge(db, p, row.workspaceId, (tx) =>
+    const current = await withKnowledge(db, p, scope.workspaceId, (tx) =>
       tx.$queryRaw<{ ok: boolean }[]>(Prisma.sql`
       SELECT true AS ok FROM knowledge_documents d JOIN knowledge_document_versions v ON v.id=d.active_version_id
       WHERE d.id=${evidence.documentId}::uuid

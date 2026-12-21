@@ -79,6 +79,7 @@ class ProviderFailure(Exception):
             "TTS_INACTIVITY_TIMEOUT",
             "AUDIO_TIMEOUT",
             "TURN_TIMEOUT",
+            "HUMAN_TURN",
             "PROVIDER_RATE_LIMITED",
             "PROVIDER_UNAVAILABLE",
             "INVALID_PROVIDER_RESPONSE",
