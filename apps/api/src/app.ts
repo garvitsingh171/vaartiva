@@ -1,3 +1,4 @@
+import { createMeetingAgentsRouter } from './modules/meeting/meeting-agents.routes.js';
 import { createAgentRouter } from './modules/meeting/agent-execution.routes.js';
 import { createPrivateAssistantRouter } from './modules/meeting/private-assistant.routes.js';
 import { createAssistantRouters } from './modules/meeting/assistant.routes.js';
@@ -86,6 +87,22 @@ export function createApp(dependencies?: AppDependencies) {
         dependencies?.authConfig.publicOrigin ??
         parseAuthConfig(process.env, parseEnvironment().nodeEnv).publicOrigin,
     }));
+  let meetingAgentsRouter: ReturnType<typeof createMeetingAgentsRouter> | undefined;
+  app.use('/meetings', (req, res, next) => {
+    if (!/^\/[^/]+\/agents(?:\/|$)/.test(req.path)) return next();
+    try {
+      meetingAgentsRouter ??= createMeetingAgentsRouter({
+        auth: dependencies?.auth ?? getAuth(),
+        database: dependencies?.database ?? getDatabaseClient(),
+        publicOrigin:
+          dependencies?.authConfig.publicOrigin ??
+          parseAuthConfig(process.env, parseEnvironment().nodeEnv).publicOrigin,
+      });
+      meetingAgentsRouter(req, res, next);
+    } catch (error) {
+      next(error);
+    }
+  });
   app.use('/meetings', (req, res, next) => {
     if (!/^\/[^/]+\/assistant(?:\/|$)/.test(req.path)) return next();
     try {

@@ -107,8 +107,15 @@ export function createPrivateAssistantRouter(d: {
     await send();
   });
   r.post(`${base}/:conversationId/messages`, async (req, res) => {
-    const b = object(req.body, ['requestId', 'question', 'agentId']),
+    const b = object(req.body, ['requestId', 'question', 'agentId', 'destination', 'delegationId']),
       w = id(req.params.workspaceId, 'workspace ID');
+    if (
+      b.destination !== undefined &&
+      !['PRIVATE_ASSISTANT_TEXT', 'PRIVATE_WHISPER_TEXT'].includes(b.destination as string)
+    )
+      throw new AppError(400, 'BAD_REQUEST', 'Choose a supported private text destination.');
+    const delegationId =
+      b.delegationId === undefined ? undefined : id(b.delegationId as string, 'delegation ID');
     const agent = b.agentId ?? 'knowledge-specialist';
     if (agent !== 'knowledge-specialist' && agent !== 'decision-analyst')
       throw new AppError(400, 'BAD_REQUEST', 'Choose a supported private assistant.');
@@ -118,19 +125,25 @@ export function createPrivateAssistantRouter(d: {
       86400000,
       20,
     );
-    res
-      .status(202)
-      .json(
-        await sendPrivateMessage(
-          d.database,
-          req.principal!,
-          w,
-          id(req.params.conversationId, 'conversation ID'),
-          id(b.requestId as string, 'request ID'),
-          question(b.question),
-          agent,
-        ),
-      );
+    res.status(202).json(
+      await sendPrivateMessage(
+        d.database,
+        req.principal!,
+        w,
+        id(req.params.conversationId, 'conversation ID'),
+        id(b.requestId as string, 'request ID'),
+        question(b.question),
+        agent,
+        undefined,
+        {
+          destination: b.destination as
+            | 'PRIVATE_ASSISTANT_TEXT'
+            | 'PRIVATE_WHISPER_TEXT'
+            | undefined,
+          delegationId,
+        },
+      ),
+    );
   });
   r.post(`${base}/:conversationId/messages/:messageId/cancel`, async (req, res) => {
     object(req.body, []);

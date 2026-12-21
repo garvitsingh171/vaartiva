@@ -457,6 +457,18 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "agent_instance_id": {
+                    "anyOf": [
+                      {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Agent Instance Id"
+                  },
                   "attempt": {
                     "default": 1,
                     "maximum": 2.0,
@@ -464,9 +476,60 @@
                     "title": "Attempt",
                     "type": "integer"
                   },
+                  "checkpoint": {
+                    "anyOf": [
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "generation": {
+                            "maximum": 2.0,
+                            "minimum": 1.0,
+                            "title": "Generation",
+                            "type": "integer"
+                          },
+                          "schemaVersion": {
+                            "const": 1,
+                            "title": "Schemaversion",
+                            "type": "integer"
+                          },
+                          "stage": {
+                            "const": "INVOKING",
+                            "title": "Stage",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "schemaVersion",
+                          "stage",
+                          "generation"
+                        ],
+                        "title": "RecoveryCheckpoint",
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "destination": {
+                    "default": "PRIVATE_ASSISTANT_TEXT",
+                    "enum": [
+                      "PRIVATE_ASSISTANT_TEXT",
+                      "PRIVATE_WHISPER_TEXT"
+                    ],
+                    "title": "Destination",
+                    "type": "string"
+                  },
                   "expires_at": {
                     "title": "Expires At",
                     "type": "number"
+                  },
+                  "ownership_generation": {
+                    "default": 0,
+                    "maximum": 2.0,
+                    "minimum": 0.0,
+                    "title": "Ownership Generation",
+                    "type": "integer"
                   },
                   "request": {
                     "additionalProperties": false,

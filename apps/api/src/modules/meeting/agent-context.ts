@@ -1,3 +1,4 @@
+import { requireAgentAuthority } from './meeting-agents.service.js';
 import { createHash } from 'node:crypto';
 import type { EvidenceReference } from '@vaartiva/contracts/knowledge';
 import type { AuthPrincipal } from '../../auth/require-auth.js';
@@ -90,6 +91,7 @@ export async function revalidateAgentSources(
 ) {
   await authorizeAgent(db, p, row);
   await withKnowledge(db, p, row.workspaceId, async (tx) => {
+    await requireAgentAuthority(tx, row.agentInstanceId, row.delegationId);
     const message = await tx.privateAssistantMessage.findUnique({ where: { executionId: row.id } });
     if (message?.keywordSessionId) {
       const [allowed] = await tx.$queryRaw<

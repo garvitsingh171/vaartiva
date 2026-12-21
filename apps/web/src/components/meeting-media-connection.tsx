@@ -1,4 +1,5 @@
 'use client';
+import { MeetingAgentRosterPanel } from './meeting-agent-roster';
 import { AssistantSpeechConsent } from './assistant-speech-consent';
 
 import { TranscriptionConsent } from './transcription-consent';
@@ -1488,6 +1489,13 @@ export default function MeetingMediaConnection({
                 Participants ({admittedParticipants.length} admitted, {participants.length}{' '}
                 connected)
               </h3>
+              {!credentialPath.includes('/guest/') && (
+                <MeetingAgentRosterPanel
+                  key={`${meetingId}:${occurrenceId ?? 'meeting'}`}
+                  meetingId={meetingId}
+                  occurrenceId={occurrenceId}
+                />
+              )}
               <label>
                 Search participants
                 <input

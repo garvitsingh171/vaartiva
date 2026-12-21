@@ -296,3 +296,8 @@ queue infrastructure or agent framework is required.
 Results explicitly identify simulations. Transcripts and public agent output remain
 disabled. See the [operating contract and implementation report](../../docs/architecture/foundational-agents.md)
 for API routes, the bounded job command, source policy, tests and acceptance evidence.
+
+Specialized dispatch optionally binds a versioned recovery checkpoint, ownership
+generation, scoped instance and private text destination. This conveys no new
+worker authority or provider activation. Recovery remains API-owned and preserves
+the original attempt/deadline budget. See the [coordination/recovery contract](../../docs/architecture/multi-agent-coordination.md).

@@ -1,3 +1,5 @@
+import { validCheckpoint, type AgentCheckpoint } from '@vaartiva/contracts/meeting-agents';
+import { ensureMeetingAgent, multiAgentEnabled } from './meeting-agents.service.js';
 import { randomUUID } from 'node:crypto';
 import type { AgentId } from '@vaartiva/contracts/agents';
 import type { AuthPrincipal } from '../../auth/require-auth.js';
@@ -73,12 +75,40 @@ export async function insertAgentExecution(
   question: string,
   sources: AgentSource[],
   identity: string,
+  routing: {
+    agentInstanceId?: string;
+    delegationId?: string;
+    destination?: 'PRIVATE_ASSISTANT_TEXT' | 'PRIVATE_WHISPER_TEXT';
+  } = {},
 ) {
   await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${identity},0)) IS NULL AS locked`;
   const old = await tx.agentExecution.findUnique({ where: { identity } });
   if (old) return { id: old.id, status: old.status };
+  const instanceId =
+    routing.agentInstanceId ??
+    (multiAgentEnabled() && scope.meetingId
+      ? (
+          await ensureMeetingAgent(
+            tx,
+            p,
+            scope,
+            agent,
+            agent === 'meeting-summary' ? 'BACKGROUND' : 'PRIVATE',
+          )
+        ).id
+      : undefined);
+  const grant = routing.delegationId
+    ? await tx.agentDelegation.findUnique({
+        where: { id: routing.delegationId },
+        select: { expiresAt: true },
+      })
+    : null;
+  const deadline = new Date(Math.min(Date.now() + 120000, grant?.expiresAt.getTime() ?? Infinity));
   const row = await tx.agentExecution.create({
     data: {
+      agentInstanceId: instanceId,
+      delegationId: routing.delegationId,
+      destination: routing.destination,
       workspaceId: scope.workspaceId,
       requesterId: p.userId,
       sessionId: p.sessionId,
@@ -93,7 +123,7 @@ export async function insertAgentExecution(
         ...source,
         textHash: sourceDigest(text),
       })) as unknown as Prisma.InputJsonValue,
-      deadline: new Date(Date.now() + 120000),
+      deadline,
     },
   });
   await recordAccessChange(tx, {
@@ -137,6 +167,9 @@ export async function getAgent(db: PrismaClient, p: AuthPrincipal, w: string, id
     sourceLimitations: [
       'Authorized document excerpts only; excludes transcript, agenda, collaborative notes and live discussion. Shared meeting documents do not establish occurrence-specific events.',
     ],
+    checkpoint: validCheckpoint(row.checkpoint) ? row.checkpoint : null,
+    ownershipGeneration: row.ownershipGeneration,
+    destination: row.destination,
     simulation: true,
   };
 }
@@ -200,6 +233,7 @@ export async function processAgent(
       },
       data: {
         status: 'PROCESSING',
+        ownershipGeneration: { increment: 1 },
         leaseToken: token,
         leaseUntil: new Date(Date.now() + 35000),
         attempts: { increment: 1 },
@@ -209,16 +243,42 @@ export async function processAgent(
     return changed.count ? tx.agentExecution.findUnique({ where: { id } }) : null;
   });
   if (!row) return 'idle';
+  const checkpoint = async (stage: AgentCheckpoint['stage']) => {
+    const changed = await withKnowledge(db, p, w, (tx) =>
+      tx.agentExecution.updateMany({
+        where: {
+          id,
+          leaseToken: token,
+          status: 'PROCESSING',
+          ownershipGeneration: row.ownershipGeneration,
+          leaseUntil: { gt: new Date() },
+          deadline: { gt: new Date() },
+        },
+        data: { checkpoint: { schemaVersion: 1, stage, generation: row.ownershipGeneration } },
+      }),
+    );
+    if (!changed.count) throw unavailable();
+  };
   try {
+    if (
+      !validCheckpoint(row.checkpoint) ||
+      row.checkpoint.generation !== row.ownershipGeneration ||
+      row.version !== '1.0.0'
+    )
+      throw new AppError(409, 'CHECKPOINT_INVALID', 'Execution checkpoint is unsupported.');
+    await checkpoint('ACCEPTED');
     const contextStarted = performance.now();
     const sources = await revalidateAgentSources(db, p, row);
     const contextDurationMs = Math.round(performance.now() - contextStarted);
+    await checkpoint('CONTEXT_READY');
+    await checkpoint('INVOKING');
     const providerStarted = performance.now();
     // Reserve at most two calls in the durable attempt counter; original deadline
     // and version persist across worker restart. One active provider call per lease.
     const result = await invoke(row, sources);
     const providerDispatchDurationMs = Math.round(performance.now() - providerStarted);
     const output = validateAgentResult(row.agentId, result.output, sources);
+    await checkpoint('RESULT_VALIDATED');
     await revalidateAgentSources(db, p, row);
     await withKnowledge(db, p, w, async (tx) => {
       const changed = await tx.agentExecution.updateMany({
@@ -231,6 +291,7 @@ export async function processAgent(
         },
         data: {
           status: 'COMPLETED',
+          checkpoint: { schemaVersion: 1, stage: 'COMPLETED', generation: row.ownershipGeneration },
           output,
           usage: {
             ...(result.usage && typeof result.usage === 'object' ? result.usage : {}),
@@ -278,6 +339,11 @@ export async function processAgent(
                 ? 'CANCELLED'
                 : 'FAILED',
           errorCode: code,
+          checkpoint: {
+            schemaVersion: 1,
+            stage: retry ? 'ACCEPTED' : 'TERMINAL',
+            generation: row.ownershipGeneration,
+          },
           leaseToken: null,
           leaseUntil: null,
           updatedAt: new Date(),

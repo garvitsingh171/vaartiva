@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import { AgentDelegationControls } from './agent-delegation-controls';
 import {
   validPrivateSnapshot,
   type PrivateAssistantSnapshot,
@@ -30,8 +31,17 @@ export function PrivateAssistant({
     ),
     [retry, setRetry] = useState(0),
     [evidence, setEvidence] = useState('');
+  const [whisper, setWhisper] = useState(false),
+    [delegationOpen, setDelegationOpen] = useState(false),
+    [delegationId, setDelegationId] = useState<string | undefined>(undefined);
   const selectedEvidence = useRef<string | null>(null);
-  const pending = useRef<{ id: string; question: string; agent: string } | null>(null),
+  const pending = useRef<{
+      id: string;
+      question: string;
+      agent: string;
+      whisper: boolean;
+      delegationId?: string;
+    } | null>(null),
     createId = useRef<string | null>(null),
     mutation = useRef<AbortController | null>(null),
     lock = useRef(false);
@@ -138,6 +148,8 @@ export function PrivateAssistant({
           active = false;
           source.close();
           setDraft('');
+          setDelegationId(undefined);
+          setDelegationOpen(false);
           setConversations([]);
           setSelected(null);
           pending.current = null;
@@ -208,14 +220,23 @@ export function PrivateAssistant({
     if (!selected || !enabled || !text || Array.from(text).length > 2000) return;
     await command(async (signal) => {
       const request =
-        pending.current?.question === text && pending.current.agent === agent
+        pending.current?.question === text &&
+        pending.current.agent === agent &&
+        pending.current.whisper === whisper &&
+        pending.current.delegationId === delegationId
           ? pending.current
-          : { id: crypto.randomUUID(), question: text, agent };
+          : { id: crypto.randomUUID(), question: text, agent, whisper, delegationId };
       pending.current = request;
       await businessRequest(`${base}/${selected}/messages`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ requestId: request.id, question: text, agentId: agent }),
+        body: JSON.stringify({
+          requestId: request.id,
+          question: text,
+          agentId: agent,
+          destination: whisper ? 'PRIVATE_WHISPER_TEXT' : 'PRIVATE_ASSISTANT_TEXT',
+          delegationId,
+        }),
         signal,
       });
       pending.current = null;
@@ -341,6 +362,10 @@ export function PrivateAssistant({
                       ? 'Response unavailable under current processing or source permissions.'
                       : m.status}
                 </p>
+                {m.destination === 'PRIVATE_WHISPER_TEXT' && (
+                  <p>Private whisper · only you · private audio unavailable</p>
+                )}
+                {m.representation && <p>{m.representation}</p>}
                 {m.simulation && <p className="text-sm">Synthetic local simulation.</p>}
                 {m.response?.claims?.map((c, i) => (
                   <p key={i}>{c.text}</p>
@@ -395,6 +420,33 @@ export function PrivateAssistant({
             <p role="status" className="whitespace-pre-wrap">
               {evidence}
             </p>
+          )}
+          <label>
+            <input
+              type="checkbox"
+              checked={whisper}
+              disabled={busy || generating}
+              onChange={(e) => setWhisper(e.target.checked)}
+            />{' '}
+            Request a private text whisper (synthetic local mode)
+          </label>
+          <p className="text-sm">
+            Whispers stay in your private conversation and never use the public speaking floor.
+            Private audio is unavailable.
+          </p>
+          <details onToggle={(e) => setDelegationOpen(e.currentTarget.open)}>
+            <summary>Read-only representative permission</summary>
+            {delegationOpen && (
+              <AgentDelegationControls
+                meetingId={meetingId}
+                occurrenceId={occurrenceId}
+                agentId={agent}
+                onSelect={setDelegationId}
+              />
+            )}
+          </details>
+          {delegationId && (
+            <p role="status">AI representative for you · read-only grant selected</p>
           )}
           <form onSubmit={submit}>
             <label>

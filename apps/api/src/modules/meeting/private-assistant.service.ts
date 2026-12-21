@@ -1,3 +1,9 @@
+import {
+  ensureMeetingAgent,
+  requireAgentAuthority,
+  multiAgentEnabled,
+  requireMultiAgent,
+} from './meeting-agents.service.js';
 import type { AuthPrincipal } from '../../auth/require-auth.js';
 import type { PrismaClient } from '../../database/client.js';
 import type { Prisma } from '../../database/generated/prisma/client.js';
@@ -140,11 +146,20 @@ export async function sendPrivateMessage(
   question: string,
   agent: 'knowledge-specialist' | 'decision-analyst',
   keyword?: { sessionId: string; trackId: string; consentSequence: bigint },
+  routing: {
+    destination?: 'PRIVATE_ASSISTANT_TEXT' | 'PRIVATE_WHISPER_TEXT';
+    delegationId?: string;
+  } = {},
 ) {
   agentConfiguration();
+  const destination = routing.destination ?? 'PRIVATE_ASSISTANT_TEXT';
+  if (destination === 'PRIVATE_WHISPER_TEXT' || routing.delegationId) requireMultiAgent();
   const digest = sourceDigest({
     question,
     agent,
+    ...(destination === 'PRIVATE_WHISPER_TEXT' || routing.delegationId
+      ? { destination, delegationId: routing.delegationId ?? null }
+      : {}),
     keyword: keyword ? { ...keyword, consentSequence: keyword.consentSequence.toString() } : null,
   });
   const c = await current(db, p, w, id);
@@ -157,6 +172,9 @@ export async function sendPrivateMessage(
     if (prior.requestDigest !== digest)
       throw new AppError(409, 'CONFLICT', 'This request ID was used for another question.');
     await current(db, p, w, id);
+    await withKnowledge(db, p, w, (tx) =>
+      requireAgentAuthority(tx, prior.agentInstanceId, prior.delegationId),
+    );
     return { id: requestId };
   }
   const history = await withKnowledge(db, p, w, (tx) =>
@@ -177,6 +195,11 @@ export async function sendPrivateMessage(
   return withKnowledge(db, p, w, async (tx) => {
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`private:${id}`},0)) IS NULL AS locked`;
     await owned(tx, p, w, id);
+    const instance = multiAgentEnabled()
+      ? await ensureMeetingAgent(tx, p, c, agent, 'PRIVATE')
+      : null;
+    if (routing.delegationId || instance)
+      await requireAgentAuthority(tx, instance?.id ?? null, routing.delegationId ?? null);
     if (keyword) {
       const [budget] = await tx.$queryRaw<
         { ok: boolean }[]
@@ -215,13 +238,25 @@ export async function sendPrivateMessage(
       agent,
       input,
       sources,
-      sourceDigest({ conversation: id, requestId, agent, input, sources }),
+      sourceDigest({
+        conversation: id,
+        requestId,
+        agent,
+        input,
+        sources,
+        destination,
+        delegationId: routing.delegationId ?? null,
+      }),
+      { agentInstanceId: instance?.id, delegationId: routing.delegationId, destination },
     );
     await tx.privateAssistantMessage.create({
       data: {
         id: requestId,
         conversationId: id,
         requestDigest: digest,
+        destination,
+        agentInstanceId: instance?.id,
+        delegationId: routing.delegationId,
         question,
         executionId: execution.id,
         ...(keyword
@@ -259,6 +294,9 @@ export async function privateConversationSnapshot(
     let execution: Awaited<ReturnType<typeof getAgent>> | null = null;
     if (m.response && m.sourceSnapshot && m.agentId) {
       try {
+        await withKnowledge(db, p, w, (tx) =>
+          requireAgentAuthority(tx, m.agentInstanceId, m.delegationId),
+        );
         await revalidateSourceSnapshot(db, p, c, m.sourceSnapshot);
         if (m.keywordSessionId) {
           const ok = await withKnowledge(
@@ -277,6 +315,8 @@ export async function privateConversationSnapshot(
         const stored = m.sourceSnapshot as unknown as AgentSource[];
         result.push({
           id: m.id,
+          destination: m.destination,
+          representation: m.delegationId ? 'AI representative for you (read-only)' : null,
           question: m.question,
           createdAt: m.createdAt.toISOString(),
           status: 'COMPLETED',
@@ -299,6 +339,8 @@ export async function privateConversationSnapshot(
     }
     result.push({
       id: m.id,
+      destination: m.destination,
+      representation: m.delegationId ? 'AI representative for you (read-only)' : null,
       question: m.question,
       createdAt: m.createdAt.toISOString(),
       status: execution?.status ?? 'INVALIDATED',

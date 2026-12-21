@@ -85,6 +85,8 @@ enum GuestAdmissionStatus {
 }
 
 model User {
+  meetingAgentInstances     MeetingAgentInstance[]
+  agentDelegations          AgentDelegation[]
   privateConversations      PrivateAssistantConversation[]
   facilitatorSuggestions    FacilitatorSuggestion[]
   agentExecutions           AgentExecution[]
@@ -184,6 +186,8 @@ model RateLimit {
 }
 
 model Workspace {
+  meetingAgentInstances       MeetingAgentInstance[]
+  agentDelegations            AgentDelegation[]
   privateConversations        PrivateAssistantConversation[]
   facilitatorSuggestions      FacilitatorSuggestion[]
   agentExecutions             AgentExecution[]
@@ -427,6 +431,8 @@ model RetentionRun {
 }
 
 model Meeting {
+  meetingAgentInstances  MeetingAgentInstance[]
+  agentDelegations       AgentDelegation[]
   privateConversations   PrivateAssistantConversation[]
   facilitatorSuggestions FacilitatorSuggestion[]
   agentExecutions        AgentExecution[]
@@ -496,6 +502,8 @@ model MeetingSchedule {
 }
 
 model MeetingOccurrence {
+  meetingAgentInstances  MeetingAgentInstance[]
+  agentDelegations       AgentDelegation[]
   privateConversations   PrivateAssistantConversation[]
   facilitatorSuggestions FacilitatorSuggestion[]
   agentExecutions        AgentExecution[]
@@ -1733,6 +1741,10 @@ model MeetingCaptionPartial {
 }
 
 model MeetingAiSession {
+  floorGeneration      Int                 @default(0) @map("floor_generation")
+  floorRequestId       String?             @map("floor_request_id") @db.Uuid
+  floorLeaseUntil      DateTime?           @map("floor_lease_until") @db.Timestamptz(6)
+  floorReleaseAfter    DateTime?           @map("floor_release_after") @db.Timestamptz(6)
   turnClearUntil       DateTime?           @map("turn_clear_until") @db.Timestamptz(6)
   humanSpeaking        Boolean             @default(true) @map("human_speaking")
   turnLeases           Json                @default("[]") @map("turn_leases")
@@ -1758,71 +1770,81 @@ model MeetingAiSession {
 }
 
 model MeetingAiInteraction {
-  invocationKind      String              @default("EXPLICIT") @map("invocation_kind")
-  invocationKey       String?             @unique @map("invocation_key")
-  sourceSuggestionId  String?             @map("source_suggestion_id") @db.Uuid
-  sourceTrackId       String?             @map("source_track_id") @db.Uuid
-  consentSequence     BigInt?             @map("consent_sequence")
-  streamSegments      Json                @default("[]") @map("stream_segments")
-  stateVersion        BigInt              @default(1) @map("state_version")
-  executionStage      String              @default("QUEUED") @map("execution_stage") @db.VarChar(16)
-  deadlineAt          DateTime            @default(dbgenerated("(clock_timestamp() + '00:01:30'::interval)")) @map("deadline_at") @db.Timestamptz(6)
-  contextMetadata     Json                @default("{}") @map("context_metadata")
-  publishedCharacters Int                 @default(0) @map("published_characters")
-  responseRevision    Int                 @default(0) @map("response_revision")
-  voiceRequested      Boolean             @default(false) @map("voice_requested")
-  audioState          String              @default("NONE") @map("audio_state") @db.VarChar(16)
-  invalidatedAt       DateTime?           @map("invalidated_at") @db.Timestamptz(6)
-  id                  String              @id @db.Uuid
-  sessionId           String              @map("session_id") @db.Uuid
-  requesterId         String              @map("requester_id") @db.Uuid
+  agentInstanceId     String?               @map("agent_instance_id") @db.Uuid
+  agentInstance       MeetingAgentInstance? @relation(fields: [agentInstanceId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  floorGeneration     Int?                  @map("floor_generation")
+  invocationKind      String                @default("EXPLICIT") @map("invocation_kind")
+  invocationKey       String?               @unique @map("invocation_key")
+  sourceSuggestionId  String?               @map("source_suggestion_id") @db.Uuid
+  sourceTrackId       String?               @map("source_track_id") @db.Uuid
+  consentSequence     BigInt?               @map("consent_sequence")
+  streamSegments      Json                  @default("[]") @map("stream_segments")
+  stateVersion        BigInt                @default(1) @map("state_version")
+  executionStage      String                @default("QUEUED") @map("execution_stage") @db.VarChar(16)
+  deadlineAt          DateTime              @default(dbgenerated("(clock_timestamp() + '00:01:30'::interval)")) @map("deadline_at") @db.Timestamptz(6)
+  contextMetadata     Json                  @default("{}") @map("context_metadata")
+  publishedCharacters Int                   @default(0) @map("published_characters")
+  responseRevision    Int                   @default(0) @map("response_revision")
+  voiceRequested      Boolean               @default(false) @map("voice_requested")
+  audioState          String                @default("NONE") @map("audio_state") @db.VarChar(16)
+  invalidatedAt       DateTime?             @map("invalidated_at") @db.Timestamptz(6)
+  id                  String                @id @db.Uuid
+  sessionId           String                @map("session_id") @db.Uuid
+  requesterId         String                @map("requester_id") @db.Uuid
   prompt              String
   response            String?
-  status              String              @db.VarChar(16)
+  status              String                @db.VarChar(16)
   generation          Int
-  sources             Json                @default("[]")
+  sources             Json                  @default("[]")
   usage               Json?
-  failureCode         String?             @map("failure_code") @db.VarChar(32)
-  createdAt           DateTime            @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(6)
-  updatedAt           DateTime            @default(dbgenerated("clock_timestamp()")) @map("updated_at") @db.Timestamptz(6)
-  retainUntil         DateTime            @map("retain_until") @db.Timestamptz(6)
-  session             MeetingMediaSession @relation(fields: [sessionId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "meeting_ai_interactions_session_id_fkey")
-  requester           User                @relation(fields: [requesterId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "meeting_ai_interactions_requester_id_fkey")
+  failureCode         String?               @map("failure_code") @db.VarChar(32)
+  createdAt           DateTime              @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime              @default(dbgenerated("clock_timestamp()")) @map("updated_at") @db.Timestamptz(6)
+  retainUntil         DateTime              @map("retain_until") @db.Timestamptz(6)
+  session             MeetingMediaSession   @relation(fields: [sessionId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "meeting_ai_interactions_session_id_fkey")
+  requester           User                  @relation(fields: [requesterId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "meeting_ai_interactions_requester_id_fkey")
 
   @@index([sessionId, createdAt, id], map: "meeting_ai_history_idx")
   @@map("meeting_ai_interactions")
 }
 
 model AgentExecution {
-  privateMessage PrivateAssistantMessage?
-  id             String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  workspaceId    String                   @map("workspace_id") @db.Uuid
-  requesterId    String                   @map("requester_id") @db.Uuid
-  sessionId      String                   @map("session_id") @db.Uuid
-  meetingId      String?                  @map("meeting_id") @db.Uuid
-  occurrenceId   String?                  @map("occurrence_id") @db.Uuid
-  agentId        String                   @map("agent_id")
-  version        String
-  purpose        String
-  audience       String                   @default("private")
-  question       String
-  identity       String                   @unique(map: "agent_executions_identity_uq")
-  status         String                   @default("QUEUED")
-  sources        Json
-  output         Json?
-  usage          Json?
-  attempts       Int                      @default(0)
-  leaseToken     String?                  @map("lease_token") @db.Uuid
-  leaseUntil     DateTime?                @map("lease_until") @db.Timestamptz(6)
-  deadline       DateTime                 @db.Timestamptz(6)
-  errorCode      String?                  @map("error_code")
-  createdAt      DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt      DateTime                 @default(now()) @map("updated_at") @db.Timestamptz(6)
-  workspace      Workspace                @relation(fields: [workspaceId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "agent_executions_workspace_fk")
-  requester      User                     @relation(fields: [requesterId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "agent_executions_requester_fk")
-  session        Session                  @relation(fields: [sessionId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "agent_executions_session_fk")
-  meeting        Meeting?                 @relation(fields: [workspaceId, meetingId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction, map: "agent_executions_meeting_fk")
-  occurrence     MeetingOccurrence?       @relation(fields: [workspaceId, meetingId, occurrenceId], references: [workspaceId, meetingId, id], onDelete: Cascade, onUpdate: NoAction, map: "agent_executions_occurrence_fk")
+  agentInstanceId     String?                  @map("agent_instance_id") @db.Uuid
+  agentInstance       MeetingAgentInstance?    @relation(fields: [agentInstanceId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  delegationId        String?                  @map("delegation_id") @db.Uuid
+  delegation          AgentDelegation?         @relation(fields: [delegationId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  checkpoint          Json                     @default("{\"schemaVersion\":1,\"stage\":\"ACCEPTED\",\"generation\":0}")
+  ownershipGeneration Int                      @default(0) @map("ownership_generation")
+  destination         String                   @default("PRIVATE_ASSISTANT_TEXT")
+  privateMessage      PrivateAssistantMessage?
+  id                  String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId         String                   @map("workspace_id") @db.Uuid
+  requesterId         String                   @map("requester_id") @db.Uuid
+  sessionId           String                   @map("session_id") @db.Uuid
+  meetingId           String?                  @map("meeting_id") @db.Uuid
+  occurrenceId        String?                  @map("occurrence_id") @db.Uuid
+  agentId             String                   @map("agent_id")
+  version             String
+  purpose             String
+  audience            String                   @default("private")
+  question            String
+  identity            String                   @unique(map: "agent_executions_identity_uq")
+  status              String                   @default("QUEUED")
+  sources             Json
+  output              Json?
+  usage               Json?
+  attempts            Int                      @default(0)
+  leaseToken          String?                  @map("lease_token") @db.Uuid
+  leaseUntil          DateTime?                @map("lease_until") @db.Timestamptz(6)
+  deadline            DateTime                 @db.Timestamptz(6)
+  errorCode           String?                  @map("error_code")
+  createdAt           DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime                 @default(now()) @map("updated_at") @db.Timestamptz(6)
+  workspace           Workspace                @relation(fields: [workspaceId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "agent_executions_workspace_fk")
+  requester           User                     @relation(fields: [requesterId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "agent_executions_requester_fk")
+  session             Session                  @relation(fields: [sessionId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "agent_executions_session_fk")
+  meeting             Meeting?                 @relation(fields: [workspaceId, meetingId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction, map: "agent_executions_meeting_fk")
+  occurrence          MeetingOccurrence?       @relation(fields: [workspaceId, meetingId, occurrenceId], references: [workspaceId, meetingId, id], onDelete: Cascade, onUpdate: NoAction, map: "agent_executions_occurrence_fk")
 
   @@index([status, createdAt], map: "agent_executions_queue_idx")
   @@index([workspaceId, requesterId], map: "agent_executions_owner_idx")
@@ -1851,6 +1873,11 @@ model PrivateAssistantConversation {
 }
 
 model PrivateAssistantMessage {
+  agentInstanceId        String?                      @map("agent_instance_id") @db.Uuid
+  agentInstance          MeetingAgentInstance?        @relation(fields: [agentInstanceId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  delegationId           String?                      @map("delegation_id") @db.Uuid
+  delegation             AgentDelegation?             @relation(fields: [delegationId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  destination            String                       @default("PRIVATE_ASSISTANT_TEXT")
   response               Json?
   sourceSnapshot         Json?                        @map("source_snapshot")
   agentId                String?                      @map("agent_id")
@@ -1900,4 +1927,56 @@ model FacilitatorSuggestion {
 
   @@index([workspaceId, recipientId, meetingId, createdAt(sort: Desc)], map: "facilitator_suggestions_recipient_idx")
   @@map("facilitator_suggestions")
+}
+
+model MeetingAgentInstance {
+  privateMessages   PrivateAssistantMessage[]
+  id                String                    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId       String                    @map("workspace_id") @db.Uuid
+  meetingId         String                    @map("meeting_id") @db.Uuid
+  occurrenceId      String?                   @map("occurrence_id") @db.Uuid
+  ownerId           String                    @map("owner_id") @db.Uuid
+  definitionId      String                    @map("definition_id")
+  definitionVersion String                    @default("1.0.0") @map("definition_version")
+  visibility        String
+  identityKey       String                    @unique @map("identity_key")
+  status            String                    @default("AVAILABLE")
+  revision          Int                       @default(1)
+  createdAt         DateTime                  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime                  @default(now()) @map("updated_at") @db.Timestamptz(6)
+  workspace         Workspace                 @relation(fields: [workspaceId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  owner             User                      @relation(fields: [ownerId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  meeting           Meeting                   @relation(fields: [workspaceId, meetingId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  occurrence        MeetingOccurrence?        @relation(fields: [workspaceId, meetingId, occurrenceId], references: [workspaceId, meetingId, id], onDelete: Cascade, onUpdate: NoAction)
+  executions        AgentExecution[]
+  interactions      MeetingAiInteraction[]
+  delegations       AgentDelegation[]
+
+  @@index([workspaceId, meetingId, visibility], map: "meeting_agents_roster_idx")
+  @@map("meeting_agent_instances")
+}
+
+model AgentDelegation {
+  privateMessages PrivateAssistantMessage[]
+  id              String                    @id @db.Uuid
+  workspaceId     String                    @map("workspace_id") @db.Uuid
+  meetingId       String                    @map("meeting_id") @db.Uuid
+  occurrenceId    String?                   @map("occurrence_id") @db.Uuid
+  ownerId         String                    @map("owner_id") @db.Uuid
+  agentInstanceId String                    @map("agent_instance_id") @db.Uuid
+  capability      String
+  audience        String                    @default("private")
+  effectiveAt     DateTime                  @default(now()) @map("effective_at") @db.Timestamptz(6)
+  expiresAt       DateTime                  @map("expires_at") @db.Timestamptz(6)
+  revokedAt       DateTime?                 @map("revoked_at") @db.Timestamptz(6)
+  createdAt       DateTime                  @default(now()) @map("created_at") @db.Timestamptz(6)
+  workspace       Workspace                 @relation(fields: [workspaceId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  owner           User                      @relation(fields: [ownerId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  meeting         Meeting                   @relation(fields: [workspaceId, meetingId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction)
+  occurrence      MeetingOccurrence?        @relation(fields: [workspaceId, meetingId, occurrenceId], references: [workspaceId, meetingId, id], onDelete: Cascade, onUpdate: NoAction)
+  agentInstance   MeetingAgentInstance      @relation(fields: [agentInstanceId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  executions      AgentExecution[]
+
+  @@index([ownerId, meetingId, expiresAt], map: "agent_delegations_owner_idx")
+  @@map("agent_delegations")
 }

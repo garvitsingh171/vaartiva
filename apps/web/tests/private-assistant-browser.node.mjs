@@ -100,6 +100,8 @@ test(
           messages.push({
             id: body.requestId,
             question: body.question,
+            destination: body.destination,
+            representation: null,
             createdAt: new Date().toISOString(),
             status: 'PROCESSING',
             response: null,
@@ -144,6 +146,9 @@ test(
       await page.getByRole('button', { name: 'Stop private response', exact: true }).waitFor();
       await page.getByRole('button', { name: 'Stop private response', exact: true }).click();
       await page.getByText('CANCELLED', { exact: true }).waitFor();
+      await page
+        .getByLabel('Request a private text whisper (synthetic local mode)', { exact: true })
+        .check();
       await page.getByLabel('Private question', { exact: true }).fill('Second private question');
       await page.getByRole('button', { name: 'Send privately', exact: true }).click();
       await page.getByText('You, privately: Second private question', { exact: true }).waitFor();
@@ -180,6 +185,10 @@ test(
         .getByText('<img src=x onerror=alert(1)> Private synthetic answer', { exact: true })
         .waitFor();
       assert.equal(await page.locator('section img').count(), 0);
+      await page
+        .getByText('Private whisper · only you · private audio unavailable', { exact: true })
+        .waitFor();
+      assert.equal(messages[1].destination, 'PRIVATE_WHISPER_TEXT');
       await page.getByRole('button', { name: 'View private evidence 0', exact: true }).click();
       await page.getByText('Authorized synthetic private evidence', { exact: true }).waitFor();
       assert.deepEqual((await new AxeBuilder({ page }).analyze()).violations, []);

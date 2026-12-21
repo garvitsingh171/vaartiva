@@ -167,3 +167,11 @@ Run `bun run files:cleanup` with the existing restricted `PRIVACY_DATABASE_URL` 
 configuration to recover expired uploads and retry deletions. Configure all three WORKSPACE file
 settings from `.env.example`; no browser storage credentials or presigned upload grants are used.
 Database/browser tests now require isolated Moto storage as well as PostgreSQL.
+
+## Meeting agents and recovery
+
+Meeting-scoped logical identities, the shared public speaking floor, read-only
+owner delegation and private whisper destinations reuse the meeting module and
+existing execution processor. `MULTI_AGENT_ENABLED=false` is the default and
+production activation is rejected. Private audio and unattended representation
+remain disabled. See [operation, migration and recovery instructions](../../docs/architecture/multi-agent-coordination.md).

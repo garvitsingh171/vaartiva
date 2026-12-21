@@ -1,3 +1,4 @@
+import { multiAgentEnabled } from './meeting-agents.service.js';
 import { RoomServiceClient, TrackSource } from 'livekit-server-sdk';
 import type { PrismaClient } from '../../database/client.js';
 import { parseEnvironment } from '../../config/env.js';
@@ -33,9 +34,19 @@ export async function voicePermission(
       )[0]?.allowed === true,
   );
   if (!controlled) return false;
+  const [provenance] = await withAssistant(
+    db,
+    g.principal,
+    g.meetingId,
+    (tx) =>
+      tx.$queryRaw<
+        { instance: string | null }[]
+      >`SELECT vaartiva_public_request_agent(${g.sessionId}::uuid,${rid}::uuid) AS instance`,
+  );
   const rtc = mediaService();
   let published = false;
   const permitted = async () => {
+    if (provenance?.instance && !multiAgentEnabled()) return false;
     const participants = await rtc.listParticipants(s.roomName);
     const identities = participants.map((p) => p.identity);
     published = participants.some(

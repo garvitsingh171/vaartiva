@@ -15,6 +15,468 @@ security:
   - sessionCookie: []
   - nativeBearer: []
 paths:
+  /meetings/{meetingId}/agents:
+    parameters:
+      - name: meetingId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getMeetingAgentRoster
+      summary: Current public logical AI roster; excludes private identities
+      tags:
+        - Meeting
+      responses:
+        '200':
+          description: Current public logical AI roster; excludes private identities
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeetingAgentRoster'
+        '400':
+          $ref: '#/components/responses/KnowledgeError'
+        '401':
+          $ref: '#/components/responses/KnowledgeError'
+        '403':
+          $ref: '#/components/responses/KnowledgeError'
+        '404':
+          $ref: '#/components/responses/KnowledgeError'
+        '409':
+          $ref: '#/components/responses/KnowledgeError'
+        '429':
+          $ref: '#/components/responses/KnowledgeError'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
+      parameters:
+        - name: occurrenceId
+          in: query
+          schema:
+            type: string
+            format: uuid
+    post:
+      operationId: registerMeetingAgent
+      summary: Register a pinned server-defined logical agent; synthetic local mode
+      tags:
+        - Meeting
+      responses:
+        '201':
+          description: Register a pinned server-defined logical agent; synthetic local mode
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                required:
+                  - id
+        '400':
+          $ref: '#/components/responses/KnowledgeError'
+        '401':
+          $ref: '#/components/responses/KnowledgeError'
+        '403':
+          $ref: '#/components/responses/KnowledgeError'
+        '404':
+          $ref: '#/components/responses/KnowledgeError'
+        '409':
+          $ref: '#/components/responses/KnowledgeError'
+        '429':
+          $ref: '#/components/responses/KnowledgeError'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                definitionId:
+                  type: string
+                  enum:
+                    - agenda-facilitator
+                    - decision-facilitator
+                    - knowledge-specialist
+                    - decision-analyst
+                    - meeting-summary
+                version:
+                  type: string
+                  const: 1.0.0
+                visibility:
+                  type: string
+                  enum:
+                    - PUBLIC
+                    - PRIVATE
+                    - BACKGROUND
+                occurrenceId:
+                  type:
+                    - string
+                    - 'null'
+                  format: uuid
+              required:
+                - definitionId
+                - version
+                - visibility
+  /meetings/{meetingId}/agents/instances/{instanceId}:
+    parameters:
+      - name: meetingId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: instanceId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      operationId: setMeetingAgent
+      summary: Host public-agent control or owner private-agent control, revision checked
+      tags:
+        - Meeting
+      responses:
+        '200':
+          description: Host public-agent control or owner private-agent control, revision
+            checked
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                required:
+                  - id
+        '400':
+          $ref: '#/components/responses/KnowledgeError'
+        '401':
+          $ref: '#/components/responses/KnowledgeError'
+        '403':
+          $ref: '#/components/responses/KnowledgeError'
+        '404':
+          $ref: '#/components/responses/KnowledgeError'
+        '409':
+          $ref: '#/components/responses/KnowledgeError'
+        '429':
+          $ref: '#/components/responses/KnowledgeError'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                expectedRevision:
+                  type: integer
+                  minimum: 1
+                  maximum: 2147483646
+                enabled:
+                  type: boolean
+                occurrenceId:
+                  type:
+                    - string
+                    - 'null'
+                  format: uuid
+              required:
+                - expectedRevision
+                - enabled
+  /meetings/{meetingId}/agents/delegations:
+    parameters:
+      - name: meetingId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: listAgentDelegations
+      summary: Owner-only delegation metadata; no unattended attendance
+      tags:
+        - Meeting
+      responses:
+        '200':
+          description: Owner-only delegation metadata; no unattended attendance
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentDelegationList'
+        '400':
+          $ref: '#/components/responses/KnowledgeError'
+        '401':
+          $ref: '#/components/responses/KnowledgeError'
+        '403':
+          $ref: '#/components/responses/KnowledgeError'
+        '404':
+          $ref: '#/components/responses/KnowledgeError'
+        '409':
+          $ref: '#/components/responses/KnowledgeError'
+        '429':
+          $ref: '#/components/responses/KnowledgeError'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
+      parameters:
+        - name: occurrenceId
+          in: query
+          schema:
+            type: string
+            format: uuid
+    post:
+      operationId: createAgentDelegation
+      summary: Explicit private read-only grant, pinned scope and maximum one-hour
+        expiration
+      tags:
+        - Meeting
+      responses:
+        '201':
+          description: Explicit private read-only grant, pinned scope and maximum one-hour
+            expiration
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                required:
+                  - id
+        '400':
+          $ref: '#/components/responses/KnowledgeError'
+        '401':
+          $ref: '#/components/responses/KnowledgeError'
+        '403':
+          $ref: '#/components/responses/KnowledgeError'
+        '404':
+          $ref: '#/components/responses/KnowledgeError'
+        '409':
+          $ref: '#/components/responses/KnowledgeError'
+        '429':
+          $ref: '#/components/responses/KnowledgeError'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                requestId:
+                  type: string
+                  format: uuid
+                agentInstanceId:
+                  type: string
+                  format: uuid
+                capability:
+                  type: string
+                  enum:
+                    - knowledge_retrieval
+                    - structured_analysis
+                    - draft_summary
+                expiresAt:
+                  type: string
+                  format: date-time
+                occurrenceId:
+                  type:
+                    - string
+                    - 'null'
+                  format: uuid
+              required:
+                - requestId
+                - agentInstanceId
+                - capability
+                - expiresAt
+  /meetings/{meetingId}/agents/delegations/{delegationId}:
+    parameters:
+      - name: meetingId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: delegationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    delete:
+      operationId: revokeAgentDelegation
+      summary: Revoke owned grant and fence dependent work and delivery
+      tags:
+        - Meeting
+      responses:
+        '200':
+          description: Revoke owned grant and fence dependent work and delivery
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  revoked:
+                    type: boolean
+                    const: true
+                required:
+                  - revoked
+        '400':
+          $ref: '#/components/responses/KnowledgeError'
+        '401':
+          $ref: '#/components/responses/KnowledgeError'
+        '403':
+          $ref: '#/components/responses/KnowledgeError'
+        '404':
+          $ref: '#/components/responses/KnowledgeError'
+        '409':
+          $ref: '#/components/responses/KnowledgeError'
+        '429':
+          $ref: '#/components/responses/KnowledgeError'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                occurrenceId:
+                  type:
+                    - string
+                    - 'null'
+                  format: uuid
+              required: []
+  /meetings/{meetingId}/agents/instances/{instanceId}/speech:
+    parameters:
+      - name: meetingId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: instanceId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: requestMeetingAgentSpeech
+      summary: Queue an authorized structured source through the existing shared
+        public publisher
+      tags:
+        - Meeting
+      responses:
+        '202':
+          description: Queue an authorized structured source through the existing shared
+            public publisher
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                required:
+                  - id
+        '400':
+          $ref: '#/components/responses/KnowledgeError'
+        '401':
+          $ref: '#/components/responses/KnowledgeError'
+        '403':
+          $ref: '#/components/responses/KnowledgeError'
+        '404':
+          $ref: '#/components/responses/KnowledgeError'
+        '409':
+          $ref: '#/components/responses/KnowledgeError'
+        '429':
+          $ref: '#/components/responses/KnowledgeError'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                sessionId:
+                  type: string
+                  format: uuid
+                suggestionId:
+                  type: string
+                  format: uuid
+                requestId:
+                  type: string
+                  format: uuid
+              required:
+                - sessionId
+                - suggestionId
+                - requestId
+  /meetings/{meetingId}/agents/floor:
+    parameters:
+      - name: meetingId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getAgentSpeakingFloor
+      summary: Current shared public floor metadata; private text never contends
+      tags:
+        - Meeting
+      responses:
+        '200':
+          description: Current shared public floor metadata; private text never contends
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentSpeakingFloor'
+        '400':
+          $ref: '#/components/responses/KnowledgeError'
+        '401':
+          $ref: '#/components/responses/KnowledgeError'
+        '403':
+          $ref: '#/components/responses/KnowledgeError'
+        '404':
+          $ref: '#/components/responses/KnowledgeError'
+        '409':
+          $ref: '#/components/responses/KnowledgeError'
+        '429':
+          $ref: '#/components/responses/KnowledgeError'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
+      parameters:
+        - name: occurrenceId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: sessionId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
   /workspaces/{workspaceId}/private-assistant:
     {
       'parameters':
@@ -295,6 +757,12 @@ paths:
                           'properties':
                             {
                               'requestId': { 'type': 'string', 'format': 'uuid' },
+                              'destination':
+                                {
+                                  'type': 'string',
+                                  'enum': ['PRIVATE_ASSISTANT_TEXT', 'PRIVATE_WHISPER_TEXT'],
+                                },
+                              'delegationId': { 'type': 'string', 'format': 'uuid' },
                               'question': { 'type': 'string', 'minLength': 1, 'maxLength': 2000 },
                               'agentId':
                                 {
@@ -848,6 +1316,11 @@ paths:
                   agentId: { type: string }
                   version: { type: string }
                   audience: { type: string, const: private }
+                  checkpoint:
+                    { anyOf: [{ $ref: '#/components/schemas/AgentCheckpoint' }, { type: 'null' }] }
+                  ownershipGeneration: { type: integer, minimum: 0, maximum: 2 }
+                  destination:
+                    { type: string, enum: [PRIVATE_ASSISTANT_TEXT, PRIVATE_WHISPER_TEXT] }
                   simulation: { type: boolean, const: true }
                   output:
                     {
@@ -9946,6 +10419,194 @@ components:
       description: Opaque client connection attempt ID; server verifies current ownership for writes.
       schema: { type: string, format: uuid }
   schemas:
+    MeetingAgentRoster:
+      type: object
+      additionalProperties: false
+      properties:
+        enabled:
+          type: boolean
+        canManage:
+          type: boolean
+        workspaceId:
+          type: string
+          format: uuid
+        meetingId:
+          type: string
+          format: uuid
+        occurrenceId:
+          type:
+            - string
+            - 'null'
+          format: uuid
+        agents:
+          type: array
+          maxItems: 12
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              id:
+                type: string
+                format: uuid
+              definitionId:
+                type: string
+                enum:
+                  - agenda-facilitator
+                  - decision-facilitator
+              definitionVersion:
+                type: string
+                const: 1.0.0
+              name:
+                type: string
+                enum:
+                  - Agenda facilitator
+                  - Decision facilitator
+              visibility:
+                type: string
+                const: PUBLIC
+              status:
+                type: string
+                enum:
+                  - AVAILABLE
+                  - EXECUTING
+                  - SPEAKING
+                  - STOPPED
+                  - DISCONNECTED
+                  - FAILED
+              revision:
+                type: integer
+                minimum: 1
+              transport:
+                type: string
+                const: shared_public_publisher
+            required:
+              - id
+              - definitionId
+              - definitionVersion
+              - name
+              - visibility
+              - status
+              - revision
+              - transport
+      required:
+        - enabled
+        - canManage
+        - workspaceId
+        - meetingId
+        - occurrenceId
+        - agents
+    AgentDelegationList:
+      type: object
+      additionalProperties: false
+      properties:
+        grants:
+          type: array
+          maxItems: 30
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              id:
+                type: string
+                format: uuid
+              agentInstanceId:
+                type: string
+                format: uuid
+              capability:
+                type: string
+                enum:
+                  - knowledge_retrieval
+                  - structured_analysis
+                  - draft_summary
+              audience:
+                type: string
+                const: private
+              effectiveAt:
+                type: string
+                format: date-time
+              expiresAt:
+                type: string
+                format: date-time
+              revokedAt:
+                type:
+                  - string
+                  - 'null'
+                format: date-time
+            required:
+              - id
+              - agentInstanceId
+              - capability
+              - audience
+              - effectiveAt
+              - expiresAt
+              - revokedAt
+      required:
+        - grants
+    AgentSpeakingFloor:
+      type: object
+      additionalProperties: false
+      properties:
+        publisherGeneration: { type: integer, minimum: 0 }
+        sessionId:
+          type: string
+          format: uuid
+        generation:
+          type: integer
+          minimum: 0
+        agentInstanceId:
+          type:
+            - string
+            - 'null'
+          format: uuid
+        requestId:
+          type:
+            - string
+            - 'null'
+          format: uuid
+        leaseUntil:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        privateAudioAvailable:
+          type: boolean
+          const: false
+        transport:
+          type: string
+          const: shared_public_publisher
+      required:
+        - publisherGeneration
+        - sessionId
+        - generation
+        - agentInstanceId
+        - requestId
+        - leaseUntil
+        - privateAudioAvailable
+        - transport
+    AgentCheckpoint:
+      type: object
+      additionalProperties: false
+      properties:
+        schemaVersion:
+          type: integer
+          const: 1
+        stage:
+          type: string
+          enum:
+            - ACCEPTED
+            - CONTEXT_READY
+            - INVOKING
+            - RESULT_VALIDATED
+            - COMPLETED
+            - TERMINAL
+        generation:
+          type: integer
+          minimum: 0
+          maximum: 2
+      required:
+        - schemaVersion
+        - stage
+        - generation
     PrivateKnowledgeAnswerClaim:
       {
         'additionalProperties': false,
@@ -10106,6 +10767,13 @@ components:
           ['id', 'question', 'createdAt', 'status', 'response', 'sources', 'agentId', 'simulation'],
         'properties':
           {
+            'destination':
+              { 'type': 'string', 'enum': ['PRIVATE_ASSISTANT_TEXT', 'PRIVATE_WHISPER_TEXT'] },
+            'representation':
+              {
+                'type': ['string', 'null'],
+                'enum': ['AI representative for you (read-only)', null],
+              },
             'id': { 'type': 'string', 'format': 'uuid' },
             'question': { 'type': 'string', 'minLength': 1, 'maxLength': 2000 },
             'createdAt': { 'type': 'string', 'format': 'date-time' },

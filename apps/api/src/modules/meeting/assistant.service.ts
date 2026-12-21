@@ -89,6 +89,8 @@ export async function aiWork(
           {
             work: {
               id: string;
+              agentInstanceId?: string;
+              floorGeneration?: number;
               prompt?: string;
               sources?: EvidenceReference[];
               voiceRequested?: boolean;
