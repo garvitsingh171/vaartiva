@@ -146,7 +146,7 @@ test(
       await page.getByText('CANCELLED', { exact: true }).waitFor();
       await page.getByLabel('Private question', { exact: true }).fill('Second private question');
       await page.getByRole('button', { name: 'Send privately', exact: true }).click();
-      await page.getByText('Second private question', { exact: false }).waitFor();
+      await page.getByText('You, privately: Second private question', { exact: true }).waitFor();
       messages = messages.map((m, i) =>
         i === 1
           ? {
@@ -203,7 +203,7 @@ test(
       );
       identity = scope.ownerId;
       await page.getByRole('button', { name: 'Retry private assistant' }).click();
-      await page.getByLabel('Private conversation', { exact: true }).selectOption(cid);
+      await page.getByRole('combobox', { name: /^Private conversation/ }).selectOption(cid);
       await page
         .getByText('<img src=x onerror=alert(1)> Private synthetic answer', { exact: true })
         .waitFor();

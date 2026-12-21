@@ -51,7 +51,7 @@ test('personal export includes collaboration attribution and explicitly excludes
     invitations: [],
     privacyRequests: [],
     securityActivity: [],
-    privateQuestions:[{question:'Own private question'}],
+    privateQuestions: [{ question: 'Own private question' }],
     collaborationActivity: {
       noteCheckpoints: [{ id: 'own-checkpoint' }],
       decisionAttribution: [{ id: 'own-decision', createdByMe: true }],

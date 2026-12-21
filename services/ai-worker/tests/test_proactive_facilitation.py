@@ -173,7 +173,9 @@ def test_turn_observer_requires_separate_lease_and_never_subscribes_to_audio():
         running, current = {track_id: owned}, {track_id: authority}
         await runtime._facilitation_turn(room, control, running, current, 100)
         assert not calls
-        runtime.settings = Settings(_env_file=None, facilitation_enabled=True)
+        runtime.settings = Settings(
+            _env_file=None, assistant_provider="mock", facilitation_enabled=True
+        )
         await runtime._facilitation_turn(room, control, running, current, 101)
         assert not calls
         room.speaker_snapshot_known = False

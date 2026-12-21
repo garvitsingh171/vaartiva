@@ -6,7 +6,6 @@ const nodeEnvironments = ['development', 'test', 'production'] as const;
 export type NodeEnvironment = (typeof nodeEnvironments)[number];
 
 export interface ApiEnvironment {
-  facilitator: ReturnType<typeof facilitatorPolicy>;
   embeddingEnabled: boolean;
   assistantPricing?: { providerId: string; version: string; input: number; output: number };
   assistantContextBudget: { total: number; output: number; instructions: number; overhead: number };
@@ -65,6 +64,7 @@ export function facilitatorPolicy(environment: NodeJS.ProcessEnv = process.env) 
 }
 
 export function parseEnvironment(environment: NodeJS.ProcessEnv = process.env): ApiEnvironment {
+  facilitatorPolicy(environment);
   for (const name of ['FACILITATION_ENABLED', 'FACILITATOR_REMINDERS_ENABLED'])
     if (environment[name] !== undefined && !['true', 'false'].includes(environment[name]!))
       throw new Error(`${name} must be true or false.`);
@@ -237,7 +237,6 @@ export function parseEnvironment(environment: NodeJS.ProcessEnv = process.env): 
     };
   }
   return {
-    facilitator: facilitatorPolicy(environment),
     assistantBargeInEnabled: environment.ASSISTANT_BARGE_IN_ENABLED === 'true',
     assistantContextTimeoutMs: bounded('ASSISTANT_CONTEXT_TIMEOUT_MS', 1000, 100, 1000),
     assistantContextBudget: {

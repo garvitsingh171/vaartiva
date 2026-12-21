@@ -18,7 +18,7 @@ export function MeetingAssistant({
   onIdentity: (identity: string | null) => void;
 }) {
   const base = `/api/business/meetings/${meetingId}/assistant`;
-  const [privateOpen,setPrivateOpen]=useState(false);
+  const [privateOpen, setPrivateOpen] = useState(false);
   const [status, setStatus] = useState<Status | null>(null),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false),
@@ -164,16 +164,18 @@ export function MeetingAssistant({
             meetingId={meetingId}
             sessionId={s.sessionId}
           />
-          <details className="mt-3" onToggle={event=>setPrivateOpen(event.currentTarget.open)}>
+          <details className="mt-3" onToggle={(event) => setPrivateOpen(event.currentTarget.open)}>
             <summary className="cursor-pointer font-semibold">
               Private personal assistant · only you
             </summary>
-            {privateOpen&&<PrivateAssistant
-              key={`${s.workspaceId}:${meetingId}:${s.occurrenceId ?? 'meeting'}`}
-              workspaceId={s.workspaceId}
-              meetingId={meetingId}
-              occurrenceId={s.occurrenceId ?? undefined}
-            />}
+            {privateOpen && (
+              <PrivateAssistant
+                key={`${s.workspaceId}:${meetingId}:${s.occurrenceId ?? 'meeting'}`}
+                workspaceId={s.workspaceId}
+                meetingId={meetingId}
+                occurrenceId={s.occurrenceId ?? undefined}
+              />
+            )}
           </details>
           <details className="mt-3">
             <summary className="cursor-pointer font-semibold">

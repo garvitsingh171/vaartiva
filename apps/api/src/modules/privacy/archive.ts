@@ -37,7 +37,7 @@ export function createExportArchive(
     ['memberships.json', snapshot.memberships],
     ['meetings.json', snapshot.meetings],
     ['meeting-chat-authored.json', snapshot.meetingChat ?? []],
-    ['private-assistant-authored-questions.json',snapshot.privateQuestions??[]],
+    ['private-assistant-authored-questions.json', snapshot.privateQuestions ?? []],
     [
       'collaboration-activity.json',
       snapshot.collaborationActivity ?? {

@@ -98,10 +98,15 @@ export async function revalidateAgentSources(
       if (!allowed?.ok) throw unavailable();
     }
   });
-  return revalidateSourceSnapshot(db,p,row,row.sources);
+  return revalidateSourceSnapshot(db, p, row, row.sources);
 }
-export async function revalidateSourceSnapshot(db:PrismaClient,p:AuthPrincipal,scope:AgentScope,snapshot:Prisma.JsonValue) {
-  await authorizeAgent(db,p,scope);
+export async function revalidateSourceSnapshot(
+  db: PrismaClient,
+  p: AuthPrincipal,
+  scope: AgentScope,
+  snapshot: Prisma.JsonValue,
+) {
+  await authorizeAgent(db, p, scope);
   const stored = snapshot as unknown as (AgentSource & { textHash: string })[];
   const sources: AgentSource[] = [];
   for (const s of stored) {
