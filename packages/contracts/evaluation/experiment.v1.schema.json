@@ -1,0 +1,143 @@
+{
+  "$defs": {
+    "EvaluationSettings": {
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "default": "offline",
+          "enum": ["offline", "integration", "provider"],
+          "title": "Mode",
+          "type": "string"
+        },
+        "configuration": {
+          "default": "specialized-baseline",
+          "pattern": "^[a-z][a-z0-9-]{1,63}$",
+          "title": "Configuration",
+          "type": "string"
+        },
+        "configuration_version": {
+          "default": "1",
+          "pattern": "^[1-9][0-9]{0,2}$",
+          "title": "Configuration Version",
+          "type": "string"
+        },
+        "concurrency": {
+          "default": 2,
+          "maximum": 4,
+          "minimum": 1,
+          "title": "Concurrency",
+          "type": "integer"
+        },
+        "timeout_seconds": {
+          "default": 5.0,
+          "exclusiveMinimum": 0,
+          "maximum": 30,
+          "title": "Timeout Seconds",
+          "type": "number"
+        },
+        "seed": {
+          "default": 132,
+          "maximum": 2147483647,
+          "minimum": 0,
+          "title": "Seed",
+          "type": "integer"
+        },
+        "max_cases": {
+          "default": 128,
+          "maximum": 128,
+          "minimum": 1,
+          "title": "Max Cases",
+          "type": "integer"
+        },
+        "minimum_pass_rate": {
+          "default": 1.0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Minimum Pass Rate",
+          "type": "number"
+        },
+        "maximum_pass_rate_drop": {
+          "default": 0.0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Maximum Pass Rate Drop",
+          "type": "number"
+        }
+      },
+      "title": "EvaluationSettings",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "id": {
+      "pattern": "^[a-z][a-z0-9-]{2,63}$",
+      "title": "Id",
+      "type": "string"
+    },
+    "version": {
+      "default": "1",
+      "title": "Version",
+      "type": "string"
+    },
+    "objective": {
+      "maxLength": 300,
+      "minLength": 1,
+      "title": "Objective",
+      "type": "string"
+    },
+    "dataset": {
+      "pattern": "^[a-z][a-z0-9-]{2,63}\\.json$",
+      "title": "Dataset",
+      "type": "string"
+    },
+    "dataset_version": {
+      "title": "Dataset Version",
+      "type": "string"
+    },
+    "baseline": {
+      "title": "Baseline",
+      "type": "string"
+    },
+    "candidate": {
+      "title": "Candidate",
+      "type": "string"
+    },
+    "mode": {
+      "const": "offline",
+      "default": "offline",
+      "title": "Mode",
+      "type": "string"
+    },
+    "settings": {
+      "$ref": "#/$defs/EvaluationSettings",
+      "default": {
+        "mode": "offline",
+        "configuration": "specialized-baseline",
+        "configuration_version": "1",
+        "concurrency": 2,
+        "timeout_seconds": 5.0,
+        "seed": 132,
+        "max_cases": 128,
+        "minimum_pass_rate": 1.0,
+        "maximum_pass_rate_drop": 0.0
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "id",
+    "objective",
+    "dataset",
+    "dataset_version",
+    "baseline",
+    "candidate"
+  ],
+  "title": "ExperimentDefinition",
+  "type": "object"
+}

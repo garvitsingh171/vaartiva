@@ -34,9 +34,21 @@ describes only its actual `/health` route; production still disables its interac
 - `@vaartiva/contracts/internal/ai-worker` exports the internal worker's generated HTTP types. Keep
   this import in service-side code; it is not included by the package root export.
 
-All package exports are type-only. Import them with `import type`; the package deliberately has no
-browser runtime entry point that can pull in validators or internal worker contracts. JSON schemas
-and fixtures are source artifacts for tooling/tests, not browser assets.
+HTTP package exports are type-only; import them with `import type`. The package
+root cannot pull internal worker contracts into the browser. Explicit subpath
+`@vaartiva/contracts/agent-configurations` exports frozen configuration metadata
+and exact local-release pin validation for API dispatch; it contains no provider,
+business persistence or prompt contents. Evaluation JSON schemas and synthetic
+fixtures are tooling/test artifacts.
+
+Evaluation contracts are generated from the worker's strict Pydantic definitions.
+From `services/ai-worker`, run `uv run --locked python scripts/export_evaluation.py`
+and then `uv run --locked python scripts/export_evaluation.py --check`. This writes
+only `evaluation/{dataset,experiment}.v1.schema.json` and
+`src/agent-configurations.json`; it never updates evaluation baselines. Format the
+generated JSON with the existing Prettier tool. The check compares semantic JSON
+to detect contract drift. See the [evaluation guide](../../docs/architecture/ai-evaluation.md)
+for immutable versions and review-baseline policy.
 
 ## Generate and verify
 

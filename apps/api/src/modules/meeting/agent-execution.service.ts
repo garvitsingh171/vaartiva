@@ -1,3 +1,7 @@
+import {
+  defaultAgentConfiguration,
+  pinnedAgentConfiguration,
+} from '@vaartiva/contracts/agent-configurations';
 import { validCheckpoint, type AgentCheckpoint } from '@vaartiva/contracts/meeting-agents';
 import { ensureMeetingAgent, multiAgentEnabled } from './meeting-agents.service.js';
 import { randomUUID } from 'node:crypto';
@@ -118,6 +122,10 @@ export async function insertAgentExecution(
       version: '1.0.0',
       purpose: purposes[agent],
       question,
+      usage: {
+        configuration: defaultAgentConfiguration(agent, '1.0.0'),
+        provenanceSource: 'API_PINNED',
+      } as unknown as Prisma.InputJsonValue,
       identity,
       sources: sources.map(({ text, ...source }) => ({
         ...source,
@@ -266,6 +274,7 @@ export async function processAgent(
       row.version !== '1.0.0'
     )
       throw new AppError(409, 'CHECKPOINT_INVALID', 'Execution checkpoint is unsupported.');
+    const configuration = pinnedAgentConfiguration(row.usage, row.agentId, row.version);
     await checkpoint('ACCEPTED');
     const contextStarted = performance.now();
     const sources = await revalidateAgentSources(db, p, row);
@@ -294,7 +303,9 @@ export async function processAgent(
           checkpoint: { schemaVersion: 1, stage: 'COMPLETED', generation: row.ownershipGeneration },
           output,
           usage: {
+            provenanceSource: 'API_PINNED',
             ...(result.usage && typeof result.usage === 'object' ? result.usage : {}),
+            configuration,
             contextDurationMs,
             providerDispatchDurationMs,
             totalDurationMs: Math.round(performance.now() - started),
@@ -302,7 +313,7 @@ export async function processAgent(
             providerInvocationUpperBound: row.attempts,
             estimatedCostMicroUsd: null,
             costBasis: 'UNKNOWN',
-          } as Prisma.InputJsonValue,
+          } as unknown as Prisma.InputJsonValue,
           leaseToken: null,
           leaseUntil: null,
           updatedAt: new Date(),

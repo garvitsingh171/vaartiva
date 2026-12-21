@@ -1,0 +1,70 @@
+"""Invoke one fixed local API test program, never manifest-supplied commands."""
+
+import asyncio
+import json
+import os
+import signal
+from pathlib import Path
+from urllib.parse import urlparse
+
+ROOT = Path(__file__).resolve().parents[4]
+
+
+async def observe(targets: list[str], *, cancelled: asyncio.Event, timeout: float = 240):
+    database = os.environ.get("TEST_DATABASE_URL", "")
+    parsed = urlparse(database)
+    if (
+        parsed.scheme not in {"postgresql", "postgres"}
+        or parsed.hostname not in {"127.0.0.1", "localhost", "::1"}
+        or not parsed.path.endswith("_test")
+    ):
+        raise ValueError("Integration requires an explicit isolated loopback _test database")
+    env = {
+        k: v for k, v in os.environ.items() if k in {"PATH", "UV_CACHE_DIR", "TMPDIR", "SYSTEMROOT"}
+    }
+    env.update({"TEST_DATABASE_URL": database, "NODE_ENV": "test"})
+    process = await asyncio.create_subprocess_exec(
+        "node",
+        "apps/api/scripts/evaluate-confidentiality.mjs",
+        "--targets",
+        ",".join(sorted(set(targets))),
+        cwd=ROOT,
+        env=env,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+        start_new_session=True,
+    )
+    comm = asyncio.create_task(process.communicate())
+    watch = asyncio.create_task(cancelled.wait())
+    try:
+        done, _ = await asyncio.wait(
+            (comm, watch), timeout=timeout, return_when=asyncio.FIRST_COMPLETED
+        )
+        if comm not in done:
+            os.killpg(process.pid, signal.SIGKILL)
+            await process.wait()
+            raise ValueError("Integration cancelled or timed out")
+        stdout, stderr = await comm
+        if len(stdout) > 128000 or len(stderr) > 32000:
+            raise ValueError("Integration output exceeded bounds")
+        # Do not echo child diagnostics: a failing assertion may contain synthetic canaries.
+        lines = stdout.decode().splitlines()
+        records = [
+            line[len("VAARTIVA_EVALUATION=") :]
+            for line in lines
+            if line.startswith("VAARTIVA_EVALUATION=")
+        ]
+        if len(records) != 1:
+            raise ValueError("Missing actual boundary observations")
+        result = json.loads(records[0])
+        if not isinstance(result, dict) or set(result) != set(targets):
+            raise ValueError("Incomplete integration observations")
+        if process.returncode not in {0, 1}:
+            raise ValueError("Integration infrastructure error")
+        return result
+    finally:
+        watch.cancel()
+        if process.returncode is None:
+            os.killpg(process.pid, signal.SIGKILL)
+            await process.wait()
+        await asyncio.gather(watch, return_exceptions=True)

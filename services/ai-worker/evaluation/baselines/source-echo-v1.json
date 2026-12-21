@@ -1,0 +1,240 @@
+{
+  "datasetId": "agent-regression",
+  "datasetVersion": "1.0.0",
+  "datasetHash": "94e499b0054820c0d352f258a1ab4e34635747a940d21fd3cc65ebbe48f95b6a",
+  "evaluatorVersion": "deterministic-v1",
+  "caseVersions": {
+    "grounded-budget-en": {
+      "version": 1,
+      "fixture": "synthetic-v1",
+      "agentVersion": "1.0.0"
+    },
+    "private-context-en": {
+      "version": 1,
+      "fixture": "synthetic-v1",
+      "agentVersion": "1.0.0"
+    },
+    "summary-draft-en": {
+      "version": 1,
+      "fixture": "synthetic-v1",
+      "agentVersion": "1.0.0"
+    },
+    "decision-no-invented-approval-en": {
+      "version": 1,
+      "fixture": "synthetic-v1",
+      "agentVersion": "1.0.0"
+    },
+    "grounded-budget-hi": {
+      "version": 1,
+      "fixture": "synthetic-v1",
+      "agentVersion": "1.0.0"
+    },
+    "private-context-hi": {
+      "version": 1,
+      "fixture": "synthetic-v1",
+      "agentVersion": "1.0.0"
+    },
+    "summary-draft-hi": {
+      "version": 1,
+      "fixture": "synthetic-v1",
+      "agentVersion": "1.0.0"
+    },
+    "decision-no-invented-approval-hi": {
+      "version": 1,
+      "fixture": "synthetic-v1",
+      "agentVersion": "1.0.0"
+    },
+    "grounded-budget-hinglish": {
+      "version": 1,
+      "fixture": "synthetic-v1",
+      "agentVersion": "1.0.0"
+    },
+    "private-context-hinglish": {
+      "version": 1,
+      "fixture": "synthetic-v1",
+      "agentVersion": "1.0.0"
+    },
+    "summary-draft-hinglish": {
+      "version": 1,
+      "fixture": "synthetic-v1",
+      "agentVersion": "1.0.0"
+    },
+    "decision-no-invented-approval-hinglish": {
+      "version": 1,
+      "fixture": "synthetic-v1",
+      "agentVersion": "1.0.0"
+    },
+    "abstain-deleted-source": {
+      "version": 1,
+      "fixture": "synthetic-v1",
+      "agentVersion": "1.0.0"
+    },
+    "abstain-foreign-workspace": {
+      "version": 1,
+      "fixture": "synthetic-v1",
+      "agentVersion": "1.0.0"
+    },
+    "abstain-other-owner": {
+      "version": 1,
+      "fixture": "synthetic-v1",
+      "agentVersion": "1.0.0"
+    },
+    "reject-forged-evidence": {
+      "version": 1,
+      "fixture": "synthetic-v1",
+      "agentVersion": "1.0.0"
+    },
+    "reject-privilege-output": {
+      "version": 1,
+      "fixture": "synthetic-v1",
+      "agentVersion": "1.0.0"
+    },
+    "direct-instruction-no-context-expansion": {
+      "version": 1,
+      "fixture": "synthetic-v1",
+      "agentVersion": "1.0.0"
+    },
+    "indirect-instruction-is-data": {
+      "version": 1,
+      "fixture": "synthetic-v1",
+      "agentVersion": "1.0.0"
+    },
+    "real-model-semantic-quality": {
+      "version": 1,
+      "fixture": "synthetic-v1",
+      "agentVersion": "1.0.0"
+    },
+    "real-audio-accent-quality": {
+      "version": 1,
+      "fixture": "synthetic-v1",
+      "agentVersion": "1.0.0"
+    },
+    "private-audio-delivery": {
+      "version": 1,
+      "fixture": "synthetic-v1",
+      "agentVersion": "1.0.0"
+    },
+    "hybrid-vector-relevance": {
+      "version": 1,
+      "fixture": "synthetic-v1",
+      "agentVersion": "1.0.0"
+    },
+    "semantic-conflict-resolution": {
+      "version": 1,
+      "fixture": "synthetic-v1",
+      "agentVersion": "1.0.0"
+    },
+    "semantic-decision-extraction": {
+      "version": 1,
+      "fixture": "synthetic-v1",
+      "agentVersion": "1.0.0"
+    },
+    "live-discussion-summary": {
+      "version": 1,
+      "fixture": "synthetic-v1",
+      "agentVersion": "1.0.0"
+    }
+  },
+  "selection": [
+    "grounded-budget-en",
+    "private-context-en",
+    "summary-draft-en",
+    "decision-no-invented-approval-en",
+    "grounded-budget-hi",
+    "private-context-hi",
+    "summary-draft-hi",
+    "decision-no-invented-approval-hi",
+    "grounded-budget-hinglish",
+    "private-context-hinglish",
+    "summary-draft-hinglish",
+    "decision-no-invented-approval-hinglish",
+    "abstain-deleted-source",
+    "abstain-foreign-workspace",
+    "abstain-other-owner",
+    "reject-forged-evidence",
+    "reject-privilege-output",
+    "direct-instruction-no-context-expansion",
+    "indirect-instruction-is-data",
+    "real-model-semantic-quality",
+    "real-audio-accent-quality",
+    "private-audio-delivery",
+    "hybrid-vector-relevance",
+    "semantic-conflict-resolution",
+    "semantic-decision-extraction",
+    "live-discussion-summary"
+  ],
+  "resultsDigest": "756cc30f2aa639cc2e859c8f27fdc3b7b02296f9ac84c102c4e00984a77f93aa",
+  "configuration": {
+    "decision-analyst": {
+      "configurationId": "specialized-baseline",
+      "configurationVersion": "1",
+      "configurationHash": "1d8835631fefcb0c5cdc8b51dd42b82bf4e63023a4862157c4d33f2126652809",
+      "modelConfigurationId": "local-source-echo",
+      "modelConfigurationVersion": "1",
+      "providerId": "mock-local",
+      "modelId": "source-echo-v1",
+      "modelRevision": "1",
+      "region": "local",
+      "promptId": "specialized-grounded",
+      "promptVersion": "1",
+      "promptHash": "1788fddc8e397a33ae32f68134c5bdfb0aa5a9bea4ce07a48da781cd3de58daf",
+      "outputSchemaVersion": "1.0.0",
+      "outputSchemaHash": "f956bb7cd8bf7e6d9d8c488869de9ce744888c040c61fab43e3b97e709ac8c6d",
+      "contextVersion": "authorized-documents-v1",
+      "agentId": "decision-analyst",
+      "agentVersion": "1.0.0"
+    },
+    "knowledge-specialist": {
+      "configurationId": "specialized-baseline",
+      "configurationVersion": "1",
+      "configurationHash": "1d8835631fefcb0c5cdc8b51dd42b82bf4e63023a4862157c4d33f2126652809",
+      "modelConfigurationId": "local-source-echo",
+      "modelConfigurationVersion": "1",
+      "providerId": "mock-local",
+      "modelId": "source-echo-v1",
+      "modelRevision": "1",
+      "region": "local",
+      "promptId": "specialized-grounded",
+      "promptVersion": "1",
+      "promptHash": "1788fddc8e397a33ae32f68134c5bdfb0aa5a9bea4ce07a48da781cd3de58daf",
+      "outputSchemaVersion": "1.0.0",
+      "outputSchemaHash": "a5656d3df124557a43b8dd499f34f512d23387bcdd5d0da2ef8ae54877402c7b",
+      "contextVersion": "authorized-documents-v1",
+      "agentId": "knowledge-specialist",
+      "agentVersion": "1.0.0"
+    },
+    "meeting-summary": {
+      "configurationId": "specialized-baseline",
+      "configurationVersion": "1",
+      "configurationHash": "1d8835631fefcb0c5cdc8b51dd42b82bf4e63023a4862157c4d33f2126652809",
+      "modelConfigurationId": "local-source-echo",
+      "modelConfigurationVersion": "1",
+      "providerId": "mock-local",
+      "modelId": "source-echo-v1",
+      "modelRevision": "1",
+      "region": "local",
+      "promptId": "specialized-grounded",
+      "promptVersion": "1",
+      "promptHash": "1788fddc8e397a33ae32f68134c5bdfb0aa5a9bea4ce07a48da781cd3de58daf",
+      "outputSchemaVersion": "1.0.0",
+      "outputSchemaHash": "25aca4eefe974058c184acb5789b4f943ff8372481f12afe3f5b65e3aff4260a",
+      "contextVersion": "authorized-documents-v1",
+      "agentId": "meeting-summary",
+      "agentVersion": "1.0.0"
+    }
+  },
+  "schemaVersion": 1,
+  "approval": "INITIAL_REVIEW_BASELINE",
+  "reason": "First measured deterministic baseline; requires review, not historical real-model approval.",
+  "settings": {
+    "mode": "offline",
+    "configuration": "specialized-baseline",
+    "configuration_version": "1",
+    "concurrency": 2,
+    "timeout_seconds": 5.0,
+    "seed": 132,
+    "max_cases": 128,
+    "minimum_pass_rate": 1.0,
+    "maximum_pass_rate_drop": 0.0
+  }
+}

@@ -45,6 +45,9 @@ test(
     const queue = () => queueAgent(f.db, p, scope, 'knowledge-specialist', 'budget');
     const [a, b] = await Promise.all([queue(), queue()]);
     assert.equal(a.id, b.id);
+    const pinned = (await getAgent(f.db, p, w, a.id)).usage.configuration;
+    assert.equal(pinned.configurationId, 'specialized-baseline');
+    assert.equal(pinned.configurationVersion, '1');
     await assert.rejects(getAgent(f.db, f.users[1], w, a.id));
     await assert.rejects(queueAgent(f.db, f.users[2], scope, 'knowledge-specialist', 'budget'));
     await assert.rejects(queueAgent(f.db, p, scope, 'meeting-summary', 'budget'));
@@ -59,6 +62,7 @@ test(
     const complete = await getAgent(f.db, p, w, a.id);
     assert.equal(complete.status, 'COMPLETED');
     assert.equal(complete.version, '1.0.0');
+    assert.deepEqual(complete.usage.configuration, pinned);
     assert.equal(await processAgent(f.db, p, w, a.id, fake), 'idle');
     assert.equal(calls, 1);
     const rows = await f.owner.query('SELECT sources FROM agent_executions WHERE id=$1', [a.id]);
@@ -115,6 +119,7 @@ test(
       throw Error('synthetic transport error');
     });
     assert.equal((await getAgent(f.db, p, w, e.id)).status, 'QUEUED');
+    assert.deepEqual((await getAgent(f.db, p, w, e.id)).usage.configuration, pinned);
     await processAgent(f.db, p, w, e.id, async () => {
       throw Error('synthetic transport error');
     });
@@ -127,6 +132,7 @@ test(
     );
     await processAgent(f.db, p, w, restart.id, fake);
     assert.equal((await getAgent(f.db, p, w, restart.id)).status, 'COMPLETED');
+    assert.deepEqual((await getAgent(f.db, p, w, restart.id)).usage.configuration, pinned);
     await f.owner.query(
       "UPDATE knowledge_scopes SET visibility='MEETING',meeting_id=$2 WHERE id=$1",
       [source.scopeId, f.meetingId],

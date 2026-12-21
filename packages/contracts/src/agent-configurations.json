@@ -1,0 +1,127 @@
+{
+  "schemaVersion": 1,
+  "defaults": {
+    "knowledge-specialist": {
+      "configurationId": "specialized-baseline",
+      "configurationVersion": "1",
+      "configurationHash": "1d8835631fefcb0c5cdc8b51dd42b82bf4e63023a4862157c4d33f2126652809",
+      "modelConfigurationId": "local-source-echo",
+      "modelConfigurationVersion": "1",
+      "providerId": "mock-local",
+      "modelId": "source-echo-v1",
+      "modelRevision": "1",
+      "region": "local",
+      "promptId": "specialized-grounded",
+      "promptVersion": "1",
+      "promptHash": "1788fddc8e397a33ae32f68134c5bdfb0aa5a9bea4ce07a48da781cd3de58daf",
+      "outputSchemaVersion": "1.0.0",
+      "outputSchemaHash": "a5656d3df124557a43b8dd499f34f512d23387bcdd5d0da2ef8ae54877402c7b",
+      "contextVersion": "authorized-documents-v1",
+      "agentId": "knowledge-specialist",
+      "agentVersion": "1.0.0"
+    },
+    "decision-analyst": {
+      "configurationId": "specialized-baseline",
+      "configurationVersion": "1",
+      "configurationHash": "1d8835631fefcb0c5cdc8b51dd42b82bf4e63023a4862157c4d33f2126652809",
+      "modelConfigurationId": "local-source-echo",
+      "modelConfigurationVersion": "1",
+      "providerId": "mock-local",
+      "modelId": "source-echo-v1",
+      "modelRevision": "1",
+      "region": "local",
+      "promptId": "specialized-grounded",
+      "promptVersion": "1",
+      "promptHash": "1788fddc8e397a33ae32f68134c5bdfb0aa5a9bea4ce07a48da781cd3de58daf",
+      "outputSchemaVersion": "1.0.0",
+      "outputSchemaHash": "f956bb7cd8bf7e6d9d8c488869de9ce744888c040c61fab43e3b97e709ac8c6d",
+      "contextVersion": "authorized-documents-v1",
+      "agentId": "decision-analyst",
+      "agentVersion": "1.0.0"
+    },
+    "meeting-summary": {
+      "configurationId": "specialized-baseline",
+      "configurationVersion": "1",
+      "configurationHash": "1d8835631fefcb0c5cdc8b51dd42b82bf4e63023a4862157c4d33f2126652809",
+      "modelConfigurationId": "local-source-echo",
+      "modelConfigurationVersion": "1",
+      "providerId": "mock-local",
+      "modelId": "source-echo-v1",
+      "modelRevision": "1",
+      "region": "local",
+      "promptId": "specialized-grounded",
+      "promptVersion": "1",
+      "promptHash": "1788fddc8e397a33ae32f68134c5bdfb0aa5a9bea4ce07a48da781cd3de58daf",
+      "outputSchemaVersion": "1.0.0",
+      "outputSchemaHash": "25aca4eefe974058c184acb5789b4f943ff8372481f12afe3f5b65e3aff4260a",
+      "contextVersion": "authorized-documents-v1",
+      "agentId": "meeting-summary",
+      "agentVersion": "1.0.0"
+    }
+  },
+  "models": [
+    {
+      "identifier": "local-source-echo",
+      "version": "1",
+      "provider": "mock-local",
+      "model": "source-echo-v1",
+      "region": "local",
+      "immutable_revision": "1",
+      "status": "local_release",
+      "timeout_seconds": 30,
+      "max_calls": 1,
+      "max_input_bytes": 16000,
+      "max_output_bytes": 16000
+    },
+    {
+      "identifier": "vertex-tokyo",
+      "version": "1",
+      "provider": "google-vertex",
+      "model": "gemini-3.8-flash",
+      "region": "asia-northeast1",
+      "immutable_revision": null,
+      "status": "configuration_only",
+      "timeout_seconds": 30,
+      "max_calls": 1,
+      "max_input_bytes": 16000,
+      "max_output_bytes": 16000
+    }
+  ],
+  "prompts": [
+    {
+      "id": "specialized-grounded",
+      "version": "1",
+      "hash": "1788fddc8e397a33ae32f68134c5bdfb0aa5a9bea4ce07a48da781cd3de58daf",
+      "status": "local_release",
+      "variables": ["agent", "agent_version", "prompt_version", "schema"]
+    },
+    {
+      "id": "specialized-grounded",
+      "version": "2",
+      "hash": "9065646604bb2926b39daa5cac46921f72f7a46496ee17feb474dc61ad88d3bd",
+      "status": "offline_candidate",
+      "variables": ["agent", "agent_version", "prompt_version", "schema"]
+    }
+  ],
+  "configurations": [
+    {
+      "identifier": "specialized-baseline",
+      "version": "1",
+      "model": ["local-source-echo", "1"],
+      "prompt": ["specialized-grounded", "1"],
+      "status": "local_release",
+      "context_version": "authorized-documents-v1",
+      "output_schema_version": "1.0.0"
+    },
+    {
+      "identifier": "clarity-candidate",
+      "version": "1",
+      "model": ["local-source-echo", "1"],
+      "prompt": ["specialized-grounded", "2"],
+      "status": "offline_candidate",
+      "context_version": "authorized-documents-v1",
+      "output_schema_version": "1.0.0"
+    }
+  ],
+  "promotion": "BLOCKED"
+}
