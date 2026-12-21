@@ -114,6 +114,7 @@ def authenticate(
                     "knowledge:embed",
                     "transcription:manage",
                     "assistant:manage",
+                    "agents:execute",
                 )
                 for item in scope
             )
@@ -123,7 +124,9 @@ def authenticate(
         log_denial("service.authentication.failed")
         raise unauthorized from None
     required = (
-        "assistant:manage"
+        "agents:execute"
+        if request.url.path in ("/internal/agents/execute", "/internal/agents/cancel")
+        else "assistant:manage"
         if request.url.path
         in (
             "/internal/assistant/capabilities",
@@ -145,7 +148,7 @@ def authenticate(
         raise HTTPException(status_code=403, detail="Insufficient service capability")
     body_digest = claims.get("bodySha256")
     if (
-        required in ("knowledge:process", "knowledge:embed")
+        required in ("knowledge:process", "knowledge:embed", "agents:execute")
         or required in ("transcription:manage", "assistant:manage")
         and request.method == "POST"
     ) and (

@@ -427,6 +427,268 @@
         "summary": "Check AI worker process liveness"
       }
     },
+    "/internal/agents/cancel": {
+      "post": {
+        "operationId": "cancelSpecializedAgent",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "ServiceBearer": []
+          }
+        ],
+        "summary": "Cancel Agent"
+      }
+    },
+    "/internal/agents/execute": {
+      "post": {
+        "operationId": "executeSpecializedAgent",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "attempt": {
+                    "default": 1,
+                    "maximum": 2.0,
+                    "minimum": 1.0,
+                    "title": "Attempt",
+                    "type": "integer"
+                  },
+                  "expires_at": {
+                    "title": "Expires At",
+                    "type": "number"
+                  },
+                  "request": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "agent_id": {
+                        "maxLength": 64,
+                        "minLength": 1,
+                        "title": "Agent Id",
+                        "type": "string"
+                      },
+                      "audience": {
+                        "enum": [
+                          "private",
+                          "meeting"
+                        ],
+                        "title": "Audience",
+                        "type": "string"
+                      },
+                      "correlation_id": {
+                        "format": "uuid",
+                        "title": "Correlation Id",
+                        "type": "string"
+                      },
+                      "execution_id": {
+                        "format": "uuid",
+                        "title": "Execution Id",
+                        "type": "string"
+                      },
+                      "meeting_id": {
+                        "anyOf": [
+                          {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "title": "Meeting Id"
+                      },
+                      "occurrence_id": {
+                        "anyOf": [
+                          {
+                            "format": "uuid",
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "title": "Occurrence Id"
+                      },
+                      "payload": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "question": {
+                            "maxLength": 2000,
+                            "minLength": 1,
+                            "title": "Question",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "question"
+                        ],
+                        "title": "AgentInput",
+                        "type": "object"
+                      },
+                      "purpose": {
+                        "enum": [
+                          "knowledge",
+                          "decision_analysis",
+                          "summary"
+                        ],
+                        "title": "Purpose",
+                        "type": "string"
+                      },
+                      "version": {
+                        "pattern": "^[1-9][0-9]*\\.[0-9]+\\.[0-9]+$",
+                        "title": "Version",
+                        "type": "string"
+                      },
+                      "workspace_id": {
+                        "format": "uuid",
+                        "title": "Workspace Id",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "execution_id",
+                      "correlation_id",
+                      "agent_id",
+                      "version",
+                      "workspace_id",
+                      "audience",
+                      "purpose",
+                      "payload"
+                    ],
+                    "title": "ExecutionRequest",
+                    "type": "object"
+                  },
+                  "sources": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "evidence": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "citation": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "block": {
+                                  "minimum": 0.0,
+                                  "title": "Block",
+                                  "type": "integer"
+                                },
+                                "end": {
+                                  "exclusiveMinimum": 0.0,
+                                  "title": "End",
+                                  "type": "integer"
+                                },
+                                "runId": {
+                                  "format": "uuid",
+                                  "title": "Runid",
+                                  "type": "string"
+                                },
+                                "start": {
+                                  "minimum": 0.0,
+                                  "title": "Start",
+                                  "type": "integer"
+                                },
+                                "versionId": {
+                                  "format": "uuid",
+                                  "title": "Versionid",
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "versionId",
+                                "runId",
+                                "block",
+                                "start",
+                                "end"
+                              ],
+                              "title": "Citation",
+                              "type": "object"
+                            },
+                            "documentId": {
+                              "format": "uuid",
+                              "title": "Documentid",
+                              "type": "string"
+                            },
+                            "type": {
+                              "const": "DOCUMENT_VERSION",
+                              "title": "Type",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "type",
+                            "documentId",
+                            "citation"
+                          ],
+                          "title": "Evidence",
+                          "type": "object"
+                        },
+                        "reference": {
+                          "pattern": "^source-[0-3]$",
+                          "title": "Reference",
+                          "type": "string"
+                        },
+                        "text": {
+                          "maxLength": 3000,
+                          "minLength": 1,
+                          "title": "Text",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "reference",
+                        "text",
+                        "evidence"
+                      ],
+                      "title": "Source",
+                      "type": "object"
+                    },
+                    "maxItems": 4,
+                    "minItems": 1,
+                    "title": "Sources",
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "request",
+                  "sources",
+                  "expires_at"
+                ],
+                "title": "Dispatch",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "ServiceBearer": []
+          }
+        ],
+        "summary": "Execute Agent"
+      }
+    },
     "/internal/assistant/cancel": {
       "post": {
         "operationId": "cancel_internal_assistant_cancel_post",

@@ -1,0 +1,311 @@
+{
+  "knowledge-specialist": {
+    "$defs": {
+      "Claim": {
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          },
+          "evidence": {
+            "items": {
+              "pattern": "^source-[0-3]$",
+              "type": "string"
+            },
+            "maxItems": 4,
+            "minItems": 1,
+            "title": "Evidence",
+            "type": "array"
+          }
+        },
+        "required": ["text", "evidence"],
+        "title": "Claim",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "status": {
+        "enum": ["answered", "insufficient_context"],
+        "title": "Status",
+        "type": "string"
+      },
+      "claims": {
+        "items": {
+          "$ref": "#/$defs/Claim"
+        },
+        "maxItems": 12,
+        "title": "Claims",
+        "type": "array"
+      },
+      "limitations": {
+        "items": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "type": "string"
+        },
+        "maxItems": 8,
+        "title": "Limitations",
+        "type": "array"
+      }
+    },
+    "required": ["status", "claims", "limitations"],
+    "title": "KnowledgeAnswer",
+    "type": "object"
+  },
+  "decision-analyst": {
+    "$defs": {
+      "DecisionCandidate": {
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          },
+          "classification": {
+            "enum": ["topic", "proposal", "recommendation", "disputed", "unresolved"],
+            "title": "Classification",
+            "type": "string"
+          },
+          "problem": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Problem",
+            "type": "string"
+          },
+          "proposed_decision": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proposed Decision"
+          },
+          "alternatives": {
+            "items": {
+              "maxLength": 2000,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 8,
+            "title": "Alternatives",
+            "type": "array"
+          },
+          "rationale": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Rationale",
+            "type": "string"
+          },
+          "risks": {
+            "items": {
+              "maxLength": 2000,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 8,
+            "title": "Risks",
+            "type": "array"
+          },
+          "assumptions": {
+            "items": {
+              "maxLength": 2000,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 8,
+            "title": "Assumptions",
+            "type": "array"
+          },
+          "open_questions": {
+            "items": {
+              "maxLength": 2000,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 8,
+            "title": "Open Questions",
+            "type": "array"
+          },
+          "evidence": {
+            "items": {
+              "pattern": "^source-[0-3]$",
+              "type": "string"
+            },
+            "maxItems": 4,
+            "minItems": 1,
+            "title": "Evidence",
+            "type": "array"
+          },
+          "owner": {
+            "default": null,
+            "title": "Owner",
+            "type": "null"
+          },
+          "approval": {
+            "const": "unconfirmed",
+            "default": "unconfirmed",
+            "title": "Approval",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "classification",
+          "problem",
+          "proposed_decision",
+          "alternatives",
+          "rationale",
+          "risks",
+          "assumptions",
+          "open_questions",
+          "evidence"
+        ],
+        "title": "DecisionCandidate",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "candidates": {
+        "items": {
+          "$ref": "#/$defs/DecisionCandidate"
+        },
+        "maxItems": 8,
+        "title": "Candidates",
+        "type": "array"
+      },
+      "limitations": {
+        "items": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "type": "string"
+        },
+        "maxItems": 8,
+        "title": "Limitations",
+        "type": "array"
+      }
+    },
+    "required": ["candidates", "limitations"],
+    "title": "DecisionAnalysis",
+    "type": "object"
+  },
+  "meeting-summary": {
+    "$defs": {
+      "Claim": {
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          },
+          "evidence": {
+            "items": {
+              "pattern": "^source-[0-3]$",
+              "type": "string"
+            },
+            "maxItems": 4,
+            "minItems": 1,
+            "title": "Evidence",
+            "type": "array"
+          }
+        },
+        "required": ["text", "evidence"],
+        "title": "Claim",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "title": {
+        "maxLength": 200,
+        "minLength": 1,
+        "title": "Title",
+        "type": "string"
+      },
+      "overview": {
+        "$ref": "#/$defs/Claim"
+      },
+      "discussion": {
+        "items": {
+          "$ref": "#/$defs/Claim"
+        },
+        "maxItems": 12,
+        "title": "Discussion",
+        "type": "array"
+      },
+      "proposed_decisions": {
+        "items": {
+          "$ref": "#/$defs/Claim"
+        },
+        "maxItems": 8,
+        "title": "Proposed Decisions",
+        "type": "array"
+      },
+      "suggested_actions": {
+        "items": {
+          "$ref": "#/$defs/Claim"
+        },
+        "maxItems": 8,
+        "title": "Suggested Actions",
+        "type": "array"
+      },
+      "unresolved_questions": {
+        "items": {
+          "$ref": "#/$defs/Claim"
+        },
+        "maxItems": 8,
+        "title": "Unresolved Questions",
+        "type": "array"
+      },
+      "limitations": {
+        "items": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "type": "string"
+        },
+        "maxItems": 8,
+        "minItems": 1,
+        "title": "Limitations",
+        "type": "array"
+      },
+      "confirmed_decisions": {
+        "default": [],
+        "maxItems": 0,
+        "minItems": 0,
+        "title": "Confirmed Decisions",
+        "type": "array"
+      },
+      "existing_actions": {
+        "default": [],
+        "maxItems": 0,
+        "minItems": 0,
+        "title": "Existing Actions",
+        "type": "array"
+      }
+    },
+    "required": [
+      "title",
+      "overview",
+      "discussion",
+      "proposed_decisions",
+      "suggested_actions",
+      "unresolved_questions",
+      "limitations"
+    ],
+    "title": "SummaryDraft",
+    "type": "object"
+  }
+}

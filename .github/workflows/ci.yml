@@ -128,6 +128,7 @@ jobs:
         run: |
           uv sync --locked
           uv run --locked python scripts/export_openapi.py --check
+          uv run --locked python scripts/export_agents.py --check
           uv run --locked ruff check .
           uv run --locked ruff format --check .
           uv run --locked pytest

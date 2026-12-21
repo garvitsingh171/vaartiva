@@ -37,6 +37,10 @@
     "./knowledge": {
       "types": "./src/knowledge.d.ts",
       "default": "./src/knowledge.js"
+    },
+    "./agents": {
+      "types": "./src/agents.d.ts",
+      "default": "./src/agents.js"
     }
   },
   "scripts": {

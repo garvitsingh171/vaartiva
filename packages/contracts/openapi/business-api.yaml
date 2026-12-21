@@ -15,6 +15,129 @@ security:
   - sessionCookie: []
   - nativeBearer: []
 paths:
+  /workspaces/{workspaceId}/agents:
+    get:
+      operationId: listSpecializedAgents
+      summary: List private specialized drafts and local simulation availability
+      tags: [Agents]
+      parameters:
+        - in: path
+          name: workspaceId
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Enabled pinned definitions available to the authenticated workspace member
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [enabled, agents]
+                properties:
+                  enabled: { type: boolean }
+                  agents:
+                    type: array
+                    items: { type: object }
+  /workspaces/{workspaceId}/agent-executions:
+    post:
+      operationId: queueSpecializedAgent
+      summary: Queue a bounded private agent draft with currently authorized document context
+      tags: [Agents]
+      parameters:
+        - in: path
+          name: workspaceId
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [agentId, version, audience, question]
+              properties:
+                agentId:
+                  { type: string, enum: [knowledge-specialist, decision-analyst, meeting-summary] }
+                version: { type: string, const: 1.0.0 }
+                audience: { type: string, const: private }
+                question: { type: string, minLength: 1, maxLength: 2000 }
+                meetingId: { type: string, format: uuid }
+                occurrenceId: { type: [string, 'null'], format: uuid }
+      responses:
+        '202':
+          description: Idempotent durable execution receipt
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, status]
+                properties:
+                  id: { type: string, format: uuid }
+                  status: { type: string }
+  /workspaces/{workspaceId}/agent-executions/{executionId}:
+    get:
+      operationId: getSpecializedAgentExecution
+      summary: Read a private execution after revalidating every source and current access
+      tags: [Agents]
+      parameters:
+        - in: path
+          name: workspaceId
+          required: true
+          schema: { type: string, format: uuid }
+        - in: path
+          name: executionId
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Private draft and evidence mapping; simulation is explicitly identified
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, status, agentId, version, audience, simulation, output, sources]
+                properties:
+                  id: { type: string, format: uuid }
+                  status:
+                    {
+                      type: string,
+                      enum: [QUEUED, PROCESSING, COMPLETED, FAILED, CANCELLED, TIMED_OUT],
+                    }
+                  agentId: { type: string }
+                  version: { type: string }
+                  audience: { type: string, const: private }
+                  simulation: { type: boolean, const: true }
+                  output:
+                    {
+                      type: [object, 'null'],
+                      description: Validated against the pinned worker-owned schema in agents.schema.json,
+                    }
+                  sources: { type: array, items: { type: object } }
+  /workspaces/{workspaceId}/agent-executions/{executionId}/cancel:
+    post:
+      operationId: cancelSpecializedAgentExecution
+      summary: Fence queued or processing output before publication
+      tags: [Agents]
+      parameters:
+        - in: path
+          name: workspaceId
+          required: true
+          schema: { type: string, format: uuid }
+        - in: path
+          name: executionId
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Cancellation receipt; terminal states remain unchanged
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [cancelled]
+                properties:
+                  cancelled: { type: boolean }
   /workspaces/{workspaceId}/knowledge/scopes:
     get:
       operationId: listKnowledgeScopes

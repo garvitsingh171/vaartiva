@@ -2163,6 +2163,74 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/workspaces/{workspaceId}/agent-executions': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Queue a bounded private agent draft with currently authorized document context */
+    post: operations['queueSpecializedAgent'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/agent-executions/{executionId}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read a private execution after revalidating every source and current access */
+    get: operations['getSpecializedAgentExecution'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/agent-executions/{executionId}/cancel': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Fence queued or processing output before publication */
+    post: operations['cancelSpecializedAgentExecution'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/agents': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List private specialized drafts and local simulation availability */
+    get: operations['listSpecializedAgents'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/workspaces/{workspaceId}/files': {
     parameters: {
       query?: never;
@@ -10680,6 +10748,135 @@ export interface operations {
       429: components['responses']['KnowledgeError'];
       500: components['responses']['KnowledgeError'];
       503: components['responses']['KnowledgeError'];
+    };
+  };
+  queueSpecializedAgent: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @enum {string} */
+          agentId: 'knowledge-specialist' | 'decision-analyst' | 'meeting-summary';
+          /** @constant */
+          audience: 'private';
+          /** Format: uuid */
+          meetingId?: string;
+          /** Format: uuid */
+          occurrenceId?: string | null;
+          question: string;
+          /** @constant */
+          version: '1.0.0';
+        };
+      };
+    };
+    responses: {
+      /** @description Idempotent durable execution receipt */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+            status: string;
+          };
+        };
+      };
+    };
+  };
+  getSpecializedAgentExecution: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        executionId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Private draft and evidence mapping; simulation is explicitly identified */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            agentId: string;
+            /** @constant */
+            audience: 'private';
+            /** Format: uuid */
+            id: string;
+            /** @description Validated against the pinned worker-owned schema in agents.schema.json */
+            output: Record<string, never> | null;
+            /** @constant */
+            simulation: true;
+            sources: Record<string, never>[];
+            /** @enum {string} */
+            status: 'QUEUED' | 'PROCESSING' | 'COMPLETED' | 'FAILED' | 'CANCELLED' | 'TIMED_OUT';
+            version: string;
+          };
+        };
+      };
+    };
+  };
+  cancelSpecializedAgentExecution: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        executionId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Cancellation receipt; terminal states remain unchanged */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            cancelled: boolean;
+          };
+        };
+      };
+    };
+  };
+  listSpecializedAgents: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Enabled pinned definitions available to the authenticated workspace member */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            agents: Record<string, never>[];
+            enabled: boolean;
+          };
+        };
+      };
     };
   };
   listWorkspaceFiles: {

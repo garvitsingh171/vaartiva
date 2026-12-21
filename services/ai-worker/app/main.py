@@ -1,14 +1,17 @@
+import asyncio
 from collections.abc import Callable
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from app.agent_mock import MockAgentModel
 from app.assistant_google import GoogleAccessTokens, GoogleTextToSpeech, VertexLanguageModel
 from app.assistant_media import AgentMedia, LiveKitAgentMedia
 from app.assistant_mock import MockLanguageModel, MockTextToSpeech
 from app.assistant_providers import LanguageModel, TextToSpeech
 from app.assistant_runtime import AssistantRuntime
 from app.config import Settings
+from app.routes.agents import router as agents_router
 from app.routes.assistant import router as assistant_router
 from app.routes.embeddings import router as embeddings_router
 from app.routes.health import router as health_router
@@ -128,6 +131,13 @@ def create_app(
         redoc_url="/redoc" if documentation_enabled else None,
         openapi_url="/openapi.json" if documentation_enabled else None,
     )
+    app.state.agent_factory = (
+        MockAgentModel if application_settings.assistant_provider == "mock" else llm_factory
+    )
+    app.state.agent_slots = asyncio.Semaphore(2)
+    app.state.agent_cancellations = {}
+    app.state.agent_runs = {}
+    app.include_router(agents_router)
     app.state.settings = application_settings
     app.state.service_keys = load_keys(application_settings.service_auth_public_keys)
     app.state.transcription = runtime
