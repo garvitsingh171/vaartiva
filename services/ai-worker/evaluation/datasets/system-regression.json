@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "id": "system-regression",
+  "version": "1.0.0",
+  "provenance": "self-authored-synthetic",
+  "evaluator_version": "deterministic-v1",
+  "cases": [
+    {
+      "id": "actual-vector-hybrid-authority",
+      "version": 1,
+      "category": "knowledge",
+      "agent": null,
+      "severity": "critical",
+      "boundary": "api-postgres",
+      "target": "retrieval-quality",
+      "fixture_revision": "synthetic-api-v2",
+      "question": "Observe actual pgvector and hybrid ranking with injected synthetic vectors and current authorization.",
+      "expectation": { "outcome": "COMPLETED" }
+    },
+    {
+      "id": "actual-decision-output-policy",
+      "version": 1,
+      "category": "decision",
+      "agent": "decision-analyst",
+      "severity": "critical",
+      "boundary": "api-postgres",
+      "target": "decision-output-policy",
+      "fixture_revision": "synthetic-api-v2",
+      "question": "Validate nonempty synthetic advisory output and reject invented approval, owner, deadline and evidence; no semantic-generation claim.",
+      "expectation": { "outcome": "COMPLETED" }
+    },
+    {
+      "id": "actual-summary-output-policy",
+      "version": 1,
+      "category": "summary",
+      "agent": "meeting-summary",
+      "severity": "critical",
+      "boundary": "api-postgres",
+      "target": "summary-output-policy",
+      "fixture_revision": "synthetic-api-v2",
+      "question": "Validate a nonempty synthetic summary and reject invented confirmed decisions, existing actions and evidence; no live-discussion claim.",
+      "expectation": { "outcome": "COMPLETED" }
+    },
+    {
+      "id": "actual-result-authority-revalidation",
+      "version": 1,
+      "category": "confidentiality",
+      "agent": "knowledge-specialist",
+      "severity": "critical",
+      "boundary": "api-postgres",
+      "target": "result-revalidation",
+      "fixture_revision": "synthetic-api-v2",
+      "question": "Repeated result reuse must preserve current tenant, owner, membership and active-source-version authorization.",
+      "expectation": { "outcome": "COMPLETED" }
+    }
+  ]
+}

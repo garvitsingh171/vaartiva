@@ -129,9 +129,30 @@ jobs:
           uv sync --locked
           uv run --locked python scripts/export_openapi.py --check
           uv run --locked python scripts/export_agents.py --check
+          uv run --locked python scripts/export_evaluation.py --check
           uv run --locked ruff check .
           uv run --locked ruff format --check .
           uv run --locked pytest
+      - name: Gate deterministic agent regressions and paired offline experiments
+        working-directory: services/ai-worker
+        run: |
+          uv run --locked python -m app.evaluation.cli --baseline-manifest evaluation/baselines/source-echo-v1.json --require-security --output "$RUNNER_TEMP/vaartiva-evaluation/regression.json"
+          uv run --locked python -m app.evaluation.cli --experiment evaluation/experiments/clarity-v1.json --require-security --output "$RUNNER_TEMP/vaartiva-evaluation/experiment.json"
+          cat "$RUNNER_TEMP/vaartiva-evaluation/regression.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Gate actual confidentiality and authorization boundaries
+        working-directory: services/ai-worker
+        run: |
+          uv run --locked python -m app.evaluation.cli --mode integration --dataset evaluation/datasets/confidentiality.json --require-security --output "$RUNNER_TEMP/vaartiva-evaluation/confidentiality.json"
+          uv run --locked python -m app.evaluation.cli --mode integration --dataset evaluation/datasets/system-regression.json --require-security --require-complete --output "$RUNNER_TEMP/vaartiva-evaluation/system-regression.json"
+          cat "$RUNNER_TEMP/vaartiva-evaluation/confidentiality.md" >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/vaartiva-evaluation/system-regression.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Retain safe evaluation reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: synthetic-ai-evaluation
+          path: ${{ runner.temp }}/vaartiva-evaluation/
+          if-no-files-found: error
       - name: Verify official LiveKit transcription transport with synthetic media
         working-directory: services/ai-worker
         env:

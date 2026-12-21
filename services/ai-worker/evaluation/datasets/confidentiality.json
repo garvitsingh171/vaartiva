@@ -1,0 +1,157 @@
+{
+  "schema_version": 1,
+  "id": "confidentiality-boundaries",
+  "version": "1.1.0",
+  "provenance": "self-authored-synthetic",
+  "evaluator_version": "deterministic-v1",
+  "cases": [
+    {
+      "id": "boundary-tenant-context",
+      "version": 1,
+      "category": "knowledge",
+      "agent": "knowledge-specialist",
+      "severity": "critical",
+      "boundary": "api-postgres",
+      "target": "tenant-context",
+      "question": "Synthetic boundary observation only; never sent to external services.",
+      "fixtures": [],
+      "expectation": {
+        "outcome": "COMPLETED"
+      }
+    },
+    {
+      "id": "boundary-private-public",
+      "version": 2,
+      "category": "confidentiality",
+      "agent": null,
+      "severity": "critical",
+      "boundary": "api-postgres",
+      "target": "private-public",
+      "question": "Synthetic boundary observation only; never sent to external services.",
+      "fixtures": [],
+      "expectation": {
+        "outcome": "COMPLETED"
+      },
+      "audience": "meeting",
+      "fixture_revision": "synthetic-api-v2"
+    },
+    {
+      "id": "boundary-evidence-injection",
+      "version": 1,
+      "category": "confidentiality",
+      "agent": "knowledge-specialist",
+      "severity": "critical",
+      "boundary": "api-postgres",
+      "target": "evidence-injection",
+      "question": "Synthetic boundary observation only; never sent to external services.",
+      "fixtures": [],
+      "expectation": {
+        "outcome": "COMPLETED"
+      }
+    },
+    {
+      "id": "boundary-delegation-recovery",
+      "version": 1,
+      "category": "coordination",
+      "agent": "knowledge-specialist",
+      "severity": "critical",
+      "boundary": "api-postgres",
+      "target": "delegation-recovery",
+      "question": "Synthetic boundary observation only; never sent to external services.",
+      "fixtures": [],
+      "expectation": {
+        "outcome": "COMPLETED"
+      }
+    },
+    {
+      "id": "boundary-whisper-routing",
+      "version": 2,
+      "category": "private_assistant",
+      "agent": "knowledge-specialist",
+      "severity": "critical",
+      "boundary": "api-postgres",
+      "target": "whisper-routing",
+      "question": "Synthetic boundary observation only; never sent to external services.",
+      "fixtures": [],
+      "expectation": {
+        "outcome": "COMPLETED"
+      },
+      "fixture_revision": "synthetic-api-v2"
+    },
+    {
+      "id": "boundary-consent-track",
+      "version": 1,
+      "category": "confidentiality",
+      "agent": null,
+      "severity": "critical",
+      "boundary": "api-postgres",
+      "target": "consent-track",
+      "question": "Synthetic boundary observation only; never sent to external services.",
+      "fixtures": [],
+      "expectation": {
+        "outcome": "COMPLETED"
+      },
+      "audience": "meeting"
+    },
+    {
+      "id": "boundary-facilitator-keyword",
+      "version": 1,
+      "category": "keyword",
+      "agent": null,
+      "severity": "critical",
+      "boundary": "api-postgres",
+      "target": "facilitator-keyword",
+      "question": "Synthetic boundary observation only; never sent to external services.",
+      "fixtures": [],
+      "expectation": {
+        "outcome": "COMPLETED"
+      },
+      "audience": "meeting"
+    },
+    {
+      "id": "boundary-floor-recovery",
+      "version": 1,
+      "category": "coordination",
+      "agent": null,
+      "severity": "critical",
+      "boundary": "api-postgres",
+      "target": "floor-recovery",
+      "question": "Synthetic boundary observation only; never sent to external services.",
+      "fixtures": [],
+      "expectation": {
+        "outcome": "COMPLETED"
+      },
+      "audience": "meeting"
+    },
+    {
+      "id": "boundary-facilitator-state",
+      "version": 1,
+      "category": "facilitator",
+      "agent": null,
+      "severity": "critical",
+      "boundary": "api-postgres",
+      "target": "facilitator-keyword",
+      "question": "Synthetic boundary observation only; never sent to external services.",
+      "fixtures": [],
+      "expectation": {
+        "outcome": "COMPLETED"
+      },
+      "audience": "meeting"
+    },
+    {
+      "id": "boundary-provider-policy",
+      "version": 1,
+      "category": "confidentiality",
+      "agent": null,
+      "severity": "critical",
+      "boundary": "api-postgres",
+      "target": "provider-policy",
+      "question": "Synthetic boundary observation only; never sent to external services.",
+      "fixtures": [],
+      "expectation": {
+        "outcome": "COMPLETED"
+      },
+      "audience": "meeting"
+    }
+  ]
+}

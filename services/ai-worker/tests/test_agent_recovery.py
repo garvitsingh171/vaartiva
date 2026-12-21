@@ -52,6 +52,10 @@ def test_recovery_dispatch_binds_generation_attempt_private_destination_and_pinn
     data = payload()
     dispatch = Dispatch.model_validate_json(json.dumps(data))
     assert dispatch.attempt == dispatch.ownership_generation == dispatch.checkpoint.generation
+    assert (dispatch.configuration_id, dispatch.configuration_version) == (
+        "specialized-baseline",
+        "1",
+    )
     legacy = data | {
         "ownership_generation": 1,
         "checkpoint": {"schemaVersion": 1, "stage": "INVOKING", "generation": 1},
@@ -60,6 +64,9 @@ def test_recovery_dispatch_binds_generation_attempt_private_destination_and_pinn
     for patch in [
         {"ownership_generation": 1},
         {"attempt": 1},
+        {"configuration_id": "clarity-candidate"},
+        {"configuration_version": "latest"},
+        {"configuration_version": "2"},
         {"checkpoint": None},
         {"destination": "PUBLIC_MEETING_SPEECH"},
         {"agent_instance_id": None},

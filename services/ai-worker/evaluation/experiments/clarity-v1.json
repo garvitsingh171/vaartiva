@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "id": "clarity-offline",
+  "version": "1",
+  "objective": "Compare clearer limitation wording using paired synthetic fixtures; no model quality improvement claim.",
+  "dataset": "agent-regression.json",
+  "dataset_version": "1.0.0",
+  "baseline": "specialized-baseline",
+  "candidate": "clarity-candidate",
+  "mode": "offline"
+}

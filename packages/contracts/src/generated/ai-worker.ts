@@ -479,6 +479,16 @@ export interface operations {
             stage: 'INVOKING';
           } | null;
           /**
+           * Configuration Id
+           * @default specialized-baseline
+           */
+          configuration_id?: string;
+          /**
+           * Configuration Version
+           * @default 1
+           */
+          configuration_version?: string;
+          /**
            * Destination
            * @default PRIVATE_ASSISTANT_TEXT
            * @enum {string}

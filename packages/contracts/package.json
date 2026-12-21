@@ -57,6 +57,10 @@
     "./meeting-agents": {
       "types": "./src/meeting-agents.d.ts",
       "default": "./src/meeting-agents.js"
+    },
+    "./agent-configurations": {
+      "types": "./src/agent-configurations.d.ts",
+      "default": "./src/agent-configurations.js"
     }
   },
   "scripts": {

@@ -1,3 +1,4 @@
+import { pinnedAgentConfiguration } from '@vaartiva/contracts/agent-configurations';
 import { createHash } from 'node:crypto';
 import { Ajv } from 'ajv';
 import { agentSchemas } from '@vaartiva/contracts/agents';
@@ -45,6 +46,7 @@ export function validateAgentResult(agent: string, value: unknown, sources: Agen
   return value as Prisma.InputJsonValue;
 }
 export async function invokeAgent(row: AgentExecution, sources: AgentSource[]) {
+  const configuration = pinnedAgentConfiguration(row.usage, row.agentId, row.version);
   const body = JSON.stringify({
     request: {
       execution_id: row.id,
@@ -59,6 +61,8 @@ export async function invokeAgent(row: AgentExecution, sources: AgentSource[]) {
       payload: { question: row.question },
     },
     sources,
+    configuration_id: configuration.configurationId,
+    configuration_version: configuration.configurationVersion,
     attempt: row.attempts,
     ...(row.ownershipGeneration
       ? {
@@ -140,7 +144,21 @@ export async function invokeAgent(row: AgentExecution, sources: AgentSource[]) {
       throw new AppError(502, 'INVALID_OUTPUT', 'Invalid usage metadata.');
     normalized[key] = typeof value === 'number' ? value : null;
   }
-  return { output: result.output, usage: normalized };
+  if ('configuration' in result) {
+    try {
+      pinnedAgentConfiguration({ configuration: result.configuration }, row.agentId, row.version);
+    } catch {
+      throw new AppError(502, 'INVALID_OUTPUT', 'Worker configuration mismatch.');
+    }
+  }
+  return {
+    output: result.output,
+    usage: {
+      ...normalized,
+      configuration,
+      provenanceSource: 'configuration' in result ? 'WORKER_CONFIRMED' : 'API_PINNED_LEGACY_WORKER',
+    },
+  };
 }
 
 export async function cancelAgentWorker(id: string) {

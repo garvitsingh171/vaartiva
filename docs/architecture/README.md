@@ -99,3 +99,6 @@ disabled provider behavior and sequence diagrams. See its
 
 - [Meeting agents, speaking floor, read-only delegation, private whispers and restart recovery](./multi-agent-coordination.md)
 - [VRT-127–131 validation and independent acceptance report](./multi-agent-coordination-report.md)
+
+- [AI evaluation, immutable configuration pins and offline experiments](./ai-evaluation.md)
+- [VRT-132–134 evaluation results, confidentiality coverage and independent acceptance](./ai-evaluation-report.md)

@@ -301,3 +301,34 @@ Specialized dispatch optionally binds a versioned recovery checkpoint, ownership
 generation, scoped instance and private text destination. This conveys no new
 worker authority or provider activation. Recovery remains API-owned and preserves
 the original attempt/deadline budget. See the [coordination/recovery contract](../../docs/architecture/multi-agent-coordination.md).
+
+## Synthetic evaluation and offline experiments
+
+The existing orchestrator supports exact model/prompt configuration references.
+Only the preserved local runtime release is dispatchable; candidate prompts run
+through the offline evaluator. Real providers and LLM judges remain blocked.
+
+```bash
+uv run --locked python scripts/export_evaluation.py --check
+uv run --locked python -m app.evaluation.cli --baseline-manifest evaluation/baselines/source-echo-v1.json --require-security --output /tmp/vaartiva-evaluation/regression.json
+uv run --locked python -m app.evaluation.cli --experiment evaluation/experiments/clarity-v1.json --require-security --output /tmp/vaartiva-evaluation/experiment.json
+```
+
+Use fresh output paths; reports never overwrite inputs or previous artifacts.
+Integration mode additionally requires the built API and explicitly provisioned
+isolated loopback `_test` PostgreSQL database. It executes actual authorization,
+provider-context and private recipient assertions rather than the offline context
+double. See the [operating guide](../../docs/architecture/ai-evaluation.md) for setup,
+metrics, case additions, CI and version rules, and the
+[acceptance report](../../docs/architecture/ai-evaluation-report.md) for measured
+results and unsupported/disabled/approval-blocked capabilities.
+
+Use `--require-complete` when every case in a dataset must execute and pass. The
+general dataset intentionally blocks that stricter gate while seven capabilities
+remain unavailable. Reports identify their manual/product requirements. The
+supplementary `evaluation/datasets/system-regression.json` runs actual synthetic
+vector/hybrid ranking, nonempty output policy and result authority revalidation
+in integration mode and requires complete coverage in CI. See the
+[manual checklist](../../docs/operations/ai-evaluation-manual-checklist.md) for
+owner review, operator setup and human quality criteria. Real processing remains
+disabled by the owner's explicit follow-up decision.

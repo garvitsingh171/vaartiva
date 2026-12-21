@@ -27,6 +27,7 @@ MVP beta* should achieve, how to measure it, and how to avoid unplanned infrastr
 | [usage-cost-model.md](./usage-cost-model.md) | Capacity scenarios, variable-cost formulas, guardrails |
 | [release-gates-and-validation.md](./release-gates-and-validation.md) | Performance testing, evidence, release gates, open decisions |
 | [web-first-development.md](./web-first-development.md) | Web-only commands and safe, optional process inspection |
+| [ai-evaluation-manual-checklist.md](./ai-evaluation-manual-checklist.md) | Evaluation baseline review, complete-coverage checks, operator dependencies and human quality rubric |
 
 ## Required distinction
 

@@ -30,6 +30,8 @@ class Dispatch(Contract):
     request: ExecutionRequest
     sources: tuple[Source, ...] = Field(min_length=1, max_length=4)
     attempt: int = Field(default=1, ge=1, le=2)
+    configuration_id: str = Field(default="specialized-baseline", pattern=r"^specialized-baseline$")
+    configuration_version: str = Field(default="1", pattern=r"^1$")
     expires_at: float
     ownership_generation: int = Field(default=0, ge=0, le=2)
     checkpoint: RecoveryCheckpoint | None = None
@@ -148,7 +150,12 @@ async def execute_agent(
     event = cancellations.setdefault(key, (asyncio.Event(), time.monotonic() + 60))[0]
     started = time.monotonic()
     outcome = "failed"
-    engine = Orchestrator(default_registry(), DispatchAuthority(dispatch), factory)
+    engine = Orchestrator(
+        default_registry(),
+        DispatchAuthority(dispatch),
+        factory,
+        configuration=(dispatch.configuration_id, dispatch.configuration_version),
+    )
     try:
         async with asyncio.timeout(31):
             async with request.app.state.agent_slots:
@@ -167,6 +174,7 @@ async def execute_agent(
                 "input_tokens": result.usage.input_tokens,
                 "output_tokens": result.usage.output_tokens,
             },
+            "configuration": result.provenance,
             "simulation": settings.assistant_provider == "mock",
         }
     except (AgentError, TimeoutError) as error:

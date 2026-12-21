@@ -31,6 +31,15 @@ tests/            Node.js test-runner suites using Supertest
 external services. `server.ts` is the executable entry point: it validates configuration, creates
 the HTTP listener, reports startup failures, and handles SIGINT/SIGTERM with a bounded shutdown.
 
+Specialized agent executions pin model/prompt configuration references in existing
+usage metadata on queue, signed dispatch, completion and retry/recovery. Only the
+preserved local release is eligible; provenance conveys no additional authority.
+Synthetic confidentiality evaluation uses compiled API services and disposable
+PostgreSQL fixtures via `scripts/evaluate-confidentiality.mjs`, invoked by the
+common Python runner. It requires an explicit loopback `_test` database and has no
+production debug endpoint. See the [evaluation operating guide](../../docs/architecture/ai-evaluation.md)
+and [validation report](../../docs/architecture/ai-evaluation-report.md).
+
 ## Prerequisites and installation
 
 - Bun 1.3.14, matching the repository's pinned package manager.

@@ -511,6 +511,18 @@
                       }
                     ]
                   },
+                  "configuration_id": {
+                    "default": "specialized-baseline",
+                    "pattern": "^specialized-baseline$",
+                    "title": "Configuration Id",
+                    "type": "string"
+                  },
+                  "configuration_version": {
+                    "default": "1",
+                    "pattern": "^1$",
+                    "title": "Configuration Version",
+                    "type": "string"
+                  },
                   "destination": {
                     "default": "PRIVATE_ASSISTANT_TEXT",
                     "enum": [
