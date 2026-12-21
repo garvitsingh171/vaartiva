@@ -5,11 +5,11 @@ import hashlib
 import json
 import logging
 import time
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from app.agent_contracts import Contract, ExecutionRequest, Source
 from app.agent_orchestrator import Orchestrator
@@ -20,11 +20,38 @@ logger = logging.getLogger("vaartiva.agents")
 router = APIRouter()
 
 
+class RecoveryCheckpoint(Contract):
+    schemaVersion: Literal[1]
+    stage: Literal["INVOKING"]
+    generation: int = Field(ge=1, le=2)
+
+
 class Dispatch(Contract):
     request: ExecutionRequest
     sources: tuple[Source, ...] = Field(min_length=1, max_length=4)
     attempt: int = Field(default=1, ge=1, le=2)
     expires_at: float
+    ownership_generation: int = Field(default=0, ge=0, le=2)
+    checkpoint: RecoveryCheckpoint | None = None
+    agent_instance_id: UUID | None = None
+    destination: Literal["PRIVATE_ASSISTANT_TEXT", "PRIVATE_WHISPER_TEXT"] = (
+        "PRIVATE_ASSISTANT_TEXT"
+    )
+
+    @model_validator(mode="after")
+    def recovery_binding(self):
+        if self.ownership_generation:
+            if (
+                self.checkpoint is None
+                or self.checkpoint.generation != self.ownership_generation
+                or self.ownership_generation > self.attempt
+            ):
+                raise ValueError("Invalid recovery generation")
+        elif self.checkpoint is not None:
+            raise ValueError("Unbound checkpoint")
+        if self.destination == "PRIVATE_WHISPER_TEXT" and self.agent_instance_id is None:
+            raise ValueError("Whisper requires a scoped identity")
+        return self
 
 
 class DispatchAuthority:

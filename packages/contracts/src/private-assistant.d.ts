@@ -1,5 +1,7 @@
 import type { EvidenceReference } from './knowledge.js';
 export interface PrivateAssistantMessage {
+  destination?: 'PRIVATE_ASSISTANT_TEXT' | 'PRIVATE_WHISPER_TEXT';
+  representation?: string | null;
   id: string;
   question: string;
   createdAt: string;

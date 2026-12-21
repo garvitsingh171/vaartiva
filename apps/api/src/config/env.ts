@@ -65,9 +65,15 @@ export function facilitatorPolicy(environment: NodeJS.ProcessEnv = process.env) 
 
 export function parseEnvironment(environment: NodeJS.ProcessEnv = process.env): ApiEnvironment {
   facilitatorPolicy(environment);
-  for (const name of ['FACILITATION_ENABLED', 'FACILITATOR_REMINDERS_ENABLED'])
+  for (const name of [
+    'MULTI_AGENT_ENABLED',
+    'FACILITATION_ENABLED',
+    'FACILITATOR_REMINDERS_ENABLED',
+  ])
     if (environment[name] !== undefined && !['true', 'false'].includes(environment[name]!))
       throw new Error(`${name} must be true or false.`);
+  if (environment.NODE_ENV === 'production' && environment.MULTI_AGENT_ENABLED === 'true')
+    throw new Error('Production multi-agent activation is not approved.');
   if (environment.NODE_ENV === 'production' && environment.FACILITATION_ENABLED === 'true')
     throw new Error('Production facilitation activation is not approved.');
   if (

@@ -457,13 +457,40 @@ export interface operations {
     requestBody: {
       content: {
         'application/json': {
+          /** Agent Instance Id */
+          agent_instance_id?: string | null;
           /**
            * Attempt
            * @default 1
            */
           attempt?: number;
+          checkpoint?: {
+            /** Generation */
+            generation: number;
+            /**
+             * Schemaversion
+             * @constant
+             */
+            schemaVersion: 1;
+            /**
+             * Stage
+             * @constant
+             */
+            stage: 'INVOKING';
+          } | null;
+          /**
+           * Destination
+           * @default PRIVATE_ASSISTANT_TEXT
+           * @enum {string}
+           */
+          destination?: 'PRIVATE_ASSISTANT_TEXT' | 'PRIVATE_WHISPER_TEXT';
           /** Expires At */
           expires_at: number;
+          /**
+           * Ownership Generation
+           * @default 0
+           */
+          ownership_generation?: number;
           /** ExecutionRequest */
           request: {
             /** Agent Id */

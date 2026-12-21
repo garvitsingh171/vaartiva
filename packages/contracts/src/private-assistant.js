@@ -37,7 +37,13 @@ export function validPrivateSnapshot(v) {
         'sources',
         'agentId',
         'simulation',
+        ...['destination', 'representation'].filter((k) => Object.hasOwn(m, k)),
       ]) ||
+      (m.destination !== undefined &&
+        !['PRIVATE_ASSISTANT_TEXT', 'PRIVATE_WHISPER_TEXT'].includes(m.destination)) ||
+      (m.representation !== undefined &&
+        m.representation !== null &&
+        m.representation !== 'AI representative for you (read-only)') ||
       !uuid(m.id) ||
       seen.has(m.id) ||
       !txt(m.question, 2000) ||

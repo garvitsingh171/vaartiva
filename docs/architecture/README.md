@@ -96,3 +96,6 @@ disabled provider behavior and sequence diagrams. See its
 
 - [Proactive facilitation: bounded reminder scope, approval gates and remaining deliverables](./proactive-facilitation.md)
 - [VRT-122–126 implementation status, validation and independent acceptance gaps](./proactive-facilitation-report.md)
+
+- [Meeting agents, speaking floor, read-only delegation, private whispers and restart recovery](./multi-agent-coordination.md)
+- [VRT-127–131 validation and independent acceptance report](./multi-agent-coordination-report.md)

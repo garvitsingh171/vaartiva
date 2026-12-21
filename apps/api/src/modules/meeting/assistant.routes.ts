@@ -1,3 +1,4 @@
+import { multiAgentEnabled } from './meeting-agents.service.js';
 import { parseEnvironment } from '../../config/env.js';
 import { assemblePublicContext } from './assistant-context.js';
 import { voicePermission, removeAssistantMedia } from './assistant-voice.js';
@@ -478,7 +479,11 @@ export function createAssistantRouters(deps: {
     if (data.busyRequestId !== null) {
       const rid = field(data.busyRequestId),
         check = await aiWork(db, g, owner, 'check', rid);
-      current = Boolean(check && (await publicSourcesCurrent(db, g, check.sources ?? [])));
+      current = Boolean(
+        check &&
+          (!check.agentInstanceId || multiAgentEnabled()) &&
+          (await publicSourcesCurrent(db, g, check.sources ?? [])),
+      );
       if (!current) await aiWork(db, g, owner, 'fail', rid);
     } else if (data.connected) {
       let work = await aiWork(db, g, owner, 'claim');
@@ -489,6 +494,10 @@ export function createAssistantRouters(deps: {
         work.invocationKind !== 'EXPLICIT' &&
         !facilitationRuntimeEnabled()
       ) {
+        await aiWork(db, g, owner, 'fail', work.id);
+        work = null;
+      }
+      if (work?.agentInstanceId && !multiAgentEnabled()) {
         await aiWork(db, g, owner, 'fail', work.id);
         work = null;
       }

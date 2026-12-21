@@ -1265,6 +1265,125 @@ export interface paths {
     patch: operations['reorderMeetingAgenda'];
     trace?: never;
   };
+  '/meetings/{meetingId}/agents': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    /** Current public logical AI roster; excludes private identities */
+    get: operations['getMeetingAgentRoster'];
+    put?: never;
+    /** Register a pinned server-defined logical agent; synthetic local mode */
+    post: operations['registerMeetingAgent'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/meetings/{meetingId}/agents/delegations': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    /** Owner-only delegation metadata; no unattended attendance */
+    get: operations['listAgentDelegations'];
+    put?: never;
+    /** Explicit private read-only grant, pinned scope and maximum one-hour expiration */
+    post: operations['createAgentDelegation'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/meetings/{meetingId}/agents/delegations/{delegationId}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        delegationId: string;
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Revoke owned grant and fence dependent work and delivery */
+    delete: operations['revokeAgentDelegation'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/meetings/{meetingId}/agents/floor': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    /** Current shared public floor metadata; private text never contends */
+    get: operations['getAgentSpeakingFloor'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/meetings/{meetingId}/agents/instances/{instanceId}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        instanceId: string;
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    /** Host public-agent control or owner private-agent control, revision checked */
+    put: operations['setMeetingAgent'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/meetings/{meetingId}/agents/instances/{instanceId}/speech': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        instanceId: string;
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Queue an authorized structured source through the existing shared public publisher */
+    post: operations['requestMeetingAgentSpeech'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/meetings/{meetingId}/assistant': {
     parameters: {
       query?: never;
@@ -3562,6 +3681,37 @@ export interface components {
       /** Format: uuid */
       occurrenceId?: string;
     };
+    AgentCheckpoint: {
+      generation: number;
+      /** @constant */
+      schemaVersion: 1;
+      /** @enum {string} */
+      stage:
+        | 'ACCEPTED'
+        | 'CONTEXT_READY'
+        | 'INVOKING'
+        | 'RESULT_VALIDATED'
+        | 'COMPLETED'
+        | 'TERMINAL';
+    };
+    AgentDelegationList: {
+      grants: {
+        /** Format: uuid */
+        agentInstanceId: string;
+        /** @constant */
+        audience: 'private';
+        /** @enum {string} */
+        capability: 'knowledge_retrieval' | 'structured_analysis' | 'draft_summary';
+        /** Format: date-time */
+        effectiveAt: string;
+        /** Format: date-time */
+        expiresAt: string;
+        /** Format: uuid */
+        id: string;
+        /** Format: date-time */
+        revokedAt: string | null;
+      }[];
+    };
     AgentMemoryCreate: {
       /** @enum {string} */
       category: 'PREFERENCE' | 'APPROVED_CONTEXT';
@@ -3639,6 +3789,22 @@ export interface components {
       sources: components['schemas']['AgentMemorySource'][];
       /** Format: date-time */
       updatedAt: string;
+    };
+    AgentSpeakingFloor: {
+      /** Format: uuid */
+      agentInstanceId: string | null;
+      generation: number;
+      /** Format: date-time */
+      leaseUntil: string | null;
+      /** @constant */
+      privateAudioAvailable: false;
+      publisherGeneration: number;
+      /** Format: uuid */
+      requestId: string | null;
+      /** Format: uuid */
+      sessionId: string;
+      /** @constant */
+      transport: 'shared_public_publisher';
     };
     AssistantCompletion: {
       failed: boolean;
@@ -4979,6 +5145,33 @@ export interface components {
       readOnly: boolean;
       revision: number;
     };
+    MeetingAgentRoster: {
+      agents: {
+        /** @enum {string} */
+        definitionId: 'agenda-facilitator' | 'decision-facilitator';
+        /** @constant */
+        definitionVersion: '1.0.0';
+        /** Format: uuid */
+        id: string;
+        /** @enum {string} */
+        name: 'Agenda facilitator' | 'Decision facilitator';
+        revision: number;
+        /** @enum {string} */
+        status: 'AVAILABLE' | 'EXECUTING' | 'SPEAKING' | 'STOPPED' | 'DISCONNECTED' | 'FAILED';
+        /** @constant */
+        transport: 'shared_public_publisher';
+        /** @constant */
+        visibility: 'PUBLIC';
+      }[];
+      canManage: boolean;
+      enabled: boolean;
+      /** Format: uuid */
+      meetingId: string;
+      /** Format: uuid */
+      occurrenceId: string | null;
+      /** Format: uuid */
+      workspaceId: string;
+    };
     MeetingChatMessage: {
       authorIdentity: string;
       body: string;
@@ -5360,9 +5553,13 @@ export interface components {
       agentId: 'knowledge-specialist' | 'decision-analyst' | null;
       /** Format: date-time */
       createdAt: string;
+      /** @enum {string} */
+      destination?: 'PRIVATE_ASSISTANT_TEXT' | 'PRIVATE_WHISPER_TEXT';
       /** Format: uuid */
       id: string;
       question: string;
+      /** @enum {string|null} */
+      representation?: 'AI representative for you (read-only)' | null;
       response:
         | components['schemas']['PrivateKnowledgeAnswer']
         | components['schemas']['PrivateDecisionAnalysis']
@@ -8581,6 +8778,323 @@ export interface operations {
       409: components['responses']['Conflict'];
     };
   };
+  getMeetingAgentRoster: {
+    parameters: {
+      query?: {
+        occurrenceId?: string;
+      };
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Current public logical AI roster; excludes private identities */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MeetingAgentRoster'];
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      403: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  registerMeetingAgent: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @enum {string} */
+          definitionId:
+            | 'agenda-facilitator'
+            | 'decision-facilitator'
+            | 'knowledge-specialist'
+            | 'decision-analyst'
+            | 'meeting-summary';
+          /** Format: uuid */
+          occurrenceId?: string | null;
+          /** @constant */
+          version: '1.0.0';
+          /** @enum {string} */
+          visibility: 'PUBLIC' | 'PRIVATE' | 'BACKGROUND';
+        };
+      };
+    };
+    responses: {
+      /** @description Register a pinned server-defined logical agent; synthetic local mode */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+          };
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      403: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  listAgentDelegations: {
+    parameters: {
+      query?: {
+        occurrenceId?: string;
+      };
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Owner-only delegation metadata; no unattended attendance */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AgentDelegationList'];
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      403: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  createAgentDelegation: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** Format: uuid */
+          agentInstanceId: string;
+          /** @enum {string} */
+          capability: 'knowledge_retrieval' | 'structured_analysis' | 'draft_summary';
+          /** Format: date-time */
+          expiresAt: string;
+          /** Format: uuid */
+          occurrenceId?: string | null;
+          /** Format: uuid */
+          requestId: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Explicit private read-only grant, pinned scope and maximum one-hour expiration */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+          };
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      403: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  revokeAgentDelegation: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        delegationId: string;
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** Format: uuid */
+          occurrenceId?: string | null;
+        };
+      };
+    };
+    responses: {
+      /** @description Revoke owned grant and fence dependent work and delivery */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @constant */
+            revoked: true;
+          };
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      403: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  getAgentSpeakingFloor: {
+    parameters: {
+      query: {
+        occurrenceId?: string;
+        sessionId: string;
+      };
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Current shared public floor metadata; private text never contends */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AgentSpeakingFloor'];
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      403: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  setMeetingAgent: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        instanceId: string;
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          enabled: boolean;
+          expectedRevision: number;
+          /** Format: uuid */
+          occurrenceId?: string | null;
+        };
+      };
+    };
+    responses: {
+      /** @description Host public-agent control or owner private-agent control, revision checked */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+          };
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      403: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  requestMeetingAgentSpeech: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        instanceId: string;
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** Format: uuid */
+          requestId: string;
+          /** Format: uuid */
+          sessionId: string;
+          /** Format: uuid */
+          suggestionId: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Queue an authorized structured source through the existing shared public publisher */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+          };
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      403: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
   readMeetingAssistant: {
     parameters: {
       query?: never;
@@ -11557,10 +12071,14 @@ export interface operations {
             agentId: string;
             /** @constant */
             audience: 'private';
+            checkpoint?: components['schemas']['AgentCheckpoint'] | null;
+            /** @enum {string} */
+            destination?: 'PRIVATE_ASSISTANT_TEXT' | 'PRIVATE_WHISPER_TEXT';
             /** Format: uuid */
             id: string;
             /** @description Validated against the pinned worker-owned schema in agents.schema.json */
             output: Record<string, never> | null;
+            ownershipGeneration?: number;
             /** @constant */
             simulation: true;
             sources: Record<string, never>[];
@@ -15565,6 +16083,10 @@ export interface operations {
         'application/json': {
           /** @enum {string} */
           agentId?: 'knowledge-specialist' | 'decision-analyst';
+          /** Format: uuid */
+          delegationId?: string;
+          /** @enum {string} */
+          destination?: 'PRIVATE_ASSISTANT_TEXT' | 'PRIVATE_WHISPER_TEXT';
           question: string;
           /** Format: uuid */
           requestId: string;

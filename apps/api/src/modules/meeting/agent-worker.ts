@@ -60,6 +60,14 @@ export async function invokeAgent(row: AgentExecution, sources: AgentSource[]) {
     },
     sources,
     attempt: row.attempts,
+    ...(row.ownershipGeneration
+      ? {
+          ownership_generation: row.ownershipGeneration,
+          checkpoint: { schemaVersion: 1, stage: 'INVOKING', generation: row.ownershipGeneration },
+          agent_instance_id: row.agentInstanceId,
+          destination: row.destination,
+        }
+      : {}),
     expires_at: Math.min(row.deadline.getTime() / 1000, Date.now() / 1000 + 30),
   });
   const c = workerConfig(),

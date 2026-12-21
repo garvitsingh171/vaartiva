@@ -53,6 +53,10 @@
     "./facilitation": {
       "types": "./src/facilitation.d.ts",
       "default": "./src/facilitation.js"
+    },
+    "./meeting-agents": {
+      "types": "./src/meeting-agents.d.ts",
+      "default": "./src/meeting-agents.js"
     }
   },
   "scripts": {
