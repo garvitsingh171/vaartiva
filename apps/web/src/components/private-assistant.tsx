@@ -1,4 +1,5 @@
 'use client';
+import { AgentActionProposal } from './agent-action-proposal';
 import { useEffect, useRef, useState } from 'react';
 import { AgentDelegationControls } from './agent-delegation-controls';
 import {
@@ -375,6 +376,18 @@ export function PrivateAssistant({
                     <h4>{c.title} · unconfirmed advice</h4>
                     <p>{c.problem}</p>
                     {c.proposed_decision && <p>{c.proposed_decision}</p>}
+                    {m.status === 'COMPLETED' &&
+                      m.agentId === 'decision-analyst' &&
+                      m.executionId &&
+                      c.proposed_decision &&
+                      !m.representation && (
+                        <AgentActionProposal
+                          key={`${m.id}-${i}`}
+                          workspaceId={workspaceId}
+                          executionId={m.executionId}
+                          candidateIndex={i}
+                        />
+                      )}
                   </div>
                 ))}
                 {m.response?.limitations.map((s, i) => (

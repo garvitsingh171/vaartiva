@@ -46,6 +46,7 @@ test('personal export includes collaboration attribution and explicitly excludes
     account: { id: 'own' },
     preferences: {},
     providers: [],
+    integrationConnections: [{ connectorId: 'synthetic-notes', status: 'REVOKED' }],
     memberships: [],
     meetings: [],
     invitations: [],
@@ -57,6 +58,8 @@ test('personal export includes collaboration attribution and explicitly excludes
       decisionAttribution: [{ id: 'own-decision', createdByMe: true }],
     },
   });
+  assert.ok(archive.bytes.includes(Buffer.from('integration-connections.json')));
+  assert.ok(archive.bytes.includes(Buffer.from('synthetic-notes')));
   assert.ok(archive.bytes.includes(Buffer.from('collaboration-activity.json')));
   assert.ok(archive.bytes.includes(Buffer.from('private-assistant-authored-questions.json')));
   assert.ok(archive.bytes.includes(Buffer.from('Own private question')));

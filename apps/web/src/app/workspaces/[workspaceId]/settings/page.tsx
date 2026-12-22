@@ -1,3 +1,4 @@
+import { IntegrationManagement } from '../../../../components/integration-management';
 import { WorkspaceExperience } from '../../../../components/workspace-experience';
 
 export default async function WorkspaceSettingsPage({
@@ -6,5 +7,10 @@ export default async function WorkspaceSettingsPage({
   params: Promise<{ workspaceId: string }>;
 }) {
   const { workspaceId } = await params;
-  return <WorkspaceExperience key={workspaceId} mode="settings" workspaceId={workspaceId} />;
+  return (
+    <>
+      <WorkspaceExperience key={workspaceId} mode="settings" workspaceId={workspaceId} />
+      <IntegrationManagement key={`integrations-${workspaceId}`} workspaceId={workspaceId} />
+    </>
+  );
 }

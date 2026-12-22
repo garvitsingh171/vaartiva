@@ -323,6 +323,7 @@ export async function privateConversationSnapshot(
           response: m.response,
           sources: stored.map(({ reference, evidence }) => ({ reference, evidence })),
           agentId: m.agentId,
+          executionId: m.executionId,
           simulation: true,
         });
         continue;
@@ -347,6 +348,7 @@ export async function privateConversationSnapshot(
       response: execution?.output ?? null,
       sources: execution?.sources ?? [],
       agentId: execution?.agentId ?? null,
+      executionId: execution?.status === 'COMPLETED' ? m.executionId : null,
       simulation: execution?.simulation ?? false,
     });
   }

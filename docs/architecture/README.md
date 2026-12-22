@@ -102,3 +102,6 @@ disabled provider behavior and sequence diagrams. See its
 
 - [AI evaluation, immutable configuration pins and offline experiments](./ai-evaluation.md)
 - [VRT-132–134 evaluation results, confidentiality coverage and independent acceptance](./ai-evaluation-report.md)
+
+- [Connector SDK and approval architecture](./connectors-and-approvals.md)
+- [VRT-135–139 implementation status and validation](./connector-implementation-report.md)
