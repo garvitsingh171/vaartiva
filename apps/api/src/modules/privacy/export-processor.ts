@@ -21,6 +21,7 @@ interface ExportSnapshot {
   account: unknown;
   preferences: unknown;
   providers: unknown;
+  integrationConnections?: unknown;
   memberships: unknown;
   meetings: unknown;
   meetingChat?: unknown;
@@ -70,6 +71,11 @@ export async function processOneExport(
       'SELECT vaartiva_export_authored_meeting_chat($1::uuid,$2::uuid) AS messages',
       [job.id, job.lease_token],
     );
+    const connectors = await database.query<{ connections: unknown }>(
+      'SELECT vaartiva_connector_export($1::uuid,$2::uuid) AS connections',
+      [job.id, job.lease_token],
+    );
+    snapshot.integrationConnections = connectors.rows[0]?.connections ?? [];
     snapshot.meetingChat = chatRows.rows[0]?.messages ?? [];
     const privateRows = await database.query<{ questions: unknown }>(
       'SELECT vaartiva_export_private_questions($1::uuid,$2::uuid) AS questions',

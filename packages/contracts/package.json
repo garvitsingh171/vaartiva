@@ -61,6 +61,9 @@
     "./agent-configurations": {
       "types": "./src/agent-configurations.d.ts",
       "default": "./src/agent-configurations.js"
+    },
+    "./connectors": {
+      "types": "./src/connectors.d.ts"
     }
   },
   "scripts": {

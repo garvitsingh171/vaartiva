@@ -25,6 +25,7 @@ export interface PrivateAssistantMessage {
   } | null;
   sources: { reference: string; evidence: EvidenceReference }[];
   agentId: string | null;
+  executionId?: string | null;
   simulation: boolean;
 }
 export interface PrivateAssistantSnapshot {

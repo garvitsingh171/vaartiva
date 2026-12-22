@@ -15,6 +15,380 @@ security:
   - sessionCookie: []
   - nativeBearer: []
 paths:
+  /workspaces/{workspaceId}/integrations/grant:
+    {
+      'parameters':
+        [
+          {
+            'name': 'workspaceId',
+            'in': 'path',
+            'required': true,
+            'schema': { 'type': 'string', 'format': 'uuid' },
+          },
+        ],
+      'post':
+        {
+          'operationId': 'grantSyntheticAuthorizationCode',
+          'summary': 'Issue a session-bound synthetic authorization code',
+          'tags': ['Workspace'],
+          'requestBody':
+            {
+              'required': true,
+              'content':
+                {
+                  'application/json':
+                    {
+                      'schema':
+                        {
+                          'type': 'object',
+                          'additionalProperties': false,
+                          'properties':
+                            {
+                              'attemptId': { 'type': 'string', 'format': 'uuid' },
+                              'state': { 'type': 'string', 'pattern': '^[A-Za-z0-9_-]{43}$' },
+                            },
+                          'required': ['attemptId', 'state'],
+                        },
+                    },
+                },
+            },
+          'responses':
+            {
+              '200':
+                {
+                  'description': 'Authorized result',
+                  'content':
+                    {
+                      'application/json':
+                        {
+                          'schema':
+                            {
+                              'type': 'object',
+                              'additionalProperties': false,
+                              'properties':
+                                { 'code': { 'type': 'string', 'pattern': '^[A-Za-z0-9_-]{43}$' } },
+                              'required': ['code'],
+                            },
+                        },
+                    },
+                },
+              '400': { '$ref': '#/components/responses/KnowledgeError' },
+              '401': { '$ref': '#/components/responses/KnowledgeError' },
+              '403': { '$ref': '#/components/responses/KnowledgeError' },
+              '404': { '$ref': '#/components/responses/KnowledgeError' },
+              '409': { '$ref': '#/components/responses/KnowledgeError' },
+              '429': { '$ref': '#/components/responses/KnowledgeError' },
+              '503': { '$ref': '#/components/responses/KnowledgeError' },
+            },
+        },
+    }
+  /workspaces/{workspaceId}/integrations/{connectionId}/refresh:
+    {
+      'parameters':
+        [
+          {
+            'name': 'workspaceId',
+            'in': 'path',
+            'required': true,
+            'schema': { 'type': 'string', 'format': 'uuid' },
+          },
+          {
+            'name': 'connectionId',
+            'in': 'path',
+            'required': true,
+            'schema': { 'type': 'string', 'format': 'uuid' },
+          },
+        ],
+      'post':
+        {
+          'operationId': 'refreshConnectorCredential',
+          'summary': 'Refresh connector credentials under a bounded exclusive lease',
+          'tags': ['Workspace'],
+          'requestBody':
+            {
+              'required': true,
+              'content':
+                {
+                  'application/json':
+                    {
+                      'schema':
+                        {
+                          'type': 'object',
+                          'additionalProperties': false,
+                          'properties': {},
+                          'required': [],
+                        },
+                    },
+                },
+            },
+          'responses':
+            {
+              '200':
+                {
+                  'description': 'Authorized result',
+                  'content':
+                    {
+                      'application/json':
+                        {
+                          'schema':
+                            {
+                              'type': 'object',
+                              'additionalProperties': false,
+                              'properties': { 'refreshed': { 'const': true } },
+                              'required': ['refreshed'],
+                            },
+                        },
+                    },
+                },
+              '400': { '$ref': '#/components/responses/KnowledgeError' },
+              '401': { '$ref': '#/components/responses/KnowledgeError' },
+              '403': { '$ref': '#/components/responses/KnowledgeError' },
+              '404': { '$ref': '#/components/responses/KnowledgeError' },
+              '409': { '$ref': '#/components/responses/KnowledgeError' },
+              '429': { '$ref': '#/components/responses/KnowledgeError' },
+              '503': { '$ref': '#/components/responses/KnowledgeError' },
+            },
+        },
+    }
+  /workspaces/{workspaceId}/integrations:
+    parameters:
+      - name: workspaceId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: listConnectorConnections
+      summary: Private user-owned integration connections
+      tags: [Workspace]
+      responses:
+        '200':
+          description: Authorized result
+          content:
+            application/json:
+              schema: { '$ref': '#/components/schemas/ConnectorList' }
+        '400':
+          $ref: '#/components/responses/KnowledgeError'
+        '401':
+          $ref: '#/components/responses/KnowledgeError'
+        '403':
+          $ref: '#/components/responses/KnowledgeError'
+        '404':
+          $ref: '#/components/responses/KnowledgeError'
+        '409':
+          $ref: '#/components/responses/KnowledgeError'
+        '429':
+          $ref: '#/components/responses/KnowledgeError'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
+  /workspaces/{workspaceId}/integrations/authorize:
+    parameters:
+      - name: workspaceId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: authorizeSyntheticConnector
+      summary: Begin synthetic authorization; no provider contacted
+      tags: [Workspace]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              { 'type': 'object', 'additionalProperties': false, 'properties': {}, 'required': [] }
+      responses:
+        '201':
+          description: Authorized result
+          content:
+            application/json:
+              schema: { '$ref': '#/components/schemas/ConnectorAuthorization' }
+        '400':
+          $ref: '#/components/responses/KnowledgeError'
+        '401':
+          $ref: '#/components/responses/KnowledgeError'
+        '403':
+          $ref: '#/components/responses/KnowledgeError'
+        '404':
+          $ref: '#/components/responses/KnowledgeError'
+        '409':
+          $ref: '#/components/responses/KnowledgeError'
+        '429':
+          $ref: '#/components/responses/KnowledgeError'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
+  /workspaces/{workspaceId}/integrations/callback:
+    parameters:
+      - name: workspaceId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: completeSyntheticConnector
+      summary: Consume session-bound synthetic authorization
+      tags: [Workspace]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { '$ref': '#/components/schemas/ConnectorCallback' }
+      responses:
+        '200':
+          description: Authorized result
+          content:
+            application/json:
+              schema: { '$ref': '#/components/schemas/ConnectorCallbackResult' }
+        '400':
+          $ref: '#/components/responses/KnowledgeError'
+        '401':
+          $ref: '#/components/responses/KnowledgeError'
+        '403':
+          $ref: '#/components/responses/KnowledgeError'
+        '404':
+          $ref: '#/components/responses/KnowledgeError'
+        '409':
+          $ref: '#/components/responses/KnowledgeError'
+        '429':
+          $ref: '#/components/responses/KnowledgeError'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
+  /workspaces/{workspaceId}/integrations/{connectionId}/revoke:
+    parameters:
+      - name: workspaceId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: connectionId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: revokeConnector
+      summary: Revoke local connector access and pending proposals
+      tags: [Workspace]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              { 'type': 'object', 'additionalProperties': false, 'properties': {}, 'required': [] }
+      responses:
+        '200':
+          description: Authorized result
+          content:
+            application/json:
+              schema: { '$ref': '#/components/schemas/ConnectorRevocation' }
+        '400':
+          $ref: '#/components/responses/KnowledgeError'
+        '401':
+          $ref: '#/components/responses/KnowledgeError'
+        '403':
+          $ref: '#/components/responses/KnowledgeError'
+        '404':
+          $ref: '#/components/responses/KnowledgeError'
+        '409':
+          $ref: '#/components/responses/KnowledgeError'
+        '429':
+          $ref: '#/components/responses/KnowledgeError'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
+  /workspaces/{workspaceId}/action-proposals:
+    parameters:
+      - name: workspaceId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: listConnectorProposals
+      summary: Owner-only private proposals; approval never executes
+      tags: [Workspace]
+      responses:
+        '200':
+          description: Authorized result
+          content:
+            application/json:
+              schema: { '$ref': '#/components/schemas/ConnectorProposalList' }
+        '400':
+          $ref: '#/components/responses/KnowledgeError'
+        '401':
+          $ref: '#/components/responses/KnowledgeError'
+        '403':
+          $ref: '#/components/responses/KnowledgeError'
+        '404':
+          $ref: '#/components/responses/KnowledgeError'
+        '409':
+          $ref: '#/components/responses/KnowledgeError'
+        '429':
+          $ref: '#/components/responses/KnowledgeError'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
+    post:
+      operationId: createConnectorProposal
+      summary: Create immutable proposal informed by a completed agent execution
+      tags: [Workspace]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { '$ref': '#/components/schemas/ConnectorProposalCreate' }
+      responses:
+        '201':
+          description: Authorized result
+          content:
+            application/json:
+              schema: { '$ref': '#/components/schemas/ConnectorProposal' }
+        '400':
+          $ref: '#/components/responses/KnowledgeError'
+        '401':
+          $ref: '#/components/responses/KnowledgeError'
+        '403':
+          $ref: '#/components/responses/KnowledgeError'
+        '404':
+          $ref: '#/components/responses/KnowledgeError'
+        '409':
+          $ref: '#/components/responses/KnowledgeError'
+        '429':
+          $ref: '#/components/responses/KnowledgeError'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
+  /workspaces/{workspaceId}/action-proposals/{proposalId}/decision:
+    parameters:
+      - name: workspaceId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: proposalId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: decideConnectorProposal
+      summary: Approve or reject the exact immutable proposal
+      tags: [Workspace]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { '$ref': '#/components/schemas/ConnectorDecision' }
+      responses:
+        '200':
+          description: Authorized result
+          content:
+            application/json:
+              schema: { '$ref': '#/components/schemas/ConnectorProposal' }
+        '400':
+          $ref: '#/components/responses/KnowledgeError'
+        '401':
+          $ref: '#/components/responses/KnowledgeError'
+        '403':
+          $ref: '#/components/responses/KnowledgeError'
+        '404':
+          $ref: '#/components/responses/KnowledgeError'
+        '409':
+          $ref: '#/components/responses/KnowledgeError'
+        '429':
+          $ref: '#/components/responses/KnowledgeError'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
   /meetings/{meetingId}/agents:
     parameters:
       - name: meetingId
@@ -10419,6 +10793,286 @@ components:
       description: Opaque client connection attempt ID; server verifies current ownership for writes.
       schema: { type: string, format: uuid }
   schemas:
+    ConnectorConnection:
+      {
+        'type': 'object',
+        'additionalProperties': false,
+        'properties':
+          {
+            'id': { 'type': 'string', 'format': 'uuid' },
+            'connectorId': { 'type': 'string' },
+            'connectorVersion': { 'type': 'string' },
+            'providerAccount': { 'type': 'string' },
+            'scopes': { 'type': 'array', 'items': { 'type': 'string' } },
+            'status': { 'enum': ['CONNECTED', 'REAUTHORIZATION_REQUIRED', 'REVOKED'] },
+            'authorizationRevision': { 'type': 'integer', 'minimum': 1 },
+            'simulation': { 'type': 'boolean', 'const': true },
+            'expiresAt': { 'type': ['string', 'null'], 'format': 'date-time' },
+            'availableCapabilities': { 'type': 'array', 'items': { 'type': 'string' } },
+          },
+        'required':
+          [
+            'id',
+            'connectorId',
+            'connectorVersion',
+            'providerAccount',
+            'scopes',
+            'status',
+            'authorizationRevision',
+            'simulation',
+          ],
+      }
+    ConnectorCapability:
+      {
+        'type': 'object',
+        'additionalProperties': false,
+        'properties':
+          {
+            'id': { 'type': 'string' },
+            'version': { 'const': '1.0.0' },
+            'description': { 'type': 'string' },
+            'inputSchema': { 'type': 'object' },
+            'outputSchema': { 'type': 'object' },
+            'requiredScopes': { 'type': 'array', 'items': { 'type': 'string' } },
+            'agentCapability': { 'type': 'string' },
+            'purpose': { 'type': 'string' },
+            'sideEffect':
+              { 'enum': ['read', 'draft', 'create', 'modify', 'delete', 'communicate'] },
+            'approval': { 'enum': ['none', 'owner'] },
+            'execution': { 'enum': ['read-only', 'proposal-only'] },
+            'risk': { 'enum': ['low', 'consequential'] },
+          },
+        'required':
+          [
+            'id',
+            'version',
+            'description',
+            'inputSchema',
+            'outputSchema',
+            'requiredScopes',
+            'agentCapability',
+            'purpose',
+            'sideEffect',
+            'approval',
+            'execution',
+            'risk',
+          ],
+      }
+    ConnectorDefinition:
+      {
+        'type': 'object',
+        'additionalProperties': false,
+        'properties':
+          {
+            'id': { 'type': 'string' },
+            'version': { 'const': '1.0.0' },
+            'name': { 'type': 'string' },
+            'description': { 'type': 'string' },
+            'authentication': { 'enum': ['synthetic', 'oauth2-pkce'] },
+            'ownership':
+              { 'type': 'array', 'items': { 'const': 'user' }, 'minItems': 1, 'maxItems': 1 },
+            'enabled': { 'type': 'boolean' },
+            'simulation': { 'type': 'boolean' },
+            'capabilities':
+              { 'type': 'array', 'items': { '$ref': '#/components/schemas/ConnectorCapability' } },
+          },
+        'required':
+          [
+            'id',
+            'version',
+            'name',
+            'description',
+            'authentication',
+            'ownership',
+            'enabled',
+            'simulation',
+            'capabilities',
+          ],
+      }
+    ConnectorProposalEnvelope:
+      {
+        'type': 'object',
+        'additionalProperties': false,
+        'properties':
+          {
+            'schemaVersion': { 'const': 1 },
+            'id': { 'type': 'string', 'format': 'uuid' },
+            'workspaceId': { 'type': 'string', 'format': 'uuid' },
+            'requesterId': { 'type': 'string', 'format': 'uuid' },
+            'connectionId': { 'type': 'string', 'format': 'uuid' },
+            'providerAccount': { 'type': 'string' },
+            'authorizationRevision': { 'type': 'integer' },
+            'connectorId': { 'type': 'string' },
+            'connectorVersion': { 'type': 'string' },
+            'capabilityId': { 'type': 'string' },
+            'capabilityVersion': { 'type': 'string' },
+            'agentId': { 'type': 'string' },
+            'agentVersion': { 'type': 'string' },
+            'executionId': { 'type': 'string', 'format': 'uuid' },
+            'purpose': { 'type': 'string' },
+            'approval': { 'const': 'owner' },
+            'audience': { 'const': 'private' },
+            'payload': { 'type': 'object' },
+            'createdAt': { 'type': 'string', 'format': 'date-time' },
+            'expiresAt': { 'type': 'string', 'format': 'date-time' },
+            'sideEffect':
+              { 'enum': ['read', 'draft', 'create', 'modify', 'delete', 'communicate'] },
+            'risk': { 'enum': ['low', 'consequential'] },
+            'requiredScopes': { 'type': 'array', 'items': { 'type': 'string' } },
+          },
+        'required':
+          [
+            'schemaVersion',
+            'id',
+            'workspaceId',
+            'requesterId',
+            'connectionId',
+            'providerAccount',
+            'authorizationRevision',
+            'connectorId',
+            'connectorVersion',
+            'capabilityId',
+            'capabilityVersion',
+            'agentId',
+            'agentVersion',
+            'executionId',
+            'purpose',
+            'approval',
+            'audience',
+            'payload',
+            'createdAt',
+            'expiresAt',
+            'sideEffect',
+            'risk',
+            'requiredScopes',
+          ],
+      }
+    ConnectorProposal:
+      {
+        'type': 'object',
+        'additionalProperties': false,
+        'properties':
+          {
+            'id': { 'type': 'string', 'format': 'uuid' },
+            'envelope': { '$ref': '#/components/schemas/ConnectorProposalEnvelope' },
+            'digest': { 'type': 'string', 'pattern': '^sha256:v1:[a-f0-9]{64}$' },
+            'status': { 'enum': ['PENDING', 'APPROVED', 'REJECTED', 'EXPIRED', 'INVALIDATED'] },
+            'executed': { 'const': false },
+          },
+        'required': ['id', 'envelope', 'digest', 'status', 'executed'],
+      }
+    ConnectorList:
+      {
+        'type': 'object',
+        'additionalProperties': false,
+        'properties':
+          {
+            'connectors':
+              { 'type': 'array', 'items': { '$ref': '#/components/schemas/ConnectorDefinition' } },
+            'connections':
+              { 'type': 'array', 'items': { '$ref': '#/components/schemas/ConnectorConnection' } },
+          },
+        'required': ['connectors', 'connections'],
+      }
+    ConnectorAuthorization:
+      {
+        'type': 'object',
+        'additionalProperties': false,
+        'properties':
+          {
+            'attemptId': { 'type': 'string', 'format': 'uuid' },
+            'state': { 'type': 'string', 'pattern': '^[A-Za-z0-9_-]{43}$' },
+            'simulation': { 'const': true },
+            'permissions': { 'type': 'array', 'items': { 'type': 'string' } },
+            'connectorId': { 'const': 'synthetic-notes' },
+            'redirectUri':
+              { 'type': 'string', 'const': 'https://synthetic.invalid/vaartiva/callback' },
+          },
+        'required':
+          ['attemptId', 'state', 'simulation', 'permissions', 'connectorId', 'redirectUri'],
+      }
+    ConnectorCallback:
+      {
+        'type': 'object',
+        'additionalProperties': false,
+        'properties':
+          {
+            'attemptId': { 'type': 'string', 'format': 'uuid' },
+            'state': { 'type': 'string', 'pattern': '^[A-Za-z0-9_-]{43}$' },
+            'decision': { 'enum': ['allow', 'deny'] },
+            'code': { 'type': 'string', 'pattern': '^[A-Za-z0-9_-]{43}$' },
+          },
+        'required': ['attemptId', 'state', 'decision'],
+        'allOf':
+          [
+            {
+              'if': { 'properties': { 'decision': { 'const': 'allow' } } },
+              'then': { 'properties': { 'code': { 'type': 'string' } }, 'required': ['code'] },
+            },
+          ],
+      }
+    ConnectorCallbackResult:
+      {
+        'type': 'object',
+        'additionalProperties': false,
+        'properties':
+          {
+            'connection':
+              {
+                'oneOf':
+                  [{ '$ref': '#/components/schemas/ConnectorConnection' }, { 'type': 'null' }],
+              },
+            'denied': { 'type': 'boolean' },
+          },
+        'required': ['connection', 'denied'],
+      }
+    ConnectorProposalCreate:
+      {
+        'type': 'object',
+        'additionalProperties': false,
+        'properties':
+          {
+            'connectionId': { 'type': 'string', 'format': 'uuid' },
+            'executionId': { 'type': 'string', 'format': 'uuid' },
+            'requestId': { 'type': 'string', 'format': 'uuid' },
+            'candidateIndex': { 'type': 'integer', 'minimum': 0, 'maximum': 7 },
+          },
+        'required': ['connectionId', 'executionId', 'requestId', 'candidateIndex'],
+      }
+    ConnectorProposalList:
+      {
+        'type': 'object',
+        'additionalProperties': false,
+        'properties':
+          {
+            'proposals':
+              { 'type': 'array', 'items': { '$ref': '#/components/schemas/ConnectorProposal' } },
+          },
+        'required': ['proposals'],
+      }
+    ConnectorDecision:
+      {
+        'type': 'object',
+        'additionalProperties': false,
+        'properties':
+          {
+            'digest': { 'type': 'string', 'pattern': '^sha256:v1:[a-f0-9]{64}$' },
+            'decision': { 'enum': ['APPROVED', 'REJECTED'] },
+          },
+        'required': ['digest', 'decision'],
+      }
+    ConnectorRevocation:
+      {
+        'type': 'object',
+        'additionalProperties': false,
+        'properties':
+          {
+            'revoked': { 'const': true },
+            'providerRevocation': { 'enum': ['NOT_REQUESTED', 'CONFIRMED', 'FAILED'] },
+            'simulation': { 'const': true },
+          },
+        'required': ['revoked', 'providerRevocation', 'simulation'],
+      }
     MeetingAgentRoster:
       type: object
       additionalProperties: false
@@ -10822,6 +11476,7 @@ components:
                 'enum': ['knowledge-specialist', 'decision-analyst', null],
               },
             'simulation': { 'type': 'boolean' },
+            'executionId': { 'type': ['string', 'null'], 'format': 'uuid' },
           },
       }
     PrivateAssistantSnapshot:

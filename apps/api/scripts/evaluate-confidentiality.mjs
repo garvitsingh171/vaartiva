@@ -17,6 +17,7 @@ import {
   summaryOutputPolicy,
 } from '../tests/evaluation/confidentiality-output.mjs';
 const targets = {
+  'connector-approval': () => existing(['connectors']),
   'tenant-context': tenantContext,
   'private-public': privatePublic,
   'evidence-injection': evidenceInjection,

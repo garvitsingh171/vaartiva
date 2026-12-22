@@ -1,3 +1,4 @@
+import { createIntegrationRouter } from './modules/integration/integration.routes.js';
 import { createMeetingAgentsRouter } from './modules/meeting/meeting-agents.routes.js';
 import { createAgentRouter } from './modules/meeting/agent-execution.routes.js';
 import { createPrivateAssistantRouter } from './modules/meeting/private-assistant.routes.js';
@@ -418,6 +419,22 @@ export function createApp(dependencies?: AppDependencies) {
         parseAuthConfig(process.env, parseEnvironment().nodeEnv).publicOrigin,
     });
     activityRouter(request, response, next);
+  });
+  let integrationRouter: ReturnType<typeof createIntegrationRouter> | undefined;
+  app.use('/workspaces', (req, res, next) => {
+    if (!/^\/[^/]+\/(?:integrations|action-proposals)(?:\/|$)/.test(req.path)) return next();
+    try {
+      integrationRouter ??= createIntegrationRouter({
+        auth: dependencies?.auth ?? getAuth(),
+        database: dependencies?.database ?? getDatabaseClient(),
+        publicOrigin:
+          dependencies?.authConfig.publicOrigin ??
+          parseAuthConfig(process.env, parseEnvironment().nodeEnv).publicOrigin,
+      });
+      integrationRouter(req, res, next);
+    } catch (error) {
+      next(error);
+    }
   });
   let agentRouter: ReturnType<typeof createAgentRouter> | undefined;
   let privateAssistantRouter: ReturnType<typeof createPrivateAssistantRouter> | undefined;

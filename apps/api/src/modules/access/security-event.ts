@@ -25,3 +25,17 @@ export async function recordSecurityEvent(
     },
   });
 }
+
+/** Generic own-account denial evidence carries no inaccessible resource identifiers. */
+export async function recordConnectorDenial(tx: Prisma.TransactionClient, actorUserId: string) {
+  await tx.securityEvent.create({
+    data: {
+      eventType: 'authorization.denied',
+      actorType: 'REGISTERED',
+      actorUserId,
+      outcome: 'DENIED',
+      reasonCode: 'CONNECTOR_ACCESS_DENIED',
+      requestId: currentRequestId() ?? randomUUID(),
+    },
+  });
+}

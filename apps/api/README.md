@@ -184,3 +184,10 @@ owner delegation and private whisper destinations reuse the meeting module and
 existing execution processor. `MULTI_AGENT_ENABLED=false` is the default and
 production activation is rejected. Private audio and unattended representation
 remain disabled. See [operation, migration and recovery instructions](../../docs/architecture/multi-agent-coordination.md).
+
+### Synthetic connectors and private action approvals
+
+See [connector architecture and validation limits](../../docs/architecture/connectors-and-approvals.md)
+and [the implementation report](../../docs/architecture/connector-implementation-report.md).
+The development-only reference connector is disabled by default. No real OAuth
+provider is configured and approval never executes an external action.

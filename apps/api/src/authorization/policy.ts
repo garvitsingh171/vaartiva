@@ -16,6 +16,13 @@ type InvitationRole = 'ADMIN' | 'MEMBER';
 
 export type PolicyInput =
   | {
+      action: 'integration.manage' | 'connector.propose' | 'connector.approve';
+      principal: Principal;
+      workspaceId: string;
+      ownerId: string;
+      membership: { userId: string; active: boolean } | null;
+    }
+  | {
       action: 'memory.read' | 'memory.create' | 'memory.update' | 'memory.delete';
       principal: Principal;
       workspaceId: string;
@@ -286,6 +293,16 @@ export function evaluatePolicy(input: PolicyInput): PolicyDecision {
       }
       return deny;
     }
+    case 'integration.manage':
+    case 'connector.propose':
+    case 'connector.approve':
+      return principal.kind === 'registered' &&
+        principal.userId === input.ownerId &&
+        input.membership?.active &&
+        input.membership.userId === principal.userId &&
+        !!input.workspaceId
+        ? allow
+        : deny;
     case 'account.read':
     case 'account.update':
     case 'account.settings.read':
