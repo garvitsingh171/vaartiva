@@ -440,6 +440,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/integrations/webhooks/{provider}/{scopeId}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        provider: 'github' | 'slack';
+        scopeId: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** acceptVerifiedConnectorWebhook */
+    post: operations['acceptVerifiedConnectorWebhook'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/internal/assistant/complete': {
     parameters: {
       query?: never;
@@ -2799,6 +2819,240 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/workspaces/{workspaceId}/integration-activity/audit': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    /** listIntegrationAudit */
+    get: operations['listIntegrationAudit'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/integration-activity/external-capabilities': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    /** getExternalMeetingCapabilities */
+    get: operations['getExternalMeetingCapabilities'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/integration-activity/external-imports': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** proposeExternalArtifactImport */
+    post: operations['proposeExternalArtifactImport'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/integration-activity/external-meetings/{connectionId}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        connectionId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    /** discoverExternalMeetingsAndArtifacts */
+    get: operations['discoverExternalMeetingsAndArtifacts'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/integration-activity/health': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    /** listIntegrationHealth */
+    get: operations['listIntegrationHealth'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/integration-activity/history': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    /** listIntegrationActionHistory */
+    get: operations['listIntegrationActionHistory'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/integration-activity/history/{proposalId}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        proposalId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    /** getIntegrationActionHistoryDetail */
+    get: operations['getIntegrationActionHistoryDetail'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/integration-activity/inbox/{eventId}/process': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        eventId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** processConnectorInboxEvent */
+    post: operations['processConnectorInboxEvent'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/integration-activity/sync-scopes': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    /** listConnectorSyncScopes */
+    get: operations['listConnectorSyncScopes'];
+    put?: never;
+    /** authorizeConnectorSyncScope */
+    post: operations['authorizeConnectorSyncScope'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/integration-activity/sync-scopes/{scopeId}/process': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        scopeId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** processConnectorSyncPage */
+    post: operations['processConnectorSyncPage'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/integration-activity/sync-scopes/{scopeId}/request': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        scopeId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** requestConnectorSynchronization */
+    post: operations['requestConnectorSynchronization'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/integration-activity/zoom-rtms/activate': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** rejectUnapprovedZoomActivation */
+    post: operations['rejectUnapprovedZoomActivation'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/workspaces/{workspaceId}/integrations': {
     parameters: {
       query?: never;
@@ -3042,6 +3296,7 @@ export interface paths {
         connectorId:
           | 'github'
           | 'google-calendar'
+          | 'google-meet'
           | 'notion'
           | 'google-drive'
           | 'slack'
@@ -3069,6 +3324,7 @@ export interface paths {
         connectorId:
           | 'github'
           | 'google-calendar'
+          | 'google-meet'
           | 'notion'
           | 'google-drive'
           | 'slack'
@@ -3097,6 +3353,7 @@ export interface paths {
         connectorId:
           | 'github'
           | 'google-calendar'
+          | 'google-meet'
           | 'notion'
           | 'google-drive'
           | 'slack'
@@ -4711,8 +4968,7 @@ export interface components {
       id: string;
       providerAccount: string;
       scopes: string[];
-      /** @constant */
-      simulation: true;
+      simulation: boolean;
       /** @enum {unknown} */
       status: 'CONNECTED' | 'REAUTHORIZATION_REQUIRED' | 'REVOKED';
     };
@@ -4799,10 +5055,13 @@ export interface components {
       source?: {
         id: string;
         /** @enum {unknown} */
-        kind: 'notes' | 'summary' | 'task' | 'drive';
+        kind: 'notes' | 'summary' | 'task' | 'drive' | 'external-artifact';
+        occurrenceId?: string;
+        policyReference?: string;
         revision: string;
         /** Format: uuid */
         scopeId?: string;
+        spaceId?: string;
       };
       /** Format: uuid */
       workspaceId: string;
@@ -5185,6 +5444,52 @@ export interface components {
     ExpectedScheduleVersion: {
       expectedVersion: number;
     };
+    ExternalArtifactRef: {
+      /** Format: uuid */
+      connectionId: string;
+      id: string;
+      /** @enum {unknown} */
+      importEligibility: 'SYNTHETIC_ONLY' | 'CONSENT_POLICY_REQUIRED' | 'UNSUPPORTED';
+      /** @enum {unknown} */
+      kind: 'transcript' | 'recording';
+      occurrenceId: string;
+      /** @constant */
+      provider: 'google-meet';
+      revision: string;
+      /** @constant */
+      schemaVersion: 1;
+      /** @enum {unknown} */
+      state: 'AVAILABLE' | 'PENDING' | 'UNSUPPORTED';
+    };
+    ExternalCapabilityStatus: {
+      /** @enum {unknown} */
+      adapterId: 'google-meet' | 'zoom-rtms';
+      approvalRequirements: string[];
+      /** @enum {unknown} */
+      artifactImport: 'SYNTHETIC_ONLY' | 'POLICY_REQUIRED' | 'UNSUPPORTED';
+      /** @enum {unknown} */
+      discovery: 'ENABLED' | 'DISABLED';
+      /** @enum {unknown} */
+      liveMedia: 'UNSUPPORTED' | 'APPROVAL_REQUIRED';
+      simulation: boolean;
+      /** @constant */
+      version: '1.0.0';
+    };
+    ExternalMeetingRef: {
+      /** Format: uuid */
+      connectionId: string;
+      /** Format: date-time */
+      endTime: string;
+      occurrenceId: string;
+      /** @constant */
+      provider: 'google-meet';
+      /** @constant */
+      schemaVersion: 1;
+      spaceId: string;
+      /** Format: date-time */
+      startTime: string;
+      title: string;
+    };
     FacilitationStatus: {
       available: boolean;
       canManage: boolean;
@@ -5438,6 +5743,73 @@ export interface components {
     };
     HostAdmissions: {
       admissions: components['schemas']['HostAdmission'][];
+    };
+    IntegrationAuditPage: {
+      items: {
+        action: string;
+        /** @enum {unknown} */
+        category: 'OWN_ACTIVITY' | 'SECURITY';
+        /** Format: uuid */
+        id: string;
+        /** Format: date-time */
+        occurredAt: string;
+        /** Format: uuid */
+        targetId: string | null;
+      }[];
+      nextCursor: string | null;
+    };
+    IntegrationHealth: {
+      /** @enum {unknown} */
+      availability:
+        | 'ACTIVE'
+        | 'REAUTHORIZATION_REQUIRED'
+        | 'REVOKED'
+        | 'CAPABILITY_DISABLED'
+        | 'CONFIGURATION_REQUIRED';
+      /** Format: uuid */
+      connectionId: string;
+      /** @enum {unknown} */
+      realExecution: 'DISABLED' | 'OPERATOR_APPROVAL_REQUIRED';
+      scopes: components['schemas']['SyncScopeView'][];
+      /** @enum {unknown} */
+      synchronization: 'SUPPORTED' | 'UNAVAILABLE';
+    };
+    IntegrationHistoryDetail: {
+      digest: string | null;
+      envelope: components['schemas']['ConnectorProposalEnvelope'] | null;
+      item: components['schemas']['IntegrationHistoryItem'];
+    };
+    IntegrationHistoryItem: {
+      /** @enum {unknown} */
+      approvalStatus: 'PENDING' | 'APPROVED' | 'REJECTED' | 'EXPIRED' | 'INVALIDATED';
+      /** Format: date-time */
+      completedAt: string | null;
+      connectorId: string;
+      /** Format: date-time */
+      createdAt: string;
+      errorCode: string | null;
+      /** Format: uuid */
+      executionId: string | null;
+      /** @enum {unknown} */
+      executionStatus:
+        | null
+        | 'QUEUED'
+        | 'RUNNING'
+        | 'SUCCEEDED'
+        | 'FAILED'
+        | 'CANCELLED'
+        | 'RETRY_SCHEDULED'
+        | 'RECONCILIATION_REQUIRED';
+      origin: string;
+      /** Format: uuid */
+      proposalId: string;
+      result: components['schemas']['ConnectorActionResult'] | null;
+      sourceAvailable: boolean;
+      title: string;
+    };
+    IntegrationHistoryPage: {
+      items: components['schemas']['IntegrationHistoryItem'][];
+      nextCursor: string | null;
     };
     InternalServerErrorEnvelope: {
       error: {
@@ -6528,6 +6900,35 @@ export interface components {
       theme: 'LIGHT' | 'DARK' | 'SYSTEM';
       timezone: string;
     };
+    SyncScopeView: {
+      attempts: number;
+      canSynchronize: boolean;
+      /** Format: uuid */
+      connectionId: string;
+      connectorId: string;
+      errorCode: string | null;
+      generation: number;
+      /** Format: uuid */
+      id: string;
+      /** Format: date-time */
+      lastSuccessAt: string | null;
+      pages: number;
+      pendingEvents: number;
+      recordCount: number;
+      resourceId: string;
+      /** @enum {unknown} */
+      resourceType: 'issues' | 'events' | 'lifecycle';
+      simulation: boolean;
+      /** @enum {unknown} */
+      status:
+        | 'IDLE'
+        | 'QUEUED'
+        | 'RUNNING'
+        | 'RETRY_SCHEDULED'
+        | 'FAILED'
+        | 'INVALIDATED'
+        | 'CANCELLED';
+    };
     TaskCreate: {
       /** Format: uuid */
       agendaItemId?: string | null;
@@ -6992,6 +7393,17 @@ export interface components {
     };
     /** @enum {string} */
     WorkspaceType: 'PERSONAL' | 'ORGANIZATION';
+    ZoomProviderGate: {
+      /** @constant */
+      allowed: false;
+      missing: string[];
+      /** @constant */
+      provider: 'zoom-rtms';
+      /** @constant */
+      realDispatchImplemented: false;
+      /** @enum {unknown} */
+      status: 'DISABLED' | 'APPROVAL_REQUIRED' | 'IMPLEMENTATION_REQUIRED';
+    };
   };
   responses: {
     /** @description Invalid account field or avatar upload. */
@@ -7925,6 +8337,63 @@ export interface operations {
           'application/json': components['schemas']['HealthResponse'];
         };
       };
+    };
+  };
+  acceptVerifiedConnectorWebhook: {
+    parameters: {
+      query?: never;
+      header?: {
+        'X-GitHub-Delivery'?: string;
+        'X-GitHub-Event'?: string;
+        'X-Hub-Signature-256'?: string;
+        'X-Slack-Request-Timestamp'?: string;
+        'X-Slack-Signature'?: string;
+      };
+      path: {
+        provider: 'github' | 'slack';
+        scopeId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': Record<string, never>;
+      };
+    };
+    responses: {
+      /** @description Authenticated Slack endpoint verification challenge only */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            challenge: string;
+          };
+        };
+      };
+      /** @description Authorized bounded result */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @constant */
+            accepted: true;
+            duplicate: boolean;
+          };
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      403: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      413: components['responses']['KnowledgeError'];
+      415: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
     };
   };
   completeAssistantRequest: {
@@ -14924,6 +15393,468 @@ export interface operations {
       };
     };
   };
+  listIntegrationAudit: {
+    parameters: {
+      query?: {
+        cursor?: string;
+        limit?: number;
+        security?: boolean;
+      };
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Authorized bounded result */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['IntegrationAuditPage'];
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      403: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  getExternalMeetingCapabilities: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Authorized bounded result */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            adapters: components['schemas']['ExternalCapabilityStatus'][];
+            zoomGate: components['schemas']['ZoomProviderGate'];
+          };
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      403: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  proposeExternalArtifactImport: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          artifactId: string;
+          /** Format: uuid */
+          connectionId: string;
+          occurrenceId: string;
+          /** Format: uuid */
+          requestId: string;
+          /** Format: uuid */
+          scopeId: string;
+          spaceId: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Authorized bounded result */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ConnectorProposal'];
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      403: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  discoverExternalMeetingsAndArtifacts: {
+    parameters: {
+      query: {
+        occurrenceId?: string;
+        pageToken?: string;
+        spaceId: string;
+      };
+      header?: never;
+      path: {
+        connectionId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Authorized bounded result */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            items: (
+              | components['schemas']['ExternalMeetingRef']
+              | components['schemas']['ExternalArtifactRef']
+            )[];
+            nextPage: string | null;
+            simulation: boolean;
+            /** @constant */
+            untrusted: true;
+          };
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      403: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  listIntegrationHealth: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Authorized bounded result */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            connections: components['schemas']['IntegrationHealth'][];
+          };
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      403: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  listIntegrationActionHistory: {
+    parameters: {
+      query?: {
+        approvalStatus?: 'PENDING' | 'APPROVED' | 'REJECTED' | 'EXPIRED' | 'INVALIDATED';
+        connectorId?: string;
+        cursor?: string;
+        executionStatus?:
+          | 'QUEUED'
+          | 'RUNNING'
+          | 'SUCCEEDED'
+          | 'FAILED'
+          | 'CANCELLED'
+          | 'RETRY_SCHEDULED'
+          | 'RECONCILIATION_REQUIRED';
+        from?: string;
+        limit?: number;
+        to?: string;
+      };
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Authorized bounded result */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['IntegrationHistoryPage'];
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      403: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  getIntegrationActionHistoryDetail: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        proposalId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Authorized bounded result */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['IntegrationHistoryDetail'];
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      403: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  processConnectorInboxEvent: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        eventId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': Record<string, never>;
+      };
+    };
+    responses: {
+      /** @description Authorized bounded result */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            outcome: string;
+          };
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      403: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  listConnectorSyncScopes: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Authorized bounded result */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            scopes: components['schemas']['SyncScopeView'][];
+          };
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      403: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  authorizeConnectorSyncScope: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** Format: uuid */
+          connectionId: string;
+          resourceId: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Authorized bounded result */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+          };
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      403: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  processConnectorSyncPage: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        scopeId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': Record<string, never>;
+      };
+    };
+    responses: {
+      /** @description Authorized bounded result */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            outcome: string;
+          };
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      403: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  requestConnectorSynchronization: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        scopeId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          resynchronize?: boolean;
+        };
+      };
+    };
+    responses: {
+      /** @description Authorized bounded result */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @constant */
+            queued: true;
+          };
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      403: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  rejectUnapprovedZoomActivation: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': Record<string, never>;
+      };
+    };
+    responses: {
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      403: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
   listConnectorConnections: {
     parameters: {
       query?: never;
@@ -15056,7 +15987,9 @@ export interface operations {
             | 'fields.list'
             | 'issues.read'
             | 'files.list'
-            | 'files.get';
+            | 'files.get'
+            | 'meetings.list'
+            | 'artifacts.list';
           /** Format: uuid */
           executionId: string;
           input: {
@@ -15064,11 +15997,13 @@ export interface operations {
             fileId?: string;
             issueId?: string;
             issueTypeId?: string;
+            occurrenceId?: string;
             page?: number;
             pageToken?: string;
             projectId?: string;
             repositoryId?: number;
             siteId?: string;
+            spaceId?: string;
           };
         };
       };
@@ -15430,6 +16365,7 @@ export interface operations {
         connectorId:
           | 'github'
           | 'google-calendar'
+          | 'google-meet'
           | 'notion'
           | 'google-drive'
           | 'slack'
@@ -15490,6 +16426,7 @@ export interface operations {
         connectorId:
           | 'github'
           | 'google-calendar'
+          | 'google-meet'
           | 'notion'
           | 'google-drive'
           | 'slack'
@@ -15525,6 +16462,7 @@ export interface operations {
         connectorId:
           | 'github'
           | 'google-calendar'
+          | 'google-meet'
           | 'notion'
           | 'google-drive'
           | 'slack'
@@ -15574,6 +16512,7 @@ export interface operations {
         connectorId:
           | 'github'
           | 'google-calendar'
+          | 'google-meet'
           | 'notion'
           | 'google-drive'
           | 'slack'

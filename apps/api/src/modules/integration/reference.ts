@@ -1,3 +1,4 @@
+import { externalDefinitions } from './external-meetings.js';
 import { productivityDefinitions } from './productivity-definitions.js';
 import { actionDefinitions } from './action-definitions.js';
 import { createHash } from 'node:crypto';
@@ -67,7 +68,11 @@ export function connectorRegistry() {
     },
     buildReferenceProposal,
   );
-  for (const definition of [...actionDefinitions(), ...productivityDefinitions()])
+  for (const definition of [
+    ...actionDefinitions(),
+    ...productivityDefinitions(),
+    ...externalDefinitions(),
+  ])
     registry.register(definition);
   return registry;
 }

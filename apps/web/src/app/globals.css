@@ -644,3 +644,16 @@ body {
 .transcription-consent button {
   min-height: 44px;
 }
+
+/* Long provider resource IDs must not impose a minimum width on integration settings. */
+.integration-lifecycle,
+.integration-lifecycle > *,
+.integration-lifecycle label,
+.integration-lifecycle select {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.integration-lifecycle {
+  grid-template-columns: minmax(0, 1fr);
+}

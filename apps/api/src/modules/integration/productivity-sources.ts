@@ -119,7 +119,7 @@ export async function sourceContent(
     if (body.length > 12000) throw conflict();
     return { title: output.title, body, revision: sourceDigest(execution.output) };
   }
-  if (source.kind === 'drive') {
+  if (source.kind === 'drive' || source.kind === 'external-artifact') {
     if (!source.scopeId) throw missing();
     const facts = await knowledgeFacts(tx, p, w, source.scopeId, 'knowledge.write');
     if (facts.scope.visibility !== 'PRIVATE' || facts.scope.ownerMembershipId !== facts.member.id)
@@ -142,8 +142,30 @@ export async function validateProductivitySource(
   const content = await sourceContent(tx, p, w, e.source);
   if (content.revision !== e.source.revision) throw conflict();
   const payload = e.payload as Record<string, Json>;
+  if (e.source.kind === 'external-artifact') {
+    const connection = await tx.integrationConnection.findUnique({ where: { id: e.connectionId } });
+    if (
+      e.connectorId !== 'google-meet' ||
+      !connection ||
+      connection.status !== 'CONNECTED' ||
+      connection.authorizationRevision !== e.authorizationRevision ||
+      (connection.providerMetadata as { simulation?: boolean }).simulation !== true ||
+      e.source.policyReference !== 'synthetic-external-import-v1' ||
+      payload.policyReference !== e.source.policyReference ||
+      typeof payload.body !== 'string' ||
+      payload.body.length > 12000 ||
+      !payload.body ||
+      createHash('sha256').update(payload.body).digest('hex') !== e.source.revision ||
+      payload.artifactId !== e.source.id ||
+      payload.occurrenceId !== e.source.occurrenceId ||
+      payload.spaceId !== e.source.spaceId ||
+      payload.scopeId !== e.source.scopeId
+    )
+      throw conflict();
+  }
+
   if (
-    e.source.kind !== 'drive' &&
+    !['drive', 'external-artifact'].includes(e.source.kind) &&
     (payload.title !== content.title || payload.body !== content.body)
   )
     throw conflict();

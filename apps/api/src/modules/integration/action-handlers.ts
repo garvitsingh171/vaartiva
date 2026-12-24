@@ -1,3 +1,4 @@
+import { externalImportHandler } from './external-meeting.service.js';
 import { isProductivity } from './productivity-contracts.js';
 import { productivityHandler } from './productivity.service.js';
 import type { FileStorage } from '../file/file.storage.js';
@@ -33,6 +34,8 @@ export function actionHandlers(
       e.capabilityVersion,
     );
     if (cap.execution !== 'approval-gated') throw new ActionFailure('AUTHORIZATION');
+    if (e.connectorId === 'google-meet')
+      return externalImportHandler(db, p, w, runtime, e, storage);
     if (isProductivity(e.connectorId)) return productivityHandler(db, p, w, runtime, e, storage);
     if (e.connectorId === 'vaartiva-tasks' && e.capabilityId === 'tasks.create') {
       let task: Task | undefined;

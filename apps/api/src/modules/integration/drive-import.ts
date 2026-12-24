@@ -49,7 +49,55 @@ export async function importDriveSnapshot(
     file.mimeType !== input.mimeType
   )
     throw new ActionFailure('AUTHORIZATION');
+  return importPrivateSnapshot(
+    db,
+    p,
+    w,
+    connectionId,
+    {
+      id: file.id,
+      name: file.name,
+      mimeType: String(file.mimeType),
+      revision: String(file.revision),
+    },
+    String(input.scopeId),
+    connection.authorizationRevision,
+    runtime,
+    signal,
+    () => adapter.download(secret as unknown as ProductivitySecret, file, signal),
+    storage,
+  );
+}
+export interface ImportProvenance {
+  providerId: 'google-meet';
+  externalMeetingId: string;
+  externalOccurrenceId: string;
+  artifactKind: 'transcript';
+  policyReference: string;
+}
+export async function importPrivateSnapshot(
+  db: PrismaClient,
+  p: AuthPrincipal,
+  w: string,
+  connectionId: string,
+  file: { id: string; name: string; mimeType: string; revision: string },
+  scopeId: string,
+  expectedRevision: number,
+  runtime: ProviderRuntime,
+  signal: AbortSignal,
+  acquire: () => Promise<{ bytes: Buffer; contentType: string; displayName: string }>,
+  storage: FileStorage = importStorage(),
+  provenance?: ImportProvenance,
+) {
+  if (runtime.transport.mode !== 'mock') throw new ActionFailure('AUTHORIZATION');
+  const { connection } = await providerCredential(db, p, w, connectionId, runtime);
+  if (connection.authorizationRevision !== expectedRevision)
+    throw new ActionFailure('AUTHORIZATION');
+  const input = { scopeId };
   const source = await withIntegration(db, p, w, 'connector.propose', async (tx) => {
+    const c = await tx.integrationConnection.findUnique({ where: { id: connectionId } });
+    if (!c || c.status !== 'CONNECTED' || c.authorizationRevision !== expectedRevision)
+      throw conflict();
     const facts = await knowledgeFacts(tx, p, w, String(input.scopeId), 'knowledge.write');
     if (facts.scope.visibility !== 'PRIVATE' || facts.scope.ownerMembershipId !== facts.member.id)
       throw conflict();
@@ -84,6 +132,7 @@ export async function importDriveSnapshot(
         documentId: document.id,
         displayName: file.name,
         mimeType: String(file.mimeType),
+        ...provenance,
       },
     });
   });
@@ -96,11 +145,13 @@ export async function importDriveSnapshot(
     return {
       resourceId: source.documentId,
       url: null,
-      summary: `Drive snapshot imported; knowledge processing status: ${prior.status}. Indexing is separately gated.`,
+      summary: `Private snapshot imported; knowledge processing status: ${prior.status}. Indexing is separately gated.`,
       simulation: true,
     };
-  const downloaded = await adapter.download(secret as unknown as ProductivitySecret, file, signal);
-  await providerCredential(db, p, w, connectionId, runtime);
+  const downloaded = await acquire();
+  const currentCredential = await providerCredential(db, p, w, connectionId, runtime);
+  if (currentCredential.connection.authorizationRevision !== expectedRevision)
+    throw new ActionFailure('AUTHORIZATION');
   const fields = knowledgeUploadFields({
     displayName: downloaded.displayName,
     contentType: downloaded.contentType,
@@ -123,7 +174,7 @@ export async function importDriveSnapshot(
   return {
     resourceId: source.documentId,
     url: null,
-    summary: `Drive snapshot uploaded privately; ${done.version.status}. Scanning, extraction and indexing are not yet confirmed.`,
+    summary: `Private snapshot uploaded; ${done.version.status}. Scanning, extraction and indexing are not yet confirmed.`,
     simulation: true,
   };
 }

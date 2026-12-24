@@ -14,6 +14,7 @@ const origins = new Set([
   'https://api.atlassian.com',
   'https://openidconnect.googleapis.com',
   'https://gmail.googleapis.com',
+  'https://meet.googleapis.com',
 ]);
 /** Default transport cannot make a real request without explicit non-production operator activation. */
 export const liveTransport: ProviderTransport = {

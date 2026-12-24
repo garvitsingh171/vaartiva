@@ -57,10 +57,13 @@ export interface ProposalEnvelope {
   agentVersion: string;
   executionId: string | null;
   source?: {
-    kind: 'notes' | 'summary' | 'task' | 'drive';
+    kind: 'notes' | 'summary' | 'task' | 'drive' | 'external-artifact';
     id: string;
     revision: string;
     scopeId?: string;
+    spaceId?: string;
+    occurrenceId?: string;
+    policyReference?: string;
   };
   purpose: string;
   approval: 'owner';

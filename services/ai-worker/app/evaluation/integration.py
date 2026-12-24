@@ -11,8 +11,9 @@ ROOT = Path(__file__).resolve().parents[4]
 
 
 # The expanded confidentiality dataset includes separately migrated action/provider fixtures.
-# Keep a bounded eight-minute harness budget; action/HTTP execution deadlines are unchanged.
-async def observe(targets: list[str], *, cancelled: asyncio.Event, timeout: float = 480):
+# The 14-suite dataset now includes separately migrated synchronization/artifact fixtures.
+# Keep a bounded twelve-minute harness budget; action/HTTP deadlines are unchanged.
+async def observe(targets: list[str], *, cancelled: asyncio.Event, timeout: float = 720):
     database = os.environ.get("TEST_DATABASE_URL", "")
     parsed = urlparse(database)
     if (

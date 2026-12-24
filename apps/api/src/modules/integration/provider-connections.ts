@@ -1,3 +1,4 @@
+import type { ProductivityId } from './productivity-contracts.js';
 import {
   isProductivity,
   productivityIds,
@@ -45,7 +46,7 @@ export async function initiateProvider(
 ) {
   const definition = connectorRegistry().resolve(connectorId, '1.0.0');
   if (
-    !['github', 'google-calendar', ...productivityIds].includes(connectorId) ||
+    !['github', 'google-calendar', 'google-meet', ...productivityIds].includes(connectorId) ||
     definition.simulation !== (runtime.transport.mode === 'mock')
   )
     throw conflict();
@@ -105,14 +106,14 @@ export async function initiateProvider(
       ? null
       : connectorId === 'github'
         ? runtime.github.authorizationUrl(state, challenge)
-        : isProductivity(connectorId)
-          ? runtime.productivity![connectorId].authorizationUrl(state, challenge)
+        : isProductivity(connectorId) || connectorId === 'google-meet'
+          ? oauthAdapter(runtime, connectorId).authorizationUrl(state, challenge)
           : runtime.calendar.authorizationUrl(state, challenge),
     permissions:
       connectorId === 'github'
         ? ['metadata:read', 'issues:write']
-        : isProductivity(connectorId)
-          ? [...runtime.productivity![connectorId].scopes]
+        : isProductivity(connectorId) || connectorId === 'google-meet'
+          ? [...oauthAdapter(runtime, connectorId).scopes]
           : calendarScopes,
   };
 }
@@ -135,7 +136,7 @@ export async function grantProviderCode(
         ownerId: p.userId,
         sessionId: p.sessionId,
         stateHash: hash(state),
-        connectorId: { in: ['github', 'google-calendar', ...productivityIds] },
+        connectorId: { in: ['github', 'google-calendar', 'google-meet', ...productivityIds] },
         consumedAt: null,
         codeHash: null,
         expiresAt: { gt: new Date() },
@@ -230,8 +231,8 @@ export async function completeProvider(
       value = await runtime.calendar.exchange(code!, secret.verifier, signal);
       account = 'Google Calendar account';
       metadata = { simulation: runtime.transport.mode === 'mock' };
-    } else if (isProductivity(connectorId)) {
-      const external = await runtime.productivity![connectorId].exchange(
+    } else if (isProductivity(connectorId) || connectorId === 'google-meet') {
+      const external = await oauthAdapter(runtime, connectorId).exchange(
         code!,
         secret.verifier,
         signal,
@@ -279,6 +280,9 @@ export async function completeProvider(
       'Connection authorization failed. Start a new attempt.',
     );
   }
+}
+function oauthAdapter(runtime: ProviderRuntime, id: string) {
+  return id === 'google-meet' ? runtime.meet! : runtime.productivity![id as ProductivityId];
 }
 export async function connectInternalTasks(db: PrismaClient, p: AuthPrincipal, w: string) {
   connectorRegistry().resolve('vaartiva-tasks', '1.0.0');
@@ -328,7 +332,9 @@ export async function providerCredential(
   );
   const metadata = record(initial.providerMetadata);
   if (
-    !['github', 'google-calendar', ...productivityIds].includes(initial.connectorId) ||
+    !['github', 'google-calendar', 'google-meet', ...productivityIds].includes(
+      initial.connectorId,
+    ) ||
     metadata.simulation !== (runtime.transport.mode === 'mock')
   )
     throw conflict();
@@ -357,7 +363,7 @@ export async function refreshProvider(
   const c = await withIntegration(db, p, w, 'integration.manage', async (tx) => {
     const c = await connection(tx, p, w, id, true);
     if (
-      !['github', 'google-calendar', ...productivityIds].includes(c.connectorId) ||
+      !['github', 'google-calendar', 'google-meet', ...productivityIds].includes(c.connectorId) ||
       record(c.providerMetadata).simulation !== (runtime.transport.mode === 'mock')
     )
       throw conflict();
@@ -379,8 +385,8 @@ export async function refreshProvider(
     const next =
       c.connectorId === 'github'
         ? await runtime.github.refresh(secret as unknown as GitHubSecret, signal)
-        : isProductivity(c.connectorId)
-          ? await runtime.productivity![c.connectorId].refresh(
+        : isProductivity(c.connectorId) || c.connectorId === 'google-meet'
+          ? await oauthAdapter(runtime, c.connectorId).refresh(
               secret as unknown as ProductivitySecret,
               signal,
             )
@@ -456,6 +462,8 @@ export async function discoverProvider(
 ) {
   const { connection: c, secret } = await providerCredential(db, p, w, id, runtime),
     signal = AbortSignal.timeout(15000);
+  if (c.connectorId === 'google-meet')
+    throw new AppError(400, 'BAD_REQUEST', 'Select an explicit external meeting space.');
   const result = isProductivity(c.connectorId)
     ? await runtime.productivity![c.connectorId].discover(
         secret as unknown as ProductivitySecret,
@@ -509,10 +517,11 @@ export async function revokeProvider(
     revoke: async (value, signal) => {
       const c = record(value);
       if (runtime.transport.mode === 'mock') return;
-      if (isProductivity(String(c.connectorId))) {
-        await runtime.productivity![
-          String(c.connectorId) as (typeof productivityIds)[number]
-        ].revoke(c as unknown as ProductivitySecret, signal);
+      if (isProductivity(String(c.connectorId)) || c.connectorId === 'google-meet') {
+        await oauthAdapter(runtime, String(c.connectorId)).revoke(
+          c as unknown as ProductivitySecret,
+          signal,
+        );
         return;
       }
       if (typeof c.installationId === 'number')
@@ -579,6 +588,32 @@ export async function readProviderCapability(
     });
   };
   const c = await check();
+  if (c.connectorId === 'google-meet') {
+    if (
+      typeof input.spaceId !== 'string' ||
+      !['meetings.list', 'artifacts.list'].includes(capabilityId) ||
+      (capabilityId === 'artifacts.list' && typeof input.occurrenceId !== 'string')
+    )
+      throw conflict();
+    const { externalMeetingDiscovery } = await import('./external-meeting.service.js');
+    const result = await externalMeetingDiscovery(
+      db,
+      p,
+      w,
+      connectionId,
+      input.spaceId,
+      capabilityId === 'artifacts.list' ? (input.occurrenceId as string) : undefined,
+      input.pageToken as string | undefined,
+      runtime,
+    );
+    const current = await check();
+    if (current.authorizationRevision !== c.authorizationRevision) throw conflict();
+    connectorRegistry().validate(c.connectorId, capabilityId, 'output', {
+      items: result.items,
+      nextPage: result.nextPage,
+    });
+    return { ...result, audience: 'private' as const };
+  }
   if (isProductivity(c.connectorId)) {
     const { secret } = await providerCredential(db, p, w, connectionId, runtime),
       adapter = runtime.productivity![c.connectorId];

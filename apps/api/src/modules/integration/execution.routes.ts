@@ -258,6 +258,8 @@ export function createExecutionRouter(d: {
       'issueTypeId',
       'fileId',
       'issueId',
+      'spaceId',
+      'occurrenceId',
     ]);
     await enforceRateLimit(d.database, `provider-read:${req.principal!.userId}`, 60000, 20);
     res.json(

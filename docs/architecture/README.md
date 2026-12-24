@@ -110,3 +110,7 @@ disabled provider behavior and sequence diagrams. See its
 
 - [Notion, Drive, Slack, Jira and Gmail architecture](./productivity-connectors.md)
 - [VRT-145–149 implementation and validation report](./productivity-implementation-report.md)
+
+- [Connector synchronization, private history and external meeting adapters](./connector-sync-and-external-meetings.md)
+- [VRT-150–154 implementation and validation report](./sync-external-meetings-implementation-report.md)
+- [Zoom RTMS feasibility and activation prerequisites](./zoom-rtms-feasibility.md)

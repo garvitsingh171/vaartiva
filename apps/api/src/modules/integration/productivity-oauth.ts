@@ -17,10 +17,11 @@ export const providerScopes = {
   jira: ['read:jira-work', 'write:jira-work', 'offline_access'],
   'google-drive': ['https://www.googleapis.com/auth/drive.file'],
   gmail: ['https://www.googleapis.com/auth/gmail.compose', 'openid', 'email'],
+  'google-meet': ['https://www.googleapis.com/auth/meetings.space.readonly', 'openid', 'email'],
 } as const;
 export class ProductivityOAuth {
   constructor(
-    readonly id: ProductivityId,
+    readonly id: ProductivityId | 'google-meet',
     readonly transport: ProviderTransport,
     readonly config: OAuthConfiguration,
   ) {}
@@ -36,6 +37,7 @@ export class ProductivityOAuth {
       jira: 'https://auth.atlassian.com/authorize',
       'google-drive': 'https://accounts.google.com/o/oauth2/v2/auth',
       gmail: 'https://accounts.google.com/o/oauth2/v2/auth',
+      'google-meet': 'https://accounts.google.com/o/oauth2/v2/auth',
     };
     const url = new URL(origins[this.id]);
     const params: Record<string, string> = {
@@ -52,7 +54,7 @@ export class ProductivityOAuth {
       params.audience = 'api.atlassian.com';
       params.prompt = 'consent';
     }
-    if (['google-drive', 'gmail'].includes(this.id)) {
+    if (['google-drive', 'gmail', 'google-meet'].includes(this.id)) {
       params.access_type = 'offline';
       params.prompt = 'consent';
       params.code_challenge = challenge;
@@ -66,7 +68,7 @@ export class ProductivityOAuth {
     signal: AbortSignal,
     previous?: ProductivitySecret,
   ): Promise<ProductivitySecret> {
-    const google = ['gmail', 'google-drive'].includes(this.id);
+    const google = ['gmail', 'google-drive', 'google-meet'].includes(this.id);
     const endpoint = google
       ? 'https://oauth2.googleapis.com/token'
       : this.id === 'notion'
@@ -154,7 +156,7 @@ export class ProductivityOAuth {
         throw new ActionFailure('AUTHORIZATION');
       secret.accountId = 'atlassian-authorized-sites';
       secret.accountName = 'Jira Cloud account';
-    } else if (this.id === 'gmail') {
+    } else if (this.id === 'gmail' || this.id === 'google-meet') {
       const account = record(
         await providerJson(this.transport, 'https://openidconnect.googleapis.com/v1/userinfo', {
           headers: { Authorization: `Bearer ${secret.accessToken}` },
@@ -184,7 +186,9 @@ export class ProductivityOAuth {
         grant_type: 'authorization_code',
         code,
         redirect_uri: this.config.redirectUri,
-        ...(['gmail', 'google-drive'].includes(this.id) ? { code_verifier: verifier } : {}),
+        ...(['gmail', 'google-drive', 'google-meet'].includes(this.id)
+          ? { code_verifier: verifier }
+          : {}),
       },
       signal,
     );

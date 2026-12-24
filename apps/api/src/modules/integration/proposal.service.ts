@@ -9,6 +9,7 @@ import type { ProposalEnvelope, ProposalView, Json } from '@vaartiva/contracts/c
 import type { AuthPrincipal } from '../../auth/require-auth.js';
 import type { PrismaClient } from '../../database/client.js';
 import type {
+  Prisma,
   AgentExecution,
   ConnectorActionProposal,
 } from '../../database/generated/prisma/client.js';
@@ -183,19 +184,22 @@ async function revalidateProposalExecution(
   });
   await revalidateAgentSources(db, p, execution);
 }
+export async function expireProposals(tx: Prisma.TransactionClient, p: AuthPrincipal, w: string) {
+  const expired = await tx.connectorActionProposal.updateManyAndReturn({
+    where: {
+      workspaceId: w,
+      ownerId: p.userId,
+      status: 'PENDING',
+      expiresAt: { lte: new Date() },
+    },
+    data: { status: 'EXPIRED', decidedAt: new Date() },
+    select: { id: true },
+  });
+  for (const row of expired) await audit(tx, p, w, 'connector.proposal.expired', row.id);
+}
 export async function listProposals(db: PrismaClient, p: AuthPrincipal, w: string) {
   const rows = await withIntegration(db, p, w, 'connector.approve', async (tx) => {
-    const expired = await tx.connectorActionProposal.updateManyAndReturn({
-      where: {
-        workspaceId: w,
-        ownerId: p.userId,
-        status: 'PENDING',
-        expiresAt: { lte: new Date() },
-      },
-      data: { status: 'EXPIRED', decidedAt: new Date() },
-      select: { id: true },
-    });
-    for (const row of expired) await audit(tx, p, w, 'connector.proposal.expired', row.id);
+    await expireProposals(tx, p, w);
     return tx.connectorActionProposal.findMany({
       where: { workspaceId: w, ownerId: p.userId },
       take: 100,
