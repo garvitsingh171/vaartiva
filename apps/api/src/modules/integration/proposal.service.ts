@@ -1,3 +1,4 @@
+import { enqueueApprovedTx } from './execution-queue.js';
 import { randomUUID } from 'node:crypto';
 import type { ProposalEnvelope, ProposalView, Json } from '@vaartiva/contracts/connectors';
 import type { AuthPrincipal } from '../../auth/require-auth.js';
@@ -76,7 +77,7 @@ export async function createProposal(
     authorizeConnectorAgent(execution.agentId, execution.version, execution.purpose, capability);
     if (
       capability.approval !== 'owner' ||
-      capability.execution !== 'proposal-only' ||
+      !['proposal-only', 'approval-gated'].includes(capability.execution) ||
       !capability.requiredScopes.every((s) => c.scopes.includes(s))
     )
       throw conflict();
@@ -304,6 +305,14 @@ export async function decideProposal(
       decision === 'APPROVED' ? 'connector.proposal.approved' : 'connector.proposal.rejected',
       id,
     );
+    if (
+      decision === 'APPROVED' &&
+      cap.execution === 'approval-gated' &&
+      process.env.ACTION_EXECUTION_ENABLED === 'true'
+    ) {
+      const definition = registry.resolve(e.connectorId, e.connectorVersion);
+      await enqueueApprovedTx(tx, p, w, { ...row, status: decision }, definition.simulation);
+    }
     return proposalView({ ...row, status: decision });
   });
   if (!result) throw conflict();
@@ -424,6 +433,7 @@ export async function validateApprovedProposal(
   w: string,
   id: string,
   digest: string,
+  allowExpiredForReconciliation = false,
 ) {
   const row = await withIntegration(db, p, w, 'connector.approve', (tx) =>
     tx.connectorActionProposal.findFirst({
@@ -432,7 +442,7 @@ export async function validateApprovedProposal(
         workspaceId: w,
         ownerId: p.userId,
         status: 'APPROVED',
-        expiresAt: { gt: new Date() },
+        ...(!allowExpiredForReconciliation ? { expiresAt: { gt: new Date() } } : {}),
       },
     }),
   );

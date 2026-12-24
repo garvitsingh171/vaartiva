@@ -1,0 +1,137 @@
+import { ActionFailure } from './execution-policy.js';
+export interface ProviderTransport {
+  readonly mode: 'mock' | 'live';
+  fetch: (url: string, init: RequestInit) => Promise<Response>;
+}
+const origins = new Set([
+  'https://api.github.com',
+  'https://github.com',
+  'https://oauth2.googleapis.com',
+  'https://www.googleapis.com',
+]);
+/** Default transport cannot make a real request without explicit non-production operator activation. */
+export const liveTransport: ProviderTransport = {
+  mode: 'live',
+  fetch: async (url, init) => {
+    if (
+      process.env.NODE_ENV === 'production' ||
+      process.env.CONNECTOR_REAL_READS_ENABLED !== 'true' ||
+      !process.env.CONNECTOR_OPERATOR_APPROVAL
+    )
+      throw new ActionFailure('AUTHORIZATION');
+    return fetch(url, init);
+  },
+};
+export async function providerJson(
+  transport: ProviderTransport,
+  url: string,
+  init: RequestInit,
+  mutation = false,
+): Promise<unknown> {
+  const target = new URL(url);
+  if (!origins.has(target.origin) || target.username || target.password || target.hash)
+    throw new ActionFailure('AUTHORIZATION');
+  if (
+    transport.mode === 'live' &&
+    mutation &&
+    (process.env.CONNECTOR_REAL_ACTIONS_ENABLED !== 'true' ||
+      !process.env.CONNECTOR_OPERATOR_APPROVAL)
+  )
+    throw new ActionFailure('AUTHORIZATION');
+  let response: Response;
+  try {
+    response = await transport.fetch(url, {
+      ...init,
+      signal: init.signal ?? AbortSignal.timeout(10000),
+      redirect: 'error',
+    });
+  } catch (error) {
+    if (error instanceof ActionFailure) throw error;
+    throw new ActionFailure(mutation ? 'OUTCOME_UNKNOWN' : 'TRANSIENT');
+  }
+  if (!response.ok) {
+    const hint = response.headers.get('retry-after');
+    const retry =
+      hint === null
+        ? Math.max(0, Number(response.headers.get('x-ratelimit-reset') ?? 0) - Date.now() / 1000)
+        : /^\d+$/.test(hint)
+          ? Number(hint)
+          : Math.max(0, (Date.parse(hint) - Date.now()) / 1000);
+    if (
+      response.status === 429 ||
+      (response.status === 403 && response.headers.get('x-ratelimit-remaining') === '0')
+    )
+      throw new ActionFailure(
+        'RATE_LIMITED',
+        Number.isFinite(retry) ? Math.max(0, Math.ceil(retry)) : 0,
+      );
+    if ([401, 403, 404].includes(response.status)) throw new ActionFailure('AUTHORIZATION');
+    if (response.status === 409) throw new ActionFailure('OUTCOME_UNKNOWN');
+    if (
+      response.status === 400 &&
+      (target.pathname === '/token' || target.pathname === '/login/oauth/access_token')
+    )
+      throw new ActionFailure('AUTHORIZATION');
+    if (response.status === 422 || response.status === 400) throw new ActionFailure('VALIDATION');
+    throw new ActionFailure(mutation ? 'OUTCOME_UNKNOWN' : 'TRANSIENT');
+  }
+  if (response.status === 204) return null;
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  const reader = response.body?.getReader();
+  if (!reader) throw new ActionFailure(mutation ? 'OUTCOME_UNKNOWN' : 'PERMANENT');
+  try {
+    for (;;) {
+      const r = await reader.read();
+      if (r.done) break;
+      size += r.value.byteLength;
+      if (size > 1048576) {
+        await reader.cancel();
+        throw new Error('limit');
+      }
+      chunks.push(r.value);
+    }
+    return JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown;
+  } catch {
+    throw new ActionFailure(mutation ? 'OUTCOME_UNKNOWN' : 'PERMANENT');
+  }
+}
+export function record(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    throw new ActionFailure('PERMANENT');
+  return value as Record<string, unknown>;
+}
+export function string(value: unknown, max = 500): string {
+  if (typeof value !== 'string' || !value || value.length > max)
+    throw new ActionFailure('PERMANENT');
+  return value;
+}
+export function positiveId(value: unknown): number {
+  if (!Number.isSafeInteger(value) || (value as number) < 1) throw new ActionFailure('PERMANENT');
+  return value as number;
+}
+export function page(value: unknown): number {
+  if (value === undefined) return 1;
+  if (!Number.isInteger(value) || (value as number) < 1 || (value as number) > 10)
+    throw new ActionFailure('VALIDATION');
+  return value as number;
+}
+
+export async function providerVoid(transport: ProviderTransport, url: string, init: RequestInit) {
+  const target = new URL(url);
+  if (!origins.has(target.origin) || target.username || target.password || target.hash)
+    throw new ActionFailure('AUTHORIZATION');
+  if (
+    transport.mode === 'live' &&
+    (process.env.CONNECTOR_REAL_ACTIONS_ENABLED !== 'true' ||
+      !process.env.CONNECTOR_OPERATOR_APPROVAL)
+  )
+    throw new ActionFailure('AUTHORIZATION');
+  const response = await transport.fetch(url, {
+    ...init,
+    signal: init.signal ?? AbortSignal.timeout(10000),
+    redirect: 'error',
+  });
+  if (!response.ok) throw new ActionFailure('TRANSIENT');
+  await response.body?.cancel();
+}

@@ -25,7 +25,7 @@ export class ConnectorRegistry {
       this.#definitions.has(d.id) ||
       d.ownership.length !== 1 ||
       d.ownership[0] !== 'user' ||
-      !['oauth2-pkce', 'synthetic'].includes(d.authentication) ||
+      !['oauth2-pkce', 'synthetic', 'github-app', 'internal'].includes(d.authentication) ||
       !d.capabilities.length
     )
       throw invalid();
@@ -39,7 +39,8 @@ export class ConnectorRegistry {
         !c.purpose ||
         !['read', 'draft', 'create', 'modify', 'delete', 'communicate'].includes(c.sideEffect) ||
         !['low', 'consequential'].includes(c.risk) ||
-        (c.sideEffect !== 'read' && (c.approval !== 'owner' || c.execution !== 'proposal-only')) ||
+        (c.sideEffect !== 'read' &&
+          (c.approval !== 'owner' || !['proposal-only', 'approval-gated'].includes(c.execution))) ||
         (c.sideEffect === 'read' && (c.approval !== 'none' || c.execution !== 'read-only'))
       )
         throw invalid();
@@ -69,7 +70,8 @@ export class ConnectorRegistry {
     if (!builder) throw invalid();
     const action = builder(output, candidateIndex);
     const cap = this.capability(id, version, action.capabilityId);
-    if (cap.approval !== 'owner' || cap.execution !== 'proposal-only') throw invalid();
+    if (cap.approval !== 'owner' || !['proposal-only', 'approval-gated'].includes(cap.execution))
+      throw invalid();
     this.validate(id, action.capabilityId, 'input', action.payload);
     return action;
   }

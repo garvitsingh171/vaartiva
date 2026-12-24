@@ -191,3 +191,12 @@ See [connector architecture and validation limits](../../docs/architecture/conne
 and [the implementation report](../../docs/architecture/connector-implementation-report.md).
 The development-only reference connector is disabled by default. No real OAuth
 provider is configured and approval never executes an external action.
+
+### Approval-gated action execution (VRT-140–144)
+
+API-owned PostgreSQL executions consume stored, human-approved proposals and invoke
+the existing task service or allowlisted GitHub App/Calendar adapters. Local provider
+simulation is the default; production activation is refused. Run bounded background
+processing with `bun run actions:process --batch=10` using restricted runtime/privacy
+identities. See [architecture, environment flags, setup and recovery](../../docs/architecture/action-execution.md)
+and [verification evidence and limitations](../../docs/architecture/action-execution-implementation-report.md).

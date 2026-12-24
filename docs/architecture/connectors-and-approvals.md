@@ -1,5 +1,7 @@
 # Secure connector SDK and action approvals — VRT-135–139
 
+The following describes the original foundation. [VRT-140–144 action execution](./action-execution.md) extends it with approval-gated registered handlers, GitHub App and Calendar adapters; synthetic notes remain proposal-only.
+
 ## Ownership and discovery
 
 The Express API owns connector registration, authorization, encrypted persistence,

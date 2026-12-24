@@ -104,4 +104,6 @@ disabled provider behavior and sequence diagrams. See its
 - [VRT-132–134 evaluation results, confidentiality coverage and independent acceptance](./ai-evaluation-report.md)
 
 - [Connector SDK and approval architecture](./connectors-and-approvals.md)
+- [Approval-gated action execution, GitHub and Calendar](./action-execution.md)
+- [VRT-140–144 implementation report](./action-execution-implementation-report.md)
 - [VRT-135–139 implementation status and validation](./connector-implementation-report.md)

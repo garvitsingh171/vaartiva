@@ -1,3 +1,4 @@
+import { createExecutionRouter } from './modules/integration/execution.routes.js';
 import { createIntegrationRouter } from './modules/integration/integration.routes.js';
 import { createMeetingAgentsRouter } from './modules/meeting/meeting-agents.routes.js';
 import { createAgentRouter } from './modules/meeting/agent-execution.routes.js';
@@ -419,6 +420,27 @@ export function createApp(dependencies?: AppDependencies) {
         parseAuthConfig(process.env, parseEnvironment().nodeEnv).publicOrigin,
     });
     activityRouter(request, response, next);
+  });
+  let executionRouter: ReturnType<typeof createExecutionRouter> | undefined;
+  app.use('/workspaces', (req, res, next) => {
+    if (
+      !/^\/[^/]+\/(?:action-executions|action-proposals\/from-candidate|integrations\/(?:providers|internal-tasks)|integrations\/[^/]+\/(?:resources|read|provider-refresh|provider-revoke))(?:\/|$)/.test(
+        req.path,
+      )
+    )
+      return next();
+    try {
+      executionRouter ??= createExecutionRouter({
+        auth: dependencies?.auth ?? getAuth(),
+        database: dependencies?.database ?? getDatabaseClient(),
+        publicOrigin:
+          dependencies?.authConfig.publicOrigin ??
+          parseAuthConfig(process.env, parseEnvironment().nodeEnv).publicOrigin,
+      });
+      executionRouter(req, res, next);
+    } catch (error) {
+      next(error);
+    }
   });
   let integrationRouter: ReturnType<typeof createIntegrationRouter> | undefined;
   app.use('/workspaces', (req, res, next) => {

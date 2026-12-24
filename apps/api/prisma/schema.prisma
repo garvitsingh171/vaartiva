@@ -85,6 +85,7 @@ enum GuestAdmissionStatus {
 }
 
 model User {
+  actionExecutions          ConnectorActionExecution[]
   integrationConnections    IntegrationConnection[]
   integrationAttempts       IntegrationAuthorizationAttempt[]
   actionProposals           ConnectorActionProposal[]
@@ -190,6 +191,7 @@ model RateLimit {
 }
 
 model Workspace {
+  actionExecutions            ConnectorActionExecution[]
   integrationConnections      IntegrationConnection[]
   integrationAttempts         IntegrationAuthorizationAttempt[]
   actionProposals             ConnectorActionProposal[]
@@ -1991,6 +1993,7 @@ model AgentDelegation {
 }
 
 model IntegrationConnection {
+  providerMetadata   Json      @default("{}") @map("provider_metadata")
   credentialVersion  Int       @default(1) @map("credential_version")
   expiresAt          DateTime? @map("expires_at") @db.Timestamptz(6)
   refreshLease       String?   @map("refresh_lease") @db.Uuid
@@ -2041,23 +2044,55 @@ model IntegrationAuthorizationAttempt {
 }
 
 model ConnectorActionProposal {
-  executionId  String                @map("execution_id") @db.Uuid
-  execution    AgentExecution        @relation(fields: [workspaceId, ownerId, executionId], references: [workspaceId, requesterId, id], onDelete: Cascade, onUpdate: NoAction, map: "connector_proposals_execution_fk")
-  id           String                @id @db.Uuid
-  workspaceId  String                @map("workspace_id") @db.Uuid
-  ownerId      String                @map("owner_id") @db.Uuid
-  connectionId String                @map("connection_id") @db.Uuid
-  requestId    String                @map("request_id") @db.Uuid
-  envelope     Json
-  digest       String
-  status       String                @default("PENDING")
-  expiresAt    DateTime              @map("expires_at") @db.Timestamptz(6)
-  decidedAt    DateTime?             @map("decided_at") @db.Timestamptz(6)
-  workspace    Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  owner        User                  @relation(fields: [ownerId], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  connection   IntegrationConnection @relation(fields: [workspaceId, ownerId, connectionId], references: [workspaceId, ownerId, id], onDelete: Cascade, onUpdate: NoAction, map: "connector_proposals_connection_fk")
+  actionExecution ConnectorActionExecution?
+  executionId     String                    @map("execution_id") @db.Uuid
+  execution       AgentExecution            @relation(fields: [workspaceId, ownerId, executionId], references: [workspaceId, requesterId, id], onDelete: Cascade, onUpdate: NoAction, map: "connector_proposals_execution_fk")
+  id              String                    @id @db.Uuid
+  workspaceId     String                    @map("workspace_id") @db.Uuid
+  ownerId         String                    @map("owner_id") @db.Uuid
+  connectionId    String                    @map("connection_id") @db.Uuid
+  requestId       String                    @map("request_id") @db.Uuid
+  envelope        Json
+  digest          String
+  status          String                    @default("PENDING")
+  expiresAt       DateTime                  @map("expires_at") @db.Timestamptz(6)
+  decidedAt       DateTime?                 @map("decided_at") @db.Timestamptz(6)
+  workspace       Workspace                 @relation(fields: [workspaceId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  owner           User                      @relation(fields: [ownerId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  connection      IntegrationConnection     @relation(fields: [workspaceId, ownerId, connectionId], references: [workspaceId, ownerId, id], onDelete: Cascade, onUpdate: NoAction, map: "connector_proposals_connection_fk")
 
   @@unique([workspaceId, ownerId, requestId])
   @@index([workspaceId, ownerId, status, expiresAt], map: "connector_proposals_pending_idx")
   @@map("connector_action_proposals")
+}
+
+model ConnectorActionExecution {
+  id            String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  proposalId    String?                  @unique @map("proposal_id") @db.Uuid
+  proposal      ConnectorActionProposal? @relation(fields: [proposalId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  operationKey  String                   @unique @map("operation_key")
+  digest        String
+  workspaceId   String                   @map("workspace_id") @db.Uuid
+  ownerId       String                   @map("owner_id") @db.Uuid
+  sessionId     String                   @map("session_id") @db.Uuid
+  status        String                   @default("QUEUED")
+  attempts      Int                      @default(0)
+  generation    Int                      @default(0)
+  leaseToken    String?                  @map("lease_token") @db.Uuid
+  leaseUntil    DateTime?                @map("lease_until") @db.Timestamptz(6)
+  deadline      DateTime                 @db.Timestamptz(6)
+  nextAttemptAt DateTime?                @map("next_attempt_at") @db.Timestamptz(6)
+  dispatchedAt  DateTime?                @map("dispatched_at") @db.Timestamptz(6)
+  completedAt   DateTime?                @map("completed_at") @db.Timestamptz(6)
+  errorCode     String?                  @map("error_code")
+  result        Json?
+  simulation    Boolean                  @default(true)
+  createdAt     DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime                 @default(now()) @map("updated_at") @db.Timestamptz(6)
+  workspace     Workspace                @relation(fields: [workspaceId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  owner         User                     @relation(fields: [ownerId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([status, nextAttemptAt, createdAt], map: "action_execution_queue_idx")
+  @@index([workspaceId, ownerId, createdAt], map: "action_execution_owner_idx")
+  @@map("connector_action_executions")
 }
