@@ -1,3 +1,8 @@
+import {
+  validateProductivitySource,
+  sourceContent,
+  type ActionSource,
+} from './productivity-sources.js';
 import { enqueueApprovedTx } from './execution-queue.js';
 import { randomUUID } from 'node:crypto';
 import type { ProposalEnvelope, ProposalView, Json } from '@vaartiva/contracts/connectors';
@@ -200,9 +205,20 @@ export async function listProposals(db: PrismaClient, p: AuthPrincipal, w: strin
   const proposals: ProposalView[] = [];
   for (const row of rows) {
     const e = row.envelope as unknown as ProposalEnvelope;
+    if (e.source) {
+      try {
+        await withIntegration(db, p, w, 'connector.approve', (tx) =>
+          validateProductivitySource(tx, p, w, e),
+        );
+        if (proposalDigest(e) === row.digest) proposals.push(proposalView(row));
+      } catch (error) {
+        if (!(error instanceof AppError && [403, 404, 409].includes(error.status))) throw error;
+      }
+      continue;
+    }
     const execution = await withIntegration(db, p, w, 'connector.approve', (tx) =>
       tx.agentExecution.findFirst({
-        where: { id: e.executionId, workspaceId: w, requesterId: p.userId },
+        where: { id: e.executionId!, workspaceId: w, requesterId: p.userId },
       }),
     );
     if (!execution) continue;
@@ -238,19 +254,27 @@ export async function decideProposal(
   );
   if (!candidate) throw missing();
   const e = candidate.envelope as unknown as ProposalEnvelope;
-  const execution = await withIntegration(db, p, w, 'connector.approve', (tx) =>
-    tx.agentExecution.findFirst({
-      where: {
-        id: e.executionId,
-        workspaceId: w,
-        requesterId: p.userId,
-        status: 'COMPLETED',
-        delegationId: null,
-      },
-    }),
-  );
-  if (!execution) throw conflict();
-  await revalidateProposalExecution(db, p, w, execution);
+  const execution = e.source
+    ? null
+    : await withIntegration(db, p, w, 'connector.approve', (tx) =>
+        tx.agentExecution.findFirst({
+          where: {
+            id: e.executionId!,
+            workspaceId: w,
+            requesterId: p.userId,
+            status: 'COMPLETED',
+            delegationId: null,
+          },
+        }),
+      );
+  if (e.source)
+    await withIntegration(db, p, w, 'connector.approve', (tx) =>
+      validateProductivitySource(tx, p, w, e),
+    );
+  else {
+    if (!execution) throw conflict();
+    await revalidateProposalExecution(db, p, w, execution);
+  }
   const result = await withIntegration(db, p, w, 'connector.approve', async (tx) => {
     const row = await tx.connectorActionProposal.findFirst({
       where: { id, workspaceId: w, ownerId: p.userId, status: 'PENDING' },
@@ -264,8 +288,11 @@ export async function decideProposal(
       e.capabilityId,
       e.capabilityVersion,
     );
-    await requireAgentAuthority(tx, execution.agentInstanceId, execution.delegationId);
-    authorizeConnectorAgent(execution.agentId, execution.version, execution.purpose, cap);
+    if (e.source) await validateProductivitySource(tx, p, w, e);
+    else {
+      await requireAgentAuthority(tx, execution!.agentInstanceId, execution!.delegationId);
+      authorizeConnectorAgent(execution!.agentId, execution!.version, execution!.purpose, cap);
+    }
     registry.validate(c.connectorId, cap.id, 'input', e.payload);
     const invalid =
       e.approval !== 'owner' ||
@@ -294,7 +321,7 @@ export async function decideProposal(
     const changed = await tx.$queryRaw<{ id: string }[]>`
       UPDATE connector_action_proposals SET status=${decision},decided_at=clock_timestamp()
       WHERE id=${id}::uuid AND status='PENDING' AND expires_at>clock_timestamp()
-      AND vaartiva_connector_execution_current(${execution.id}::uuid)
+      AND vaartiva_connector_proposal_current(${id}::uuid)
       AND EXISTS(SELECT 1 FROM integration_connections c WHERE c.id=connector_action_proposals.connection_id AND c.status='CONNECTED'
         AND c.authorization_revision=${e.authorizationRevision}) RETURNING id`;
     if (changed.length !== 1) throw conflict();
@@ -448,13 +475,21 @@ export async function validateApprovedProposal(
   );
   if (!row || row.digest !== digest) throw conflict();
   const e = row.envelope as unknown as ProposalEnvelope;
-  const execution = await withIntegration(db, p, w, 'connector.approve', (tx) =>
-    tx.agentExecution.findFirst({
-      where: { id: row.executionId, workspaceId: w, requesterId: p.userId },
-    }),
-  );
-  if (!execution) throw conflict();
-  await revalidateProposalExecution(db, p, w, execution);
+  const execution = e.source
+    ? null
+    : await withIntegration(db, p, w, 'connector.approve', (tx) =>
+        tx.agentExecution.findFirst({
+          where: { id: row.executionId!, workspaceId: w, requesterId: p.userId },
+        }),
+      );
+  if (e.source)
+    await withIntegration(db, p, w, 'connector.approve', (tx) =>
+      validateProductivitySource(tx, p, w, e),
+    );
+  else {
+    if (!execution) throw conflict();
+    await revalidateProposalExecution(db, p, w, execution);
+  }
   return withIntegration(db, p, w, 'connector.approve', async (tx) => {
     const c = await connection(tx, p, w, row.connectionId),
       registry = connectorRegistry();
@@ -464,7 +499,8 @@ export async function validateApprovedProposal(
       e.capabilityId,
       e.capabilityVersion,
     );
-    authorizeConnectorAgent(execution.agentId, execution.version, execution.purpose, cap);
+    if (e.source) await validateProductivitySource(tx, p, w, e);
+    else authorizeConnectorAgent(execution!.agentId, execution!.version, execution!.purpose, cap);
     registry.validate(c.connectorId, cap.id, 'input', e.payload);
     if (
       e.authorizationRevision !== c.authorizationRevision ||
@@ -484,8 +520,108 @@ export async function validateApprovedProposal(
     if (!evidence) throw conflict();
     const [current] = await tx.$queryRaw<
       { ok: boolean }[]
-    >`SELECT vaartiva_connector_execution_current(${execution.id}::uuid) AS ok`;
+    >`SELECT vaartiva_connector_proposal_current(${id}::uuid) AS ok`;
     if (!current?.ok) throw conflict();
     return { proposal: proposalView(row), readyForExecution: true as const };
+  });
+}
+
+/** Human-selected domain sources use the same immutable proposal/approval/queue lifecycle. */
+export async function createSourceProposal(
+  db: PrismaClient,
+  p: AuthPrincipal,
+  w: string,
+  input: {
+    connectionId: string;
+    requestId: string;
+    capabilityId: string;
+    source: ActionSource;
+    payload: Json;
+  },
+) {
+  return withIntegration(db, p, w, 'connector.propose', async (tx) => {
+    const c = await connection(tx, p, w, input.connectionId),
+      registry = connectorRegistry();
+    const cap = registry.capability(c.connectorId, c.connectorVersion, input.capabilityId);
+    if (
+      cap.approval !== 'owner' ||
+      cap.execution !== 'approval-gated' ||
+      !cap.requiredScopes.every((s) => c.scopes.includes(s))
+    )
+      throw conflict();
+    registry.validate(c.connectorId, cap.id, 'input', input.payload);
+    const content = await sourceContent(tx, p, w, input.source);
+    if (content.revision !== input.source.revision) throw conflict();
+    const now = new Date(),
+      expiresAt = new Date(now.getTime() + 600000),
+      id = randomUUID();
+    const envelope: ProposalEnvelope = {
+      schemaVersion: 1,
+      id,
+      workspaceId: w,
+      requesterId: p.userId,
+      connectionId: c.id,
+      providerAccount: c.providerAccount,
+      authorizationRevision: c.authorizationRevision,
+      connectorId: c.connectorId,
+      connectorVersion: c.connectorVersion,
+      capabilityId: cap.id,
+      capabilityVersion: cap.version,
+      agentId: 'human',
+      agentVersion: '1.0.0',
+      executionId: null,
+      source: input.source,
+      purpose: cap.purpose,
+      approval: 'owner',
+      sideEffect: cap.sideEffect,
+      risk: cap.risk,
+      requiredScopes: [...cap.requiredScopes],
+      audience: 'private',
+      payload: input.payload,
+      createdAt: now.toISOString(),
+      expiresAt: expiresAt.toISOString(),
+    };
+    await validateProductivitySource(tx, p, w, envelope);
+    const old = await tx.connectorActionProposal.findUnique({
+      where: {
+        workspaceId_ownerId_requestId: {
+          workspaceId: w,
+          ownerId: p.userId,
+          requestId: input.requestId,
+        },
+      },
+    });
+    if (old) {
+      const e = old.envelope as unknown as ProposalEnvelope;
+      if (
+        e.connectionId !== c.id ||
+        e.capabilityId !== cap.id ||
+        canonicalJson(e.source) !== canonicalJson(input.source) ||
+        canonicalJson(e.payload) !== canonicalJson(input.payload)
+      )
+        throw conflict();
+      return proposalView(old);
+    }
+    if (
+      (await tx.connectorActionProposal.count({
+        where: { workspaceId: w, ownerId: p.userId, status: 'PENDING' },
+      })) >= 100
+    )
+      throw new AppError(429, 'RATE_LIMITED', 'Review pending proposals first.');
+    const row = await tx.connectorActionProposal.create({
+      data: {
+        id,
+        workspaceId: w,
+        ownerId: p.userId,
+        connectionId: c.id,
+        requestId: input.requestId,
+        executionId: null,
+        envelope: json(envelope),
+        digest: proposalDigest(envelope),
+        expiresAt,
+      },
+    });
+    await audit(tx, p, w, 'connector.proposal.created', id);
+    return proposalView(row);
   });
 }

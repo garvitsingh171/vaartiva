@@ -1,3 +1,8 @@
+import { ActionFailure } from './execution-policy.js';
+import { sourceOptions, proposeProductivity } from './productivity.service.js';
+import type { ActionSource } from './productivity-sources.js';
+import type { Json } from '@vaartiva/contracts/connectors';
+import type { FileStorage } from '../file/file.storage.js';
 import type { ErrorRequestHandler } from 'express';
 import { withAuthorizationContext } from '../../database/authorization-context.js';
 import { recordConnectorDenial } from '../access/security-event.js';
@@ -32,6 +37,7 @@ export function createExecutionRouter(d: {
   database: PrismaClient;
   publicOrigin: string;
   runtime?: (w: string) => Promise<ProviderRuntime>;
+  storage?: FileStorage;
 }) {
   const r = Router(),
     runtimes = new Map<string, Promise<ProviderRuntime>>();
@@ -47,6 +53,61 @@ export function createExecutionRouter(d: {
   r.use((_req, res, next) => {
     res.set('Cache-Control', 'private, no-store');
     next();
+  });
+  r.get('/:workspaceId/integrations/source-options', async (req, res) => {
+    const q = object(req.query, ['kind']);
+    if (typeof q.kind !== 'string' || !['notes', 'task', 'summary'].includes(q.kind))
+      throw new AppError(400, 'BAD_REQUEST', 'Choose a supported source kind.');
+    res.json(
+      await sourceOptions(
+        d.database,
+        req.principal!,
+        id(req.params.workspaceId, 'workspace ID'),
+        q.kind,
+      ),
+    );
+  });
+  r.post('/:workspaceId/integrations/:connectionId/source-proposal', async (req, res) => {
+    const w = id(req.params.workspaceId, 'workspace ID'),
+      b = object(req.body, ['requestId', 'capabilityId', 'source', 'parameters']);
+    const source = object(b.source, ['kind', 'id', 'revision', 'scopeId']),
+      parameters = object(b.parameters, [
+        'destinationId',
+        'issueTypeId',
+        'priority',
+        'labels',
+        'to',
+        'cc',
+        'bcc',
+      ]);
+    if (
+      !['notes', 'task', 'summary', 'drive'].includes(String(source.kind)) ||
+      typeof source.id !== 'string' ||
+      source.id.length > 200 ||
+      typeof source.revision !== 'string' ||
+      !source.revision ||
+      source.revision.length > 100 ||
+      typeof b.capabilityId !== 'string'
+    )
+      throw new AppError(400, 'BAD_REQUEST', 'Invalid source selection.');
+    if (source.kind !== 'drive') id(source.id, 'source ID');
+    if (source.kind === 'drive') id(source.scopeId as string, 'private scope ID');
+    await enforceRateLimit(d.database, `productivity-propose:${req.principal!.userId}`, 60000, 20);
+    res.status(201).json(
+      await proposeProductivity(
+        d.database,
+        req.principal!,
+        w,
+        {
+          connectionId: id(req.params.connectionId, 'connection ID'),
+          requestId: id(b.requestId as string, 'request ID'),
+          capabilityId: b.capabilityId,
+          source: source as unknown as ActionSource,
+          parameters: parameters as Record<string, Json>,
+        },
+        await runtime(w),
+      ),
+    );
   });
   r.post('/:workspaceId/integrations/internal-tasks', async (req, res) => {
     object(req.body, []);
@@ -154,7 +215,15 @@ export function createExecutionRouter(d: {
   });
   r.get('/:workspaceId/integrations/:connectionId/resources', async (req, res) => {
     const w = id(req.params.workspaceId, 'workspace ID'),
-      q = object(req.query, ['repositoryId', 'page', 'pageToken']);
+      q = object(req.query, [
+        'repositoryId',
+        'page',
+        'pageToken',
+        'cursor',
+        'siteId',
+        'projectId',
+        'issueTypeId',
+      ]);
     res.json(
       await discoverProvider(
         d.database,
@@ -166,6 +235,10 @@ export function createExecutionRouter(d: {
           ...(q.repositoryId ? { repositoryId: Number(q.repositoryId) } : {}),
           ...(q.page ? { page: Number(q.page) } : {}),
           ...(q.pageToken ? { pageToken: String(q.pageToken) } : {}),
+          ...(q.cursor ? { cursor: String(q.cursor) } : {}),
+          ...(q.siteId ? { siteId: String(q.siteId) } : {}),
+          ...(q.projectId ? { projectId: String(q.projectId) } : {}),
+          ...(q.issueTypeId ? { issueTypeId: String(q.issueTypeId) } : {}),
         },
       ),
     );
@@ -175,7 +248,17 @@ export function createExecutionRouter(d: {
       b = object(req.body, ['executionId', 'capabilityId', 'input']);
     if (typeof b.capabilityId !== 'string')
       throw new AppError(400, 'BAD_REQUEST', 'Invalid capability.');
-    const input = object(b.input, ['page', 'repositoryId', 'pageToken']);
+    const input = object(b.input, [
+      'page',
+      'repositoryId',
+      'pageToken',
+      'cursor',
+      'siteId',
+      'projectId',
+      'issueTypeId',
+      'fileId',
+      'issueId',
+    ]);
     await enforceRateLimit(d.database, `provider-read:${req.principal!.userId}`, 60000, 20);
     res.json(
       await readProviderCapability(
@@ -295,12 +378,37 @@ export function createExecutionRouter(d: {
         req.principal!,
         w,
         job,
-        actionHandlers(d.database, req.principal!, w, await runtime(w)),
+        actionHandlers(d.database, req.principal!, w, await runtime(w), d.storage),
         operation === 'reconcile',
       );
       res.json({ outcome, ...(await listExecutions(d.database, req.principal!, w)) });
     });
   const auditDenial: ErrorRequestHandler = async (error, req, _res, next) => {
+    if (error instanceof ActionFailure) {
+      const status =
+        error.kind === 'AUTHORIZATION'
+          ? 403
+          : error.kind === 'VALIDATION'
+            ? 400
+            : error.kind === 'RATE_LIMITED'
+              ? 429
+              : error.kind === 'OUTCOME_UNKNOWN'
+                ? 409
+                : 503;
+      error = new AppError(
+        status,
+        error.kind === 'AUTHORIZATION'
+          ? 'PROVIDER_ACCESS_DENIED'
+          : error.kind === 'VALIDATION'
+            ? 'INVALID_PROVIDER_INPUT'
+            : error.kind === 'RATE_LIMITED'
+              ? 'RATE_LIMITED'
+              : error.kind === 'OUTCOME_UNKNOWN'
+                ? 'RECONCILIATION_REQUIRED'
+                : 'PROVIDER_UNAVAILABLE',
+        'Provider operation is unavailable or no longer authorized. Refresh and review the selected resource.',
+      );
+    }
     try {
       if (req.principal && error instanceof AppError && [400, 403, 404, 409].includes(error.status))
         await withAuthorizationContext(

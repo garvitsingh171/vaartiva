@@ -1,3 +1,4 @@
+import { validateProductivitySource } from './productivity-sources.js';
 import { authorizeActionSources } from './action-proposals.js';
 import { randomUUID } from 'node:crypto';
 import type { Json, ProposalEnvelope } from '@vaartiva/contracts/connectors';
@@ -89,13 +90,13 @@ export async function listExecutions(db: PrismaClient, p: AuthPrincipal, w: stri
       const proposal = row.proposalId
         ? await tx.connectorActionProposal.findUnique({
             where: { id: row.proposalId },
-            select: { executionId: true },
+            select: { id: true },
           })
         : null;
       const [allowed] = proposal
         ? await tx.$queryRaw<
             { ok: boolean }[]
-          >`SELECT vaartiva_connector_execution_current(${proposal.executionId}::uuid) AS ok`
+          >`SELECT vaartiva_connector_proposal_current(${proposal.id}::uuid) AS ok`
         : [];
       result.push(executionView(row, allowed?.ok === true));
     }
@@ -234,10 +235,11 @@ export async function processExecution(
           },
         });
         if (!account) throw conflict();
-        await authorizeActionSources(tx, p, w, envelope.executionId);
+        if (envelope.source) await validateProductivitySource(tx, p, w, envelope);
+        else await authorizeActionSources(tx, p, w, envelope.executionId!);
         const [valid] = await tx.$queryRaw<
           { ok: boolean }[]
-        >`SELECT vaartiva_connector_execution_current(${source.executionId}::uuid) AS ok`;
+        >`SELECT vaartiva_connector_proposal_current(${source.id}::uuid) AS ok`;
         if (!valid?.ok) throw conflict();
         const result = await handler.atomicExecute!(tx, envelope, row.id);
         await tx.connectorActionExecution.update({
@@ -281,9 +283,10 @@ export async function processExecution(
         if (!source || !account) throw conflict();
         const [eligible] = await tx.$queryRaw<
           { ok: boolean }[]
-        >`SELECT vaartiva_connector_execution_current(${source.executionId}::uuid) AS ok`;
+        >`SELECT vaartiva_connector_proposal_current(${source.id}::uuid) AS ok`;
         if (!eligible?.ok) throw conflict();
-        await authorizeActionSources(tx, p, w, envelope.executionId);
+        if (envelope.source) await validateProductivitySource(tx, p, w, envelope);
+        else await authorizeActionSources(tx, p, w, envelope.executionId!);
         const changed = await tx.connectorActionExecution.updateMany({
           where: {
             id,

@@ -1,3 +1,4 @@
+import { productivityDefinitions } from './productivity-definitions.js';
 import { actionDefinitions } from './action-definitions.js';
 import { createHash } from 'node:crypto';
 import { AppError } from '../../middleware/app-error.js';
@@ -66,7 +67,8 @@ export function connectorRegistry() {
     },
     buildReferenceProposal,
   );
-  for (const definition of actionDefinitions()) registry.register(definition);
+  for (const definition of [...actionDefinitions(), ...productivityDefinitions()])
+    registry.register(definition);
   return registry;
 }
 

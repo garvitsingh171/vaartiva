@@ -1,3 +1,6 @@
+import { isProductivity } from './productivity-contracts.js';
+import { productivityHandler } from './productivity.service.js';
+import type { FileStorage } from '../file/file.storage.js';
 import { authorizeActionSources } from './action-proposals.js';
 import { withIntegration } from './integration-context.js';
 import type { Prisma } from '../../database/generated/prisma/client.js';
@@ -20,6 +23,7 @@ export function actionHandlers(
   p: AuthPrincipal,
   w: string,
   runtime: ProviderRuntime,
+  storage?: FileStorage,
 ): HandlerResolver {
   return (e: ProposalEnvelope): ActionHandler => {
     const cap = connectorRegistry().capability(
@@ -29,6 +33,7 @@ export function actionHandlers(
       e.capabilityVersion,
     );
     if (cap.execution !== 'approval-gated') throw new ActionFailure('AUTHORIZATION');
+    if (isProductivity(e.connectorId)) return productivityHandler(db, p, w, runtime, e, storage);
     if (e.connectorId === 'vaartiva-tasks' && e.capabilityId === 'tasks.create') {
       let task: Task | undefined;
       return {
@@ -36,7 +41,7 @@ export function actionHandlers(
         prepare: async () => {
           taskFields(e.payload);
           await withIntegration(db, p, w, 'connector.propose', (tx) =>
-            authorizeActionSources(tx, p, w, e.executionId),
+            authorizeActionSources(tx, p, w, e.executionId!),
           );
         },
         execute: async () => {
@@ -96,7 +101,7 @@ export function actionHandlers(
     let github: GitHubSecret | undefined, calendar: CalendarSecret | undefined;
     const prepare = async (envelope: ProposalEnvelope, signal: AbortSignal) => {
       await withIntegration(db, p, w, 'connector.propose', (tx) =>
-        authorizeActionSources(tx, p, w, envelope.executionId),
+        authorizeActionSources(tx, p, w, envelope.executionId!),
       );
       const c = await providerCredential(db, p, w, envelope.connectionId, runtime);
       if (c.connection.authorizationRevision !== envelope.authorizationRevision)

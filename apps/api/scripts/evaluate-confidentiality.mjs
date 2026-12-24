@@ -17,6 +17,7 @@ import {
   summaryOutputPolicy,
 } from '../tests/evaluation/confidentiality-output.mjs';
 const targets = {
+  'productivity-connectors': () => existing(['productivity']),
   'action-execution': () => existing(['action-execution']),
   'connector-approval': () => existing(['connectors']),
   'tenant-context': tenantContext,

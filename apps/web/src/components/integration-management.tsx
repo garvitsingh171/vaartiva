@@ -1,4 +1,5 @@
 'use client';
+import { ProductivityActions } from './productivity-actions';
 import { ProviderConnections } from './provider-connections';
 import { ActionExecutionHistory } from './action-execution-history';
 
@@ -119,6 +120,12 @@ export function IntegrationManagement({ workspaceId }: { workspaceId: string }) 
             )}
           </article>
         ))}
+      <ProductivityActions
+        workspaceId={workspaceId}
+        connections={connections.filter((c) =>
+          connectors.some((d) => d.id === c.connectorId && d.enabled),
+        )}
+      />
       <ProviderConnections
         workspaceId={workspaceId}
         definitions={connectors}
@@ -174,7 +181,7 @@ export function IntegrationManagement({ workspaceId }: { workspaceId: string }) 
               onClick={() =>
                 void act(() =>
                   post(
-                    `/integrations/${c.id}/${['github', 'google-calendar'].includes(c.connectorId) ? 'provider-refresh' : 'refresh'}`,
+                    `/integrations/${c.id}/${['github', 'google-calendar', 'notion', 'google-drive', 'slack', 'jira', 'gmail'].includes(c.connectorId) ? 'provider-refresh' : 'refresh'}`,
                     {},
                   ),
                 )
@@ -210,7 +217,7 @@ export function IntegrationManagement({ workspaceId }: { workspaceId: string }) 
             onClick={() =>
               void act(async () => {
                 await post(
-                  `/integrations/${revoke.id}/${['github', 'google-calendar'].includes(revoke.connectorId) ? 'provider-revoke' : 'revoke'}`,
+                  `/integrations/${revoke.id}/${['github', 'google-calendar', 'notion', 'google-drive', 'slack', 'jira', 'gmail'].includes(revoke.connectorId) ? 'provider-revoke' : 'revoke'}`,
                   {},
                 );
                 setRevoke(null);

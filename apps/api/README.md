@@ -200,3 +200,12 @@ simulation is the default; production activation is refused. Run bounded backgro
 processing with `bun run actions:process --batch=10` using restricted runtime/privacy
 identities. See [architecture, environment flags, setup and recovery](../../docs/architecture/action-execution.md)
 and [verification evidence and limitations](../../docs/architecture/action-execution-implementation-report.md).
+
+### Productivity connectors (VRT-145–149)
+
+The existing integration module supports reviewed Notion child pages, app-authorized
+Drive snapshot imports, Slack summary/task notifications, Jira Cloud issues and Gmail
+drafts. All new real publication/import remains blocked pending independent external
+audience/transfer and snapshot-retention policy. Synthetic flows use the same existing
+approval, queue and knowledge ingestion/scanning paths. See [setup, scopes and recovery](../../docs/architecture/productivity-connectors.md)
+and [verification evidence](../../docs/architecture/productivity-implementation-report.md).

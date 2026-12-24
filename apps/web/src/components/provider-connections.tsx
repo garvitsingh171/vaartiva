@@ -55,7 +55,15 @@ export function ProviderConnections({
       }>(`/integrations/providers/${d.id}/authorize`, input);
       if (a.authorizationUrl) {
         const target = new URL(a.authorizationUrl);
-        if (!['https://github.com', 'https://accounts.google.com'].includes(target.origin))
+        if (
+          ![
+            'https://github.com',
+            'https://accounts.google.com',
+            'https://api.notion.com',
+            'https://slack.com',
+            'https://auth.atlassian.com',
+          ].includes(target.origin)
+        )
           throw new Error('Unrecognized authorization destination.');
         window.location.assign(target.toString());
       } else setAttempt({ ...a, connectorId: d.id });
@@ -104,7 +112,7 @@ export function ProviderConnections({
               {d.id === 'vaartiva-tasks'
                 ? 'Creates real internal tasks after exact human approval.'
                 : d.simulation
-                  ? 'Simulation only. No real account, issue, event or invitation.'
+                  ? 'Simulation only. No real account or external publication, message, draft or import.'
                   : 'Requires approved operator configuration and separate provider authorization.'}
             </p>
             {d.id === 'github' && !d.simulation && (

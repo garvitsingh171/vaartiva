@@ -25,7 +25,9 @@ export class ConnectorRegistry {
       this.#definitions.has(d.id) ||
       d.ownership.length !== 1 ||
       d.ownership[0] !== 'user' ||
-      !['oauth2-pkce', 'synthetic', 'github-app', 'internal'].includes(d.authentication) ||
+      !['oauth2-pkce', 'synthetic', 'github-app', 'internal', 'oauth2-authorization-code'].includes(
+        d.authentication,
+      ) ||
       !d.capabilities.length
     )
       throw invalid();

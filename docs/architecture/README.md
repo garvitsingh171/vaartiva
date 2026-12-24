@@ -107,3 +107,6 @@ disabled provider behavior and sequence diagrams. See its
 - [Approval-gated action execution, GitHub and Calendar](./action-execution.md)
 - [VRT-140–144 implementation report](./action-execution-implementation-report.md)
 - [VRT-135–139 implementation status and validation](./connector-implementation-report.md)
+
+- [Notion, Drive, Slack, Jira and Gmail architecture](./productivity-connectors.md)
+- [VRT-145–149 implementation and validation report](./productivity-implementation-report.md)
