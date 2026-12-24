@@ -206,7 +206,7 @@ async function audit(
     resultingValue: `revision:${row.revision}`,
   });
 }
-function changed(scope: TaskScope, row: Task) {
+export function changed(scope: TaskScope, row: Task) {
   // Workspace streams use the existing authorized invalidation bus with workspace ID as scope key.
   publishAgendaEvent({
     type: 'task.changed',
@@ -317,6 +317,63 @@ export function getTask(
     },
   );
 }
+/** Shared domain mutation for ordinary HTTP and atomic approved-action execution. */
+export async function createTaskInTransaction(
+  tx: Prisma.TransactionClient,
+  principal: AuthPrincipal,
+  scope: TaskScope,
+  fields: TaskFields,
+  requestId: string,
+) {
+  await lock(tx, scope);
+  const facts = await factsFor(tx, principal, scope);
+  authorize({ ...facts.policy, action: 'task.create' }, unavailable());
+  if (!facts.manage && (fields.assigneeMembershipId || fields.priority !== 'MEDIUM'))
+    throw new AppError(
+      403,
+      'FORBIDDEN',
+      'Task management permission is required to assign or prioritize tasks.',
+    );
+  const digest = createHash('sha256')
+    .update(
+      JSON.stringify({
+        ...fields,
+        dueAt: fields.dueAt?.toISOString() ?? null,
+        ...whereScope(scope),
+      }),
+    )
+    .digest('hex');
+  const prior = await tx.workspaceTask.findUnique({
+    where: { workspaceId_requestId: { workspaceId: scope.workspaceId, requestId } },
+    include,
+  });
+  if (prior) {
+    if (prior.creatorMembershipId !== facts.membership.id || prior.requestDigest !== digest)
+      throw conflict();
+    return view(prior, facts);
+  }
+  if ((await tx.workspaceTask.count({ where: whereScope(scope) })) >= 500)
+    throw new AppError(409, 'BOARD_FULL', 'This task scope contains the maximum 500 tasks.');
+  await validateLinks(tx, scope, fields);
+  const last = await tx.workspaceTask.aggregate({
+    where: { ...whereScope(scope), status: 'TODO' },
+    _max: { position: true },
+  });
+  const created = await tx.workspaceTask.create({
+    data: {
+      id: randomUUID(),
+      ...whereScope(scope),
+      ...fields,
+      creatorMembershipId: facts.membership.id,
+      requestId,
+      requestDigest: digest,
+      position: (last._max.position ?? -1) + 1,
+    },
+    include,
+  });
+  await audit(tx, principal, scope, facts, created, 'task.created');
+  return view(created, facts);
+}
 export async function createTask(
   database: PrismaClient,
   principal: AuthPrincipal,
@@ -327,59 +384,11 @@ export async function createTask(
   const row = await withAuthorizationContext(
     database,
     { kind: 'registered', principal, ...scope },
-    async (tx) => {
-      await lock(tx, scope);
-      const facts = await factsFor(tx, principal, scope);
-      authorize({ ...facts.policy, action: 'task.create' }, unavailable());
-      if (!facts.manage && (fields.assigneeMembershipId || fields.priority !== 'MEDIUM'))
-        throw new AppError(
-          403,
-          'FORBIDDEN',
-          'Task management permission is required to assign or prioritize tasks.',
-        );
-      const digest = createHash('sha256')
-        .update(
-          JSON.stringify({
-            ...fields,
-            dueAt: fields.dueAt?.toISOString() ?? null,
-            ...whereScope(scope),
-          }),
-        )
-        .digest('hex');
-      const prior = await tx.workspaceTask.findUnique({
-        where: { workspaceId_requestId: { workspaceId: scope.workspaceId, requestId } },
-        include,
-      });
-      if (prior) {
-        if (prior.creatorMembershipId !== facts.membership.id || prior.requestDigest !== digest)
-          throw conflict();
-        return view(prior, facts);
-      }
-      if ((await tx.workspaceTask.count({ where: whereScope(scope) })) >= 500)
-        throw new AppError(409, 'BOARD_FULL', 'This task scope contains the maximum 500 tasks.');
-      await validateLinks(tx, scope, fields);
-      const last = await tx.workspaceTask.aggregate({
-        where: { ...whereScope(scope), status: 'TODO' },
-        _max: { position: true },
-      });
-      const created = await tx.workspaceTask.create({
-        data: {
-          id: randomUUID(),
-          ...whereScope(scope),
-          ...fields,
-          creatorMembershipId: facts.membership.id,
-          requestId,
-          requestDigest: digest,
-          position: (last._max.position ?? -1) + 1,
-        },
-        include,
-      });
-      await audit(tx, principal, scope, facts, created, 'task.created');
-      return view(created, facts);
-    },
+    (tx) => createTaskInTransaction(tx, principal, scope, fields, requestId),
   );
   return changed(scope, row);
 }
+
 export async function updateTask(
   database: PrismaClient,
   principal: AuthPrincipal,

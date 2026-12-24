@@ -10,7 +10,9 @@ from urllib.parse import urlparse
 ROOT = Path(__file__).resolve().parents[4]
 
 
-async def observe(targets: list[str], *, cancelled: asyncio.Event, timeout: float = 240):
+# The expanded confidentiality dataset includes separately migrated action/provider fixtures.
+# Keep a bounded eight-minute harness budget; action/HTTP execution deadlines are unchanged.
+async def observe(targets: list[str], *, cancelled: asyncio.Event, timeout: float = 480):
     database = os.environ.get("TEST_DATABASE_URL", "")
     parsed = urlparse(database)
     if (

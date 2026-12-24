@@ -10,7 +10,7 @@ export interface ConnectorCapability {
   purpose: string;
   sideEffect: 'read' | 'draft' | 'create' | 'modify' | 'delete' | 'communicate';
   approval: 'none' | 'owner';
-  execution: 'read-only' | 'proposal-only';
+  execution: 'read-only' | 'proposal-only' | 'approval-gated';
   risk: 'low' | 'consequential';
 }
 export interface ConnectorDefinition {
@@ -18,7 +18,7 @@ export interface ConnectorDefinition {
   version: '1.0.0';
   name: string;
   description: string;
-  authentication: 'oauth2-pkce' | 'synthetic';
+  authentication: 'oauth2-pkce' | 'synthetic' | 'github-app' | 'internal';
   ownership: readonly ['user'];
   enabled: boolean;
   simulation: boolean;
@@ -67,4 +67,34 @@ export interface ProposalView {
   digest: string;
   status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'EXPIRED' | 'INVALIDATED';
   executed: false;
+}
+
+export interface ActionResult {
+  resourceId: string;
+  url: string | null;
+  summary: string;
+  simulation: boolean;
+}
+export type ActionExecutionStatus =
+  | 'QUEUED'
+  | 'RUNNING'
+  | 'SUCCEEDED'
+  | 'FAILED'
+  | 'CANCELLED'
+  | 'RETRY_SCHEDULED'
+  | 'RECONCILIATION_REQUIRED';
+export interface ActionExecutionView {
+  id: string;
+  proposalId: string | null;
+  status: ActionExecutionStatus;
+  attempts: number;
+  generation: number;
+  dispatched: boolean;
+  result: ActionResult | null;
+  errorCode: string | null;
+  reconciliationRequired: boolean;
+  simulation: boolean;
+  createdAt: string;
+  completedAt: string | null;
+  deadline: string;
 }

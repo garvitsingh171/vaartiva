@@ -2384,6 +2384,86 @@ export interface paths {
     patch: operations['renameMyWorkspace'];
     trace?: never;
   };
+  '/workspaces/{workspaceId}/action-executions': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    /** List owner-only durable execution receipts; hide inaccessible source results */
+    get: operations['listActionExecutions'];
+    put?: never;
+    /** Idempotently queue an authoritative approved proposal */
+    post: operations['queueApprovedAction'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/action-executions/{executionId}/cancel': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        executionId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Operate on a stored approved execution */
+    post: operations['cancelActionExecution'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/action-executions/{executionId}/process': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        executionId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Operate on a stored approved execution */
+    post: operations['processActionExecution'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/action-executions/{executionId}/reconcile': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        executionId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Read-only reconciliation; never repeat a create */
+    post: operations['reconcileActionExecution'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/workspaces/{workspaceId}/action-proposals': {
     parameters: {
       query?: never;
@@ -2418,6 +2498,25 @@ export interface paths {
     put?: never;
     /** Approve or reject the exact immutable proposal */
     post: operations['decideConnectorProposal'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/action-proposals/from-candidate': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Derive exact action content from an authorized advisory candidate and human-selected parameters */
+    post: operations['proposeRegisteredActionCandidate'];
     delete?: never;
     options?: never;
     head?: never;
@@ -2719,6 +2818,66 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/workspaces/{workspaceId}/integrations/{connectionId}/provider-refresh': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        connectionId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Refresh narrowed provider authorization */
+    post: operations['refreshActionProvider'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/integrations/{connectionId}/provider-revoke': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        connectionId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Revoke locally before attempting bounded provider revocation */
+    post: operations['revokeActionProvider'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/integrations/{connectionId}/read': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        connectionId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Read a registered capability for an authorized private knowledge execution */
+    post: operations['readAgentProviderCapability'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/workspaces/{workspaceId}/integrations/{connectionId}/refresh': {
     parameters: {
       query?: never;
@@ -2733,6 +2892,26 @@ export interface paths {
     put?: never;
     /** Refresh connector credentials under a bounded exclusive lease */
     post: operations['refreshConnectorCredential'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/integrations/{connectionId}/resources': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        connectionId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    /** Discover private untrusted repositories, issues or owned calendars */
+    get: operations['discoverActionProviderResources'];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -2810,6 +2989,86 @@ export interface paths {
     put?: never;
     /** Issue a session-bound synthetic authorization code */
     post: operations['grantSyntheticAuthorizationCode'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/integrations/internal-tasks': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Enable owner-scoped internal task actions */
+    post: operations['connectInternalTaskActions'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/integrations/providers/{connectorId}/authorize': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        connectorId: 'github' | 'google-calendar';
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Start a session-bound PKCE provider authorization */
+    post: operations['authorizeActionProvider'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/integrations/providers/{connectorId}/callback': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        connectorId: 'github' | 'google-calendar';
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    /** Receive a provider redirect; discard codes before redirecting to settings */
+    get: operations['receiveActionProviderAuthorization'];
+    put?: never;
+    /** Complete one-use provider authorization */
+    post: operations['completeActionProviderAuthorization'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/integrations/providers/{connectorId}/grant': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        connectorId: 'github' | 'google-calendar';
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Grant a synthetic provider code (mock only) */
+    post: operations['grantMockActionProviderCode'];
     delete?: never;
     options?: never;
     head?: never;
@@ -4300,6 +4559,44 @@ export interface components {
     ConfirmMeetingHandoff: {
       expectedRevision: string;
     };
+    ConnectorActionExecution: {
+      attempts: number;
+      /** Format: date-time */
+      completedAt: string | null;
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: date-time */
+      deadline: string;
+      dispatched: boolean;
+      errorCode: string | null;
+      generation: number;
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      proposalId: string | null;
+      reconciliationRequired: boolean;
+      result: components['schemas']['ConnectorActionResult'] | null;
+      simulation: boolean;
+      /** @enum {unknown} */
+      status:
+        | 'QUEUED'
+        | 'RUNNING'
+        | 'SUCCEEDED'
+        | 'FAILED'
+        | 'CANCELLED'
+        | 'RETRY_SCHEDULED'
+        | 'RECONCILIATION_REQUIRED';
+    };
+    ConnectorActionExecutionList: {
+      executions: components['schemas']['ConnectorActionExecution'][];
+    };
+    ConnectorActionResult: {
+      resourceId: string;
+      simulation: boolean;
+      summary: string;
+      /** Format: uri */
+      url: string | null;
+    };
     ConnectorAuthorization: {
       /** Format: uuid */
       attemptId: string;
@@ -4330,7 +4627,7 @@ export interface components {
       approval: 'none' | 'owner';
       description: string;
       /** @enum {unknown} */
-      execution: 'read-only' | 'proposal-only';
+      execution: 'read-only' | 'proposal-only' | 'approval-gated';
       id: string;
       inputSchema: Record<string, never>;
       outputSchema: Record<string, never>;
@@ -4366,7 +4663,7 @@ export interface components {
     };
     ConnectorDefinition: {
       /** @enum {unknown} */
-      authentication: 'synthetic' | 'oauth2-pkce';
+      authentication: 'synthetic' | 'oauth2-pkce' | 'github-app' | 'internal';
       capabilities: components['schemas']['ConnectorCapability'][];
       description: string;
       enabled: boolean;
@@ -12278,6 +12575,180 @@ export interface operations {
       404: components['responses']['AccountNotFound'];
     };
   };
+  listActionExecutions: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Authorized private result */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ConnectorActionExecutionList'];
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      403: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  queueApprovedAction: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          digest: string;
+          /** Format: uuid */
+          proposalId: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Authorized private result */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ConnectorActionExecution'];
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      403: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  cancelActionExecution: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        executionId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': Record<string, never>;
+      };
+    };
+    responses: {
+      /** @description Authorized private result */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ConnectorActionExecution'];
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      403: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  processActionExecution: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        executionId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': Record<string, never>;
+      };
+    };
+    responses: {
+      /** @description Authorized private result */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            executions: components['schemas']['ConnectorActionExecution'][];
+            outcome: string;
+          };
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      403: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  reconcileActionExecution: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        executionId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': Record<string, never>;
+      };
+    };
+    responses: {
+      /** @description Authorized private result */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            executions: components['schemas']['ConnectorActionExecution'][];
+            outcome: string;
+          };
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      403: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
   listConnectorProposals: {
     parameters: {
       query?: never;
@@ -12358,6 +12829,75 @@ export interface operations {
     responses: {
       /** @description Authorized result */
       200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ConnectorProposal'];
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      403: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  proposeRegisteredActionCandidate: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          candidateIndex: number;
+          /** @enum {unknown} */
+          capabilityId: 'tasks.create' | 'issues.create' | 'events.create';
+          /** Format: uuid */
+          connectionId: string;
+          /** Format: uuid */
+          executionId: string;
+          parameters:
+            | {
+                /** Format: uuid */
+                assigneeMembershipId: string | null;
+                /** Format: date-time */
+                dueAt: string | null;
+                /** Format: uuid */
+                meetingId: string | null;
+                /** Format: uuid */
+                occurrenceId: string | null;
+                /** @enum {unknown} */
+                priority: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
+              }
+            | {
+                repositoryId: number;
+              }
+            | {
+                attendees: string[];
+                calendarId: string;
+                end: string;
+                location: string;
+                /** @enum {unknown} */
+                sendUpdates: 'all' | 'externalOnly' | 'none';
+                start: string;
+                timezone: string;
+              };
+          /** Format: uuid */
+          requestId: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Authorized private result */
+      201: {
         headers: {
           [name: string]: unknown;
         };
@@ -14340,6 +14880,135 @@ export interface operations {
       503: components['responses']['KnowledgeError'];
     };
   };
+  refreshActionProvider: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        connectionId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': Record<string, never>;
+      };
+    };
+    responses: {
+      /** @description Authorized private result */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @constant */
+            refreshed: true;
+          };
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      403: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  revokeActionProvider: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        connectionId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': Record<string, never>;
+      };
+    };
+    responses: {
+      /** @description Authorized private result */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @enum {unknown} */
+            providerRevocation: 'CONFIRMED' | 'FAILED' | 'NOT_REQUESTED';
+            /** @constant */
+            revoked: true;
+            simulation: boolean;
+          };
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      403: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  readAgentProviderCapability: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        connectionId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @enum {unknown} */
+          capabilityId: 'repositories.list' | 'issues.list' | 'calendars.list';
+          /** Format: uuid */
+          executionId: string;
+          input: {
+            page?: number;
+            pageToken?: string;
+            repositoryId?: number;
+          };
+        };
+      };
+    };
+    responses: {
+      /** @description Authorized private result */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @constant */
+            audience: 'private';
+            items: Record<string, never>[];
+            nextPage: string | null;
+            simulation: boolean;
+            /** @constant */
+            untrusted: true;
+          };
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      403: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
   refreshConnectorCredential: {
     parameters: {
       query?: never;
@@ -14365,6 +15034,48 @@ export interface operations {
           'application/json': {
             /** @constant */
             refreshed: true;
+          };
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      403: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  discoverActionProviderResources: {
+    parameters: {
+      query?: {
+        page?: number;
+        pageToken?: string;
+        repositoryId?: number;
+      };
+      header?: never;
+      path: {
+        connectionId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Authorized private result */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @constant */
+            audience: 'private';
+            items: Record<string, never>[];
+            nextPage: string | null;
+            simulation: boolean;
+            /** @constant */
+            untrusted: true;
           };
         };
       };
@@ -14497,6 +15208,205 @@ export interface operations {
     };
     responses: {
       /** @description Authorized result */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            code: string;
+          };
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      403: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  connectInternalTaskActions: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': Record<string, never>;
+      };
+    };
+    responses: {
+      /** @description Authorized private result */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            id: string;
+          };
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      403: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  authorizeActionProvider: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        connectorId: 'github' | 'google-calendar';
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          installationId?: number;
+          repositoryIds?: number[];
+        };
+      };
+    };
+    responses: {
+      /** @description Authorized private result */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            attemptId: string;
+            /** Format: uri */
+            authorizationUrl: string | null;
+            permissions: string[];
+            simulation: boolean;
+            state: string;
+          };
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      403: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  receiveActionProviderAuthorization: {
+    parameters: {
+      query: {
+        authuser?: string;
+        code?: string;
+        error?: string;
+        error_description?: string;
+        prompt?: string;
+        scope?: string;
+        state: string;
+      };
+      header?: never;
+      path: {
+        connectorId: 'github' | 'google-calendar';
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Redirect to fixed workspace settings URL; no credentials in response */
+      303: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      403: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  completeActionProviderAuthorization: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        connectorId: 'github' | 'google-calendar';
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          code?: string;
+          /** @constant */
+          denied?: true;
+          state: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Authorized private result */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            connection: components['schemas']['ConnectorConnection'] | null;
+            denied?: boolean;
+          };
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      403: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  grantMockActionProviderCode: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        connectorId: 'github' | 'google-calendar';
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** Format: uuid */
+          attemptId: string;
+          state: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Authorized private result */
       200: {
         headers: {
           [name: string]: unknown;

@@ -52,12 +52,13 @@ export function context(
   id: string,
   revision: number,
   purpose: CredentialContext['purpose'] = 'credential',
+  connectorId = 'synthetic-notes',
 ): CredentialContext {
   return {
     workspaceId: w,
     ownerId: p.userId,
     connectionId: id,
-    connectorId: 'synthetic-notes',
+    connectorId,
     revision,
     purpose,
   };
@@ -88,7 +89,12 @@ export async function connection(
     where: { id, workspaceId: w, ownerId: p.userId },
   });
   if (!c) throw missing();
-  connectorRegistry().resolve(c.connectorId, c.connectorVersion);
+  const definition = connectorRegistry().resolve(c.connectorId, c.connectorVersion);
+  if (
+    c.connectorId !== 'synthetic-notes' &&
+    (c.providerMetadata as { simulation?: boolean }).simulation !== definition.simulation
+  )
+    throw conflict();
   if (
     c.status !== 'CONNECTED' ||
     (!allowExpired && c.expiresAt && c.expiresAt.getTime() <= Date.now())

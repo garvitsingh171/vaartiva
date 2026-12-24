@@ -19,6 +19,7 @@ Category = Literal[
 ]
 Availability = Literal["SUPPORTED", "UNSUPPORTED", "DISABLED", "APPROVAL_BLOCKED"]
 IntegrationTarget = Literal[
+    "action-execution",
     "connector-approval",
     "tenant-context",
     "private-public",

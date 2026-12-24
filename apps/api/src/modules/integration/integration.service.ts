@@ -15,7 +15,7 @@ import {
 import { credentialStore, type SealedCredential } from './credentials.js';
 import { withIntegration, context, audit, json, missing, conflict } from './integration-context.js';
 const hash = (v: string) => createHash('sha256').update(v).digest('hex');
-function view(c: IntegrationConnection): ConnectionView {
+export function connectionView(c: IntegrationConnection): ConnectionView {
   return {
     id: c.id,
     connectorId: c.connectorId,
@@ -36,7 +36,10 @@ function view(c: IntegrationConnection): ConnectionView {
                 .map((cap) => cap.id),
             )
         : [],
-    simulation: true,
+    simulation:
+      typeof (c.providerMetadata as Record<string, unknown>)?.simulation === 'boolean'
+        ? Boolean((c.providerMetadata as Record<string, unknown>).simulation)
+        : true,
   };
 }
 export async function listConnections(db: PrismaClient, p: AuthPrincipal, w: string) {
@@ -48,7 +51,7 @@ export async function listConnections(db: PrismaClient, p: AuthPrincipal, w: str
         take: 100,
         orderBy: { createdAt: 'desc' },
       })
-    ).map(view),
+    ).map(connectionView),
   }));
 }
 export async function initiateConnection(db: PrismaClient, p: AuthPrincipal, w: string) {
@@ -208,7 +211,7 @@ export async function completeConnection(
         },
       });
       await audit(tx, p, w, 'connector.connected', id);
-      return view(c);
+      return connectionView(c);
     });
     return { connection: result, denied: false };
   } catch (error) {
@@ -266,12 +269,17 @@ export async function revokeConnection(
           }),
         )
       ).providerRevocation;
-  if (saved && adapter.revoke && saved.credential) {
+  if (
+    saved &&
+    adapter.revoke &&
+    saved.credential &&
+    (saved.connectorId === 'synthetic-notes' || adapter !== referenceLifecycle)
+  ) {
     providerRevocation = 'FAILED';
     try {
       const c = credentialStore().open(
         saved.credential as unknown as SealedCredential,
-        context(w, p, id, saved.credentialVersion),
+        context(w, p, id, saved.credentialVersion, 'credential', saved.connectorId),
       );
       await providerOperation((signal) =>
         adapter.revoke!(c as import('./reference.js').ConnectorCredential, signal),
@@ -293,5 +301,19 @@ export async function revokeConnection(
       );
     });
   }
-  return { revoked: true, providerRevocation, simulation: true };
+  const metadata =
+    saved?.providerMetadata ??
+    (
+      await withIntegration(db, p, w, 'integration.manage', (tx) =>
+        tx.integrationConnection.findUniqueOrThrow({
+          where: { id },
+          select: { providerMetadata: true },
+        }),
+      )
+    ).providerMetadata;
+  return {
+    revoked: true,
+    providerRevocation,
+    simulation: (metadata as { simulation?: boolean }).simulation !== false,
+  };
 }

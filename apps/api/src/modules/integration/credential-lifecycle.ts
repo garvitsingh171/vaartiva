@@ -34,6 +34,7 @@ export async function refreshConnection(
     store = credentialStore();
   const claimed = await withIntegration(db, p, w, 'integration.manage', async (tx) => {
     const c = await connection(tx, p, w, id, true);
+    if (c.connectorId !== 'synthetic-notes') throw conflict();
     if (c.refreshUntil && c.refreshUntil.getTime() > Date.now())
       throw new AppError(409, 'REFRESH_IN_PROGRESS', 'Refresh is already in progress.');
     await tx.integrationConnection.update({
@@ -126,12 +127,17 @@ export async function rotateConnectionCredential(
     if (c.refreshUntil && c.refreshUntil.getTime() > Date.now()) throw conflict();
     const value = store.open(
       c.credential as unknown as SealedCredential,
-      context(w, p, id, c.credentialVersion),
+      context(w, p, id, c.credentialVersion, 'credential', c.connectorId),
     );
     await tx.integrationConnection.update({
       where: { id },
       data: {
-        credential: json(store.seal(value as object, context(w, p, id, c.credentialVersion + 1))),
+        credential: json(
+          store.seal(
+            value as object,
+            context(w, p, id, c.credentialVersion + 1, 'credential', c.connectorId),
+          ),
+        ),
         credentialVersion: { increment: 1 },
       },
     });
