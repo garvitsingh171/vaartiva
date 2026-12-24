@@ -2938,6 +2938,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/workspaces/{workspaceId}/integrations/{connectionId}/source-proposal': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        connectionId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Build immutable provider payload from a human-selected current domain source */
+    post: operations['proposeProductivitySourceAction'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/workspaces/{workspaceId}/integrations/authorize': {
     parameters: {
       query?: never;
@@ -3019,7 +3039,14 @@ export interface paths {
       query?: never;
       header?: never;
       path: {
-        connectorId: 'github' | 'google-calendar';
+        connectorId:
+          | 'github'
+          | 'google-calendar'
+          | 'notion'
+          | 'google-drive'
+          | 'slack'
+          | 'jira'
+          | 'gmail';
         workspaceId: string;
       };
       cookie?: never;
@@ -3039,7 +3066,14 @@ export interface paths {
       query?: never;
       header?: never;
       path: {
-        connectorId: 'github' | 'google-calendar';
+        connectorId:
+          | 'github'
+          | 'google-calendar'
+          | 'notion'
+          | 'google-drive'
+          | 'slack'
+          | 'jira'
+          | 'gmail';
         workspaceId: string;
       };
       cookie?: never;
@@ -3060,7 +3094,14 @@ export interface paths {
       query?: never;
       header?: never;
       path: {
-        connectorId: 'github' | 'google-calendar';
+        connectorId:
+          | 'github'
+          | 'google-calendar'
+          | 'notion'
+          | 'google-drive'
+          | 'slack'
+          | 'jira'
+          | 'gmail';
         workspaceId: string;
       };
       cookie?: never;
@@ -3069,6 +3110,25 @@ export interface paths {
     put?: never;
     /** Grant a synthetic provider code (mock only) */
     post: operations['grantMockActionProviderCode'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/integrations/source-options': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    /** List the latest twenty authorized pinned notes, summaries or tasks */
+    get: operations['listProductivityActionSources'];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -4663,7 +4723,12 @@ export interface components {
     };
     ConnectorDefinition: {
       /** @enum {unknown} */
-      authentication: 'synthetic' | 'oauth2-pkce' | 'github-app' | 'internal';
+      authentication:
+        | 'synthetic'
+        | 'oauth2-pkce'
+        | 'github-app'
+        | 'internal'
+        | 'oauth2-authorization-code';
       capabilities: components['schemas']['ConnectorCapability'][];
       description: string;
       enabled: boolean;
@@ -4714,7 +4779,7 @@ export interface components {
       /** Format: date-time */
       createdAt: string;
       /** Format: uuid */
-      executionId: string;
+      executionId: string | null;
       /** Format: date-time */
       expiresAt: string;
       /** Format: uuid */
@@ -4731,6 +4796,14 @@ export interface components {
       schemaVersion: 1;
       /** @enum {unknown} */
       sideEffect: 'read' | 'draft' | 'create' | 'modify' | 'delete' | 'communicate';
+      source?: {
+        id: string;
+        /** @enum {unknown} */
+        kind: 'notes' | 'summary' | 'task' | 'drive';
+        revision: string;
+        /** Format: uuid */
+        scopeId?: string;
+      };
       /** Format: uuid */
       workspaceId: string;
     };
@@ -14971,13 +15044,31 @@ export interface operations {
       content: {
         'application/json': {
           /** @enum {unknown} */
-          capabilityId: 'repositories.list' | 'issues.list' | 'calendars.list';
+          capabilityId:
+            | 'repositories.list'
+            | 'issues.list'
+            | 'calendars.list'
+            | 'pages.list'
+            | 'channels.list'
+            | 'sites.list'
+            | 'projects.list'
+            | 'issue-types.list'
+            | 'fields.list'
+            | 'issues.read'
+            | 'files.list'
+            | 'files.get';
           /** Format: uuid */
           executionId: string;
           input: {
+            cursor?: string;
+            fileId?: string;
+            issueId?: string;
+            issueTypeId?: string;
             page?: number;
             pageToken?: string;
+            projectId?: string;
             repositoryId?: number;
+            siteId?: string;
           };
         };
       };
@@ -15049,9 +15140,13 @@ export interface operations {
   discoverActionProviderResources: {
     parameters: {
       query?: {
+        cursor?: string;
+        issueTypeId?: string;
         page?: number;
         pageToken?: string;
+        projectId?: string;
         repositoryId?: number;
+        siteId?: string;
       };
       header?: never;
       path: {
@@ -15111,6 +15206,70 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ConnectorRevocation'];
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      403: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  proposeProductivitySourceAction: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        connectionId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** @enum {unknown} */
+          capabilityId:
+            | 'notes.publish'
+            | 'summary.publish'
+            | 'actions.notify'
+            | 'issues.create'
+            | 'drafts.create'
+            | 'files.import';
+          parameters: {
+            bcc?: string[];
+            cc?: string[];
+            destinationId?: string;
+            issueTypeId?: string;
+            labels?: string[];
+            priority?: {
+              id: string;
+            } | null;
+            to?: string[];
+          };
+          /** Format: uuid */
+          requestId: string;
+          source: {
+            id: string;
+            /** @enum {unknown} */
+            kind: 'notes' | 'summary' | 'task' | 'drive';
+            revision: string;
+            /** Format: uuid */
+            scopeId?: string;
+          };
+        };
+      };
+    };
+    responses: {
+      /** @description Owner-authorized private result; provider content is untrusted */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ConnectorProposal'];
         };
       };
       400: components['responses']['KnowledgeError'];
@@ -15268,7 +15427,14 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
-        connectorId: 'github' | 'google-calendar';
+        connectorId:
+          | 'github'
+          | 'google-calendar'
+          | 'notion'
+          | 'google-drive'
+          | 'slack'
+          | 'jira'
+          | 'gmail';
         workspaceId: string;
       };
       cookie?: never;
@@ -15321,7 +15487,14 @@ export interface operations {
       };
       header?: never;
       path: {
-        connectorId: 'github' | 'google-calendar';
+        connectorId:
+          | 'github'
+          | 'google-calendar'
+          | 'notion'
+          | 'google-drive'
+          | 'slack'
+          | 'jira'
+          | 'gmail';
         workspaceId: string;
       };
       cookie?: never;
@@ -15349,7 +15522,14 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
-        connectorId: 'github' | 'google-calendar';
+        connectorId:
+          | 'github'
+          | 'google-calendar'
+          | 'notion'
+          | 'google-drive'
+          | 'slack'
+          | 'jira'
+          | 'gmail';
         workspaceId: string;
       };
       cookie?: never;
@@ -15391,7 +15571,14 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
-        connectorId: 'github' | 'google-calendar';
+        connectorId:
+          | 'github'
+          | 'google-calendar'
+          | 'notion'
+          | 'google-drive'
+          | 'slack'
+          | 'jira'
+          | 'gmail';
         workspaceId: string;
       };
       cookie?: never;
@@ -15414,6 +15601,52 @@ export interface operations {
         content: {
           'application/json': {
             code: string;
+          };
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      403: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  listProductivityActionSources: {
+    parameters: {
+      query: {
+        kind: 'notes' | 'summary' | 'task';
+      };
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Owner-authorized private result; provider content is untrusted */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            items: {
+              preview: string;
+              source: {
+                id: string;
+                /** @enum {unknown} */
+                kind: 'notes' | 'summary' | 'task' | 'drive';
+                revision: string;
+                /** Format: uuid */
+                scopeId?: string;
+              };
+              title: string;
+            }[];
+            /** @constant */
+            limit: 20;
           };
         };
       };

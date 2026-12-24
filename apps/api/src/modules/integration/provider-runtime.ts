@@ -1,3 +1,5 @@
+import { productivityAdapters, mockProductivityTransport } from './productivity-runtime.js';
+import type { ProductivityId, ProductivityAdapter } from './productivity-contracts.js';
 import { GitHubAdapter, type GitHubConfiguration } from './github.js';
 import { CalendarAdapter } from './calendar.js';
 import { liveTransport, type ProviderTransport, record } from './provider-http.js';
@@ -125,6 +127,7 @@ export function createMockProviderTransport(): ProviderTransport {
 }
 export interface ProviderRuntime {
   transport: ProviderTransport;
+  productivity?: Record<ProductivityId, ProductivityAdapter>;
   github: GitHubAdapter;
   calendar: CalendarAdapter;
   redirect(connectorId: string, workspaceId: string): string;
@@ -136,6 +139,9 @@ export function createProviderRuntime(
 ): ProviderRuntime {
   return {
     transport,
+    productivity: productivityAdapters(transport, (id) =>
+      id === 'github' ? github.redirectUri : calendar.redirectUri,
+    ),
     github: new GitHubAdapter(transport, github),
     calendar: new CalendarAdapter(transport, calendar),
     redirect: (id) => (id === 'github' ? github.redirectUri : calendar.redirectUri),
@@ -158,7 +164,7 @@ export async function providerRuntime(
   const redirect = (id: string) =>
     `${origin}/api/business/workspaces/${workspaceId}/integrations/providers/${id}/callback`;
   // A signing key is required only for actual GitHub App traffic. Mock app authentication is injected.
-  const transport = live ? liveTransport : createMockProviderTransport();
+  const transport = live ? liveTransport : mockProductivityTransport(createMockProviderTransport());
   const github = new GitHubAdapter(transport, {
     appId: live ? Number(process.env.GITHUB_APP_ID) : 1,
     clientId: live ? (process.env.GITHUB_APP_CLIENT_ID ?? '') : 'synthetic-client',
@@ -172,5 +178,11 @@ export async function providerRuntime(
     clientSecret: live ? (process.env.GOOGLE_CALENDAR_CLIENT_SECRET ?? '') : 'synthetic-secret',
     redirectUri: redirect('google-calendar'),
   });
-  return { transport, github, calendar, redirect: (id) => redirect(id) };
+  return {
+    transport,
+    github,
+    calendar,
+    productivity: productivityAdapters(transport, redirect),
+    redirect: (id) => redirect(id),
+  };
 }

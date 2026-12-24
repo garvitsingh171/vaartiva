@@ -104,7 +104,7 @@ export async function processOneKnowledgeIngestion(
   try {
     const eligible = async () => {
       const check = await database.query<{ allowed: boolean }>(
-        'SELECT vaartiva_transcript_job_permitted($1::uuid,$2::uuid) AS allowed',
+        'SELECT vaartiva_transcript_job_permitted($1::uuid,$2::uuid) AND vaartiva_import_job_permitted($1::uuid,$2::uuid) AS allowed',
         [job.id, job.lease_token],
       );
       return check.rows[0]?.allowed === true;
@@ -128,6 +128,7 @@ export async function processOneKnowledgeIngestion(
       contentType: job.content_type,
       config: job.config,
     });
+    if (!(await eligible())) return 'processed';
     const hash = digest(JSON.stringify(result));
     const finished = await database.query<{ done: boolean }>(
       'SELECT vaartiva_publish_knowledge($1::uuid,$2::uuid,$3::jsonb,$4::jsonb,$5::text) AS done',

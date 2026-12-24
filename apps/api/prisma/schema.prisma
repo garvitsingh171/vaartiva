@@ -1114,6 +1114,7 @@ model CommentMention {
 }
 
 model KnowledgeScope {
+  connectorImports   ConnectorDocumentImport[]
   transcriptIndexing MeetingKnowledgeIndexing[]
   memories           AgentMemory[]
   publications       KnowledgePublication[]
@@ -1150,6 +1151,7 @@ model KnowledgeAccessGrant {
 }
 
 model KnowledgeDocument {
+  connectorImport       ConnectorDocumentImport?
   transcriptSegment     TranscriptSegment?
   deletionOperation     KnowledgeDeletionOperation?
   publicationsAsSource  KnowledgePublication[]      @relation("PublicationSourceDocument")
@@ -1993,12 +1995,13 @@ model AgentDelegation {
 }
 
 model IntegrationConnection {
-  providerMetadata   Json      @default("{}") @map("provider_metadata")
-  credentialVersion  Int       @default(1) @map("credential_version")
-  expiresAt          DateTime? @map("expires_at") @db.Timestamptz(6)
-  refreshLease       String?   @map("refresh_lease") @db.Uuid
-  refreshUntil       DateTime? @map("refresh_until") @db.Timestamptz(6)
-  providerRevocation String    @default("NOT_REQUESTED") @map("provider_revocation")
+  documentImports    ConnectorDocumentImport[]
+  providerMetadata   Json                      @default("{}") @map("provider_metadata")
+  credentialVersion  Int                       @default(1) @map("credential_version")
+  expiresAt          DateTime?                 @map("expires_at") @db.Timestamptz(6)
+  refreshLease       String?                   @map("refresh_lease") @db.Uuid
+  refreshUntil       DateTime?                 @map("refresh_until") @db.Timestamptz(6)
+  providerRevocation String                    @default("NOT_REQUESTED") @map("provider_revocation")
 
   id                    String                    @id @db.Uuid
   workspaceId           String                    @map("workspace_id") @db.Uuid
@@ -2045,8 +2048,8 @@ model IntegrationAuthorizationAttempt {
 
 model ConnectorActionProposal {
   actionExecution ConnectorActionExecution?
-  executionId     String                    @map("execution_id") @db.Uuid
-  execution       AgentExecution            @relation(fields: [workspaceId, ownerId, executionId], references: [workspaceId, requesterId, id], onDelete: Cascade, onUpdate: NoAction, map: "connector_proposals_execution_fk")
+  executionId     String?                   @map("execution_id") @db.Uuid
+  execution       AgentExecution?           @relation(fields: [workspaceId, ownerId, executionId], references: [workspaceId, requesterId, id], onDelete: Cascade, onUpdate: NoAction, map: "connector_proposals_execution_fk")
   id              String                    @id @db.Uuid
   workspaceId     String                    @map("workspace_id") @db.Uuid
   ownerId         String                    @map("owner_id") @db.Uuid
@@ -2095,4 +2098,25 @@ model ConnectorActionExecution {
   @@index([status, nextAttemptAt, createdAt], map: "action_execution_queue_idx")
   @@index([workspaceId, ownerId, createdAt], map: "action_execution_owner_idx")
   @@map("connector_action_executions")
+}
+
+model ConnectorDocumentImport {
+  id                    String                @id @db.Uuid
+  connectionId          String                @map("connection_id") @db.Uuid
+  workspaceId           String                @map("workspace_id") @db.Uuid
+  ownerId               String                @map("owner_id") @db.Uuid
+  scopeId               String                @map("scope_id") @db.Uuid
+  externalId            String                @map("external_id")
+  sourceRevision        String                @map("source_revision")
+  authorizationRevision Int                   @map("authorization_revision")
+  documentId            String                @unique @map("document_id") @db.Uuid
+  displayName           String                @map("display_name")
+  mimeType              String                @map("mime_type")
+  createdAt             DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  connection            IntegrationConnection @relation(fields: [workspaceId, ownerId, connectionId], references: [workspaceId, ownerId, id], onDelete: Cascade, onUpdate: NoAction)
+  scope                 KnowledgeScope        @relation(fields: [scopeId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  document              KnowledgeDocument     @relation(fields: [documentId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([connectionId, externalId, sourceRevision, scopeId], map: "connector_import_identity")
+  @@map("connector_document_imports")
 }

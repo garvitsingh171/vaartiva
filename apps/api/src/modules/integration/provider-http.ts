@@ -8,6 +8,12 @@ const origins = new Set([
   'https://github.com',
   'https://oauth2.googleapis.com',
   'https://www.googleapis.com',
+  'https://api.notion.com',
+  'https://slack.com',
+  'https://auth.atlassian.com',
+  'https://api.atlassian.com',
+  'https://openidconnect.googleapis.com',
+  'https://gmail.googleapis.com',
 ]);
 /** Default transport cannot make a real request without explicit non-production operator activation. */
 export const liveTransport: ProviderTransport = {
@@ -36,6 +42,18 @@ export async function providerJson(
     mutation &&
     (process.env.CONNECTOR_REAL_ACTIONS_ENABLED !== 'true' ||
       !process.env.CONNECTOR_OPERATOR_APPROVAL)
+  )
+    throw new ActionFailure('AUTHORIZATION');
+  if (
+    target.origin === 'https://gmail.googleapis.com' &&
+    !(
+      (init.method === 'POST' &&
+        target.pathname === '/gmail/v1/users/me/drafts' &&
+        !target.search) ||
+      ((!init.method || init.method === 'GET') &&
+        /^\/gmail\/v1\/users\/me\/drafts\/[A-Za-z0-9_-]+$/.test(target.pathname) &&
+        target.search === '?format=raw')
+    )
   )
     throw new ActionFailure('AUTHORIZATION');
   let response: Response;
@@ -134,4 +152,58 @@ export async function providerVoid(transport: ProviderTransport, url: string, in
   });
   if (!response.ok) throw new ActionFailure('TRANSIENT');
   await response.body?.cancel();
+}
+
+/** Bounded selected Drive file acquisition; no redirects or model-selected origins. */
+export async function providerBytes(
+  transport: ProviderTransport,
+  url: string,
+  init: RequestInit,
+  maxBytes: number,
+): Promise<Buffer> {
+  const target = new URL(url);
+  if (
+    target.origin !== 'https://www.googleapis.com' ||
+    !/^\/drive\/v3\/files\/[-A-Za-z0-9_]+(?:\/export)?$/.test(target.pathname) ||
+    target.username ||
+    target.password ||
+    target.hash
+  )
+    throw new ActionFailure('AUTHORIZATION');
+  let response: Response;
+  try {
+    response = await transport.fetch(url, {
+      ...init,
+      method: 'GET',
+      redirect: 'error',
+      signal: init.signal ?? AbortSignal.timeout(10000),
+    });
+  } catch {
+    throw new ActionFailure('TRANSIENT');
+  }
+  if (!response.ok)
+    throw new ActionFailure(
+      [401, 403, 404].includes(response.status)
+        ? 'AUTHORIZATION'
+        : response.status === 429
+          ? 'RATE_LIMITED'
+          : 'TRANSIENT',
+    );
+  const reader = response.body?.getReader();
+  if (!reader) throw new ActionFailure('PERMANENT');
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const part = await reader.read();
+      if (part.done) break;
+      size += part.value.length;
+      if (size > maxBytes) throw new ActionFailure('VALIDATION');
+      chunks.push(part.value);
+    }
+    if (!size) throw new ActionFailure('VALIDATION');
+    return Buffer.concat(chunks);
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
 }

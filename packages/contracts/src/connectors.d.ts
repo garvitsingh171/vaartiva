@@ -18,7 +18,12 @@ export interface ConnectorDefinition {
   version: '1.0.0';
   name: string;
   description: string;
-  authentication: 'oauth2-pkce' | 'synthetic' | 'github-app' | 'internal';
+  authentication:
+    | 'oauth2-pkce'
+    | 'oauth2-authorization-code'
+    | 'synthetic'
+    | 'github-app'
+    | 'internal';
   ownership: readonly ['user'];
   enabled: boolean;
   simulation: boolean;
@@ -50,7 +55,13 @@ export interface ProposalEnvelope {
   capabilityVersion: string;
   agentId: string;
   agentVersion: string;
-  executionId: string;
+  executionId: string | null;
+  source?: {
+    kind: 'notes' | 'summary' | 'task' | 'drive';
+    id: string;
+    revision: string;
+    scopeId?: string;
+  };
   purpose: string;
   approval: 'owner';
   sideEffect: ConnectorCapability['sideEffect'];

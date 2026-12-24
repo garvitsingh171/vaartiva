@@ -424,7 +424,7 @@ export function createApp(dependencies?: AppDependencies) {
   let executionRouter: ReturnType<typeof createExecutionRouter> | undefined;
   app.use('/workspaces', (req, res, next) => {
     if (
-      !/^\/[^/]+\/(?:action-executions|action-proposals\/from-candidate|integrations\/(?:providers|internal-tasks)|integrations\/[^/]+\/(?:resources|read|provider-refresh|provider-revoke))(?:\/|$)/.test(
+      !/^\/[^/]+\/(?:action-executions|action-proposals\/from-candidate|integrations\/(?:providers|internal-tasks|source-options)|integrations\/[^/]+\/(?:resources|read|provider-refresh|provider-revoke|source-proposal))(?:\/|$)/.test(
         req.path,
       )
     )

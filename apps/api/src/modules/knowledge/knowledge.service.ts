@@ -331,17 +331,25 @@ export function createKnowledgeDocument(
   s: string,
   title: string,
 ) {
-  return withKnowledge(db, p, w, async (tx) => {
-    await knowledgeFacts(tx, p, w, s, 'knowledge.write');
-    const key = `knowledge-quota:${w}`;
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key},0)) IS NULL AS locked`;
-    if ((await tx.knowledgeDocument.count({ where: { scopeId: s, deletedAt: null } })) >= 1000)
-      throw new AppError(409, 'STORAGE_QUOTA', 'Knowledge document limit reached.');
-    const row = await tx.knowledgeDocument.create({ data: { scopeId: s, title } });
-    await knowledgeAudit(tx, p, w, row.id, 'knowledge.document.created');
-    return documentView(row);
-  });
+  return withKnowledge(db, p, w, (tx) => createKnowledgeDocumentInTransaction(tx, p, w, s, title));
 }
+export async function createKnowledgeDocumentInTransaction(
+  tx: Prisma.TransactionClient,
+  p: AuthPrincipal,
+  w: string,
+  s: string,
+  title: string,
+) {
+  await knowledgeFacts(tx, p, w, s, 'knowledge.write');
+  const key = `knowledge-quota:${w}`;
+  await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key},0)) IS NULL AS locked`;
+  if ((await tx.knowledgeDocument.count({ where: { scopeId: s, deletedAt: null } })) >= 1000)
+    throw new AppError(409, 'STORAGE_QUOTA', 'Knowledge document limit reached.');
+  const row = await tx.knowledgeDocument.create({ data: { scopeId: s, title } });
+  await knowledgeAudit(tx, p, w, row.id, 'knowledge.document.created');
+  return documentView(row);
+}
+
 export function getKnowledgeDocument(
   db: PrismaClient,
   p: AuthPrincipal,

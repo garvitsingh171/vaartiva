@@ -1,3 +1,8 @@
+import {
+  isProductivity,
+  productivityIds,
+  type ProductivitySecret,
+} from './productivity-contracts.js';
 import { revokeConnection, connectionView } from './integration.service.js';
 import { providerVoid } from './provider-http.js';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
@@ -40,7 +45,7 @@ export async function initiateProvider(
 ) {
   const definition = connectorRegistry().resolve(connectorId, '1.0.0');
   if (
-    !['github', 'google-calendar'].includes(connectorId) ||
+    !['github', 'google-calendar', ...productivityIds].includes(connectorId) ||
     definition.simulation !== (runtime.transport.mode === 'mock')
   )
     throw conflict();
@@ -100,8 +105,15 @@ export async function initiateProvider(
       ? null
       : connectorId === 'github'
         ? runtime.github.authorizationUrl(state, challenge)
-        : runtime.calendar.authorizationUrl(state, challenge),
-    permissions: connectorId === 'github' ? ['metadata:read', 'issues:write'] : calendarScopes,
+        : isProductivity(connectorId)
+          ? runtime.productivity![connectorId].authorizationUrl(state, challenge)
+          : runtime.calendar.authorizationUrl(state, challenge),
+    permissions:
+      connectorId === 'github'
+        ? ['metadata:read', 'issues:write']
+        : isProductivity(connectorId)
+          ? [...runtime.productivity![connectorId].scopes]
+          : calendarScopes,
   };
 }
 export async function grantProviderCode(
@@ -123,7 +135,7 @@ export async function grantProviderCode(
         ownerId: p.userId,
         sessionId: p.sessionId,
         stateHash: hash(state),
-        connectorId: { in: ['github', 'google-calendar'] },
+        connectorId: { in: ['github', 'google-calendar', ...productivityIds] },
         consumedAt: null,
         codeHash: null,
         expiresAt: { gt: new Date() },
@@ -191,7 +203,9 @@ export async function completeProvider(
     throw conflict();
   const signal = AbortSignal.timeout(15000);
   try {
-    let value: GitHubSecret | CalendarSecret, account: string, metadata: object;
+    let value: GitHubSecret | CalendarSecret | ProductivitySecret,
+      account: string,
+      metadata: object;
     if (connectorId === 'github') {
       const selection = record(secret.selection),
         repoIds = selection.repositoryIds;
@@ -216,6 +230,15 @@ export async function completeProvider(
       value = await runtime.calendar.exchange(code!, secret.verifier, signal);
       account = 'Google Calendar account';
       metadata = { simulation: runtime.transport.mode === 'mock' };
+    } else if (isProductivity(connectorId)) {
+      const external = await runtime.productivity![connectorId].exchange(
+        code!,
+        secret.verifier,
+        signal,
+      );
+      value = external;
+      account = external.accountName;
+      metadata = { simulation: runtime.transport.mode === 'mock', accountId: external.accountId };
     } else throw conflict();
     const id = randomUUID();
     const c = await withIntegration(db, p, w, 'integration.manage', async (tx) => {
@@ -232,7 +255,10 @@ export async function completeProvider(
           status: 'CONNECTED',
           expiresAt: effectiveExpiry(value),
           credential: json(
-            credentialStore().seal(value, context(w, p, id, 1, 'credential', connectorId)),
+            credentialStore().seal(
+              { ...value, connectorId },
+              context(w, p, id, 1, 'credential', connectorId),
+            ),
           ),
         },
       });
@@ -302,7 +328,7 @@ export async function providerCredential(
   );
   const metadata = record(initial.providerMetadata);
   if (
-    !['github', 'google-calendar'].includes(initial.connectorId) ||
+    !['github', 'google-calendar', ...productivityIds].includes(initial.connectorId) ||
     metadata.simulation !== (runtime.transport.mode === 'mock')
   )
     throw conflict();
@@ -331,7 +357,7 @@ export async function refreshProvider(
   const c = await withIntegration(db, p, w, 'integration.manage', async (tx) => {
     const c = await connection(tx, p, w, id, true);
     if (
-      !['github', 'google-calendar'].includes(c.connectorId) ||
+      !['github', 'google-calendar', ...productivityIds].includes(c.connectorId) ||
       record(c.providerMetadata).simulation !== (runtime.transport.mode === 'mock')
     )
       throw conflict();
@@ -353,7 +379,12 @@ export async function refreshProvider(
     const next =
       c.connectorId === 'github'
         ? await runtime.github.refresh(secret as unknown as GitHubSecret, signal)
-        : await runtime.calendar.refresh(secret as unknown as CalendarSecret, signal);
+        : isProductivity(c.connectorId)
+          ? await runtime.productivity![c.connectorId].refresh(
+              secret as unknown as ProductivitySecret,
+              signal,
+            )
+          : await runtime.calendar.refresh(secret as unknown as CalendarSecret, signal);
     await withIntegration(db, p, w, 'integration.manage', async (tx) => {
       const changed = await tx.integrationConnection.updateMany({
         where: {
@@ -367,7 +398,11 @@ export async function refreshProvider(
         data: {
           credential: json(
             credentialStore().seal(
-              { ...next, refreshToken: next.refreshToken ?? secret.refreshToken },
+              {
+                ...next,
+                connectorId: c.connectorId,
+                refreshToken: next.refreshToken ?? secret.refreshToken,
+              },
               context(w, p, id, c.credentialVersion + 1, 'credential', c.connectorId),
             ),
           ),
@@ -409,12 +444,25 @@ export async function discoverProvider(
   w: string,
   id: string,
   runtime: ProviderRuntime,
-  input: { repositoryId?: number; page?: number; pageToken?: string } = {},
+  input: {
+    repositoryId?: number;
+    page?: number;
+    pageToken?: string;
+    cursor?: string;
+    siteId?: string;
+    projectId?: string;
+    issueTypeId?: string;
+  } = {},
 ) {
   const { connection: c, secret } = await providerCredential(db, p, w, id, runtime),
     signal = AbortSignal.timeout(15000);
-  const result =
-    c.connectorId === 'github'
+  const result = isProductivity(c.connectorId)
+    ? await runtime.productivity![c.connectorId].discover(
+        secret as unknown as ProductivitySecret,
+        input,
+        signal,
+      )
+    : c.connectorId === 'github'
       ? input.repositoryId === undefined
         ? await runtime.github.repositories(
             secret as unknown as GitHubSecret,
@@ -461,6 +509,12 @@ export async function revokeProvider(
     revoke: async (value, signal) => {
       const c = record(value);
       if (runtime.transport.mode === 'mock') return;
+      if (isProductivity(String(c.connectorId))) {
+        await runtime.productivity![
+          String(c.connectorId) as (typeof productivityIds)[number]
+        ].revoke(c as unknown as ProductivitySecret, signal);
+        return;
+      }
       if (typeof c.installationId === 'number')
         await runtime.github.revoke(c as unknown as GitHubSecret, signal);
       else
@@ -525,6 +579,33 @@ export async function readProviderCapability(
     });
   };
   const c = await check();
+  if (isProductivity(c.connectorId)) {
+    const { secret } = await providerCredential(db, p, w, connectionId, runtime),
+      adapter = runtime.productivity![c.connectorId];
+    const required: Record<string, string[]> = {
+      'projects.list': ['siteId'],
+      'issue-types.list': ['siteId', 'projectId'],
+      'fields.list': ['siteId', 'projectId', 'issueTypeId'],
+      'issues.read': ['siteId', 'projectId', 'issueId'],
+      'files.get': ['fileId'],
+    };
+    if ((required[capabilityId] ?? []).some((key) => typeof input[key] !== 'string'))
+      throw conflict();
+    const result = await adapter.discover(
+      secret as unknown as ProductivitySecret,
+      input,
+      AbortSignal.timeout(15000),
+    );
+    const current = await check();
+    if (current.authorizationRevision !== c.authorizationRevision) throw conflict();
+    connectorRegistry().validate(c.connectorId, capabilityId, 'output', result);
+    return {
+      ...result,
+      untrusted: true,
+      audience: 'private',
+      simulation: runtime.transport.mode === 'mock',
+    };
+  }
   let parameters: { repositoryId?: number; page?: number; pageToken?: string };
   if (c.connectorId === 'github' && capabilityId === 'repositories.list')
     parameters = { page: input.page as number | undefined };

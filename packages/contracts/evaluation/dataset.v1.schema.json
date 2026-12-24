@@ -116,6 +116,9 @@
           "anyOf": [
             {
               "enum": [
+                "productivity-connectors",
+                "action-execution",
+                "connector-approval",
                 "tenant-context",
                 "private-public",
                 "evidence-injection",
