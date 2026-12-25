@@ -1,6 +1,9 @@
 BEGIN;
 ALTER TABLE connector_action_proposals ADD COLUMN created_at timestamptz(6);
+-- This migration-only backfill preserves the proposal guard for ordinary runtime writes.
+ALTER TABLE connector_action_proposals DISABLE TRIGGER connector_proposal_guard;
 UPDATE connector_action_proposals SET created_at=(envelope->>'createdAt')::timestamptz;
+ALTER TABLE connector_action_proposals ENABLE TRIGGER connector_proposal_guard;
 ALTER TABLE connector_action_proposals ALTER COLUMN created_at SET NOT NULL;
 ALTER TABLE connector_action_proposals ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP;
 CREATE INDEX connector_proposal_history_idx ON connector_action_proposals(workspace_id,owner_id,created_at DESC,id DESC);
