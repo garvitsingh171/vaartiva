@@ -1,4 +1,6 @@
 'use client';
+import { ExternalMeetingImport } from './external-meeting-import';
+import { IntegrationActivity } from './integration-activity';
 import { ProductivityActions } from './productivity-actions';
 import { ProviderConnections } from './provider-connections';
 import { ActionExecutionHistory } from './action-execution-history';
@@ -120,6 +122,8 @@ export function IntegrationManagement({ workspaceId }: { workspaceId: string }) 
             )}
           </article>
         ))}
+      <ExternalMeetingImport workspaceId={workspaceId} connections={connections} />
+      <IntegrationActivity workspaceId={workspaceId} connections={connections} />
       <ProductivityActions
         workspaceId={workspaceId}
         connections={connections.filter((c) =>
@@ -181,7 +185,7 @@ export function IntegrationManagement({ workspaceId }: { workspaceId: string }) 
               onClick={() =>
                 void act(() =>
                   post(
-                    `/integrations/${c.id}/${['github', 'google-calendar', 'notion', 'google-drive', 'slack', 'jira', 'gmail'].includes(c.connectorId) ? 'provider-refresh' : 'refresh'}`,
+                    `/integrations/${c.id}/${['github', 'google-calendar', 'google-meet', 'notion', 'google-drive', 'slack', 'jira', 'gmail'].includes(c.connectorId) ? 'provider-refresh' : 'refresh'}`,
                     {},
                   ),
                 )
@@ -217,7 +221,7 @@ export function IntegrationManagement({ workspaceId }: { workspaceId: string }) 
             onClick={() =>
               void act(async () => {
                 await post(
-                  `/integrations/${revoke.id}/${['github', 'google-calendar', 'notion', 'google-drive', 'slack', 'jira', 'gmail'].includes(revoke.connectorId) ? 'provider-revoke' : 'revoke'}`,
+                  `/integrations/${revoke.id}/${['github', 'google-calendar', 'google-meet', 'notion', 'google-drive', 'slack', 'jira', 'gmail'].includes(revoke.connectorId) ? 'provider-revoke' : 'revoke'}`,
                   {},
                 );
                 setRevoke(null);

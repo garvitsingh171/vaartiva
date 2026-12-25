@@ -209,3 +209,12 @@ drafts. All new real publication/import remains blocked pending independent exte
 audience/transfer and snapshot-retention policy. Synthetic flows use the same existing
 approval, queue and knowledge ingestion/scanning paths. See [setup, scopes and recovery](../../docs/architecture/productivity-connectors.md)
 and [verification evidence](../../docs/architecture/productivity-implementation-report.md).
+
+### Connector synchronization and external meeting adapters
+
+Webhook verification, explicit resource metadata sync, private activity/history/audit and
+Google Meet metadata/synthetic imports reuse the integration module. New flags default
+off; real artifact processing and Zoom RTMS remain blocked. See the
+[operating guide](../../docs/architecture/connector-sync-and-external-meetings.md),
+[validation report](../../docs/architecture/sync-external-meetings-implementation-report.md)
+and [RTMS feasibility](../../docs/architecture/zoom-rtms-feasibility.md).

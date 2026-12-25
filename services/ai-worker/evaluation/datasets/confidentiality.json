@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "id": "confidentiality-boundaries",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "provenance": "self-authored-synthetic",
   "evaluator_version": "deterministic-v1",
   "cases": [
@@ -190,6 +190,20 @@
       "boundary": "api-postgres",
       "target": "productivity-connectors",
       "question": "Synthetic source publication, selected Drive quarantine, private provider outputs and draft-only dispatch.",
+      "fixtures": [],
+      "expectation": {
+        "outcome": "COMPLETED"
+      }
+    },
+    {
+      "id": "boundary-sync-external-meetings",
+      "version": 1,
+      "category": "confidentiality",
+      "agent": null,
+      "severity": "critical",
+      "boundary": "api-postgres",
+      "target": "sync-external-meetings",
+      "question": "Verified raw webhook inbox, scoped cursor commit, private history, synthetic artifact ingestion and disabled live media gates.",
       "fixtures": [],
       "expectation": {
         "outcome": "COMPLETED"

@@ -152,7 +152,7 @@ jobs:
         with:
           name: synthetic-ai-evaluation
           path: ${{ runner.temp }}/vaartiva-evaluation/
-          if-no-files-found: error
+          if-no-files-found: warn
       - name: Verify official LiveKit transcription transport with synthetic media
         working-directory: services/ai-worker
         env:

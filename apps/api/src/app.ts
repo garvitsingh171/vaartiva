@@ -1,3 +1,5 @@
+import { createIntegrationActivityRouter } from './modules/integration/activity.routes.js';
+import { createConnectorWebhookRouter } from './modules/integration/webhooks.js';
 import { createExecutionRouter } from './modules/integration/execution.routes.js';
 import { createIntegrationRouter } from './modules/integration/integration.routes.js';
 import { createMeetingAgentsRouter } from './modules/meeting/meeting-agents.routes.js';
@@ -77,6 +79,16 @@ export function createApp(dependencies?: AppDependencies) {
     } catch (error) {
       next(error);
     }
+  });
+  // Provider signatures cover the original bytes; mount before the JSON parser.
+  let connectorWebhooks: ReturnType<typeof createConnectorWebhookRouter> | undefined;
+  app.use('/integrations/webhooks', (req, res, next) => {
+    if (process.env.CONNECTOR_WEBHOOKS_ENABLED !== 'true' || process.env.NODE_ENV === 'production')
+      return next();
+    connectorWebhooks ??= createConnectorWebhookRouter({
+      database: dependencies?.database ?? getDatabaseClient(),
+    });
+    connectorWebhooks(req, res, next);
   });
   app.use(express.json({ limit: '1mb' }));
   app.use(healthRouter);
@@ -420,6 +432,18 @@ export function createApp(dependencies?: AppDependencies) {
         parseAuthConfig(process.env, parseEnvironment().nodeEnv).publicOrigin,
     });
     activityRouter(request, response, next);
+  });
+  let integrationActivity: ReturnType<typeof createIntegrationActivityRouter> | undefined;
+  app.use('/workspaces', (req, res, next) => {
+    if (!/^\/[^/]+\/integration-activity(?:\/|$)/.test(req.path)) return next();
+    integrationActivity ??= createIntegrationActivityRouter({
+      auth: dependencies?.auth ?? getAuth(),
+      database: dependencies?.database ?? getDatabaseClient(),
+      publicOrigin:
+        dependencies?.authConfig.publicOrigin ??
+        parseAuthConfig(process.env, parseEnvironment().nodeEnv).publicOrigin,
+    });
+    integrationActivity(req, res, next);
   });
   let executionRouter: ReturnType<typeof createExecutionRouter> | undefined;
   app.use('/workspaces', (req, res, next) => {

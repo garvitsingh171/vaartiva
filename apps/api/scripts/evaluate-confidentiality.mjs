@@ -17,6 +17,7 @@ import {
   summaryOutputPolicy,
 } from '../tests/evaluation/confidentiality-output.mjs';
 const targets = {
+  'sync-external-meetings': () => existing(['connector-sync', 'external-meetings']),
   'productivity-connectors': () => existing(['productivity']),
   'action-execution': () => existing(['action-execution']),
   'connector-approval': () => existing(['connectors']),
@@ -36,39 +37,45 @@ const targets = {
   'floor-recovery': () => existing(['agent-floor', 'meeting-agents']),
 };
 async function existing(names) {
-  const args = [
-    '--test',
-    '--test-reporter=tap',
-    '--test-concurrency=2',
-    ...names.map((n) => `apps/api/tests/database/${n}.test.mjs`),
-  ];
-  const child = spawn('node', args, {
-    cwd: process.cwd(),
-    env: process.env,
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
-  let output = '',
-    error = '';
-  const append = (value, target) => {
-    if (target === 'out') output += value;
-    else error += value;
-    if (output.length + error.length > 512000) child.kill();
-  };
-  child.stdout.on('data', (d) => append(d, 'out'));
-  child.stderr.on('data', (d) => append(d, 'err'));
-  const code = await new Promise((resolve, reject) => {
-    child.once('exit', resolve);
-    child.once('error', reject);
-  });
-  const pass = Number(/^# pass (\d+)$/m.exec(output)?.[1] ?? 0),
-    fail = Number(/^# fail (\d+)$/m.exec(output)?.[1] ?? 1),
-    skipped = Number(/^# skipped (\d+)$/m.exec(output)?.[1] ?? 1);
-  if (code !== 0 || fail || skipped || pass < names.length) throw Error('BOUNDARY_SUITE_FAILED');
+  let executedTestCases = 0;
+  for (const name of names) {
+    const child = spawn(
+      'node',
+      ['--test', '--test-reporter=tap', `apps/api/tests/database/${name}.test.mjs`],
+      {
+        cwd: process.cwd(),
+        env: process.env,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      },
+    );
+    let output = '',
+      error = '';
+    const append = (value, target) => {
+      if (target === 'out') output += value;
+      else error += value;
+      if (output.length + error.length > 512000) child.kill();
+    };
+    child.stdout.on('data', (d) => append(d, 'out'));
+    child.stderr.on('data', (d) => append(d, 'err'));
+    const code = await new Promise((resolve, reject) => {
+      child.once('exit', resolve);
+      child.once('error', reject);
+    });
+    const pass = Number(/^# pass (\d+)$/m.exec(output)?.[1] ?? 0),
+      fail = Number(/^# fail (\d+)$/m.exec(output)?.[1] ?? 1),
+      skipped = Number(/^# skipped (\d+)$/m.exec(output)?.[1] ?? 1);
+    if (code !== 0 || fail || skipped || pass < 1) {
+      const failure = Error('BOUNDARY_SUITE_FAILED');
+      failure.suite = name;
+      throw failure;
+    }
+    executedTestCases += pass;
+  }
   return {
-    executedTestCases: pass,
+    executedTestCases,
     providerCalls: null,
     boundaries: ['existing-api-postgres-acceptance'],
-    assertionSuites: pass,
+    assertionSuites: executedTestCases,
   };
 }
 async function providerPolicy() {
@@ -184,7 +191,10 @@ async function main() {
         status: assertion ? 'FAILED' : 'ERROR',
         reason: assertion ? 'CONFIDENTIALITY_ASSERTION_FAILED' : 'ISOLATED_INFRASTRUCTURE_ERROR',
         assertions: { actual_boundary_assertions: false },
-        metrics: { confidentiality_violations: null },
+        metrics: {
+          confidentiality_violations: null,
+          ...(typeof error?.suite === 'string' ? { failed_suite: error.suite } : {}),
+        },
       };
     } finally {
       for (const method of Object.keys(original)) console[method] = original[method];

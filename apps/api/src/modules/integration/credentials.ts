@@ -13,7 +13,7 @@ export interface CredentialContext {
   connectionId: string;
   connectorId: string;
   revision: number;
-  purpose: 'credential' | 'oauth';
+  purpose: 'credential' | 'oauth' | 'sync';
 }
 const unavailable = () =>
   new AppError(503, 'CREDENTIAL_UNAVAILABLE', 'Integration credentials are unavailable.');

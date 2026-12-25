@@ -1995,6 +1995,7 @@ model AgentDelegation {
 }
 
 model IntegrationConnection {
+  syncScopes         ConnectorSyncScope[]
   documentImports    ConnectorDocumentImport[]
   providerMetadata   Json                      @default("{}") @map("provider_metadata")
   credentialVersion  Int                       @default(1) @map("credential_version")
@@ -2047,6 +2048,7 @@ model IntegrationAuthorizationAttempt {
 }
 
 model ConnectorActionProposal {
+  createdAt       DateTime                  @default(now()) @map("created_at") @db.Timestamptz(6)
   actionExecution ConnectorActionExecution?
   executionId     String?                   @map("execution_id") @db.Uuid
   execution       AgentExecution?           @relation(fields: [workspaceId, ownerId, executionId], references: [workspaceId, requesterId, id], onDelete: Cascade, onUpdate: NoAction, map: "connector_proposals_execution_fk")
@@ -2066,6 +2068,7 @@ model ConnectorActionProposal {
 
   @@unique([workspaceId, ownerId, requestId])
   @@index([workspaceId, ownerId, status, expiresAt], map: "connector_proposals_pending_idx")
+  @@index([workspaceId, ownerId, createdAt(sort: Desc), id(sort: Desc)], map: "connector_proposal_history_idx")
   @@map("connector_action_proposals")
 }
 
@@ -2101,6 +2104,11 @@ model ConnectorActionExecution {
 }
 
 model ConnectorDocumentImport {
+  providerId            String?               @map("provider_id")
+  externalMeetingId     String?               @map("external_meeting_id")
+  externalOccurrenceId  String?               @map("external_occurrence_id")
+  artifactKind          String?               @map("artifact_kind")
+  policyReference       String?               @map("policy_reference")
   id                    String                @id @db.Uuid
   connectionId          String                @map("connection_id") @db.Uuid
   workspaceId           String                @map("workspace_id") @db.Uuid
@@ -2119,4 +2127,85 @@ model ConnectorDocumentImport {
 
   @@unique([connectionId, externalId, sourceRevision, scopeId], map: "connector_import_identity")
   @@map("connector_document_imports")
+}
+
+model ConnectorSyncScope {
+  id                    String                  @id @db.Uuid
+  workspaceId           String                  @map("workspace_id") @db.Uuid
+  ownerId               String                  @map("owner_id") @db.Uuid
+  connectionId          String                  @map("connection_id") @db.Uuid
+  connectorId           String                  @map("connector_id")
+  connectorVersion      String                  @default("1.0.0") @map("connector_version")
+  resourceType          String                  @map("resource_type")
+  resourceId            String                  @map("resource_id")
+  authorizationRevision Int                     @map("authorization_revision")
+  configuration         Json                    @default("{}")
+  cursor                Json?
+  status                String                  @default("IDLE")
+  generation            Int                     @default(0)
+  attempts              Int                     @default(0)
+  pages                 Int                     @default(0)
+  requestedRevision     Int                     @default(0) @map("requested_revision")
+  claimedRevision       Int                     @default(0) @map("claimed_revision")
+  cycleId               String                  @map("cycle_id") @db.Uuid
+  leaseToken            String?                 @map("lease_token") @db.Uuid
+  leaseUntil            DateTime?               @map("lease_until") @db.Timestamptz(6)
+  retryAt               DateTime?               @map("retry_at") @db.Timestamptz(6)
+  lastSuccessAt         DateTime?               @map("last_success_at") @db.Timestamptz(6)
+  errorCode             String?                 @map("error_code")
+  createdAt             DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  connection            IntegrationConnection   @relation(fields: [workspaceId, ownerId, connectionId], references: [workspaceId, ownerId, id], onDelete: Cascade, onUpdate: NoAction)
+  inbox                 ConnectorWebhookInbox[]
+  records               ConnectorSyncRecord[]
+
+  @@unique([connectionId, resourceType, resourceId])
+  @@unique([workspaceId, ownerId, id])
+  @@index([status, retryAt], map: "connector_sync_ready_idx")
+  @@map("connector_sync_scopes")
+}
+
+model ConnectorWebhookInbox {
+  id          String             @id @db.Uuid
+  workspaceId String             @map("workspace_id") @db.Uuid
+  ownerId     String             @map("owner_id") @db.Uuid
+  scopeId     String             @map("scope_id") @db.Uuid
+  deliveryId  String             @map("delivery_id")
+  logicalId   String?            @map("logical_id")
+  eventType   String             @map("event_type")
+  payloadHash String             @map("payload_hash")
+  metadata    Json
+  verified    Boolean            @default(true)
+  status      String             @default("QUEUED")
+  attempts    Int                @default(0)
+  generation  Int                @default(0)
+  leaseToken  String?            @map("lease_token") @db.Uuid
+  leaseUntil  DateTime?          @map("lease_until") @db.Timestamptz(6)
+  retryAt     DateTime?          @map("retry_at") @db.Timestamptz(6)
+  errorCode   String?            @map("error_code")
+  receivedAt  DateTime           @default(now()) @map("received_at") @db.Timestamptz(6)
+  processedAt DateTime?          @map("processed_at") @db.Timestamptz(6)
+  expiresAt   DateTime           @default(dbgenerated("(CURRENT_TIMESTAMP + '24:00:00'::interval)")) @map("expires_at") @db.Timestamptz(6)
+  scope       ConnectorSyncScope @relation(fields: [workspaceId, ownerId, scopeId], references: [workspaceId, ownerId, id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([scopeId, deliveryId])
+  @@unique([scopeId, logicalId])
+  @@index([status, retryAt, receivedAt], map: "connector_inbox_ready_idx")
+  @@map("connector_webhook_inbox")
+}
+
+model ConnectorSyncRecord {
+  id            String             @id @db.Uuid
+  workspaceId   String             @map("workspace_id") @db.Uuid
+  ownerId       String             @map("owner_id") @db.Uuid
+  scopeId       String             @map("scope_id") @db.Uuid
+  externalId    String             @map("external_id")
+  revision      String
+  modifiedAt    DateTime           @map("modified_at") @db.Timestamptz(6)
+  deleted       Boolean
+  locallyErased Boolean            @default(false) @map("locally_erased")
+  seenCycle     String             @map("seen_cycle") @db.Uuid
+  scope         ConnectorSyncScope @relation(fields: [workspaceId, ownerId, scopeId], references: [workspaceId, ownerId, id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([scopeId, externalId])
+  @@map("connector_sync_records")
 }

@@ -15,6 +15,961 @@ security:
   - sessionCookie: []
   - nativeBearer: []
 paths:
+  /workspaces/{workspaceId}/integration-activity/health:
+    {
+      'parameters':
+        [
+          {
+            'name': 'workspaceId',
+            'in': 'path',
+            'required': true,
+            'schema': { 'type': 'string', 'format': 'uuid' },
+          },
+        ],
+      'get':
+        {
+          'operationId': 'listIntegrationHealth',
+          'summary': 'listIntegrationHealth',
+          'tags': ['Workspace'],
+          'responses':
+            {
+              '200':
+                {
+                  'description': 'Authorized bounded result',
+                  'content':
+                    {
+                      'application/json':
+                        {
+                          'schema':
+                            {
+                              'type': 'object',
+                              'additionalProperties': false,
+                              'properties':
+                                {
+                                  'connections':
+                                    {
+                                      'type': 'array',
+                                      'maxItems': 100,
+                                      'items': { '$ref': '#/components/schemas/IntegrationHealth' },
+                                    },
+                                },
+                              'required': ['connections'],
+                            },
+                        },
+                    },
+                },
+              '400': { '$ref': '#/components/responses/KnowledgeError' },
+              '401': { '$ref': '#/components/responses/KnowledgeError' },
+              '403': { '$ref': '#/components/responses/KnowledgeError' },
+              '404': { '$ref': '#/components/responses/KnowledgeError' },
+              '409': { '$ref': '#/components/responses/KnowledgeError' },
+              '429': { '$ref': '#/components/responses/KnowledgeError' },
+              '503': { '$ref': '#/components/responses/KnowledgeError' },
+            },
+        },
+    }
+  /workspaces/{workspaceId}/integration-activity/history:
+    {
+      'parameters':
+        [
+          {
+            'name': 'workspaceId',
+            'in': 'path',
+            'required': true,
+            'schema': { 'type': 'string', 'format': 'uuid' },
+          },
+        ],
+      'get':
+        {
+          'operationId': 'listIntegrationActionHistory',
+          'summary': 'listIntegrationActionHistory',
+          'tags': ['Workspace'],
+          'parameters':
+            [
+              {
+                'name': 'limit',
+                'in': 'query',
+                'required': false,
+                'schema': { 'type': 'integer', 'minimum': 1, 'maximum': 50 },
+              },
+              {
+                'name': 'cursor',
+                'in': 'query',
+                'required': false,
+                'schema': { 'type': 'string', 'minLength': 1, 'maxLength': 1000 },
+              },
+              {
+                'name': 'connectorId',
+                'in': 'query',
+                'required': false,
+                'schema': { 'type': 'string', 'minLength': 1, 'maxLength': 64 },
+              },
+              {
+                'name': 'approvalStatus',
+                'in': 'query',
+                'required': false,
+                'schema': { 'enum': ['PENDING', 'APPROVED', 'REJECTED', 'EXPIRED', 'INVALIDATED'] },
+              },
+              {
+                'name': 'executionStatus',
+                'in': 'query',
+                'required': false,
+                'schema':
+                  {
+                    'enum':
+                      [
+                        'QUEUED',
+                        'RUNNING',
+                        'SUCCEEDED',
+                        'FAILED',
+                        'CANCELLED',
+                        'RETRY_SCHEDULED',
+                        'RECONCILIATION_REQUIRED',
+                      ],
+                  },
+              },
+              {
+                'name': 'from',
+                'in': 'query',
+                'required': false,
+                'schema': { 'type': 'string', 'format': 'date-time' },
+              },
+              {
+                'name': 'to',
+                'in': 'query',
+                'required': false,
+                'schema': { 'type': 'string', 'format': 'date-time' },
+              },
+            ],
+          'responses':
+            {
+              '200':
+                {
+                  'description': 'Authorized bounded result',
+                  'content':
+                    {
+                      'application/json':
+                        { 'schema': { '$ref': '#/components/schemas/IntegrationHistoryPage' } },
+                    },
+                },
+              '400': { '$ref': '#/components/responses/KnowledgeError' },
+              '401': { '$ref': '#/components/responses/KnowledgeError' },
+              '403': { '$ref': '#/components/responses/KnowledgeError' },
+              '404': { '$ref': '#/components/responses/KnowledgeError' },
+              '409': { '$ref': '#/components/responses/KnowledgeError' },
+              '429': { '$ref': '#/components/responses/KnowledgeError' },
+              '503': { '$ref': '#/components/responses/KnowledgeError' },
+            },
+        },
+    }
+  /workspaces/{workspaceId}/integration-activity/history/{proposalId}:
+    {
+      'parameters':
+        [
+          {
+            'name': 'workspaceId',
+            'in': 'path',
+            'required': true,
+            'schema': { 'type': 'string', 'format': 'uuid' },
+          },
+          {
+            'name': 'proposalId',
+            'in': 'path',
+            'required': true,
+            'schema': { 'type': 'string', 'format': 'uuid' },
+          },
+        ],
+      'get':
+        {
+          'operationId': 'getIntegrationActionHistoryDetail',
+          'summary': 'getIntegrationActionHistoryDetail',
+          'tags': ['Workspace'],
+          'responses':
+            {
+              '200':
+                {
+                  'description': 'Authorized bounded result',
+                  'content':
+                    {
+                      'application/json':
+                        { 'schema': { '$ref': '#/components/schemas/IntegrationHistoryDetail' } },
+                    },
+                },
+              '400': { '$ref': '#/components/responses/KnowledgeError' },
+              '401': { '$ref': '#/components/responses/KnowledgeError' },
+              '403': { '$ref': '#/components/responses/KnowledgeError' },
+              '404': { '$ref': '#/components/responses/KnowledgeError' },
+              '409': { '$ref': '#/components/responses/KnowledgeError' },
+              '429': { '$ref': '#/components/responses/KnowledgeError' },
+              '503': { '$ref': '#/components/responses/KnowledgeError' },
+            },
+        },
+    }
+  /workspaces/{workspaceId}/integration-activity/audit:
+    {
+      'parameters':
+        [
+          {
+            'name': 'workspaceId',
+            'in': 'path',
+            'required': true,
+            'schema': { 'type': 'string', 'format': 'uuid' },
+          },
+        ],
+      'get':
+        {
+          'operationId': 'listIntegrationAudit',
+          'summary': 'listIntegrationAudit',
+          'tags': ['Workspace'],
+          'parameters':
+            [
+              {
+                'name': 'security',
+                'in': 'query',
+                'required': false,
+                'schema': { 'type': 'boolean' },
+              },
+              {
+                'name': 'limit',
+                'in': 'query',
+                'required': false,
+                'schema': { 'type': 'integer', 'minimum': 1, 'maximum': 50 },
+              },
+              {
+                'name': 'cursor',
+                'in': 'query',
+                'required': false,
+                'schema': { 'type': 'string', 'minLength': 1, 'maxLength': 1000 },
+              },
+            ],
+          'responses':
+            {
+              '200':
+                {
+                  'description': 'Authorized bounded result',
+                  'content':
+                    {
+                      'application/json':
+                        { 'schema': { '$ref': '#/components/schemas/IntegrationAuditPage' } },
+                    },
+                },
+              '400': { '$ref': '#/components/responses/KnowledgeError' },
+              '401': { '$ref': '#/components/responses/KnowledgeError' },
+              '403': { '$ref': '#/components/responses/KnowledgeError' },
+              '404': { '$ref': '#/components/responses/KnowledgeError' },
+              '409': { '$ref': '#/components/responses/KnowledgeError' },
+              '429': { '$ref': '#/components/responses/KnowledgeError' },
+              '503': { '$ref': '#/components/responses/KnowledgeError' },
+            },
+        },
+    }
+  /workspaces/{workspaceId}/integration-activity/sync-scopes:
+    {
+      'parameters':
+        [
+          {
+            'name': 'workspaceId',
+            'in': 'path',
+            'required': true,
+            'schema': { 'type': 'string', 'format': 'uuid' },
+          },
+        ],
+      'get':
+        {
+          'operationId': 'listConnectorSyncScopes',
+          'summary': 'listConnectorSyncScopes',
+          'tags': ['Workspace'],
+          'responses':
+            {
+              '200':
+                {
+                  'description': 'Authorized bounded result',
+                  'content':
+                    {
+                      'application/json':
+                        {
+                          'schema':
+                            {
+                              'type': 'object',
+                              'additionalProperties': false,
+                              'properties':
+                                {
+                                  'scopes':
+                                    {
+                                      'type': 'array',
+                                      'maxItems': 100,
+                                      'items': { '$ref': '#/components/schemas/SyncScopeView' },
+                                    },
+                                },
+                              'required': ['scopes'],
+                            },
+                        },
+                    },
+                },
+              '400': { '$ref': '#/components/responses/KnowledgeError' },
+              '401': { '$ref': '#/components/responses/KnowledgeError' },
+              '403': { '$ref': '#/components/responses/KnowledgeError' },
+              '404': { '$ref': '#/components/responses/KnowledgeError' },
+              '409': { '$ref': '#/components/responses/KnowledgeError' },
+              '429': { '$ref': '#/components/responses/KnowledgeError' },
+              '503': { '$ref': '#/components/responses/KnowledgeError' },
+            },
+        },
+      'post':
+        {
+          'operationId': 'authorizeConnectorSyncScope',
+          'summary': 'authorizeConnectorSyncScope',
+          'tags': ['Workspace'],
+          'requestBody':
+            {
+              'required': true,
+              'content':
+                {
+                  'application/json':
+                    {
+                      'schema':
+                        {
+                          'type': 'object',
+                          'additionalProperties': false,
+                          'properties':
+                            {
+                              'connectionId': { 'type': 'string', 'format': 'uuid' },
+                              'resourceId': { 'type': 'string', 'minLength': 1, 'maxLength': 256 },
+                            },
+                          'required': ['connectionId', 'resourceId'],
+                        },
+                    },
+                },
+            },
+          'responses':
+            {
+              '201':
+                {
+                  'description': 'Authorized bounded result',
+                  'content':
+                    {
+                      'application/json':
+                        {
+                          'schema':
+                            {
+                              'type': 'object',
+                              'additionalProperties': false,
+                              'properties': { 'id': { 'type': 'string', 'format': 'uuid' } },
+                              'required': ['id'],
+                            },
+                        },
+                    },
+                },
+              '400': { '$ref': '#/components/responses/KnowledgeError' },
+              '401': { '$ref': '#/components/responses/KnowledgeError' },
+              '403': { '$ref': '#/components/responses/KnowledgeError' },
+              '404': { '$ref': '#/components/responses/KnowledgeError' },
+              '409': { '$ref': '#/components/responses/KnowledgeError' },
+              '429': { '$ref': '#/components/responses/KnowledgeError' },
+              '503': { '$ref': '#/components/responses/KnowledgeError' },
+            },
+        },
+    }
+  /workspaces/{workspaceId}/integration-activity/sync-scopes/{scopeId}/request:
+    {
+      'parameters':
+        [
+          {
+            'name': 'workspaceId',
+            'in': 'path',
+            'required': true,
+            'schema': { 'type': 'string', 'format': 'uuid' },
+          },
+          {
+            'name': 'scopeId',
+            'in': 'path',
+            'required': true,
+            'schema': { 'type': 'string', 'format': 'uuid' },
+          },
+        ],
+      'post':
+        {
+          'operationId': 'requestConnectorSynchronization',
+          'summary': 'requestConnectorSynchronization',
+          'tags': ['Workspace'],
+          'requestBody':
+            {
+              'required': true,
+              'content':
+                {
+                  'application/json':
+                    {
+                      'schema':
+                        {
+                          'type': 'object',
+                          'additionalProperties': false,
+                          'properties': { 'resynchronize': { 'type': 'boolean' } },
+                          'required': [],
+                        },
+                    },
+                },
+            },
+          'responses':
+            {
+              '202':
+                {
+                  'description': 'Authorized bounded result',
+                  'content':
+                    {
+                      'application/json':
+                        {
+                          'schema':
+                            {
+                              'type': 'object',
+                              'additionalProperties': false,
+                              'properties': { 'queued': { 'const': true } },
+                              'required': ['queued'],
+                            },
+                        },
+                    },
+                },
+              '400': { '$ref': '#/components/responses/KnowledgeError' },
+              '401': { '$ref': '#/components/responses/KnowledgeError' },
+              '403': { '$ref': '#/components/responses/KnowledgeError' },
+              '404': { '$ref': '#/components/responses/KnowledgeError' },
+              '409': { '$ref': '#/components/responses/KnowledgeError' },
+              '429': { '$ref': '#/components/responses/KnowledgeError' },
+              '503': { '$ref': '#/components/responses/KnowledgeError' },
+            },
+        },
+    }
+  /workspaces/{workspaceId}/integration-activity/sync-scopes/{scopeId}/process:
+    {
+      'parameters':
+        [
+          {
+            'name': 'workspaceId',
+            'in': 'path',
+            'required': true,
+            'schema': { 'type': 'string', 'format': 'uuid' },
+          },
+          {
+            'name': 'scopeId',
+            'in': 'path',
+            'required': true,
+            'schema': { 'type': 'string', 'format': 'uuid' },
+          },
+        ],
+      'post':
+        {
+          'operationId': 'processConnectorSyncPage',
+          'summary': 'processConnectorSyncPage',
+          'tags': ['Workspace'],
+          'requestBody':
+            {
+              'required': true,
+              'content':
+                {
+                  'application/json':
+                    {
+                      'schema':
+                        {
+                          'type': 'object',
+                          'additionalProperties': false,
+                          'properties': {},
+                          'required': [],
+                        },
+                    },
+                },
+            },
+          'responses':
+            {
+              '200':
+                {
+                  'description': 'Authorized bounded result',
+                  'content':
+                    {
+                      'application/json':
+                        {
+                          'schema':
+                            {
+                              'type': 'object',
+                              'additionalProperties': false,
+                              'properties':
+                                {
+                                  'outcome': { 'type': 'string', 'minLength': 1, 'maxLength': 64 },
+                                },
+                              'required': ['outcome'],
+                            },
+                        },
+                    },
+                },
+              '400': { '$ref': '#/components/responses/KnowledgeError' },
+              '401': { '$ref': '#/components/responses/KnowledgeError' },
+              '403': { '$ref': '#/components/responses/KnowledgeError' },
+              '404': { '$ref': '#/components/responses/KnowledgeError' },
+              '409': { '$ref': '#/components/responses/KnowledgeError' },
+              '429': { '$ref': '#/components/responses/KnowledgeError' },
+              '503': { '$ref': '#/components/responses/KnowledgeError' },
+            },
+        },
+    }
+  /workspaces/{workspaceId}/integration-activity/inbox/{eventId}/process:
+    {
+      'parameters':
+        [
+          {
+            'name': 'workspaceId',
+            'in': 'path',
+            'required': true,
+            'schema': { 'type': 'string', 'format': 'uuid' },
+          },
+          {
+            'name': 'eventId',
+            'in': 'path',
+            'required': true,
+            'schema': { 'type': 'string', 'format': 'uuid' },
+          },
+        ],
+      'post':
+        {
+          'operationId': 'processConnectorInboxEvent',
+          'summary': 'processConnectorInboxEvent',
+          'tags': ['Workspace'],
+          'requestBody':
+            {
+              'required': true,
+              'content':
+                {
+                  'application/json':
+                    {
+                      'schema':
+                        {
+                          'type': 'object',
+                          'additionalProperties': false,
+                          'properties': {},
+                          'required': [],
+                        },
+                    },
+                },
+            },
+          'responses':
+            {
+              '200':
+                {
+                  'description': 'Authorized bounded result',
+                  'content':
+                    {
+                      'application/json':
+                        {
+                          'schema':
+                            {
+                              'type': 'object',
+                              'additionalProperties': false,
+                              'properties':
+                                {
+                                  'outcome': { 'type': 'string', 'minLength': 1, 'maxLength': 64 },
+                                },
+                              'required': ['outcome'],
+                            },
+                        },
+                    },
+                },
+              '400': { '$ref': '#/components/responses/KnowledgeError' },
+              '401': { '$ref': '#/components/responses/KnowledgeError' },
+              '403': { '$ref': '#/components/responses/KnowledgeError' },
+              '404': { '$ref': '#/components/responses/KnowledgeError' },
+              '409': { '$ref': '#/components/responses/KnowledgeError' },
+              '429': { '$ref': '#/components/responses/KnowledgeError' },
+              '503': { '$ref': '#/components/responses/KnowledgeError' },
+            },
+        },
+    }
+  /workspaces/{workspaceId}/integration-activity/external-capabilities:
+    {
+      'parameters':
+        [
+          {
+            'name': 'workspaceId',
+            'in': 'path',
+            'required': true,
+            'schema': { 'type': 'string', 'format': 'uuid' },
+          },
+        ],
+      'get':
+        {
+          'operationId': 'getExternalMeetingCapabilities',
+          'summary': 'getExternalMeetingCapabilities',
+          'tags': ['Workspace'],
+          'responses':
+            {
+              '200':
+                {
+                  'description': 'Authorized bounded result',
+                  'content':
+                    {
+                      'application/json':
+                        {
+                          'schema':
+                            {
+                              'type': 'object',
+                              'additionalProperties': false,
+                              'properties':
+                                {
+                                  'adapters':
+                                    {
+                                      'type': 'array',
+                                      'maxItems': 100,
+                                      'items':
+                                        { '$ref': '#/components/schemas/ExternalCapabilityStatus' },
+                                    },
+                                  'zoomGate': { '$ref': '#/components/schemas/ZoomProviderGate' },
+                                },
+                              'required': ['adapters', 'zoomGate'],
+                            },
+                        },
+                    },
+                },
+              '400': { '$ref': '#/components/responses/KnowledgeError' },
+              '401': { '$ref': '#/components/responses/KnowledgeError' },
+              '403': { '$ref': '#/components/responses/KnowledgeError' },
+              '404': { '$ref': '#/components/responses/KnowledgeError' },
+              '409': { '$ref': '#/components/responses/KnowledgeError' },
+              '429': { '$ref': '#/components/responses/KnowledgeError' },
+              '503': { '$ref': '#/components/responses/KnowledgeError' },
+            },
+        },
+    }
+  /workspaces/{workspaceId}/integration-activity/external-meetings/{connectionId}:
+    {
+      'parameters':
+        [
+          {
+            'name': 'workspaceId',
+            'in': 'path',
+            'required': true,
+            'schema': { 'type': 'string', 'format': 'uuid' },
+          },
+          {
+            'name': 'connectionId',
+            'in': 'path',
+            'required': true,
+            'schema': { 'type': 'string', 'format': 'uuid' },
+          },
+        ],
+      'get':
+        {
+          'operationId': 'discoverExternalMeetingsAndArtifacts',
+          'summary': 'discoverExternalMeetingsAndArtifacts',
+          'tags': ['Workspace'],
+          'parameters':
+            [
+              {
+                'name': 'spaceId',
+                'in': 'query',
+                'required': true,
+                'schema': { 'type': 'string', 'minLength': 1, 'maxLength': 200 },
+              },
+              {
+                'name': 'occurrenceId',
+                'in': 'query',
+                'required': false,
+                'schema': { 'type': 'string', 'minLength': 1, 'maxLength': 200 },
+              },
+              {
+                'name': 'pageToken',
+                'in': 'query',
+                'required': false,
+                'schema': { 'type': 'string', 'minLength': 1, 'maxLength': 1000 },
+              },
+            ],
+          'responses':
+            {
+              '200':
+                {
+                  'description': 'Authorized bounded result',
+                  'content':
+                    {
+                      'application/json':
+                        {
+                          'schema':
+                            {
+                              'type': 'object',
+                              'additionalProperties': false,
+                              'properties':
+                                {
+                                  'items':
+                                    {
+                                      'type': 'array',
+                                      'maxItems': 100,
+                                      'items':
+                                        {
+                                          'oneOf':
+                                            [
+                                              { '$ref': '#/components/schemas/ExternalMeetingRef' },
+                                              {
+                                                '$ref': '#/components/schemas/ExternalArtifactRef',
+                                              },
+                                            ],
+                                        },
+                                    },
+                                  'nextPage': { 'type': ['string', 'null'] },
+                                  'simulation': { 'type': 'boolean' },
+                                  'untrusted': { 'const': true },
+                                },
+                              'required': ['items', 'nextPage', 'simulation', 'untrusted'],
+                            },
+                        },
+                    },
+                },
+              '400': { '$ref': '#/components/responses/KnowledgeError' },
+              '401': { '$ref': '#/components/responses/KnowledgeError' },
+              '403': { '$ref': '#/components/responses/KnowledgeError' },
+              '404': { '$ref': '#/components/responses/KnowledgeError' },
+              '409': { '$ref': '#/components/responses/KnowledgeError' },
+              '429': { '$ref': '#/components/responses/KnowledgeError' },
+              '503': { '$ref': '#/components/responses/KnowledgeError' },
+            },
+        },
+    }
+  /workspaces/{workspaceId}/integration-activity/external-imports:
+    {
+      'parameters':
+        [
+          {
+            'name': 'workspaceId',
+            'in': 'path',
+            'required': true,
+            'schema': { 'type': 'string', 'format': 'uuid' },
+          },
+        ],
+      'post':
+        {
+          'operationId': 'proposeExternalArtifactImport',
+          'summary': 'proposeExternalArtifactImport',
+          'tags': ['Workspace'],
+          'requestBody':
+            {
+              'required': true,
+              'content':
+                {
+                  'application/json':
+                    {
+                      'schema':
+                        {
+                          'type': 'object',
+                          'additionalProperties': false,
+                          'properties':
+                            {
+                              'connectionId': { 'type': 'string', 'format': 'uuid' },
+                              'requestId': { 'type': 'string', 'format': 'uuid' },
+                              'spaceId': { 'type': 'string', 'minLength': 1, 'maxLength': 200 },
+                              'occurrenceId':
+                                { 'type': 'string', 'minLength': 1, 'maxLength': 200 },
+                              'artifactId': { 'type': 'string', 'minLength': 1, 'maxLength': 200 },
+                              'scopeId': { 'type': 'string', 'format': 'uuid' },
+                            },
+                          'required':
+                            [
+                              'connectionId',
+                              'requestId',
+                              'spaceId',
+                              'occurrenceId',
+                              'artifactId',
+                              'scopeId',
+                            ],
+                        },
+                    },
+                },
+            },
+          'responses':
+            {
+              '201':
+                {
+                  'description': 'Authorized bounded result',
+                  'content':
+                    {
+                      'application/json':
+                        { 'schema': { '$ref': '#/components/schemas/ConnectorProposal' } },
+                    },
+                },
+              '400': { '$ref': '#/components/responses/KnowledgeError' },
+              '401': { '$ref': '#/components/responses/KnowledgeError' },
+              '403': { '$ref': '#/components/responses/KnowledgeError' },
+              '404': { '$ref': '#/components/responses/KnowledgeError' },
+              '409': { '$ref': '#/components/responses/KnowledgeError' },
+              '429': { '$ref': '#/components/responses/KnowledgeError' },
+              '503': { '$ref': '#/components/responses/KnowledgeError' },
+            },
+        },
+    }
+  /workspaces/{workspaceId}/integration-activity/zoom-rtms/activate:
+    {
+      'parameters':
+        [
+          {
+            'name': 'workspaceId',
+            'in': 'path',
+            'required': true,
+            'schema': { 'type': 'string', 'format': 'uuid' },
+          },
+        ],
+      'post':
+        {
+          'operationId': 'rejectUnapprovedZoomActivation',
+          'summary': 'rejectUnapprovedZoomActivation',
+          'tags': ['Workspace'],
+          'requestBody':
+            {
+              'required': true,
+              'content':
+                {
+                  'application/json':
+                    {
+                      'schema':
+                        {
+                          'type': 'object',
+                          'additionalProperties': false,
+                          'properties': {},
+                          'required': [],
+                        },
+                    },
+                },
+            },
+          'responses':
+            {
+              '400': { '$ref': '#/components/responses/KnowledgeError' },
+              '401': { '$ref': '#/components/responses/KnowledgeError' },
+              '403': { '$ref': '#/components/responses/KnowledgeError' },
+              '404': { '$ref': '#/components/responses/KnowledgeError' },
+              '409': { '$ref': '#/components/responses/KnowledgeError' },
+              '429': { '$ref': '#/components/responses/KnowledgeError' },
+              '503': { '$ref': '#/components/responses/KnowledgeError' },
+            },
+        },
+    }
+  /integrations/webhooks/{provider}/{scopeId}:
+    {
+      'parameters':
+        [
+          {
+            'name': 'provider',
+            'in': 'path',
+            'required': true,
+            'schema': { 'enum': ['github', 'slack'] },
+          },
+          {
+            'name': 'scopeId',
+            'in': 'path',
+            'required': true,
+            'schema': { 'type': 'string', 'format': 'uuid' },
+          },
+        ],
+      'post':
+        {
+          'operationId': 'acceptVerifiedConnectorWebhook',
+          'summary': 'acceptVerifiedConnectorWebhook',
+          'tags': ['Workspace'],
+          'security': [],
+          'requestBody':
+            {
+              'required': true,
+              'content':
+                {
+                  'application/json':
+                    {
+                      'schema':
+                        {
+                          'type': 'object',
+                          'description': 'Raw JSON is authenticated with provider-specific signature headers before durable acceptance.',
+                        },
+                    },
+                },
+            },
+          'responses':
+            {
+              '200':
+                {
+                  'description': 'Authenticated Slack endpoint verification challenge only',
+                  'content':
+                    {
+                      'application/json':
+                        {
+                          'schema':
+                            {
+                              'type': 'object',
+                              'additionalProperties': false,
+                              'properties':
+                                {
+                                  'challenge':
+                                    { 'type': 'string', 'minLength': 1, 'maxLength': 200 },
+                                },
+                              'required': ['challenge'],
+                            },
+                        },
+                    },
+                },
+              '202':
+                {
+                  'description': 'Authorized bounded result',
+                  'content':
+                    {
+                      'application/json':
+                        {
+                          'schema':
+                            {
+                              'type': 'object',
+                              'additionalProperties': false,
+                              'properties':
+                                {
+                                  'accepted': { 'const': true },
+                                  'duplicate': { 'type': 'boolean' },
+                                },
+                              'required': ['accepted', 'duplicate'],
+                            },
+                        },
+                    },
+                },
+              '400': { '$ref': '#/components/responses/KnowledgeError' },
+              '401': { '$ref': '#/components/responses/KnowledgeError' },
+              '403': { '$ref': '#/components/responses/KnowledgeError' },
+              '404': { '$ref': '#/components/responses/KnowledgeError' },
+              '409': { '$ref': '#/components/responses/KnowledgeError' },
+              '413': { '$ref': '#/components/responses/KnowledgeError' },
+              '415': { '$ref': '#/components/responses/KnowledgeError' },
+              '429': { '$ref': '#/components/responses/KnowledgeError' },
+              '503': { '$ref': '#/components/responses/KnowledgeError' },
+            },
+          'parameters':
+            [
+              {
+                'name': 'X-Hub-Signature-256',
+                'in': 'header',
+                'required': false,
+                'schema': { 'type': 'string', 'minLength': 1, 'maxLength': 256 },
+              },
+              {
+                'name': 'X-GitHub-Delivery',
+                'in': 'header',
+                'required': false,
+                'schema': { 'type': 'string', 'minLength': 1, 'maxLength': 256 },
+              },
+              {
+                'name': 'X-GitHub-Event',
+                'in': 'header',
+                'required': false,
+                'schema': { 'type': 'string', 'minLength': 1, 'maxLength': 256 },
+              },
+              {
+                'name': 'X-Slack-Signature',
+                'in': 'header',
+                'required': false,
+                'schema': { 'type': 'string', 'minLength': 1, 'maxLength': 256 },
+              },
+              {
+                'name': 'X-Slack-Request-Timestamp',
+                'in': 'header',
+                'required': false,
+                'schema': { 'type': 'string', 'minLength': 1, 'maxLength': 256 },
+              },
+            ],
+        },
+    }
   /workspaces/{workspaceId}/integrations/source-options:
     {
       'parameters':
@@ -345,6 +1300,8 @@ paths:
                                       'issues.read',
                                       'files.list',
                                       'files.get',
+                                      'meetings.list',
+                                      'artifacts.list',
                                     ],
                                 },
                               'input':
@@ -368,6 +1325,10 @@ paths:
                                         { 'type': 'string', 'minLength': 1, 'maxLength': 200 },
                                       'issueId':
                                         { 'type': 'string', 'minLength': 1, 'maxLength': 30 },
+                                      'spaceId':
+                                        { 'type': 'string', 'minLength': 1, 'maxLength': 200 },
+                                      'occurrenceId':
+                                        { 'type': 'string', 'minLength': 1, 'maxLength': 200 },
                                     },
                                 },
                             },
@@ -457,7 +1418,16 @@ paths:
             'schema':
               {
                 'enum':
-                  ['github', 'google-calendar', 'notion', 'google-drive', 'slack', 'jira', 'gmail'],
+                  [
+                    'github',
+                    'google-calendar',
+                    'google-meet',
+                    'notion',
+                    'google-drive',
+                    'slack',
+                    'jira',
+                    'gmail',
+                  ],
               },
           },
         ],
@@ -555,7 +1525,16 @@ paths:
             'schema':
               {
                 'enum':
-                  ['github', 'google-calendar', 'notion', 'google-drive', 'slack', 'jira', 'gmail'],
+                  [
+                    'github',
+                    'google-calendar',
+                    'google-meet',
+                    'notion',
+                    'google-drive',
+                    'slack',
+                    'jira',
+                    'gmail',
+                  ],
               },
           },
         ],
@@ -631,7 +1610,16 @@ paths:
             'schema':
               {
                 'enum':
-                  ['github', 'google-calendar', 'notion', 'google-drive', 'slack', 'jira', 'gmail'],
+                  [
+                    'github',
+                    'google-calendar',
+                    'google-meet',
+                    'notion',
+                    'google-drive',
+                    'slack',
+                    'jira',
+                    'gmail',
+                  ],
               },
           },
         ],
@@ -12200,6 +13188,311 @@ components:
       description: Opaque client connection attempt ID; server verifies current ownership for writes.
       schema: { type: string, format: uuid }
   schemas:
+    SyncScopeView:
+      {
+        'type': 'object',
+        'additionalProperties': false,
+        'properties':
+          {
+            'id': { 'type': 'string', 'format': 'uuid' },
+            'connectionId': { 'type': 'string', 'format': 'uuid' },
+            'connectorId': { 'type': 'string', 'minLength': 1, 'maxLength': 64 },
+            'resourceType': { 'enum': ['issues', 'events', 'lifecycle'] },
+            'resourceId': { 'type': 'string', 'minLength': 1, 'maxLength': 256 },
+            'status':
+              {
+                'enum':
+                  [
+                    'IDLE',
+                    'QUEUED',
+                    'RUNNING',
+                    'RETRY_SCHEDULED',
+                    'FAILED',
+                    'INVALIDATED',
+                    'CANCELLED',
+                  ],
+              },
+            'generation': { 'type': 'integer', 'minimum': 0 },
+            'attempts': { 'type': 'integer', 'minimum': 0 },
+            'pages': { 'type': 'integer', 'minimum': 0 },
+            'lastSuccessAt': { 'type': ['string', 'null'], 'format': 'date-time' },
+            'errorCode': { 'type': ['string', 'null'] },
+            'recordCount': { 'type': 'integer', 'minimum': 0 },
+            'pendingEvents': { 'type': 'integer', 'minimum': 0 },
+            'simulation': { 'type': 'boolean' },
+            'canSynchronize': { 'type': 'boolean' },
+          },
+        'required':
+          [
+            'id',
+            'connectionId',
+            'connectorId',
+            'resourceType',
+            'resourceId',
+            'status',
+            'generation',
+            'attempts',
+            'pages',
+            'lastSuccessAt',
+            'errorCode',
+            'recordCount',
+            'pendingEvents',
+            'simulation',
+            'canSynchronize',
+          ],
+      }
+    IntegrationHealth:
+      {
+        'type': 'object',
+        'additionalProperties': false,
+        'properties':
+          {
+            'connectionId': { 'type': 'string', 'format': 'uuid' },
+            'availability':
+              {
+                'enum':
+                  [
+                    'ACTIVE',
+                    'REAUTHORIZATION_REQUIRED',
+                    'REVOKED',
+                    'CAPABILITY_DISABLED',
+                    'CONFIGURATION_REQUIRED',
+                  ],
+              },
+            'realExecution': { 'enum': ['DISABLED', 'OPERATOR_APPROVAL_REQUIRED'] },
+            'synchronization': { 'enum': ['SUPPORTED', 'UNAVAILABLE'] },
+            'scopes':
+              {
+                'type': 'array',
+                'maxItems': 100,
+                'items': { '$ref': '#/components/schemas/SyncScopeView' },
+              },
+          },
+        'required': ['connectionId', 'availability', 'realExecution', 'synchronization', 'scopes'],
+      }
+    IntegrationHistoryItem:
+      {
+        'type': 'object',
+        'additionalProperties': false,
+        'properties':
+          {
+            'proposalId': { 'type': 'string', 'format': 'uuid' },
+            'title': { 'type': 'string', 'minLength': 1, 'maxLength': 200 },
+            'connectorId': { 'type': 'string', 'minLength': 1, 'maxLength': 64 },
+            'origin': { 'type': 'string', 'minLength': 1, 'maxLength': 64 },
+            'approvalStatus':
+              { 'enum': ['PENDING', 'APPROVED', 'REJECTED', 'EXPIRED', 'INVALIDATED'] },
+            'executionStatus':
+              {
+                'enum':
+                  [
+                    null,
+                    'QUEUED',
+                    'RUNNING',
+                    'SUCCEEDED',
+                    'FAILED',
+                    'CANCELLED',
+                    'RETRY_SCHEDULED',
+                    'RECONCILIATION_REQUIRED',
+                  ],
+              },
+            'executionId': { 'type': ['string', 'null'], 'format': 'uuid' },
+            'createdAt': { 'type': 'string', 'format': 'date-time' },
+            'completedAt': { 'type': ['string', 'null'], 'format': 'date-time' },
+            'errorCode': { 'type': ['string', 'null'] },
+            'result':
+              {
+                'anyOf':
+                  [{ '$ref': '#/components/schemas/ConnectorActionResult' }, { 'type': 'null' }],
+              },
+            'sourceAvailable': { 'type': 'boolean' },
+          },
+        'required':
+          [
+            'proposalId',
+            'title',
+            'connectorId',
+            'origin',
+            'approvalStatus',
+            'executionStatus',
+            'executionId',
+            'createdAt',
+            'completedAt',
+            'errorCode',
+            'result',
+            'sourceAvailable',
+          ],
+      }
+    IntegrationHistoryPage:
+      {
+        'type': 'object',
+        'additionalProperties': false,
+        'properties':
+          {
+            'items':
+              {
+                'type': 'array',
+                'maxItems': 50,
+                'items': { '$ref': '#/components/schemas/IntegrationHistoryItem' },
+              },
+            'nextCursor': { 'type': ['string', 'null'] },
+          },
+        'required': ['items', 'nextCursor'],
+      }
+    IntegrationHistoryDetail:
+      {
+        'type': 'object',
+        'additionalProperties': false,
+        'properties':
+          {
+            'item': { '$ref': '#/components/schemas/IntegrationHistoryItem' },
+            'envelope':
+              {
+                'anyOf':
+                  [
+                    { '$ref': '#/components/schemas/ConnectorProposalEnvelope' },
+                    { 'type': 'null' },
+                  ],
+              },
+            'digest': { 'type': ['string', 'null'] },
+          },
+        'required': ['item', 'envelope', 'digest'],
+      }
+    IntegrationAuditPage:
+      {
+        'type': 'object',
+        'additionalProperties': false,
+        'properties':
+          {
+            'items':
+              {
+                'type': 'array',
+                'maxItems': 50,
+                'items':
+                  {
+                    'type': 'object',
+                    'additionalProperties': false,
+                    'properties':
+                      {
+                        'id': { 'type': 'string', 'format': 'uuid' },
+                        'action': { 'type': 'string', 'minLength': 1, 'maxLength': 200 },
+                        'targetId': { 'type': ['string', 'null'], 'format': 'uuid' },
+                        'occurredAt': { 'type': 'string', 'format': 'date-time' },
+                        'category': { 'enum': ['OWN_ACTIVITY', 'SECURITY'] },
+                      },
+                    'required': ['id', 'action', 'targetId', 'occurredAt', 'category'],
+                  },
+              },
+            'nextCursor': { 'type': ['string', 'null'] },
+          },
+        'required': ['items', 'nextCursor'],
+      }
+    ExternalMeetingRef:
+      {
+        'type': 'object',
+        'additionalProperties': false,
+        'properties':
+          {
+            'schemaVersion': { 'const': 1 },
+            'provider': { 'const': 'google-meet' },
+            'connectionId': { 'type': 'string', 'format': 'uuid' },
+            'spaceId': { 'type': 'string', 'minLength': 1, 'maxLength': 200 },
+            'occurrenceId': { 'type': 'string', 'minLength': 1, 'maxLength': 200 },
+            'title': { 'type': 'string', 'minLength': 1, 'maxLength': 200 },
+            'startTime': { 'type': 'string', 'format': 'date-time' },
+            'endTime': { 'type': 'string', 'format': 'date-time' },
+          },
+        'required':
+          [
+            'schemaVersion',
+            'provider',
+            'connectionId',
+            'spaceId',
+            'occurrenceId',
+            'title',
+            'startTime',
+            'endTime',
+          ],
+      }
+    ExternalArtifactRef:
+      {
+        'type': 'object',
+        'additionalProperties': false,
+        'properties':
+          {
+            'schemaVersion': { 'const': 1 },
+            'provider': { 'const': 'google-meet' },
+            'connectionId': { 'type': 'string', 'format': 'uuid' },
+            'occurrenceId': { 'type': 'string', 'minLength': 1, 'maxLength': 200 },
+            'id': { 'type': 'string', 'minLength': 1, 'maxLength': 200 },
+            'kind': { 'enum': ['transcript', 'recording'] },
+            'revision': { 'type': 'string', 'minLength': 1, 'maxLength': 200 },
+            'state': { 'enum': ['AVAILABLE', 'PENDING', 'UNSUPPORTED'] },
+            'importEligibility':
+              { 'enum': ['SYNTHETIC_ONLY', 'CONSENT_POLICY_REQUIRED', 'UNSUPPORTED'] },
+          },
+        'required':
+          [
+            'schemaVersion',
+            'provider',
+            'connectionId',
+            'occurrenceId',
+            'id',
+            'kind',
+            'revision',
+            'state',
+            'importEligibility',
+          ],
+      }
+    ExternalCapabilityStatus:
+      {
+        'type': 'object',
+        'additionalProperties': false,
+        'properties':
+          {
+            'adapterId': { 'enum': ['google-meet', 'zoom-rtms'] },
+            'version': { 'const': '1.0.0' },
+            'simulation': { 'type': 'boolean' },
+            'discovery': { 'enum': ['ENABLED', 'DISABLED'] },
+            'artifactImport': { 'enum': ['SYNTHETIC_ONLY', 'POLICY_REQUIRED', 'UNSUPPORTED'] },
+            'liveMedia': { 'enum': ['UNSUPPORTED', 'APPROVAL_REQUIRED'] },
+            'approvalRequirements':
+              {
+                'type': 'array',
+                'maxItems': 100,
+                'items': { 'type': 'string', 'minLength': 1, 'maxLength': 200 },
+              },
+          },
+        'required':
+          [
+            'adapterId',
+            'version',
+            'simulation',
+            'discovery',
+            'artifactImport',
+            'liveMedia',
+            'approvalRequirements',
+          ],
+      }
+    ZoomProviderGate:
+      {
+        'type': 'object',
+        'additionalProperties': false,
+        'properties':
+          {
+            'provider': { 'const': 'zoom-rtms' },
+            'allowed': { 'const': false },
+            'status': { 'enum': ['DISABLED', 'APPROVAL_REQUIRED', 'IMPLEMENTATION_REQUIRED'] },
+            'missing':
+              {
+                'type': 'array',
+                'maxItems': 100,
+                'items': { 'type': 'string', 'minLength': 1, 'maxLength': 200 },
+              },
+            'realDispatchImplemented': { 'const': false },
+          },
+        'required': ['provider', 'allowed', 'status', 'missing', 'realDispatchImplemented'],
+      }
     ConnectorActionResult:
       {
         'type': 'object',
@@ -12294,7 +13587,7 @@ components:
             'scopes': { 'type': 'array', 'items': { 'type': 'string' } },
             'status': { 'enum': ['CONNECTED', 'REAUTHORIZATION_REQUIRED', 'REVOKED'] },
             'authorizationRevision': { 'type': 'integer', 'minimum': 1 },
-            'simulation': { 'type': 'boolean', 'const': true },
+            'simulation': { 'type': 'boolean' },
             'expiresAt': { 'type': ['string', 'null'], 'format': 'date-time' },
             'availableCapabilities': { 'type': 'array', 'items': { 'type': 'string' } },
           },
@@ -12423,10 +13716,13 @@ components:
                 'additionalProperties': false,
                 'properties':
                   {
-                    'kind': { 'enum': ['notes', 'summary', 'task', 'drive'] },
+                    'kind': { 'enum': ['notes', 'summary', 'task', 'drive', 'external-artifact'] },
                     'id': { 'type': 'string', 'minLength': 1, 'maxLength': 200 },
                     'revision': { 'type': 'string', 'minLength': 1, 'maxLength': 100 },
                     'scopeId': { 'type': 'string', 'format': 'uuid' },
+                    'spaceId': { 'type': 'string', 'minLength': 1, 'maxLength': 200 },
+                    'occurrenceId': { 'type': 'string', 'minLength': 1, 'maxLength': 200 },
+                    'policyReference': { 'type': 'string', 'minLength': 1, 'maxLength': 100 },
                   },
                 'required': ['kind', 'id', 'revision'],
               },

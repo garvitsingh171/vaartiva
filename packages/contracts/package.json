@@ -64,6 +64,9 @@
     },
     "./connectors": {
       "types": "./src/connectors.d.ts"
+    },
+    "./integration-lifecycle": {
+      "types": "./src/integration-lifecycle.d.ts"
     }
   },
   "scripts": {
