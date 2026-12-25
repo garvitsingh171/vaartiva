@@ -57,6 +57,7 @@ test(
     await t.test(
       'only reported authorized audio intervals can produce finalized events',
       async () => {
+        await new Promise((resolve) => setTimeout(resolve, 10));
         const now = (await f.owner.query('SELECT clock_timestamp() AS now')).rows[0].now;
         interval = {
           start: new Date(Date.parse(lease.startedAt) + 1).toISOString(),
@@ -384,8 +385,9 @@ test(
             await tx.$queryRaw`SELECT vaartiva_claim_transcription(${track.id}::uuid,${randomUUID()}::uuid,${randomUUID()}::uuid,${revision}::integer) AS lease`
           )[0].lease,
       );
-    const lease = await claim(1),
-      clock = (await f.owner.query('SELECT clock_timestamp() AS now')).rows[0].now;
+    const lease = await claim(1);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    const clock = (await f.owner.query('SELECT clock_timestamp() AS now')).rows[0].now;
     const start = new Date(Date.parse(lease.startedAt) + 1).toISOString(),
       end = new Date(clock).toISOString();
     await f.as(
