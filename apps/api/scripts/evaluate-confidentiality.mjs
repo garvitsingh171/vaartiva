@@ -40,7 +40,7 @@ async function existing(names) {
   const args = [
     '--test',
     '--test-reporter=tap',
-    '--test-concurrency=2',
+    '--test-concurrency=1',
     ...names.map((n) => `apps/api/tests/database/${n}.test.mjs`),
   ];
   const child = spawn('node', args, {

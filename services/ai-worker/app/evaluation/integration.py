@@ -12,7 +12,8 @@ ROOT = Path(__file__).resolve().parents[4]
 
 # The expanded confidentiality dataset includes separately migrated action/provider fixtures.
 # The 14-suite dataset now includes separately migrated synchronization/artifact fixtures.
-# Keep a bounded twelve-minute harness budget; action/HTTP deadlines are unchanged.
+# Keep database-backed API suites serial to avoid concurrent fixture migrations competing for
+# the CI PostgreSQL service; the whole harness remains bounded to twelve minutes.
 async def observe(targets: list[str], *, cancelled: asyncio.Event, timeout: float = 720):
     database = os.environ.get("TEST_DATABASE_URL", "")
     parsed = urlparse(database)
