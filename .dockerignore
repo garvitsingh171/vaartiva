@@ -49,7 +49,8 @@ coverage
 
 # Mobile artifacts
 **/.expo
-apps/mobile
+apps/mobile/**
+!apps/mobile/package.json
 
 # IDE and operating system
 .vscode
@@ -61,3 +62,5 @@ apps/mobile
 
 # Documentation and design previews
 docs
+# Historical local data must never enter a build context.
+infra/backups

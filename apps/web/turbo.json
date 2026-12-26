@@ -4,6 +4,12 @@
   "tasks": {
     "typecheck": {
       "outputs": [".next/types/**"]
+    },
+    "dev": {
+      "env": ["NEXT_PUBLIC_COLLABORATION_URL"]
+    },
+    "build": {
+      "env": ["NEXT_PUBLIC_COLLABORATION_URL"]
     }
   }
 }

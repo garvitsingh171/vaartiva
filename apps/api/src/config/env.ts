@@ -17,6 +17,7 @@ export interface ApiEnvironment {
   objectStorage?: ObjectStorageConfig;
   livekit?: {
     url: string;
+    internalUrl?: string;
     apiKey: string;
     apiSecret: string;
     tokenTtlSeconds: number;
@@ -172,14 +173,32 @@ export function parseEnvironment(environment: NodeJS.ProcessEnv = process.env): 
         : Number(environment.LIVEKIT_TOKEN_TTL_SECONDS);
     if (!Number.isSafeInteger(ttl) || ttl < 60 || ttl > 600)
       throw new Error('LIVEKIT_TOKEN_TTL_SECONDS must be 60 to 600.');
+    let internalUrl: string | undefined;
+    if (environment.LIVEKIT_INTERNAL_URL) {
+      const internal = new URL(environment.LIVEKIT_INTERNAL_URL);
+      if (
+        !['ws:', 'wss:'].includes(internal.protocol) ||
+        internal.username ||
+        internal.password ||
+        internal.pathname !== '/' ||
+        internal.search ||
+        internal.hash ||
+        (rawNodeEnv === 'production' && internal.protocol !== 'wss:')
+      )
+        throw new Error('LIVEKIT_INTERNAL_URL must be a WebSocket origin (WSS in production).');
+      internalUrl = internal.origin;
+    }
     livekit = {
       url: url.origin,
+      ...(internalUrl ? { internalUrl } : {}),
       apiKey: environment.LIVEKIT_API_KEY!,
       apiSecret: environment.LIVEKIT_API_SECRET!,
       tokenTtlSeconds: ttl,
       mode: environment.LIVEKIT_DEPLOYMENT_MODE as 'cloud' | 'self_hosted',
     };
-  } else if (environment.LIVEKIT_TOKEN_TTL_SECONDS !== undefined)
+  } else if (environment.LIVEKIT_INTERNAL_URL !== undefined)
+    throw new Error('LIVEKIT_INTERNAL_URL requires LiveKit credentials.');
+  else if (environment.LIVEKIT_TOKEN_TTL_SECONDS !== undefined)
     throw new Error('LIVEKIT_TOKEN_TTL_SECONDS requires LiveKit credentials.');
 
   const bounded = (key: string, fallback: number, min: number, max: number) => {

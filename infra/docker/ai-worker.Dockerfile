@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim
+FROM ghcr.io/astral-sh/uv:0.9.30-python3.12-bookworm-slim AS runtime
 
 WORKDIR /app
 
@@ -32,3 +32,11 @@ CMD ["/app/.venv/bin/uvicorn", \
      "--factory", \
      "--host", "0.0.0.0", \
      "--port", "8000"]
+
+FROM runtime AS development
+USER root
+RUN uv sync --locked
+CMD ["uv", "run", "--locked", "uvicorn", "app.main:create_app", "--factory", "--reload", "--host", "0.0.0.0", "--port", "8000"]
+
+# Preserve the original non-reloading, non-root default image behavior.
+FROM runtime AS production

@@ -164,3 +164,35 @@ test('assistant tariffs require a complete provider-bound version and bounded in
     parseEnvironment({ ...values, ASSISTANT_OUTPUT_MICRO_USD_PER_MILLION: '-1' }),
   );
 });
+
+test('LiveKit keeps browser and internal URLs separate and validates both', () => {
+  const values = {
+    LIVEKIT_URL: 'ws://localhost:7880',
+    LIVEKIT_INTERNAL_URL: 'ws://livekit:7880',
+    LIVEKIT_API_KEY: 'key',
+    LIVEKIT_API_SECRET: 'secret',
+    LIVEKIT_DEPLOYMENT_MODE: 'self_hosted',
+  };
+  assert.equal(parseEnvironment(values).livekit?.url, 'ws://localhost:7880');
+  assert.equal(parseEnvironment(values).livekit?.internalUrl, 'ws://livekit:7880');
+  for (const internal of [
+    'http://livekit:7880',
+    'ws://user:password@livekit:7880',
+    'ws://livekit:7880/path',
+  ])
+    assert.throws(() => parseEnvironment({ ...values, LIVEKIT_INTERNAL_URL: internal }));
+  assert.throws(
+    () =>
+      parseEnvironment({
+        ...values,
+        NODE_ENV: 'production',
+        LIVEKIT_URL: 'wss://media.example.test',
+        COLLABORATION_GRANT_SECRET: 'a-production-grant-secret-with-at-least-32-bytes',
+      }),
+    /WSS in production/,
+  );
+  assert.throws(
+    () => parseEnvironment({ LIVEKIT_INTERNAL_URL: values.LIVEKIT_INTERNAL_URL }),
+    /requires/,
+  );
+});

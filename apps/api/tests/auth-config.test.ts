@@ -7,7 +7,7 @@ const local = {
   BETTER_AUTH_URL: 'http://localhost:3000',
   WEB_APP_URL: 'http://localhost:3000',
   SMTP_HOST: '127.0.0.1',
-  SMTP_PORT: '55434',
+  SMTP_PORT: '1025',
   SMTP_SECURE: 'false',
   EMAIL_FROM: 'Vaartiva <no-reply@vaartiva.local>',
 };

@@ -22,7 +22,10 @@ import type { AuthConfig } from './config/auth.js';
 import { parseEnvironment } from './config/env.js';
 import { getDatabaseClient } from './database/client.js';
 import type { PrismaClient } from './database/client.js';
-import { getObjectStorageClient } from './integrations/object-storage/client.js';
+import {
+  getObjectStorageClient,
+  getObjectStorageSigningClient,
+} from './integrations/object-storage/client.js';
 import { AppError } from './middleware/app-error.js';
 import { errorHandler } from './middleware/error-handler.js';
 import { notFoundHandler } from './middleware/not-found.js';
@@ -53,7 +56,7 @@ interface AppDependencies {
   auth: AuthInstance;
   database: PrismaClient;
   authConfig: AuthConfig;
-  storage?: () => { client: S3Client; bucket: string };
+  storage?: () => { client: S3Client; signingClient?: S3Client; bucket: string };
   sendWorkspaceInvitation?: ReturnType<typeof createWorkspaceInvitationSender>;
   sendPrivacyConfirmation?: ReturnType<typeof createPrivacyConfirmationSender>;
 }
@@ -62,7 +65,11 @@ function defaultStorage() {
   const config = parseEnvironment().objectStorage;
   if (!config)
     throw new AppError(503, 'STORAGE_UNAVAILABLE', 'Private object storage is unavailable.');
-  return { client: getObjectStorageClient(), bucket: config.bucket };
+  return {
+    client: getObjectStorageClient(),
+    signingClient: getObjectStorageSigningClient(),
+    bucket: config.bucket,
+  };
 }
 
 export function createApp(dependencies?: AppDependencies) {

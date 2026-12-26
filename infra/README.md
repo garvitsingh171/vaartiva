@@ -1,113 +1,267 @@
-# Local infrastructure
+# Local development
 
-`compose.yaml` starts local PostgreSQL 17 with pgvector 0.8.7 and optionally MotoServer
-and Mailpit. PostgreSQL is published
-only on `127.0.0.1:55432`; container-to-container clients use `postgres:5432`. The named
-`postgres_data` volume persists across normal `docker compose down` and service recreation.
+This is the authoritative local setup guide. `infra/compose.yaml` owns the single
+Compose project **`vaartiva`**. Run commands below from the repository root. Root
+`.env` selects that file and `infra/.env`; there is no second Compose configuration.
+For every setting, complete templates, required/optional status and provider setup,
+see [the environment reference](ENVIRONMENT.md). See [the consolidation report](CONSOLIDATION_REPORT.md)
+for the previous environment, cleanup, inspected sources and actual verification.
 
-The Node Dockerfile has separate `api` and `collaboration` build targets. The AI worker has its own
-Dockerfile. Compose runs PostgreSQL by default, MotoServer with the `storage` profile, and Mailpit with the `auth` profile; it
-does not run application images, LiveKit, or Redis. The collaboration image is
-development-only until API-issued scoped document authorization exists.
+## Prerequisites and initial setup
 
-## Start and connect
-
-From the repository root, create the ignored local environment file and start PostgreSQL:
-
-```bash
-cp infra/.env.example infra/.env
-# Set the owner, app, and auth passwords in all matching URLs.
-docker compose --env-file infra/.env -f infra/compose.yaml up -d postgres
-docker compose --env-file infra/.env -f infra/compose.yaml ps
-```
-
-The Compose health check waits for the configured main database. On a new data volume, the init
-script creates the separate `vaartiva_test` database used only by integration tests. The pgvector
-extension is enabled by the initial Prisma migration, keeping schema changes under migration
-authority. Existing volumes that were initialized by an older Compose setup may already have the
-extension; before the first migration, remove it only when the target schema is confirmed empty.
-Never drop the extension from a populated database. If the volume was initialized before the test
-database script existed, create the test database once:
+Use local Docker Desktop with Compose v2.30+, Bun 1.3.14 and Node >=22.13.0. Docker
+builds install isolated locked dependencies; host development also needs
+`bun install --frozen-lockfile`. Host Python development requires Python 3.12 and uv.
+The worker container uses Python 3.12 and uv 0.9.30, matching the prior local image;
+the CI-specified uv 0.13.10 combined Bookworm image tag was unavailable.
+The [official uv Docker guide](https://docs.astral.sh/uv/guides/integration/docker/)
+describes its derived images and version pinning. No application dependency was upgraded.
 
 ```bash
-docker compose --env-file infra/.env -f infra/compose.yaml exec postgres \
-  createdb -U vaartiva_local -O vaartiva_local vaartiva_test
+docker context show
+docker context inspect desktop-linux --format '{{.Endpoints.docker.Host}}'
+# Confirm a local unix Docker Desktop socket, not a remote engine.
+bun run infra:setup
+bun run infra:check-ports
+# Optional Redis requires checking its port as well:
+# bun run infra:check-ports -- --redis
+docker compose config --quiet
+docker compose up -d --build
+docker compose ps -a
+bun run infra:smoke
 ```
 
-## Restricted API database roles
+Setup generates independent cryptographic local secrets, preserves existing API auth
+and collaboration secrets and external credentials, synchronizes local routing,
+and backs up changed environment files privately under ignored `infra/backups/`.
+It never changes a database. Do not copy examples over existing secret files.
+Do not run `docker compose config` without `--quiet` in shared logs: resolved
+configuration includes credentials. Review optional flags in existing files before
+starting; setup preserves them. New files leave external processing disabled.
 
-VRT-032 requires separate business and Better Auth connections. `MIGRATION_DATABASE_URL` uses
-the local table owner only for reviewed migrations. `DATABASE_URL` and `AUTH_DATABASE_URL` must
-use different, non-owner login roles. On both new and existing local volumes, provision the
-non-login grant groups before applying the VRT-032 migration:
+The normal daily start command is `docker compose up -d --build`. Named volumes
+persist; repeated startup applies only pending committed migrations. API startup
+checks restricted role memberships and the protected RLS catalog before listening.
+`db-init` runs Prisma Migrate as an explicit Compose one-shot dependency, never a
+reset or an in-process API migration. `storage-init` idempotently creates the private
+Moto bucket, public-access blocks and exact-origin browser CORS policy.
+
+## Services and networking
+
+All published ports bind to `127.0.0.1`. The default Compose network is
+`vaartiva_default`; service DNS is internal. Use `localhost` in the browser and
+`127.0.0.1` in host database tools. System PostgreSQL on port 5432 is untouched.
+
+| Service                               | Image/runtime                                | Host → container                | Required startup dependencies                            |
+| ------------------------------------- | -------------------------------------------- | ------------------------------- | -------------------------------------------------------- |
+| web                                   | Node 22.13.1, Bun 1.3.14, locked Next.js     | 3000 → 3000                     | healthy api, collaboration                               |
+| api                                   | Node 22.13.1, Bun 1.3.14, tsx watch          | 5000 → 5000                     | successful db-init/storage-init, healthy mailpit/livekit |
+| ai-worker                             | Python 3.12, uv 0.9.30, Uvicorn reload       | 8000 → 8000                     | no provider needed while disabled                        |
+| collaboration                         | Node 22.13.1, Hocuspocus, Node watch         | 1234 → 1234                     | healthy api; API-issued scoped grants                    |
+| postgres                              | pgvector/pgvector:0.8.7-pg17                 | 5433 → 5432                     | fresh-volume role initialization                         |
+| object-storage                        | motoserver/moto:5.2.6                        | 9000 → 5000                     | alias `moto` retained                                    |
+| mailpit                               | axllent/mailpit:v1.27.11                     | 1025 → 1025; 8025 → 8025        | none                                                     |
+| livekit                               | livekit/livekit-server:v1.13.10 (same as CI) | 7880 → 7880; 7881/TCP; 7882/UDP | random local server credentials                          |
+| db-init                               | same Node development image                  | none                            | healthy postgres                                         |
+| storage-init                          | same Node development image                  | none                            | healthy object-storage                                   |
+| redis (optional `redis` profile)      | existing Redis 7.4 Alpine pinned by digest   | 6379 → 6379                     | no current application consumes it                       |
+| clamav (optional `knowledge` profile) | clamav/clamav:1.5.5-debian13-slim            | 55436 → 3310                    | full real signature initialization; ~4 GiB               |
+
+Redis/BullMQ is a planned architecture element, not an implementation dependency.
+Current queues, recovery, connector synchronization and maintenance leases are API-owned
+PostgreSQL implementations. No speculative `REDIS_URL` is introduced. If wanted:
 
 ```bash
-docker compose --env-file infra/.env -f infra/compose.yaml exec -T postgres \
-  psql -v ON_ERROR_STOP=1 -U vaartiva_local -d vaartiva \
-  < infra/postgres/provision-roles.sql
-docker compose --env-file infra/.env -f infra/compose.yaml exec postgres \
-  psql -U vaartiva_local -d vaartiva
+docker compose --profile redis up -d redis
+docker compose exec redis redis-cli ping
 ```
 
-At the interactive `psql` prompt, create the three local logins and set their passwords without
-putting credentials in shell history or committed SQL:
+Next.js proxies same-origin auth and business routes to `http://api:5000`; public
+auth URLs remain `http://localhost:3000`. Collaboration calls `http://api:5000`,
+API control calls `http://collaboration:1234`, and browsers use
+`ws://localhost:1234`. Collaboration has no database credential.
 
-```sql
-CREATE ROLE vaartiva_app_local LOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
-CREATE ROLE vaartiva_auth_local LOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
-CREATE ROLE vaartiva_privacy_local LOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
-GRANT vaartiva_app TO vaartiva_app_local;
-GRANT vaartiva_auth TO vaartiva_auth_local;
-GRANT vaartiva_privacy TO vaartiva_privacy_local;
-\password vaartiva_app_local
-\password vaartiva_auth_local
-\password vaartiva_privacy_local
-\q
-```
+Storage data operations use `http://moto:5000`; presigning uses
+`OBJECT_STORAGE_PUBLIC_ENDPOINT=http://localhost:9000`. The backend signs this
+origin directly; it never rewrites an already signed URL. Public endpoint override
+is restricted to local Moto loopback; R2 must keep its original S3 API origin.
+Only `http://localhost:3000` is allowed by the local bucket CORS rule. Moto is a
+protocol simulator, does not validate every AWS signature property, and keeps data
+in memory. It is **not durable file storage**: an object-storage restart loses
+objects. Rebootstrap after a restart with `docker compose run --rm storage-init`.
+PostgreSQL file metadata persists; re-upload synthetic fixtures if the emulator was
+restarted. Do not store valuable documents in this emulator.
 
-Use the same app, auth and privacy passwords in the ignored `infra/.env` URLs. Existing local logins need
-only the missing group grants; do not recreate them. Apply reviewed migrations with
-`MIGRATION_DATABASE_URL`, then start the API with the two restricted URLs. API startup verifies
-role membership, privilege limits, and RLS on all current protected tables. `bun run db:test` uses
-`TEST_DATABASE_URL` to provision the non-login groups on a disposable local `_test` server and
-creates separate temporary login roles; it does not use these main-database logins.
+LiveKit returns `ws://localhost:7880` to browsers, while internal control and worker
+traffic uses `ws://livekit:7880`. The SFU advertises `127.0.0.1`, so this configuration
+supports browsers on this machine. Device/LAN access needs a reviewed address and
+firewall configuration. Meeting policies and scoped token issuance are unchanged.
+No transcription, paid AI, Google processing or external connector actions are enabled
+by Compose. Optional providers need their separate existing approval/consent gates.
 
-For managed PostgreSQL, a role administrator must provision the groups and login credentials,
-and the migration connection must own the protected tables. Use a maintenance window to stop old
-API instances before RLS activation, then verify restricted-role behavior and new API routes
-before reopening traffic. See [authorization and RLS](../docs/architecture/authorization-and-rls.md).
-
-The migration and test commands require explicit URLs. Verify the target in `DATABASE_URL` or `MIGRATION_DATABASE_URL`;
-host commands use `127.0.0.1:55432`, while applications running inside this Compose network use the
-service hostname `postgres` and port `5432`. Do not point migrations at a machine-wide default
-`localhost:5432` database.
-
-Use `docker compose ... stop` or `docker compose ... down` to stop local services. Do not add `-v`
-to `down`; deleting the named volume destroys local PostgreSQL data. This Compose file does not
-start Redis or application services. Redis remains a planned cache/ephemeral-state service and is
-not needed to migrate or test the current database foundation.
-
-Build a runtime image from the repository root when needed:
+## Host-run applications using the same infrastructure
 
 ```bash
-docker build -f infra/docker/node.Dockerfile --target api .
-docker build -f infra/docker/node.Dockerfile --target collaboration .
-docker build -f infra/docker/ai-worker.Dockerfile .
+docker compose stop web api collaboration ai-worker
+docker compose up -d postgres db-init object-storage storage-init mailpit livekit
+bun install --frozen-lockfile
+bun run dev
+# In another terminal:
+bun run dev:collaboration
+# In another terminal, when needed:
+cd services/ai-worker
+UV_CACHE_DIR=/tmp/vaartiva-uv-cache uv run --locked uvicorn app.main:create_app --factory --reload --host 127.0.0.1 --port 8000
 ```
 
-The API Docker build generates Prisma Client after copying the schema and migration history.
-Host tools use `127.0.0.1:55432`; containers on the Compose network would use `postgres:5432`.
-Migrations are an explicit deployment step, never an API startup action.
+Setup writes the host API `.env`, web `.env.local` and collaboration `.env` with
+host endpoints. Docker overrides only routing and local credentials. Do not run host
+and container application processes on the same ports. Return to Docker with
+`docker compose up -d --build` after stopping host processes.
 
-## Object storage simulator
+## Daily commands, migrations and health
 
-Start MotoServer separately with `docker compose --env-file infra/.env -f infra/compose.yaml --profile storage up -d moto`. Its host endpoint is `http://127.0.0.1:55433`; containers on the same Compose network use `http://moto:5000`. Copy `apps/api/.env.example` to ignored `apps/api/.env`, then run `bun run storage:bootstrap` and `bun run storage:test`. Bucket bootstrap is idempotent. MotoServer has no persistent volume and must never hold durable production files. The [object storage guide](../docs/architecture/object-storage.md) explains R2 deployment and the explicitly gated cloud smoke test.
+```bash
+docker compose logs --tail=100 -f api web
+docker compose restart api
+# Applies source mounts immediately; rebuild for manifests, lockfiles or image configuration:
+docker compose up -d --build api web collaboration ai-worker
+# Apply newly reviewed migrations while serving no API traffic:
+docker compose stop web collaboration api
+docker compose run --rm db-init
+docker compose up -d api collaboration web
+# Schema changes also require refreshing the mounted generated-client volume:
+docker compose exec api bun run generate
+# Migration status and schema/client validation:
+docker compose run --rm db-init bun run migrate:status
+bun run db:validate
+bun run db:generate
+# Host CLI reads infra/.env and port 5433:
+bun run db:migrate:status
+# Existing database tests need the isolated scanner/browser workflow below.
+# Storage integration checks use apps/api/.env and the host endpoint:
+bun run storage:bootstrap
+bun run storage:test
+bun run infra:smoke
+docker compose ps -a
+docker compose exec postgres pg_isready -U vaartiva_local -d vaartiva
+# Database console (local owner; normal API never uses it):
+docker compose exec postgres psql -U vaartiva_local -d vaartiva
+# Non-destructive stop and resume:
+docker compose stop
+docker compose up -d
+# Remove containers/network while retaining all named volumes:
+docker compose down
+```
 
-## Local email inbox
+Mailpit dashboard: <http://localhost:8025>. Verify registration and reset emails
+there; SMTP is `127.0.0.1:1025` from host, `mailpit:1025` in Docker. Google sign-in is
+optional and uses the existing API credentials; no Google call occurs on startup.
+LiveKit HTTP readiness is <http://localhost:7880>; websocket origin is
+`ws://localhost:7880`. Raw WebSocket reachability does not demonstrate authorization
+or a real camera/microphone connection. The smoke command states its limited checks.
 
-Start Mailpit with `docker compose --env-file infra/.env -f infra/compose.yaml --profile auth up -d mailpit`. The API sends SMTP to `127.0.0.1:55434`; view captured verification and password reset mail at `http://127.0.0.1:55435`. Mailpit is local development infrastructure and is not a production SMTP provider. See the [authentication guide](../docs/architecture/authentication-and-account.md).
+The db-init service owns the single shared Node development-image build; other Node
+services reuse it. Source binds cover each runtime's code and shared contracts/tokens, and Python `.venv`/Node dependencies stay
+inside images. API generated Prisma code and Next caches have separate named volumes.
+Editing source should trigger the existing watcher; manifests, lockfiles and unmounted
+configuration require rebuild. Container-only development does not modify host
+`next-env.d.ts`. Use native filesystem events first; inspect Docker Desktop file
+sharing if changes do not propagate. No constant-polling watcher is enabled by default.
 
-Knowledge ingestion optionally uses the `knowledge` profile for a private ClamAV
-scanner. It reserves 4 GiB and initializes/updates full signatures; it is not started
-by the default development command. Never use the small CI EICAR-only signature
-fixture for real files. See the [knowledge setup and maintenance runbook](../docs/architecture/knowledge.md).
+Health checks gate essential dependencies, have finite retries and reuse existing
+HTTP health paths, TCP collaboration connectivity, PostgreSQL/Redis probes and SFU
+HTTP readiness. Infrastructure uses `unless-stopped`; applications and one-shot jobs
+use no restart loop so startup errors remain visible. Health endpoints establish
+process availability, not external-provider approval or full feature correctness.
+
+## Database and browser integration tests
+
+The existing database suite creates/drops random local test databases. Its RLS
+browser fixture starts a host Next.js process on **3000**, so stop only the Docker
+web process during the test. Finalized-transcript tests also require the existing
+CI ClamAV fixture on **55446**. This temporary one-off container stays in the same
+Compose project and must never scan real files: it contains only the safe EICAR
+test signature, not the real signature database. The normal `knowledge` profile
+continues to use full real signatures.
+
+```bash
+docker compose stop web
+docker compose run -d --rm --no-deps --name vaartiva-test-scanner \
+  -p 127.0.0.1:55446:3310 \
+  -v ./services/ai-worker/tests/fixtures/clamav:/test:ro \
+  --entrypoint clamd clamav --config-file=/test/clamd.conf
+UV_CACHE_DIR=/tmp/vaartiva-uv-cache uv run --directory services/ai-worker --locked python tests/wait_for_test_scanner.py
+bun run --cwd apps/api build
+node --env-file=infra/.env apps/api/scripts/provision-test-roles.mjs
+# Same test files/workflow as db:test, with laptop-friendly concurrency:
+(cd apps/api && UV_CACHE_DIR=/tmp/vaartiva-uv-cache KNOWLEDGE_TEST_SCANNER_PORT=55446 node --env-file=../../infra/.env --test --test-concurrency=2 tests/database/*.test.mjs)
+# Run cleanup even if a test fails; --rm removes only this temporary test container.
+docker stop vaartiva-test-scanner
+docker compose up -d web
+```
+
+`infra/.env` includes complete local storage/LiveKit/auth setting groups because
+these host tests load that file directly. CI retains its own isolated endpoint
+values; the two storage fixtures honor `OBJECT_STORAGE_ENDPOINT`. Do not point the
+tests at the main business database or an external provider. The root `bun run check`
+does not include Python or PostgreSQL integration checks. The consolidation report
+records known existing fixture failures separately from infrastructure health.
+
+## Port conflicts and troubleshooting
+
+```bash
+ss -ltnup
+# On systems without ss, inspect `lsof -nP -iTCP -sTCP:LISTEN`.
+docker ps -a --format 'table {{.Names}}\t{{.Ports}}'
+docker compose logs --tail=100 postgres db-init api storage-init
+```
+
+Identify the exact process/container before stopping it. Never silently change ports,
+remove the host PostgreSQL service, or attach an old PG16 data volume to PG17.
+If role initialization fails, inspect logs and configured passwords; environment
+password changes do not update an already initialized PostgreSQL volume. Stop and
+repair credentials deliberately rather than resetting data. If a migration fails,
+inspect its error/history and use a reviewed forward fix or documented recovery;
+never rewrite migration SQL or mark a failed migration applied without evidence.
+
+## Backups and intentional reset
+
+Volumes: `vaartiva_postgres_dev_v1` (business/auth/test DB),
+`vaartiva_mailpit_dev_v1` (captured email), `vaartiva_api_generated_v1` (rebuildable
+Prisma output), `vaartiva_web_next_v1` (rebuildable cache), optional
+`vaartiva_redis_dev_v1` (AOF), `vaartiva_clamav_dev_v1` (signatures).
+Historical volumes are retained and never mounted by this Compose file.
+
+```bash
+mkdir -p infra/backups
+chmod 700 infra/backups
+# Bash: protect all backup files created in this terminal.
+umask 077
+docker compose exec -T postgres pg_dumpall -U vaartiva_local > infra/backups/cluster.sql
+# Restore only into a deliberately selected compatible PostgreSQL instance;
+# inspect the dump first. A dump includes role credentials and private data.
+```
+
+Copy backup archives to a protected durable location; ignored local files are not
+an off-machine backup. The pre-consolidation data and secret-bearing recreation
+configuration are under `infra/backups/pre-consolidation-20261226/`; keep private.
+Historical Vaartiva PG17 volumes contain unknown previous dev schemas/accounts;
+`vaartiva-local_postgres_data` is PG16 and requires a matching server to dump. None
+has been deleted. Permanent deletion needs a separate reviewed inventory and approval.
+
+For an **intentional destructive reset of only the new local development database**,
+first inspect `docker context show`, take the backup above, stop the stack, and run
+these commands only after accepting loss of its current local accounts/content:
+
+```bash
+docker compose down
+# Inspect this exact new volume and its Compose labels before deleting it:
+docker volume inspect vaartiva_postgres_dev_v1
+# DESTRUCTIVE: only this named development database volume.
+docker volume rm vaartiva_postgres_dev_v1
+docker compose up -d --build
+```
+
+Never use `down -v`, global volume pruning or `docker system prune --volumes` as a
+normal workflow. Fresh data invalidates prior local sessions even if the auth secret
+is preserved. This task does not approve future resets of existing data.

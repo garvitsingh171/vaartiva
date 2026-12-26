@@ -118,7 +118,7 @@ export async function dispatchAssistant(db: PrismaClient, g: AiAuthority) {
     identity: state.identity,
     roomName: state.roomName,
     providerId: state.providerId,
-    mediaUrl: livekit.url,
+    mediaUrl: livekit.internalUrl ?? livekit.url,
     mediaToken: await media.toJwt(),
     grant: await issueAssistantGrant(g),
   });

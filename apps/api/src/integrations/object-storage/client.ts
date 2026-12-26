@@ -20,7 +20,25 @@ export function createObjectStorageClient(config: ObjectStorageConfig): S3Client
   });
 }
 
+/** Signing never sends a request; preserve the browser-visible host in SigV4. */
+export function createObjectStorageSigningClient(config: ObjectStorageConfig): S3Client {
+  return createObjectStorageClient({
+    ...config,
+    endpoint: config.publicEndpoint ?? config.endpoint,
+  });
+}
+
 let processClient: S3Client | undefined;
+let signingClient: S3Client | undefined;
+
+export function getObjectStorageSigningClient(): S3Client {
+  if (!signingClient) {
+    const config = parseEnvironment().objectStorage;
+    if (!config) throw new Error('Object storage is not configured.');
+    signingClient = createObjectStorageSigningClient(config);
+  }
+  return signingClient;
+}
 
 export function getObjectStorageClient(): S3Client {
   if (!processClient) {
@@ -34,5 +52,7 @@ export function getObjectStorageClient(): S3Client {
 
 export function disconnectObjectStorage(): void {
   processClient?.destroy();
+  signingClient?.destroy();
+  signingClient = undefined;
   processClient = undefined;
 }

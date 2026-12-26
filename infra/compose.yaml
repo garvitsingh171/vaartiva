@@ -1,15 +1,38 @@
+name: vaartiva
+
+x-node: &node
+  image: vaartiva-node-dev
+  pull_policy: never
+  init: true
+  restart: 'no'
+
+x-storage: &storage
+  OBJECT_STORAGE_PROVIDER: moto
+  OBJECT_STORAGE_ENDPOINT: http://moto:5000
+  OBJECT_STORAGE_PUBLIC_ENDPOINT: http://localhost:9000
+  OBJECT_STORAGE_REGION: us-east-1
+  OBJECT_STORAGE_BUCKET: vaartiva-local
+  OBJECT_STORAGE_ACCESS_KEY_ID: test
+  OBJECT_STORAGE_SECRET_ACCESS_KEY: test
+  OBJECT_STORAGE_FORCE_PATH_STYLE: 'true'
+
 services:
   postgres:
     image: pgvector/pgvector:0.8.7-pg17
+    restart: unless-stopped
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-vaartiva}
-      POSTGRES_USER: ${POSTGRES_USER:-vaartiva_local}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in infra/.env}
-    ports:
-      - '127.0.0.1:55432:5432'
+      POSTGRES_DB: vaartiva
+      POSTGRES_USER: vaartiva_local
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run bun run infra:setup}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?Run bun run infra:setup}
+      POSTGRES_AUTH_PASSWORD: ${POSTGRES_AUTH_PASSWORD:?Run bun run infra:setup}
+      POSTGRES_PRIVACY_PASSWORD: ${POSTGRES_PRIVACY_PASSWORD:?Run bun run infra:setup}
+      POSTGRES_MEETING_WORKER_PASSWORD: ${POSTGRES_MEETING_WORKER_PASSWORD:?Run bun run infra:setup}
+    ports: ['127.0.0.1:5433:5432']
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - postgres_dev:/var/lib/postgresql/data
       - ./postgres/init:/docker-entrypoint-initdb.d:ro
+      - ./postgres/provision-roles.sql:/opt/vaartiva/provision-roles.sql:ro
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
       interval: 5s
@@ -17,41 +40,250 @@ services:
       retries: 20
       start_period: 5s
 
-  moto:
+  db-init:
+    <<: *node
+    build:
+      context: ..
+      dockerfile: infra/docker/node.Dockerfile
+      target: development
+    working_dir: /workspace/apps/api
+    environment:
+      MIGRATION_DATABASE_URL: postgresql://vaartiva_local:${POSTGRES_PASSWORD}@postgres:5432/vaartiva
+    command: ['bun', 'run', 'migrate:deploy']
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  object-storage:
     image: motoserver/moto:5.2.6
-    profiles: ['storage']
-    ports:
-      - '127.0.0.1:55433:5000'
+    restart: unless-stopped
+    # Retain the validated `moto` DNS name used by existing storage configuration.
+    networks:
+      default:
+        aliases: [moto]
+    ports: ['127.0.0.1:9000:5000']
+    environment:
+      MOTO_S3_CUSTOM_ENDPOINTS: http://localhost:9000,http://moto:5000
     healthcheck:
       test:
         [
           'CMD',
           'python',
           '-c',
-          'import socket; socket.create_connection(("127.0.0.1", 5000), 2).close()',
+          'import urllib.request; urllib.request.urlopen("http://127.0.0.1:5000/", timeout=2)',
         ]
       interval: 5s
       timeout: 3s
       retries: 20
-      start_period: 5s
+
+  storage-init:
+    <<: *node
+    working_dir: /workspace/apps/api
+    environment:
+      <<: *storage
+      NODE_ENV: development
+    command: ['bun', 'run', 'storage:bootstrap']
+    depends_on:
+      object-storage: { condition: service_healthy }
 
   mailpit:
     image: axllent/mailpit:v1.27.11
-    profiles: ['auth']
+    restart: unless-stopped
+    ports: ['127.0.0.1:1025:1025', '127.0.0.1:8025:8025']
+    environment:
+      MP_DATABASE: /data/mailpit.db
+    volumes: [mailpit_dev:/data]
+    healthcheck:
+      test: ['CMD', '/mailpit', 'readyz']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  livekit:
+    image: livekit/livekit-server:v1.13.10
+    restart: unless-stopped
+    environment:
+      LIVEKIT_KEYS: '${LIVEKIT_API_KEY:?Run bun run infra:setup}: ${LIVEKIT_API_SECRET:?Run bun run infra:setup}'
+    command: ['--config', '/etc/livekit.yaml']
+    volumes: ['./livekit/development.yaml:/etc/livekit.yaml:ro']
     ports:
-      - '127.0.0.1:55434:1025'
-      - '127.0.0.1:55435:8025'
+      - '127.0.0.1:7880:7880'
+      - '127.0.0.1:7881:7881'
+      - '127.0.0.1:7882:7882/udp'
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:7880/']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  api:
+    <<: *node
+    working_dir: /workspace/apps/api
+    env_file: ../apps/api/.env
+    environment:
+      <<: *storage
+      NODE_ENV: development
+      HOST: 0.0.0.0
+      PORT: '5000'
+      DATABASE_URL: postgresql://vaartiva_app_local:${POSTGRES_APP_PASSWORD}@postgres:5432/vaartiva
+      AUTH_DATABASE_URL: postgresql://vaartiva_auth_local:${POSTGRES_AUTH_PASSWORD}@postgres:5432/vaartiva
+      # Maintenance identities remain available only to explicitly invoked CLI jobs.
+      PRIVACY_DATABASE_URL: postgresql://vaartiva_privacy_local:${POSTGRES_PRIVACY_PASSWORD}@postgres:5432/vaartiva
+      MEETING_WORKER_DATABASE_URL: postgresql://vaartiva_meeting_worker_local:${POSTGRES_MEETING_WORKER_PASSWORD}@postgres:5432/vaartiva
+      WEB_APP_URL: http://localhost:3000
+      BETTER_AUTH_URL: http://localhost:3000
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Run bun run infra:setup}
+      SMTP_HOST: mailpit
+      SMTP_PORT: '1025'
+      SMTP_SECURE: 'false'
+      COLLABORATION_GRANT_SECRET: ${COLLABORATION_GRANT_SECRET:?Run bun run infra:setup}
+      COLLABORATION_CONTROL_URL: http://collaboration:1234
+      AI_WORKER_INTERNAL_URL: http://ai-worker:8000
+      LIVEKIT_URL: ws://localhost:7880
+      LIVEKIT_INTERNAL_URL: ws://livekit:7880
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET}
+      LIVEKIT_DEPLOYMENT_MODE: self_hosted
+    command: ['bun', 'run', 'dev']
+    ports: ['127.0.0.1:5000:5000']
+    volumes:
+      - ../packages/contracts/src:/workspace/packages/contracts/src:ro
+      - ../apps/api/src:/workspace/apps/api/src:ro
+      - api_generated:/workspace/apps/api/src/database/generated
+      - ../apps/api/prisma:/workspace/apps/api/prisma:ro
+      - ../apps/api/scripts:/workspace/apps/api/scripts:ro
+      - ../apps/api/tests:/workspace/apps/api/tests:ro
+    depends_on:
+      db-init: { condition: service_completed_successfully }
+      storage-init: { condition: service_completed_successfully }
+      mailpit: { condition: service_healthy }
+      livekit: { condition: service_healthy }
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          'fetch("http://127.0.0.1:5000/health").then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))',
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  collaboration:
+    <<: *node
+    working_dir: /workspace/services/collaboration
+    environment:
+      NODE_ENV: development
+      COLLABORATION_HOST: 0.0.0.0
+      COLLABORATION_PORT: '1234'
+      COLLABORATION_API_URL: http://api:5000
+      COLLABORATION_GRANT_SECRET: ${COLLABORATION_GRANT_SECRET}
+    command: ['bun', 'run', 'dev']
+    ports: ['127.0.0.1:1234:1234']
+    volumes:
+      - ../services/collaboration/src:/workspace/services/collaboration/src:ro
+      - ../packages/contracts/src:/workspace/packages/contracts/src:ro
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          'const s=require("node:net").connect(1234,"127.0.0.1",()=>s.end());s.on("error",()=>process.exit(1))',
+        ]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+
+  ai-worker:
+    build:
+      context: ..
+      dockerfile: infra/docker/ai-worker.Dockerfile
+      target: development
+    init: true
+    restart: 'no'
+    env_file: ../services/ai-worker/.env
+    environment:
+      AI_WORKER_ENV: development
+      KNOWLEDGE_SCANNER_HOST: clamav
+      KNOWLEDGE_SCANNER_PORT: '3310'
+      ASSISTANT_API_URL: http://api:5000
+      ASSISTANT_LIVEKIT_URL: ws://livekit:7880
+      TRANSCRIPTION_API_URL: http://api:5000
+      TRANSCRIPTION_LIVEKIT_URL: ws://livekit:7880
+    ports: ['127.0.0.1:8000:8000']
+    volumes: ['../services/ai-worker/app:/app/app:ro']
+    healthcheck:
+      test:
+        [
+          'CMD',
+          '/app/.venv/bin/python',
+          '-c',
+          'import urllib.request; urllib.request.urlopen("http://127.0.0.1:8000/health", timeout=2)',
+        ]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+
+  web:
+    <<: *node
+    working_dir: /workspace/apps/web
+    environment:
+      API_INTERNAL_URL: http://api:5000
+      NEXT_PUBLIC_COLLABORATION_URL: ws://localhost:1234
+      NEXT_TELEMETRY_DISABLED: '1'
+    command: ['bun', 'run', 'dev', '--hostname', '0.0.0.0', '--port', '3000']
+    ports: ['127.0.0.1:3000:3000']
+    volumes:
+      - ../packages/contracts/src:/workspace/packages/contracts/src:ro
+      - ../packages/design-tokens/tokens.json:/workspace/packages/design-tokens/tokens.json:ro
+      - ../packages/design-tokens/tokens.css:/workspace/packages/design-tokens/tokens.css:ro
+      - ../apps/web/src:/workspace/apps/web/src:ro
+      - ../apps/web/public:/workspace/apps/web/public:ro
+      - ../apps/web/next.config.ts:/workspace/apps/web/next.config.ts:ro
+      - web_next:/workspace/apps/web/.next
+    depends_on:
+      api: { condition: service_healthy }
+      collaboration: { condition: service_healthy }
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          'fetch("http://127.0.0.1:3000/sign-in").then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))',
+        ]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 60s
+
+  # No current runtime consumes Redis; keep the requested tool opt-in.
+  redis:
+    image: redis:7.4-alpine@sha256:e4ee3e03ce8f75471f40937a7c6b2b0e500390b6812fcdf5cb32c01295ded446
+    profiles: ['redis']
+    restart: unless-stopped
+    command: ['redis-server', '--appendonly', 'yes']
+    ports: ['127.0.0.1:6379:6379']
+    volumes: [redis_dev:/data]
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 20
 
   clamav:
     image: clamav/clamav:1.5.5-debian13-slim
     profiles: ['knowledge']
-    ports:
-      - '127.0.0.1:55436:3310'
+    restart: 'no'
+    ports: ['127.0.0.1:55436:3310']
     volumes:
-      - clamav_signatures:/var/lib/clamav
+      - clamav_dev:/var/lib/clamav
       - ./clamav/clamd.conf:/etc/clamav/clamd.conf:ro
-    tmpfs:
-      - /tmp:size=67108864,mode=1777
+    tmpfs: ['/tmp:size=67108864,mode=1777']
     mem_limit: 4g
     cpus: 1.0
     healthcheck:
@@ -62,5 +294,15 @@ services:
       start_period: 180s
 
 volumes:
-  postgres_data:
-  clamav_signatures:
+  postgres_dev:
+    name: vaartiva_postgres_dev_v1
+  mailpit_dev:
+    name: vaartiva_mailpit_dev_v1
+  api_generated:
+    name: vaartiva_api_generated_v1
+  web_next:
+    name: vaartiva_web_next_v1
+  redis_dev:
+    name: vaartiva_redis_dev_v1
+  clamav_dev:
+    name: vaartiva_clamav_dev_v1

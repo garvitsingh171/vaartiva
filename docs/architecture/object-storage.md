@@ -11,7 +11,7 @@ Configure the trusted API process only. `OBJECT_STORAGE_PROVIDER` is `moto` or `
 | Variable | MotoServer on host | Cloudflare R2 |
 |---|---|---|
 | `OBJECT_STORAGE_PROVIDER` | `moto` | `r2` |
-| `OBJECT_STORAGE_ENDPOINT` | `http://127.0.0.1:55433` | `https://<32-character-account-id>.r2.cloudflarestorage.com` |
+| `OBJECT_STORAGE_ENDPOINT` | `http://127.0.0.1:9000` | `https://<32-character-account-id>.r2.cloudflarestorage.com` |
 | `OBJECT_STORAGE_REGION` | `us-east-1` | `auto` |
 | `OBJECT_STORAGE_BUCKET` | `vaartiva-local` | the private production bucket name |
 | `OBJECT_STORAGE_ACCESS_KEY_ID` | `test` | R2 S3 access key ID |
@@ -25,12 +25,12 @@ The SDK uses explicit credentials, path-style addressing, bounded retries and co
 
 ## Local and CI
 
-1. Start MotoServer with `docker compose --env-file infra/.env -f infra/compose.yaml --profile storage up -d moto`. It publishes `127.0.0.1:55433`; the API continues to use port 5000. PostgreSQL has its own existing volume and service.
-2. Copy `apps/api/.env.example` to the ignored `apps/api/.env`, or supply the same variables to the process. The example contains only Moto dummy credentials.
+1. Start MotoServer with `docker compose up -d object-storage storage-init`. It publishes `127.0.0.1:9000`; the API continues to use port 5000. PostgreSQL has its own existing volume and service.
+2. Run `bun run infra:setup` to synchronize ignored local environment files while preserving existing credentials, or supply the same variables to the process. The example contains only Moto dummy credentials.
 3. Run `bun run storage:bootstrap` to create the local bucket if absent. Re-running it is safe.
 4. Run `bun run storage:test`. This creates unique temporary object keys, verifies PUT/GET/HEAD, signed PUT/GET, deletion, and missing-object behavior, then cleans them up.
 
-For an API running in a container on the same Compose network, use `http://moto:5000`. A browser must reach the exact host that was signed; do not rewrite a presigned URL after signing. Since no browser upload flow exists yet, host-side signing uses the published host endpoint. MotoServer is an ephemeral simulator, not durable file storage. CI uses the same image and dummy credentials and does not require Cloudflare secrets.
+For an API running in a container on the same Compose network, use `http://moto:5000` for data operations and `OBJECT_STORAGE_PUBLIC_ENDPOINT=http://localhost:9000` for browser signing. The signing client signs that origin directly; no signed URL is rewritten. The optional public endpoint is loopback-only for Moto and must equal the original S3 API endpoint for R2. Bucket bootstrap configures exact-origin CORS for the web app and blocks public access. The [local guide](../../infra/README.md) owns the complete setup commands. MotoServer is an ephemeral simulator, not durable file storage. CI uses the same image and dummy credentials and does not require Cloudflare secrets.
 
 ## Manual Cloudflare setup and verification
 

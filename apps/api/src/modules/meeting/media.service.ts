@@ -100,7 +100,7 @@ export async function confirmMediaHandoff(
   if (state.result === 'TRANSFERRING') {
     try {
       const service = new RoomServiceClient(
-        config.url.replace(/^ws/, 'http'),
+        (config.internalUrl ?? config.url).replace(/^ws/, 'http'),
         config.apiKey,
         config.apiSecret,
       );
@@ -335,7 +335,7 @@ export async function endMediaSession(
   if (config && result.roomName) {
     try {
       await new RoomServiceClient(
-        config.url.replace(/^ws/, 'http'),
+        (config.internalUrl ?? config.url).replace(/^ws/, 'http'),
         config.apiKey,
         config.apiSecret,
       ).deleteRoom(result.roomName);

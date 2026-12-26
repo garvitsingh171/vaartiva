@@ -7,7 +7,9 @@
         "COLLABORATION_DEV_TOKEN",
         "COLLABORATION_HOST",
         "COLLABORATION_PORT",
-        "NODE_ENV"
+        "NODE_ENV",
+        "COLLABORATION_API_URL",
+        "COLLABORATION_GRANT_SECRET"
       ]
     }
   }

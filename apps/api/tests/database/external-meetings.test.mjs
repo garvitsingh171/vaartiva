@@ -75,7 +75,7 @@ async function storageFixture(t) {
   const bucket = `vaartiva-external-${randomUUID()}`,
     client = createObjectStorageClient({
       provider: 'moto',
-      endpoint: 'http://127.0.0.1:55433',
+      endpoint: process.env.OBJECT_STORAGE_ENDPOINT ?? 'http://127.0.0.1:9000',
       region: 'us-east-1',
       accessKeyId: 'test',
       secretAccessKey: 'test',

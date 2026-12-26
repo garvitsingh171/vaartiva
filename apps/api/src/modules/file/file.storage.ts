@@ -8,7 +8,7 @@ import {
 import { AppError } from '../../middleware/app-error.js';
 import { verifyFileBytes } from './file-validation.js';
 import { sha256 } from './file-validation.js';
-export type FileStorage = { client: S3Client; bucket: string };
+export type FileStorage = { client: S3Client; signingClient?: S3Client; bucket: string };
 export function missingObject(error: unknown) {
   return (
     typeof error === 'object' &&

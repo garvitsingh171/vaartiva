@@ -80,7 +80,7 @@ export async function startTranscriptionWorker(db: PrismaClient, grant: CaptureG
       sessionId: grant.sessionId,
       requestRevision: grant.revision,
       captureGrant: capture.token,
-      mediaUrl: livekit.url,
+      mediaUrl: livekit.internalUrl ?? livekit.url,
       mediaToken: await media.toJwt(),
     };
   const body = JSON.stringify(job);

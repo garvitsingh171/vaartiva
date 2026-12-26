@@ -459,7 +459,7 @@ export async function initiateKnowledgeUpload(
   );
   if (ttl < 1) throw conflict();
   const uploadUrl = await getSignedUrl(
-    storage.client,
+    storage.signingClient ?? storage.client,
     new PutObjectCommand({
       Bucket: storage.bucket,
       Key: row.stagingKey,
@@ -604,7 +604,7 @@ export function downloadKnowledge(
       throw knowledgeUnavailable();
     const ttl = parseEnvironment().knowledge.downloadTtlSeconds;
     const url = await getSignedUrl(
-      storage.client,
+      storage.signingClient ?? storage.client,
       new GetObjectCommand({
         Bucket: storage.bucket,
         Key: row.objectKey,

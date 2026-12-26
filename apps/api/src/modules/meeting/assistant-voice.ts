@@ -8,10 +8,15 @@ import { aiState, withAssistant, type AiAuthority } from './assistant.service.js
 function mediaService() {
   const c = parseEnvironment().livekit;
   if (!c) throw new AppError(503, 'AI_UNAVAILABLE', 'Assistant media unavailable.');
-  return new RoomServiceClient(c.url.replace(/^ws/, 'http'), c.apiKey, c.apiSecret, {
-    requestTimeout: 0.1,
-    failover: false,
-  });
+  return new RoomServiceClient(
+    (c.internalUrl ?? c.url).replace(/^ws/, 'http'),
+    c.apiKey,
+    c.apiSecret,
+    {
+      requestTimeout: 0.1,
+      failover: false,
+    },
+  );
 }
 export async function voicePermission(
   db: PrismaClient,

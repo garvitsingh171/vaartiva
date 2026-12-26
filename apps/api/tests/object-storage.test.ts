@@ -7,7 +7,7 @@ import { createObjectStorageClient } from '../src/integrations/object-storage/cl
 
 const moto = {
   OBJECT_STORAGE_PROVIDER: 'moto',
-  OBJECT_STORAGE_ENDPOINT: 'http://127.0.0.1:55433',
+  OBJECT_STORAGE_ENDPOINT: 'http://127.0.0.1:9000',
   OBJECT_STORAGE_REGION: 'us-east-1',
   OBJECT_STORAGE_BUCKET: 'vaartiva-local',
   OBJECT_STORAGE_ACCESS_KEY_ID: 'test',
@@ -96,7 +96,7 @@ test('unsafe or invalid storage settings fail at startup', () => {
     [{ ...moto, OBJECT_STORAGE_PROVIDER: 'aws' }, /OBJECT_STORAGE_PROVIDER/],
     [{ ...moto, OBJECT_STORAGE_SECRET_ACCESS_KEY: '' }, /SECRET_ACCESS_KEY/],
     [{ ...moto, OBJECT_STORAGE_ENDPOINT: 'http://example.com' }, /MotoServer endpoint/],
-    [{ ...moto, OBJECT_STORAGE_ENDPOINT: 'http://localhost:55433/path' }, /origin/],
+    [{ ...moto, OBJECT_STORAGE_ENDPOINT: 'http://localhost:9000/path' }, /origin/],
     [{ ...moto, OBJECT_STORAGE_REGION: 'auto' }, /OBJECT_STORAGE_REGION/],
     [{ ...moto, OBJECT_STORAGE_FORCE_PATH_STYLE: 'yes' }, /FORCE_PATH_STYLE/],
     [{ ...moto, OBJECT_STORAGE_SIGNED_URL_TTL_SECONDS: '0' }, /SIGNED_URL_TTL/],
@@ -109,11 +109,49 @@ test('unsafe or invalid storage settings fail at startup', () => {
       },
       /cannot use MotoServer/,
     ],
-    [{ ...r2, OBJECT_STORAGE_ENDPOINT: 'http://127.0.0.1:55433' }, /HTTPS/],
+    [{ ...r2, OBJECT_STORAGE_ENDPOINT: 'http://127.0.0.1:9000' }, /HTTPS/],
     [{ ...r2, OBJECT_STORAGE_ENDPOINT: 'https://r2.dev' }, /account S3 API hostname/],
     [{ ...r2, OBJECT_STORAGE_ACCESS_KEY_ID: 'test' }, /real bucket-scoped/],
   ];
   for (const [environment, message] of cases) {
     assert.throws(() => parseEnvironment(environment), message);
   }
+});
+
+test('Docker signing uses the public origin without rewriting signed URLs or changing data traffic', async () => {
+  const { createObjectStorageSigningClient } = await import(
+    '../src/integrations/object-storage/client.js'
+  );
+  const config = parseEnvironment({
+    ...moto,
+    OBJECT_STORAGE_ENDPOINT: 'http://moto:5000',
+    OBJECT_STORAGE_PUBLIC_ENDPOINT: 'http://localhost:9000',
+  }).objectStorage!;
+  const client = createObjectStorageSigningClient(config);
+  try {
+    const signed = new URL(
+      await getSignedUrl(
+        client,
+        new GetObjectCommand({ Bucket: config.bucket, Key: 'private/test' }),
+        { expiresIn: 60 },
+      ),
+    );
+    assert.equal(config.endpoint, 'http://moto:5000');
+    assert.equal(signed.origin, 'http://localhost:9000');
+    assert.equal(signed.searchParams.get('X-Amz-SignedHeaders'), 'host');
+  } finally {
+    client.destroy();
+  }
+  for (const publicEndpoint of [
+    'http://evil.test:9000',
+    'https://localhost:9000',
+    'http://localhost:9000/path',
+  ])
+    assert.throws(() =>
+      parseEnvironment({ ...moto, OBJECT_STORAGE_PUBLIC_ENDPOINT: publicEndpoint }),
+    );
+  assert.throws(
+    () => parseEnvironment({ ...r2, OBJECT_STORAGE_PUBLIC_ENDPOINT: 'http://localhost:9000' }),
+    /must equal/,
+  );
 });

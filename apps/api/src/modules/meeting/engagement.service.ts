@@ -183,7 +183,7 @@ export async function removeEngagementParticipant(
   else await revokeAdmission(database, principal, meetingId, targetId);
   try {
     const room = new RoomServiceClient(
-      config.url.replace(/^ws/, 'http'),
+      (config.internalUrl ?? config.url).replace(/^ws/, 'http'),
       config.apiKey,
       config.apiSecret,
     );

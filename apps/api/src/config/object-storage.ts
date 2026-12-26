@@ -3,6 +3,7 @@ import type { NodeEnvironment } from './env.js';
 export interface ObjectStorageConfig {
   provider: 'moto' | 'r2';
   endpoint: string;
+  publicEndpoint?: string;
   region: string;
   bucket: string;
   accessKeyId: string;
@@ -14,6 +15,7 @@ export interface ObjectStorageConfig {
 const storageVariables = [
   'OBJECT_STORAGE_PROVIDER',
   'OBJECT_STORAGE_ENDPOINT',
+  'OBJECT_STORAGE_PUBLIC_ENDPOINT',
   'OBJECT_STORAGE_REGION',
   'OBJECT_STORAGE_BUCKET',
   'OBJECT_STORAGE_ACCESS_KEY_ID',
@@ -77,6 +79,21 @@ export function parseObjectStorageConfig(
     }
   }
 
+  let publicEndpoint: string | undefined;
+  if (environment.OBJECT_STORAGE_PUBLIC_ENDPOINT) {
+    const publicUrl = parseEndpoint(environment.OBJECT_STORAGE_PUBLIC_ENDPOINT);
+    if (provider === 'moto') {
+      if (
+        publicUrl.protocol !== 'http:' ||
+        !['localhost', '127.0.0.1', '[::1]'].includes(publicUrl.hostname)
+      )
+        throw new Error('MotoServer public endpoint must use HTTP on loopback.');
+    } else if (publicUrl.origin !== endpoint.origin) {
+      throw new Error('R2 public endpoint must equal the S3 API endpoint.');
+    }
+    publicEndpoint = publicUrl.origin;
+  }
+
   const region = required(environment, 'OBJECT_STORAGE_REGION');
   if (region !== (provider === 'r2' ? 'auto' : 'us-east-1')) {
     throw new Error(
@@ -116,6 +133,7 @@ export function parseObjectStorageConfig(
   return {
     provider,
     endpoint: endpoint.origin,
+    ...(publicEndpoint ? { publicEndpoint } : {}),
     region,
     bucket,
     accessKeyId,

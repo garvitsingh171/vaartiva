@@ -106,7 +106,7 @@ export async function reconcileAudioTracks(
     const config = parseEnvironment().livekit;
     if (!config) throw new AppError(503, 'MEDIA_UNAVAILABLE', 'Media service is unavailable.');
     const service = new RoomServiceClient(
-      config.url.replace(/^ws/, 'http'),
+      (config.internalUrl ?? config.url).replace(/^ws/, 'http'),
       config.apiKey,
       config.apiSecret,
       { requestTimeout: 2, failover: false },

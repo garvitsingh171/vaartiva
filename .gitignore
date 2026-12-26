@@ -200,3 +200,6 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+# Private local infrastructure backups (may contain historical user data).
+/infra/backups/

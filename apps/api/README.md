@@ -56,7 +56,7 @@ bun install --frozen-lockfile
 Copy the example to a local, ignored environment file when desired:
 
 ```bash
-cp apps/api/.env.example apps/api/.env
+bun run infra:setup
 ```
 
 | Variable   | Default       | Meaning                                                                 |
