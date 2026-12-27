@@ -88,6 +88,13 @@ integration execution, reporting and CLI. Definitions and fixtures live under
 PostgreSQL fixtures; it does not expose a debug HTTP API. Hocuspocus, web and
 Prisma ownership remain unchanged.
 
+The integration launcher forwards `TEST_DATABASE_URL` and, when configured, the
+loopback HTTP `OBJECT_STORAGE_ENDPOINT` used by the CI Moto service. The launcher
+sets the Moto provider, test region/bucket and fixed synthetic credentials so API
+configuration validation receives a complete local storage configuration. Provider secrets
+and activation settings remain excluded from the subprocess environment. Remote,
+credentialed and path-bearing storage endpoints are rejected before launch.
+
 ## Dataset and fixture contract
 
 `contracts.py` is the Pydantic source of truth. `scripts/export_evaluation.py`
