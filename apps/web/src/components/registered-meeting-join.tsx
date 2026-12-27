@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import LocalDevicePreview from './local-device-preview';
 import MeetingMediaConnection from './meeting-media-connection';
+import { MeetingWork } from './meeting-work';
 import { MeetingAgenda } from './meeting-agenda';
 import { MeetingDecisions } from './meeting-decisions';
 import { MeetingWhiteboard } from './meeting-whiteboard';
@@ -179,7 +180,7 @@ export default function RegisteredMeetingJoin({
   }
   return (
     <>
-      {title && <p className="mt-3 text-muted-foreground">Meeting: {title}</p>}
+      {title && !admission && <p className="join-title">{title}</p>}
       {nextOccurrence && (
         <p className="mt-2 text-sm text-muted-foreground">
           Next occurrence: {new Date(nextOccurrence.startsAt).toLocaleString()} in your timezone.
@@ -206,32 +207,38 @@ export default function RegisteredMeetingJoin({
           </button>
         </form>
       )}
-      {meetingId && token && !admission && (
-        <>
-          <LocalDevicePreview onPreferenceChange={preference} />
-          <button className="primary-button mt-6" disabled={busy} onClick={() => void request()}>
-            {busy ? 'Requesting…' : 'Request to join'}
-          </button>
-        </>
-      )}
-      {admission && (
-        <div className="settings-card mt-6" role="status" aria-live="polite">
-          {status === 'PENDING' && (
-            <>
-              <p>Waiting for a meeting host to admit you…</p>
-              <p className="mt-2 text-sm text-muted-foreground">
-                Updates:{' '}
-                {connection === 'connected'
-                  ? 'connected'
-                  : 'reconnecting; checking status automatically'}
-              </p>
-              <button className="text-button mt-4" disabled={busy} onClick={() => void withdraw()}>
-                Withdraw request
-              </button>
-            </>
+      {((meetingId && token && !admission) || status === 'PENDING') && (
+        <LocalDevicePreview
+          onPreferenceChange={preference}
+          heading={status === 'PENDING' ? 'Waiting to join' : 'Check your devices'}
+          status={
+            status === 'PENDING' ? (
+              <div className="waiting-status" role="status">
+                Waiting for a meeting host to admit you.
+                {connection !== 'connected' && ' Reconnecting to check admission…'}
+              </div>
+            ) : undefined
+          }
+        >
+          {status === 'PENDING' ? (
+            <button
+              className="secondary-button cancel-admission"
+              disabled={busy}
+              onClick={() => void withdraw()}
+            >
+              Withdraw request
+            </button>
+          ) : (
+            <button className="primary-button mt-6" disabled={busy} onClick={() => void request()}>
+              {busy ? 'Requesting…' : 'Request to join'}
+            </button>
           )}
+        </LocalDevicePreview>
+      )}
+      {admission && status !== 'PENDING' && (
+        <div className="guest-outcome" role="status">
           {status === 'ADMITTED' && (
-            <p>You have been admitted. You can connect when the host starts the meeting.</p>
+            <p>Admitted. Use the room controls to connect when the host starts.</p>
           )}
           {status === 'DENIED' && <p>The host declined your request.</p>}
           {status === 'REVOKED' && <p>Your access was revoked.</p>}
@@ -239,29 +246,6 @@ export default function RegisteredMeetingJoin({
           {status === 'EXPIRED' && <p>Your request expired or the meeting ended.</p>}
         </div>
       )}
-      {admission && status === 'ADMITTED' && (
-        <>
-          <MeetingAgenda
-            meetingId={admission.meetingId}
-            occurrenceId={admission.occurrenceId ?? undefined}
-            canManage={false}
-          />
-          <MeetingDecisions
-            key={`${admission.meetingId}:${admission.occurrenceId ?? 'meeting'}`}
-            meetingId={admission.meetingId}
-            occurrenceId={admission.occurrenceId ?? undefined}
-          />
-          <MeetingWhiteboard
-            meetingId={admission.meetingId}
-            occurrenceId={admission.occurrenceId ?? undefined}
-          />
-          <MeetingNotes
-            meetingId={admission.meetingId}
-            occurrenceId={admission.occurrenceId ?? undefined}
-          />
-        </>
-      )}
-      {status === 'PENDING' && <LocalDevicePreview onPreferenceChange={preference} />}
       {admission && (
         <MeetingMediaConnection
           credentialPath={`/api/business/meetings/${encodeURIComponent(admission.meetingId)}/media-token`}
@@ -270,8 +254,40 @@ export default function RegisteredMeetingJoin({
           occurrenceId={admission.occurrenceId ?? undefined}
           initialMedia={initialMedia}
           active={status === 'ADMITTED'}
-        />
+        >
+          <MeetingWork>
+            {{
+              Agenda: (
+                <MeetingAgenda
+                  meetingId={admission.meetingId}
+                  occurrenceId={admission.occurrenceId ?? undefined}
+                  canManage={false}
+                />
+              ),
+              Notes: (
+                <MeetingNotes
+                  meetingId={admission.meetingId}
+                  occurrenceId={admission.occurrenceId ?? undefined}
+                />
+              ),
+              Decisions: (
+                <MeetingDecisions
+                  key={`${admission.meetingId}:${admission.occurrenceId ?? 'meeting'}`}
+                  meetingId={admission.meetingId}
+                  occurrenceId={admission.occurrenceId ?? undefined}
+                />
+              ),
+              Whiteboard: (
+                <MeetingWhiteboard
+                  meetingId={admission.meetingId}
+                  occurrenceId={admission.occurrenceId ?? undefined}
+                />
+              ),
+            }}
+          </MeetingWork>
+        </MeetingMediaConnection>
       )}
+
       {error && (
         <p className="form-error mt-5" role="alert">
           {error}

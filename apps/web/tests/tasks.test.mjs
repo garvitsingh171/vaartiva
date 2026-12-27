@@ -40,12 +40,13 @@ test('read-only task card omits mutation controls', () => {
   expect(html).not.toContain('<select');
   expect(html).not.toContain('<button');
 });
-test('board exposes scoped loading, filters and empty columns', () => {
+test('board exposes scoped loading and filters without claiming a successful empty result', () => {
   const html = renderToStaticMarkup(
     createElement(TaskBoard, { workspaceId: 'workspace', meetingId: 'meeting' }),
   );
   expect(html).toContain('Meeting task board');
   expect(html).toContain('Search tasks');
   expect(html).toContain('Refreshing tasks');
-  expect(html).toContain('No tasks.');
+  expect(html).not.toContain('No tasks.');
+  expect(html).not.toContain('To do (0)');
 });

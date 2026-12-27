@@ -236,10 +236,7 @@ test(
       await page
         .getByRole('button', { name: 'Discover selected meeting artifacts', exact: true })
         .click();
-      await page
-        .getByLabel(/^External artifact/)
-        .first()
-        .selectOption(payload.artifactId);
+      await page.getByLabel('External artifact', { exact: true }).selectOption(payload.artifactId);
       await page.getByLabel('External artifact private scope').selectOption('private');
       await page
         .getByRole('button', { name: 'Review synthetic artifact import', exact: true })

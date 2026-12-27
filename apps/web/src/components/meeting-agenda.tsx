@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { subscribeArtifactEvents } from '../lib/artifact-events';
 import {
   addAgendaItem,
   changeAgendaItem,
@@ -40,6 +41,7 @@ export function MeetingAgenda({
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [loadError, setLoadError] = useState('');
   const fetchAgenda = useCallback(
     () => (guest ? getGuestMeetingAgenda() : getMeetingAgenda(meetingId, occurrenceId)),
     [guest, meetingId, occurrenceId],
@@ -47,56 +49,65 @@ export function MeetingAgenda({
 
   const reload = useCallback(async () => {
     setAgenda(await fetchAgenda());
+    setLoadError('');
   }, [fetchAgenda]);
+
+  const loadFailed = useCallback((cause: unknown) => {
+    setAgenda(null);
+    setLoadError(
+      cause instanceof TypeError
+        ? 'Could not reach the agenda. Check your connection and refresh.'
+        : cause instanceof Error
+          ? cause.message
+          : 'Could not load the agenda.',
+    );
+  }, []);
 
   useEffect(() => {
     let active = true;
-    fetchAgenda()
-      .then((result) => {
-        if (active) setAgenda(result);
-      })
-      .catch((cause: unknown) => {
-        if (active) setError(cause instanceof Error ? cause.message : 'Could not load the agenda.');
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [fetchAgenda]);
-
-  useEffect(() => {
-    const events = new EventSource(
-      guest ? guestMeetingAgendaEventsUrl : meetingAgendaEventsUrl(meetingId, occurrenceId),
-    );
+    const eventsUrl = guest
+      ? guestMeetingAgendaEventsUrl
+      : meetingAgendaEventsUrl(meetingId, occurrenceId);
     let refreshing = false;
     let refreshAgain = false;
-    const reconcile = () => {
-      window.dispatchEvent(new Event('vaartiva:meeting-reconcile'));
+    const read = () => {
       if (refreshing) {
         refreshAgain = true;
         return;
       }
       refreshing = true;
-      void reload()
+      void fetchAgenda()
+        .then((result) => {
+          if (!active) return;
+          setAgenda(result);
+          setLoadError('');
+        })
         .catch((cause: unknown) => {
-          setError(cause instanceof Error ? cause.message : 'Could not refresh the agenda.');
+          if (active) loadFailed(cause);
         })
         .finally(() => {
+          if (!active) return;
+          setLoading(false);
           refreshing = false;
           if (refreshAgain) {
             refreshAgain = false;
-            reconcile();
+            read();
           }
         });
     };
-    events.addEventListener('agenda.reconcile', reconcile);
-    events.onmessage = reconcile;
-    return () => {
-      events.close();
+    const reconcile = () => {
+      window.dispatchEvent(new Event('vaartiva:meeting-reconcile'));
+      read();
     };
-  }, [guest, meetingId, occurrenceId, reload]);
+    read();
+    window.addEventListener('online', read);
+    const unsubscribe = subscribeArtifactEvents(eventsUrl, reconcile);
+    return () => {
+      active = false;
+      window.removeEventListener('online', read);
+      unsubscribe();
+    };
+  }, [guest, meetingId, occurrenceId, fetchAgenda, loadFailed]);
 
   async function run(action: () => Promise<unknown>) {
     if (busy) return;
@@ -145,7 +156,7 @@ export function MeetingAgenda({
   }
 
   return (
-    <section className="settings-card mt-6" aria-labelledby="meeting-agenda-heading">
+    <section className="agenda settings-card mt-6" aria-labelledby="meeting-agenda-heading">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 id="meeting-agenda-heading" className="text-xl font-semibold">
@@ -159,7 +170,7 @@ export function MeetingAgenda({
           type="button"
           className="text-button"
           disabled={loading || busy}
-          onClick={() => void reload()}
+          onClick={() => void reload().catch(loadFailed)}
         >
           Refresh
         </button>
@@ -169,9 +180,9 @@ export function MeetingAgenda({
           Loading agenda…
         </p>
       )}
-      {error && (
+      {(error || loadError) && (
         <p className="form-error mt-4" role="alert">
-          {error}
+          {error || loadError}
         </p>
       )}
       {!loading && agenda && (
@@ -181,11 +192,21 @@ export function MeetingAgenda({
             {agenda.items.length} items completed
           </p>
           {agenda.items.length === 0 ? (
-            <p className="mt-5 text-sm text-muted-foreground">No agenda items yet.</p>
+            <div className="empty-copy">
+              <strong>No agenda items yet.</strong>
+              <p>
+                {canManage
+                  ? 'Add the first topic below to guide the discussion.'
+                  : 'Topics will appear here when a host adds them.'}
+              </p>
+            </div>
           ) : (
-            <ol className="mt-5 space-y-3" aria-label="Meeting agenda items">
+            <ol className="agenda-list" aria-label="Meeting agenda items">
               {agenda.items.map((item, index) => (
-                <li key={item.id} className="rounded-lg border border-border p-4">
+                <li key={item.id} data-state={item.status}>
+                  <span className="agenda-number" aria-hidden="true">
+                    {String(index + 1).padStart(2, '0')}
+                  </span>
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                     <div className="min-w-0">
                       {editingId === item.id && canManage ? (

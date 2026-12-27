@@ -1,16 +1,70 @@
 'use client';
+import { Icon } from './icon';
 import { useState } from 'react';
-import type { ConnectorDefinition } from '@vaartiva/contracts/connectors';
+import { SurfaceDialog } from './surface-dialog';
+import type { ConnectionView, ConnectorDefinition } from '@vaartiva/contracts/connectors';
 import { businessRequest } from '../lib/account-api';
+const brands = new Set([
+  'github',
+  'google-calendar',
+  'google-drive',
+  'google-meet',
+  'gmail',
+  'zoom-rtms',
+  'slack',
+  'jira',
+  'notion',
+]);
+export function ProviderMark({ id }: { id: string }) {
+  return brands.has(id) ? (
+    <span aria-hidden="true" className="provider-logo" data-brand={id} />
+  ) : (
+    <span className="provider-fallback">
+      <Icon name={id === 'vaartiva-tasks' ? 'work' : 'integrations'} />
+    </span>
+  );
+}
+function availability(d: ConnectorDefinition, accounts: ConnectionView[]) {
+  if (!d.enabled) return 'Disabled';
+  if (accounts.some((a) => a.status === 'CONNECTED' && (a.simulation || d.simulation)))
+    return 'Simulated account';
+  if (accounts.some((a) => a.status === 'CONNECTED')) return 'Connected';
+  if (accounts.some((a) => a.status === 'REAUTHORIZATION_REQUIRED')) return 'Renew access';
+  return d.simulation ? 'Simulation' : 'Available';
+}
 export function ProviderConnections({
   workspaceId,
   definitions,
+  connections,
   onComplete,
 }: {
   workspaceId: string;
   definitions: ConnectorDefinition[];
+  connections: ConnectionView[];
   onComplete: () => Promise<void>;
 }) {
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState('');
+  const [selected, setSelected] = useState('');
+  const providers = definitions.filter((d) => d.id !== 'synthetic-notes');
+  const detail = providers.find((d) => d.id === selected);
+  const stateOf = (d: ConnectorDefinition) =>
+    availability(
+      d,
+      connections.filter((c) => c.connectorId === d.id),
+    );
+  const visible = providers.filter(
+    (d) =>
+      (!filter || stateOf(d) === filter) &&
+      d.name.toLowerCase().includes(query.trim().toLowerCase()),
+  );
+  function close() {
+    setSelected('');
+    setAttempt(null);
+    setError('');
+    setInstallation('');
+    setRepositories('');
+  }
   const base = `/api/business/workspaces/${encodeURIComponent(workspaceId)}`;
   const [installation, setInstallation] = useState(''),
     [repositories, setRepositories] = useState('');
@@ -36,6 +90,7 @@ export function ProviderConnections({
       if (d.id === 'vaartiva-tasks') {
         await post('/integrations/internal-tasks', {});
         await onComplete();
+        close();
         return;
       }
       const input =
@@ -91,6 +146,7 @@ export function ProviderConnections({
       });
       setAttempt(null);
       await onComplete();
+      close();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Authorization failed. Start a new attempt.');
       setAttempt(null);
@@ -99,72 +155,190 @@ export function ProviderConnections({
     }
   }
   return (
-    <section aria-label="Action integrations" aria-busy={busy}>
-      <h3>Task and external action connections</h3>
-      {error && <p role="alert">{error}</p>}
-      {definitions
-        .filter((d) => d.id !== 'synthetic-notes')
-        .map((d) => (
-          <article key={d.id}>
-            <h4>{d.name}</h4>
-            <p>{d.description}</p>
-            <p>
-              {d.id === 'vaartiva-tasks'
-                ? 'Creates real internal tasks after exact human approval.'
-                : d.simulation
-                  ? 'Simulation only. No real account or external publication, message, draft or import.'
-                  : 'Requires approved operator configuration and separate provider authorization.'}
-            </p>
-            {d.id === 'github' && !d.simulation && (
-              <>
-                <label>
-                  Installation ID to verify
-                  <input
-                    value={installation}
-                    onChange={(e) => setInstallation(e.target.value)}
-                    inputMode="numeric"
-                  />
-                </label>
-                <label>
-                  Explicit repository IDs
-                  <input value={repositories} onChange={(e) => setRepositories(e.target.value)} />
-                </label>
-              </>
-            )}
-            <p>
-              Permissions:{' '}
-              {d.capabilities
-                .filter((c) => c.sideEffect === 'read')
-                .map((c) => c.description)
-                .join('; ')}
-              . Consequential actions always require approval.
-            </p>
-            {d.enabled ? (
+    <section className="provider-catalog" aria-label="Action integrations" aria-busy={busy}>
+      <div className="provider-tools">
+        <h3>App directory</h3>
+        <label>
+          <span className="sr-only">Search integrations</span>
+          <input
+            type="search"
+            placeholder="Search integrations"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </label>
+        <label>
+          <span className="sr-only">Filter by availability</span>
+          <select value={filter} onChange={(e) => setFilter(e.target.value)}>
+            <option value="">All statuses</option>
+            {[...new Set([...providers.map(stateOf), filter])].filter(Boolean).map((state) => (
+              <option key={state}>{state}</option>
+            ))}
+          </select>
+        </label>
+      </div>
+      {providers.some((d) => d.enabled && d.simulation) && (
+        <p>
+          Simulations use test data. They cannot send messages, publish changes or import from real
+          accounts.
+        </p>
+      )}
+      {!visible.length && (
+        <p className="empty-copy" role="status">
+          {providers.length
+            ? 'No apps match these filters.'
+            : 'No apps are listed for this workspace.'}
+          {!!providers.length && (
+            <button
+              type="button"
+              className="text-button"
+              onClick={() => {
+                setFilter('');
+                setQuery('');
+              }}
+            >
+              Clear filters
+            </button>
+          )}
+        </p>
+      )}
+      <div className="provider-grid">
+        {visible.map((d) => {
+          const state = stateOf(d);
+          const canStart = d.enabled && state !== 'Connected' && state !== 'Simulated account';
+          return (
+            <article key={d.id} className="provider-card">
+              <div className="provider-head">
+                <ProviderMark id={d.id} />
+                <span className="connection-state" data-enabled={d.enabled}>
+                  {state}
+                </span>
+              </div>
+              <h4>{d.name}</h4>
+              <p>{d.description}</p>
+              {!d.enabled && <p>Disabled by configuration.</p>}
+              {state === 'Renew access' && d.simulation && <p>Simulation only</p>}
               <button
                 type="button"
-                disabled={busy || attempt !== null}
-                onClick={() => void connect(d)}
+                className={canStart ? 'secondary-button' : 'text-button'}
+                aria-haspopup="dialog"
+                onClick={() => setSelected(d.id)}
               >
-                Connect {d.name}
+                {canStart ? 'Connect ' + d.name : 'View ' + d.name + ' details'}{' '}
+                <Icon name="arrow" />
               </button>
-            ) : (
-              <p>Disabled by operator configuration.</p>
+            </article>
+          );
+        })}
+      </div>
+      {detail && (
+        <SurfaceDialog
+          variant="drawer"
+          label={detail.name + ' permissions'}
+          busy={busy}
+          onDismiss={() => {
+            if (attempt) void complete(true);
+            else close();
+          }}
+        >
+          <div className="form-stack">
+            <ProviderMark id={detail.id} />
+            <h2>{detail.name}</h2>
+            <p>
+              {stateOf(detail)} · {detail.description}
+            </p>
+            <p>
+              {!detail.enabled
+                ? 'Disabled by operator configuration.'
+                : detail.id === 'vaartiva-tasks'
+                  ? 'Creates real internal tasks after exact human approval.'
+                  : detail.simulation
+                    ? 'Simulation only. No real account or external publication, message, draft or import.'
+                    : 'Requires approved operator configuration and separate provider authorization.'}
+            </p>
+            <h3>Permissions and actions</h3>
+            {detail.capabilities.map((c, i) => (
+              <div key={c.id ?? i}>
+                <strong>
+                  {c.sideEffect === 'read'
+                    ? 'Read access'
+                    : c.approval === 'owner'
+                      ? 'Owner approval required'
+                      : 'Action'}{' '}
+                  · {c.description}
+                </strong>
+                {!!c.requiredScopes?.length && <p>{c.requiredScopes.join(', ')}</p>}
+              </div>
+            ))}
+            <p>
+              Consequential actions always require approval. Review proposals in Approvals and check
+              execution in Activity.
+            </p>
+            {error && (
+              <p role="alert" className="form-error">
+                {error}
+              </p>
             )}
-          </article>
-        ))}
-      {attempt && (
-        <div role="group" aria-label="Confirm simulated provider authorization">
-          <p>
-            Authorize the synthetic {attempt.connectorId} fixture with{' '}
-            {attempt.permissions.join(', ')}? No external account is contacted.
-          </p>
-          <button type="button" disabled={busy} onClick={() => void complete()}>
-            Allow simulated provider
-          </button>
-          <button type="button" disabled={busy} onClick={() => void complete(true)}>
-            Cancel provider authorization
-          </button>
-        </div>
+            {detail.enabled && !attempt && (
+              <form
+                className="form-stack"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void connect(detail);
+                }}
+              >
+                {detail.id === 'github' && !detail.simulation && (
+                  <>
+                    <label>
+                      Installation ID to verify
+                      <input
+                        value={installation}
+                        required
+                        pattern="[1-9][0-9]*"
+                        onChange={(e) => setInstallation(e.target.value)}
+                        inputMode="numeric"
+                      />
+                    </label>
+                    <label>
+                      Explicit repository IDs, separated by commas
+                      <input
+                        value={repositories}
+                        required
+                        pattern="[1-9][0-9]*(, *[1-9][0-9]*)*"
+                        onChange={(e) => setRepositories(e.target.value)}
+                      />
+                    </label>
+                  </>
+                )}
+                {!(detail.id === 'vaartiva-tasks' && stateOf(detail) === 'Connected') && (
+                  <button className="primary-button" type="submit" disabled={busy}>
+                    {busy
+                      ? 'Connecting…'
+                      : detail.simulation
+                        ? 'Start simulation'
+                        : detail.id === 'vaartiva-tasks'
+                          ? 'Enable internal tasks'
+                          : 'Continue to authorization'}
+                  </button>
+                )}
+              </form>
+            )}
+            {attempt && (
+              <div role="group" aria-label="Confirm simulated provider authorization">
+                <p>
+                  Authorize the synthetic {attempt.connectorId} fixture with{' '}
+                  {attempt.permissions.join(', ')}? No external account is contacted.
+                </p>
+                <button type="button" disabled={busy} onClick={() => void complete()}>
+                  Allow simulated provider
+                </button>
+                <button type="button" disabled={busy} onClick={() => void complete(true)}>
+                  Cancel provider authorization
+                </button>
+              </div>
+            )}
+          </div>
+        </SurfaceDialog>
       )}
     </section>
   );

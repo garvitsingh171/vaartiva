@@ -17,13 +17,15 @@
 
 | Figma variable | Light | Dark | Meaning |
 |---|---|---|---|
-| `color/brand/copper` | `#9C3D20` | `#F6A17E` | Primary action / active accent |
-| `color/brand/gold` | `#80531B` | `#F4D097` | AI identity |
-| `color/background/canvas` | `#F8F5F1` | `#141316` | Warm ivory / graphite canvas |
-| `color/background/surface` | `#FEFCFA` | `#1E1C20` | Card, dialog, popover |
-| `color/status/success` | `#315B73` | `#A9CDE2` | Labeled blue-slate success |
-| `color/status/warning` | `#70470C` | `#F3C66F` | Muted amber |
-| `color/status/danger` | `#A12E28` | `#FFAAA3` | Destructive/error |
+| `color/action/primary` | `#832C40` | `#F1ACB4` | Primary action |
+| `color/ai/accent` | `#854020` | `#E8BB93` | AI identity |
+| `color/background/canvas` | `#FCFBF8` | `#191819` | Page canvas |
+| `color/background/surface` | `#FFFFFF` | `#211F21` | Forms and dialogs |
+| `color/status/success` | `#345670` | `#ACCEE2` | Completed |
+| `color/status/warning` | `#76470F` | `#F1CC81` | Caution |
+| `color/status/danger` | `#A72723` | `#FFABA5` | Destructive action |
+
+Use Instrument Sans for interface text and Newsreader for display headings. See [web examples](../ux/DEDICATED_MEETINGS.md).
 
 ## 2. Figma variables convention
 

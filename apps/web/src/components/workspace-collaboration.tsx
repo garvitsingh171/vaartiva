@@ -16,6 +16,15 @@ export function WorkspaceCollaboration({ workspaceId }: { workspaceId: string })
     [occurrenceId, setOccurrenceId] = useState(''),
     [error, setError] = useState('');
   useEffect(() => {
+    const followAnchor = () => {
+      if (location.hash === '#files') setTab('files');
+      if (location.hash === '#tasks') setTab('tasks');
+    };
+    followAnchor();
+    window.addEventListener('hashchange', followAnchor);
+    return () => window.removeEventListener('hashchange', followAnchor);
+  }, []);
+  useEffect(() => {
     let active = true;
     listMeetings(workspaceId)
       .then((rows) => {
@@ -52,9 +61,8 @@ export function WorkspaceCollaboration({ workspaceId }: { workspaceId: string })
   };
   return (
     <section className="mt-5 min-w-0" aria-label="Workspace collaboration">
-      <div className="settings-card">
-        <h2 className="text-xl font-semibold">Workspace collaboration</h2>
-        <div className="flex flex-wrap gap-3 mt-3" role="group" aria-label="Collaboration views">
+      <div className="scope-toolbar">
+        <div className="view-options" role="group" aria-label="Collaboration views">
           <button
             type="button"
             className="text-button"
@@ -112,10 +120,6 @@ export function WorkspaceCollaboration({ workspaceId }: { workspaceId: string })
             </label>
           )}
         </div>
-        <p className="text-sm mt-2">
-          Choose from your authorized meeting scopes. Selecting a scope does not share its resources
-          with the workspace.
-        </p>
         {error && (
           <p role="alert" className="form-error mt-2">
             {error}

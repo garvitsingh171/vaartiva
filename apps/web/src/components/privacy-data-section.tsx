@@ -122,7 +122,12 @@ export function PrivacyDataSection() {
         )}
         {error && (
           <p role="alert" className="form-error">
-            {error}
+            {error}{' '}
+            {!impact && (
+              <button type="button" disabled={busy} onClick={() => void run(refresh)}>
+                Retry
+              </button>
+            )}
           </p>
         )}
         <div className="form-stack">
@@ -172,7 +177,9 @@ export function PrivacyDataSection() {
         <button type="button" disabled={busy} onClick={() => void run(refresh)}>
           Refresh status
         </button>
-        {exports.length === 0 ? (
+        {!impact ? (
+          !error && <p role="status">Loading export requests…</p>
+        ) : exports.length === 0 ? (
           <p className="muted">No export requests yet.</p>
         ) : (
           <ul>
@@ -203,7 +210,7 @@ export function PrivacyDataSection() {
           </ul>
         )}
       </section>
-      <section className="settings-card" aria-labelledby="privacy-delete-title">
+      <section className="settings-card danger-zone" aria-labelledby="privacy-delete-title">
         <h2 id="privacy-delete-title">Delete your account</h2>
         <p className="muted">
           Account access and sessions end as soon as deletion is accepted. Personal data and stored
@@ -249,6 +256,7 @@ export function PrivacyDataSection() {
           </label>
           <button
             type="button"
+            className="danger-button"
             disabled={
               busy ||
               !impact?.canProceed ||

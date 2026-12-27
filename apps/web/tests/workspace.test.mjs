@@ -4,6 +4,7 @@ import {
   getWorkspace,
   initializePersonalWorkspace,
   listAllWorkspaces,
+  rememberWorkspace,
   restoreSelectedWorkspace,
   saveWorkspaceName,
   selectedWorkspaceKey,
@@ -67,6 +68,16 @@ test('workspace selection is scoped by account and falls back to personal', () =
   expect(restoreSelectedWorkspace('account-a', [personal, organization]).id).toBe(organization.id);
   expect(restoreSelectedWorkspace('account-b', [personal, organization]).id).toBe(personal.id);
   expect(restoreSelectedWorkspace('account-a', [personal]).id).toBe(personal.id);
+});
+
+test('blocked browser preferences do not prevent access to an authorized workspace', () => {
+  const blocked = () => {
+    throw new Error('Storage unavailable');
+  };
+  globalThis.localStorage = { getItem: blocked, setItem: blocked };
+  expect(() => rememberWorkspace('account', organization.id)).not.toThrow();
+  expect(restoreSelectedWorkspace('account', [organization, personal])).toEqual(personal);
+  expect(restoreSelectedWorkspace('account', [])).toBeUndefined();
 });
 
 test('create and rename send only a name; denied rename stays an error', async () => {

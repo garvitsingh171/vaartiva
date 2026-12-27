@@ -510,8 +510,8 @@ export async function changeGuestAdmission(
         throw new AppError(409, 'CONFLICT', 'Guest request is no longer pending.');
       if (action === 'revoke' && guest.status !== 'PENDING' && guest.status !== 'ADMITTED')
         throw new AppError(409, 'CONFLICT', 'Guest cannot be revoked from this state.');
-      const updated = await tx.guestIdentity.update({
-        where: { id: guest.id },
+      const [updated] = await tx.guestIdentity.updateManyAndReturn({
+        where: { id: guest.id, status: guest.status },
         data:
           action === 'admit'
             ? { status: 'ADMITTED', admittedAt: new Date(), admittedByMembershipId: membershipId }
@@ -519,6 +519,7 @@ export async function changeGuestAdmission(
               ? { status: 'DENIED', deniedAt: new Date() }
               : { status: 'REVOKED', revokedAt: new Date() },
       });
+      if (!updated) throw new AppError(409, 'CONFLICT', 'Guest request already handled.');
       if (action === 'admit')
         await tx.meetingParticipant.create({
           data: {
@@ -562,19 +563,46 @@ export async function signOutGuest(database: PrismaClient, principal: GuestPrinc
     workspaceId: principal.workspaceId,
     meetingId: principal.meetingId,
   });
-  return withAuthorizationContext(database, { kind: 'guest', principal }, async (tx) => {
-    await recordAccessChange(tx, {
-      workspaceId: principal.workspaceId,
+  const withdrawn = await withAuthorizationContext(
+    database,
+    { kind: 'guest', principal },
+    async (tx) => {
+      const [result] = await tx.$queryRaw<{ withdrawn: boolean }[]>`
+      SELECT public.vaartiva_withdraw_pending_guest() AS withdrawn`;
+      if (result.withdrawn)
+        await recordAccessChange(tx, {
+          workspaceId: principal.workspaceId,
+          meetingId: principal.meetingId,
+          actorGuestId: principal.guestId,
+          action: 'guest.request.withdrawn',
+          targetType: 'guest_identity',
+          targetId: principal.guestId,
+          previousValue: 'PENDING',
+          resultingValue: 'REVOKED',
+        });
+      await recordAccessChange(tx, {
+        workspaceId: principal.workspaceId,
+        meetingId: principal.meetingId,
+        actorGuestId: principal.guestId,
+        action: 'guest.session.signed_out',
+        targetType: 'guest_session',
+        targetId: principal.sessionId,
+        resultingValue: 'REVOKED',
+      });
+      await tx.guestSession.update({
+        where: { id: principal.sessionId },
+        data: { revokedAt: new Date() },
+      });
+      return result.withdrawn;
+    },
+  );
+  if (withdrawn)
+    publishAdmissionEvent({
+      type: 'admission.revoked',
       meetingId: principal.meetingId,
-      actorGuestId: principal.guestId,
-      action: 'guest.session.signed_out',
-      targetType: 'guest_session',
-      targetId: principal.sessionId,
-      resultingValue: 'REVOKED',
+      admissionId: principal.guestId,
+      status: 'REVOKED',
+      version: 1,
+      participantGuestId: principal.guestId,
     });
-    await tx.guestSession.update({
-      where: { id: principal.sessionId },
-      data: { revokedAt: new Date() },
-    });
-  });
 }

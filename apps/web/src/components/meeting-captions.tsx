@@ -1,4 +1,6 @@
 'use client';
+import { MeetingAvatar } from './room-elements';
+import { createPortal } from 'react-dom';
 import { memo, useEffect, useRef, useState } from 'react';
 import type { components } from '@vaartiva/contracts/business-api';
 import { businessRequest } from '../lib/account-api';
@@ -63,7 +65,8 @@ export const TranscriptPane = memo(function TranscriptPane({
         }}
       >
         {events.map((e) => (
-          <li key={e.id} className="break-words">
+          <li key={e.id} className="transcript-segment break-words">
+            {e.kind === 'FINAL' && <MeetingAvatar name={names[e.identity] ?? '?'} />}
             <time className="text-sm" dateTime={e.startedAt ?? undefined}>
               {transcriptTime(e.startedAt, origin)}
             </time>{' '}
@@ -100,20 +103,29 @@ export const TranscriptPane = memo(function TranscriptPane({
 });
 
 export function MeetingCaptions({
+  captionTarget,
+  displayCaptions,
+  onCaptions,
+  docked = false,
   meetingId,
   sessionId,
   names,
   ended,
   startedAt,
 }: {
+  captionTarget?: HTMLDivElement | null;
+  displayCaptions?: boolean;
+  onCaptions?: (enabled: boolean) => void;
+  docked?: boolean;
   meetingId: string;
   sessionId: string;
   names: SpeakerNames;
   ended: boolean;
   startedAt: string;
 }) {
-  const [visible, setVisible] = useState(false),
-    [pane, setPane] = useState(false),
+  const [localVisible, setVisible] = useState(false);
+  const visible = displayCaptions ?? localVisible;
+  const [pane, setPane] = useState(docked),
     [partials, setPartials] = useState<PartialCaption[]>([]),
     [events, setEvents] = useState<FinalCaption[]>([]),
     [pages, setPages] = useState(1),
@@ -183,9 +195,7 @@ export function MeetingCaptions({
         setError('');
       } catch {
         if (!abort.signal.aborted) {
-          setError(
-            'Transcript connection unavailable. Reconnecting; current access must be verified.',
-          );
+          setError('Transcript connection unavailable. Reconnecting to verify access.');
           setEvents([]);
           setLiveFinals([]);
           setPartials([]);
@@ -217,6 +227,46 @@ export function MeetingCaptions({
     .slice(-2);
   const announcement = final.at(-1);
   const activePartials = partials.filter((p) => !liveFinals.some((e) => e.id === p.id));
+  const lines = (
+    <>
+      {' '}
+      {visible && (
+        <div className="mt-3 space-y-2 rounded-lg bg-surface p-3" aria-label="Live captions">
+          {final.map((e) => (
+            <p key={e.id} className="break-words">
+              <strong>{speaker(e.identity, names)}: </strong>
+              {e.text}
+            </p>
+          ))}
+          {activePartials.map((p) => (
+            <p key={`${p.streamId}:${p.id}`} className="break-words">
+              <strong>{speaker(p.identity, names)}: </strong>
+              {p.text}
+              <span className="text-sm"> (interim)</span>
+            </p>
+          ))}
+          {!final.length && !activePartials.length && (
+            <p>
+              {error
+                ? 'Caption connection unavailable'
+                : loading
+                  ? 'Checking captions…'
+                  : capture && !capture.requested
+                    ? 'Live transcription is disabled.'
+                    : capture && !capture.providerAvailable
+                      ? 'Transcription provider is unavailable.'
+                      : 'No captions yet.'}
+            </p>
+          )}
+        </div>
+      )}
+      <p className="sr-only" aria-live="polite">
+        {visible && announcement
+          ? `${speaker(announcement.identity, names)}: ${announcement.text}`
+          : ''}
+      </p>
+    </>
+  );
   return (
     <section
       className="mt-3 rounded-lg border border-border p-3"
@@ -226,13 +276,21 @@ export function MeetingCaptions({
         <button
           className="text-button"
           aria-pressed={visible}
-          onClick={() => setVisible((v) => !v)}
+          onClick={() => (onCaptions ? onCaptions(!visible) : setVisible(!visible))}
         >
-          {visible ? 'Hide captions' : 'Show captions'}
+          {docked
+            ? visible
+              ? 'Hide live captions'
+              : 'Show live captions'
+            : visible
+              ? 'Hide captions'
+              : 'Show captions'}
         </button>
-        <button className="text-button" aria-expanded={pane} onClick={() => setPane((v) => !v)}>
-          {pane ? 'Close transcript' : 'Open transcript'}
-        </button>
+        {!docked && (
+          <button className="text-button" aria-expanded={pane} onClick={() => setPane((v) => !v)}>
+            {pane ? 'Close transcript' : 'Open transcript'}
+          </button>
+        )}
       </div>
       <p className="text-sm">
         Caption visibility is your local preference. It does not change anyone’s transcription
@@ -261,29 +319,7 @@ export function MeetingCaptions({
       {ended && (
         <p role="status">Meeting ended. Retained transcript remains subject to current access.</p>
       )}
-      {visible && (
-        <div className="mt-3 space-y-2 rounded-lg bg-surface p-3" aria-label="Live captions">
-          {final.map((e) => (
-            <p key={e.id} className="break-words">
-              <strong>{speaker(e.identity, names)}: </strong>
-              {e.text}
-            </p>
-          ))}
-          {activePartials.map((p) => (
-            <p key={`${p.streamId}:${p.id}`} className="break-words">
-              <strong>{speaker(p.identity, names)}: </strong>
-              {p.text}
-              <span className="text-sm"> (interim)</span>
-            </p>
-          ))}
-          {!final.length && !activePartials.length && <p>No captions yet.</p>}
-        </div>
-      )}
-      <p className="sr-only" aria-live="polite">
-        {visible && announcement
-          ? `${speaker(announcement.identity, names)}: ${announcement.text}`
-          : ''}
-      </p>
+      {captionTarget ? createPortal(lines, captionTarget) : lines}
       {pane && (
         <TranscriptPane
           events={events}

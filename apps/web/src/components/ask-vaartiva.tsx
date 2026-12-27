@@ -1,8 +1,10 @@
 'use client';
+import { AssistantResponse } from './assistant-response';
 import { useEffect, useRef, useState } from 'react';
 import type { components } from '@vaartiva/contracts/business-api';
 import type { EvidenceReference, EvidenceResolution } from '@vaartiva/contracts/knowledge';
 import { businessRequest } from '../lib/account-api';
+import { Icon } from './icon';
 import { AssistantSpeechConsent } from './assistant-speech-consent';
 import { reconcileAssistantSnapshot, assistantStatus } from '../lib/assistant-state';
 
@@ -166,153 +168,165 @@ export function AskVaartiva({
     }
   }
   return (
-    <section className="mt-4" aria-label="Ask Vaartiva">
-      <h3 className="font-semibold">Ask Vaartiva</h3>
-      <AssistantSpeechConsent meetingId={meetingId} purpose="context" />
-      <p id="ask-public-notice" className="mt-2 text-sm">
-        Your submitted question and answer are shared with authorized meeting participants. Keep
-        private information out of your question. Drafts stay on this device until you submit.
-      </p>
-      <p className="text-sm">
-        Only approved public meeting knowledge can be used. Spoken replies require separate
-        participant consent. {!voiceAvailable && 'Audio responses are unavailable.'}
-      </p>
-      {loading && <p role="status">Loading Ask history…</p>}
-      {error && (
-        <p role="alert">
-          {error}{' '}
-          <button className="text-button" onClick={() => setRetry((v) => v + 1)}>
-            Retry Ask history
-          </button>
+    <section className="public-assistant" aria-label="Ask Vaartiva">
+      <div>
+        <h3 className="font-semibold">Ask Vaartiva</h3>
+        <a className="consent-link" href="#public-context">
+          Review transcript consent ↓
+        </a>
+        <p id="ask-public-notice" className="mt-2 text-sm">
+          Your submitted question and answer are shared with authorized meeting participants. Keep
+          private information out of your question. Drafts stay on this device until you submit.
         </p>
-      )}
-      {more && (
-        <button
-          className="text-button"
-          onClick={() => {
-            if (pages < 4) setPages((p) => p + 1);
-            else {
-              setBefore(nextCursor);
-              setPages(1);
-            }
-          }}
-        >
-          Load earlier questions
-        </button>
-      )}
-      {(before || pages > 1) && (
-        <button
-          className="text-button"
-          onClick={() => {
-            setBefore('');
-            setPages(1);
-          }}
-        >
-          Return to latest questions
-        </button>
-      )}
-      <ol
-        className="mt-3 max-h-80 space-y-4 overflow-y-auto"
-        aria-label="Public AI conversation"
-        tabIndex={0}
-      >
-        {items.map((item) => (
-          <li key={item.id} className="rounded-lg border border-border p-3 break-words">
-            <p className="text-sm">
-              Participant question ·{' '}
-              <time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleTimeString()}</time>
-            </p>
-            <p className="whitespace-pre-wrap">{item.prompt}</p>
-            <p className="mt-2 font-semibold">Vaartiva AI</p>
-            <p className="whitespace-pre-wrap">{item.response}</p>
-            <p role="status">
-              {cancelling === item.id ? 'Cancellation requested…' : assistantStatus(item)}
-            </p>
-            {item.context?.transcriptAvailability === 'ABSENT_OR_RESTRICTED' && (
-              <p className="text-sm">No eligible transcript context was used.</p>
-            )}
-            {item.voiceRequested && (
-              <p role="status">
-                Audio: {item.audioState?.toLowerCase() ?? 'pending'}.{' '}
-                {['FAILED', 'UNAVAILABLE'].includes(item.audioState ?? '') &&
-                  'The text response remains available.'}{' '}
-                Publication does not confirm playback on your device.
-                {Boolean(item.publishedCharacters) &&
-                  ` Audio publication confirmed for ${item.publishedCharacters} characters; displayed text may be ahead.`}
-              </p>
-            )}
-            {item.canCancel && ['QUEUED', 'GENERATING', 'SPEAKING'].includes(item.status) && (
-              <button className="text-button" disabled={busy} onClick={() => void cancel(item)}>
-                Cancel request
-              </button>
-            )}
-            {['FAILED', 'TIMED_OUT'].includes(item.status) &&
-              item.failureCode !== 'CONTEXT_UNAVAILABLE' && (
-                <button
-                  className="text-button"
-                  disabled={busy || !available || ended}
-                  onClick={() => {
-                    pending.current = null;
-                    setDraft(item.prompt);
-                    setVoiced(item.voiceRequested === true);
-                  }}
-                >
-                  Prepare retry
-                </button>
-              )}
-            {item.sources.map((source, i) => (
-              <button key={i} className="text-button mr-3" onClick={() => void resolve(source)}>
-                View evidence {i + 1}
-              </button>
-            ))}
-          </li>
-        ))}
-      </ol>
-      {!items.length && !loading && !error && <p>No public questions yet.</p>}
-      {evidence && (
-        <blockquote
-          className="mt-3 whitespace-pre-wrap break-words"
-          aria-label="Authorized evidence"
-        >
-          {evidence}
-        </blockquote>
-      )}
-      <form className="form-stack mt-3" onSubmit={(event) => void submit(event)}>
-        <label htmlFor="ask-vaartiva-input">Public question for Vaartiva</label>
-        <textarea
-          id="ask-vaartiva-input"
-          rows={3}
-          maxLength={2000}
-          value={draft}
-          aria-describedby="ask-public-notice"
-          disabled={busy || !available || ended}
-          onChange={(event) => setDraft(event.target.value)}
-        />
-        <p className="text-sm">{Array.from(draft).length}/2000 characters</p>
-        <label>
-          <input
-            type="checkbox"
-            checked={voiced && voiceAvailable}
-            disabled={!voiceAvailable || busy || ended}
-            onChange={(e) => setVoiced(e.target.checked)}
-          />{' '}
-          Speak this response to everyone
-        </label>
-        <button
-          className="primary-button"
-          type="submit"
-          disabled={busy || !draft.trim() || !available || ended}
-        >
-          {busy ? 'Submitting…' : 'Ask Vaartiva publicly'}
-        </button>
-        {!available && !ended && (
-          <p role="status">
-            Ask Vaartiva is unavailable until an approved provider and connected AI participant are
-            available.
+        <p className="text-sm muted mt-3">
+          Only approved public meeting knowledge can be used. Spoken replies require separate
+          participant consent. {!voiceAvailable && 'Audio responses are unavailable.'}
+        </p>
+        {loading && <p role="status">Loading Ask history…</p>}
+        {error && (
+          <p role="alert">
+            {error}{' '}
+            <button className="text-button" onClick={() => setRetry((v) => v + 1)}>
+              Retry Ask history
+            </button>
           </p>
         )}
-        {ended && <p>Meeting ended. Retained conversation is available for review.</p>}
-      </form>
+        {more && (
+          <button
+            className="text-button"
+            onClick={() => {
+              if (pages < 4) setPages((p) => p + 1);
+              else {
+                setBefore(nextCursor);
+                setPages(1);
+              }
+            }}
+          >
+            Load earlier questions
+          </button>
+        )}
+        {(before || pages > 1) && (
+          <button
+            className="text-button"
+            onClick={() => {
+              setBefore('');
+              setPages(1);
+            }}
+          >
+            Return to latest questions
+          </button>
+        )}
+        <ol
+          className="conversation public-conversation"
+          aria-label="Public AI conversation"
+          tabIndex={0}
+        >
+          {items.map((item) => (
+            <li key={item.id} className="exchange">
+              <p className="text-sm">
+                Participant question ·{' '}
+                <time dateTime={item.createdAt}>
+                  {new Date(item.createdAt).toLocaleTimeString()}
+                </time>
+              </p>
+              <p className="question">{item.prompt}</p>
+              <p className="answer-heading">
+                <Icon name="ai" /> Vaartiva AI
+              </p>
+              <AssistantResponse text={item.response} />
+              <p role="status">
+                {cancelling === item.id ? 'Cancellation requested…' : assistantStatus(item)}
+              </p>
+              {item.context?.transcriptAvailability === 'ABSENT_OR_RESTRICTED' && (
+                <p className="text-sm">No eligible transcript context was used.</p>
+              )}
+              {item.voiceRequested && (
+                <p role="status">
+                  Audio: {item.audioState?.toLowerCase() ?? 'pending'}.{' '}
+                  {['FAILED', 'UNAVAILABLE'].includes(item.audioState ?? '') &&
+                    'The text response remains available.'}{' '}
+                  Publication does not confirm playback on your device.
+                  {Boolean(item.publishedCharacters) &&
+                    ` Audio publication confirmed for ${item.publishedCharacters} characters; displayed text may be ahead.`}
+                </p>
+              )}
+              {item.canCancel && ['QUEUED', 'GENERATING', 'SPEAKING'].includes(item.status) && (
+                <button className="text-button" disabled={busy} onClick={() => void cancel(item)}>
+                  Cancel request
+                </button>
+              )}
+              {['FAILED', 'TIMED_OUT'].includes(item.status) &&
+                item.failureCode !== 'CONTEXT_UNAVAILABLE' && (
+                  <button
+                    className="text-button"
+                    disabled={busy || !available || ended}
+                    onClick={() => {
+                      pending.current = null;
+                      setDraft(item.prompt);
+                      setVoiced(item.voiceRequested === true);
+                    }}
+                  >
+                    Prepare retry
+                  </button>
+                )}
+              {item.sources.map((source, i) => (
+                <button key={i} className="text-button mr-3" onClick={() => void resolve(source)}>
+                  View evidence {i + 1}
+                </button>
+              ))}
+            </li>
+          ))}
+        </ol>
+        {!items.length && !loading && !error && <p>No public questions yet.</p>}
+        {evidence && (
+          <blockquote className="evidence-block" aria-label="Authorized evidence">
+            {evidence}
+          </blockquote>
+        )}
+        <form className="form-stack mt-3" onSubmit={(event) => void submit(event)}>
+          <label htmlFor="ask-vaartiva-input">Public question for Vaartiva</label>
+          <textarea
+            id="ask-vaartiva-input"
+            placeholder="Ask a question for the room…"
+            rows={3}
+            maxLength={2000}
+            value={draft}
+            aria-describedby="ask-public-notice"
+            disabled={busy || !available || ended}
+            onChange={(event) => setDraft(event.target.value)}
+          />
+          {draft.length >= 1800 && (
+            <p className="text-sm">{Array.from(draft).length}/2000 characters</p>
+          )}
+          <label>
+            <input
+              type="checkbox"
+              checked={voiced && voiceAvailable}
+              disabled={!voiceAvailable || busy || ended}
+              onChange={(e) => setVoiced(e.target.checked)}
+            />{' '}
+            Speak this response to everyone
+          </label>
+          <button
+            className="primary-button"
+            type="submit"
+            disabled={busy || !draft.trim() || !available || ended}
+          >
+            {busy ? 'Submitting…' : 'Ask Vaartiva publicly'}
+          </button>
+          {!available && !ended && (
+            <p role="status">
+              Ask Vaartiva is unavailable until an approved provider and connected AI participant
+              are available.
+            </p>
+          )}
+          {ended && <p>Meeting ended. Retained conversation is available for review.</p>}
+        </form>
+      </div>
+      <div id="public-context" tabIndex={-1}>
+        <h3 className="font-semibold">Transcript consent</h3>
+        <AssistantSpeechConsent meetingId={meetingId} purpose="context" />
+      </div>
     </section>
   );
 }

@@ -216,6 +216,13 @@ test(
       await page
         .getByText('<img src=x onerror=alert(1)> Private synthetic answer', { exact: true })
         .waitFor();
+      const deletion = page.getByRole('button', {
+        name: 'Delete this private conversation and stop its responses',
+      });
+      page.once('dialog', (dialog) => dialog.dismiss());
+      await deletion.click();
+      assert.ok(messages.length > 0);
+      page.once('dialog', (dialog) => dialog.accept());
       await page
         .getByRole('button', { name: 'Delete this private conversation and stop its responses' })
         .click();

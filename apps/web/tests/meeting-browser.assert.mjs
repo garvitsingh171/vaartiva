@@ -68,6 +68,7 @@ export async function assertMeetingBrowser({
         '--no-sandbox',
         '--use-fake-device-for-media-stream',
         '--use-fake-ui-for-media-stream',
+        '--mute-audio',
       ],
     });
     const contexts = await Promise.all([
@@ -110,6 +111,13 @@ export async function assertMeetingBrowser({
       second.goto(url),
       viewer.goto(`${origin}/join?meetingId=${meetingId}&admissionId=${admissionId}`),
     ]);
+    await viewer.getByRole('button', { name: 'Meeting work', exact: true }).click();
+    for (const page of [first, second, viewer]) {
+      const work = page.getByRole('group', { name: 'Meeting work', exact: true });
+      await work.getByRole('button', { name: 'Decisions', exact: true }).click();
+      await page.getByRole('region', { name: 'Meeting decision register' }).waitFor();
+      await work.getByRole('button', { name: 'All', exact: true }).click();
+    }
     const register = first.getByRole('region', { name: 'Meeting decision register' });
     await register.getByRole('button', { name: 'Propose decision', exact: true }).click();
     const form = register.getByRole('form', { name: 'Propose decision' });
@@ -143,6 +151,7 @@ export async function assertMeetingBrowser({
     );
     const board = first.getByRole('region', { name: 'Meeting task board' });
     const remoteBoard = second.getByRole('region', { name: 'Meeting task board' });
+    await board.getByText('No tasks.', { exact: true }).first().waitFor();
     await card.getByRole('button', { name: 'Create linked task', exact: true }).click();
     const taskForm = board.getByRole('form', { name: 'Create task' });
     await taskForm.getByLabel('Task title').fill('Browser verified task');
@@ -426,7 +435,25 @@ export async function assertMeetingBrowser({
     assert.ok(await second.evaluate(() => document.activeElement !== document.body));
     if (process.env.LIVEKIT_TEST_IMAGE) {
       const { assertMediaBrowser } = await import('./meeting-media-browser.assert.mjs');
-      await assertMediaBrowser({ first, viewer, image: process.env.LIVEKIT_TEST_IMAGE });
+      await viewer
+        .getByRole('dialog', { name: 'Meeting work' })
+        .getByRole('button', { name: 'Dismiss' })
+        .click();
+      const launch = first.getByRole('button', { name: 'Join meeting', exact: true });
+      const popup = first.waitForEvent('popup');
+      await launch.click();
+      const lobby = await popup;
+      lobby.setDefaultTimeout(18000);
+      lobby.on('pageerror', (error) => errors.push(error.message));
+      await lobby.waitForURL(origin + '/meet/' + meetingId);
+      assert.equal(await lobby.evaluate(() => window.opener === null), true);
+      assert.equal(new URL(first.url()).pathname, new URL(url).pathname);
+      assert.equal(await first.locator('.room-shell').count(), 0);
+      assert.equal(await lobby.locator('.meeting-work').count(), 0);
+      await assertMediaBrowser({ first: lobby, viewer, image: process.env.LIVEKIT_TEST_IMAGE });
+      await lobby.getByRole('link', { name: 'Return to meeting details' }).waitFor();
+      await lobby.close();
+      await launch.waitFor();
     }
     assert.deepEqual(errors, [], 'browser must not raise React or application errors');
     console.info(

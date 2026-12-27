@@ -1,4 +1,4 @@
-import { businessRequest } from './account-api';
+import { businessRequest, BusinessRequestError } from './account-api';
 
 export type Member = {
   membershipId: string;
@@ -122,7 +122,10 @@ async function guestRequest<T>(path: string, init?: RequestInit): Promise<T> {
     const error =
       payload && typeof payload === 'object' && 'error' in payload ? payload.error : null;
     const message = error && typeof error === 'object' && 'message' in error ? error.message : null;
-    throw new Error(typeof message === 'string' ? message : 'Guest request failed.');
+    throw new BusinessRequestError(
+      typeof message === 'string' ? message : 'Guest request failed.',
+      response.status,
+    );
   }
   return payload as T;
 }

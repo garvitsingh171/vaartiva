@@ -1,5 +1,6 @@
 'use client';
 
+import { AuthShell } from '../../../components/auth-shell';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -72,11 +73,11 @@ export default function AcceptInvitationPage() {
     }
   }
   return (
-    <main className="mx-auto max-w-xl px-5 py-12 sm:px-8">
-      <Link href="/" className="brand">
-        vaarti<span>va</span>
-      </Link>
-      <h1 className="mt-10 text-3xl font-semibold">Organization invitation</h1>
+    <AuthShell
+      title="Organization invitation"
+      description="Review the workspace and the invited role before joining."
+    >
+      {!details && !error && <p role="status">Checking invitation…</p>}
       {details && (
         <div className="settings-card mt-6">
           <p className="text-lg font-semibold">{details.workspaceName ?? 'Invitation'}</p>
@@ -129,12 +130,12 @@ export default function AcceptInvitationPage() {
       )}
       {error && (
         <p className="form-error mt-5" role="alert">
-          {error}
+          {error} <Link href="/">Return home</Link>
         </p>
       )}
       {details && details.status !== 'PENDING' && (
         <p className="mt-5">This invitation can no longer be accepted.</p>
       )}
-    </main>
+    </AuthShell>
   );
 }

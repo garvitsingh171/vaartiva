@@ -1,6 +1,6 @@
 # Vaartiva — Cross-Platform Design Tokens
 
-> **VRT-004** · Version 0.2 · Refined charcoal, copper, gold and warm-ivory palette.
+> The shared palette defines both themes. The web client owns layouts, illustration and font files.
 
 ## 1. Source of truth and naming
 
@@ -26,31 +26,45 @@ Examples: `color.background.canvas`, `color.text.primary`, `color.action.primary
 | `color.status.danger` | `--v-status-danger` | Destructive/error text/icon | Destructive/error text/icon |
 | `color.focus.ring` | `--v-focus-ring` | Keyboard focus outline | Platform focus equivalent |
 
-The CSS file is the preview's manually maintained adapter. No app theme adapter exists in this checkout.
+The preview and web client share the manually maintained [CSS adapter](../../packages/design-tokens/tokens.css).
+Keep it synchronized with the JSON source. The web theme controller applies the account
+or system preference through `data-theme`. The web app's global CSS maps tokens into Tailwind.
+
+The navigation rail uses `color.interface.rail`, `railText` and `railAccent`. Pair `emphasis` with
+`selected` for local navigation. The CSS equivalents use the `--v-` prefix and kebab case.
+Use `railMuted` for supporting labels, `railActive` for the selected route and `hover` for interactive rows on the canvas. The `scene` tokens support the illustrated welcome panel. Dialogs use `scrim` over the underlying view.
+Both themes keep the video stage dark. Use `--v-stage`, `--v-tile`, `--v-stage-text` and
+`--v-stage-muted` for connected calls. Use `stageControl` for devices, `stageActiveText` on `stageActive` for selected controls and `onLeave` on `leave` for leaving a call.
+Use `--v-overlay-shadow` for floating content such as the inbox. Inline sections use separators.
+Web layout dimensions come from `--v-layout-rail` (226px), `--v-layout-content` (1200px),
+`--v-layout-reading` (760px), `--v-layout-form` (420px), `--v-layout-room` (1640px) and
+`--v-layout-control` (42px). Widths adapt to the available viewport.
 
 ## 2. Brand and semantic color roles
 
 | Role | Light | Dark | Usage |
 |---|---|---|---|
-| Canvas | `#F8F5F1` | `#141316` | Warm ivory / graphite foundation |
-| Surface | `#FEFCFA` | `#1E1C20` | Cards, dialogs and popovers |
-| Raised | `#F0ECE7` | `#2A272C` | Secondary and elevated panels |
-| Primary action | `#9C3D20` | `#F6A17E` | Copper CTA; soft copper in dark mode |
-| AI identity | `#80531B` | `#F4D097` | Champagne gold for AI labels and accents |
-| Text primary | `#272427` | `#F4F0EC` | Essential text |
-| Text secondary | `#625B57` | `#C0B9B3` | Supporting text |
-| Success | `#315B73` | `#A9CDE2` | Labeled blue-slate success state |
-| Warning | `#70470C` | `#F3C66F` | Muted amber warning |
-| Destructive | `#A12E28` | `#FFAAA3` | Error and destructive state |
-| Focus ring | `#9C3D20` | `#F6A17E` | Visible focus against the canvas |
+| `bg-canvas` | `#FCFBF8` | `#191819` | Page background |
+| `bg-surface` | `#FFFFFF` | `#211F21` | Dialogs and forms |
+| `bg-raised` | `#F2EFEA` | `#2C292B` | Secondary panel |
+| `text-primary` | `#252225` | `#F8F4EE` | Essential copy |
+| `text-secondary` | `#645E5D` | `#C3BCBA` | Supporting copy |
+| `action-primary` | `#832C40` | `#F1ACB4` | Main action |
+| `action-on-primary` | `#FFFFFF` | `#35151E` | Main action label |
+| `ai-accent` | `#854020` | `#E8BB93` | AI identity |
+| `status-success` | `#345670` | `#ACCEE2` | Completed |
+| `status-warning` | `#76470F` | `#F1CC81` | Needs attention |
+| `status-danger` | `#A72723` | `#FFABA5` | Destructive action |
+| `status-information` | `#3A527B` | `#B7CEEB` | Information |
+| `rail` | `#F1EEE8` | `#211F20` | Workspace navigation |
+| `stage` | `#151416` | `#151416` | Connected call |
+| `focus-ring` | `#832C40` | `#F7BBC2` | Keyboard focus |
 
-Gold identifies AI and is not a general-purpose decoration or button color. Status meaning always includes a text or icon cue. The success color is blue-slate; warnings use amber and destructive states use red.
-
-**Contrast rule:** assess complete foreground/background pairs, not primitive values alone. Do not mix a dark theme foreground with a light surface or assume a translucent color has the same contrast as its solid token.
+Check [foreground and background pairs](CONTRAST_REPORT.md) when combining tokens.
 
 ## 3. Typography
 
-- Family: `Inter`, `ui-sans-serif`, `system-ui`, and platform sans fallbacks; no bundled font files.
+- Instrument Sans serves navigation, reading, data and controls. Newsreader sets editorial headings, greetings and meeting titles. The web client serves local variable WOFF2 files with system sans and Georgia fallbacks. See [font licenses](../../apps/web/src/app/fonts).
 - Weight recommendations: regular 400, medium 500, semibold 600, bold 700.
 - Type scale (size / line-height): XS 12/16; SM 14/20; Base 16/24; LG 18/28; XL 22/30; 2XL 28/36; 3XL 36/44.
 - Required explanations do not depend on 12px text. Captions may use 12px when contrast and scaling remain adequate.
@@ -60,7 +74,7 @@ Gold identifies AI and is not a general-purpose decoration or button color. Stat
 ## 4. Spacing, radius, sizing
 
 - **4px spacing grid:** 0, 4, 8, 12, 16, 20, 24, 32, 40, 48, 64px.
-- **Radii:** none 0, sm 6, md 10, lg 16, xl 24, pill 9999px.
+- **Radii:** none 0, sm 6, md 9, lg 12, xl 16, pill 9999px.
 - **Touch targets:** aim for 44–48 logical pixels where feasible; WCAG 2.2 AA target-size evaluation has its own 24 CSS pixel criterion and exceptions.
 - **Layout:** target roughly 70 characters per long text line; use one main column on narrow phones and stable auxiliary rails on wide screens.
 - **Elevation:** prefer surfaces, borders and spacing first. Optional web shadows use neutral charcoal; native shadows are platform implementations.
@@ -84,7 +98,7 @@ Gold identifies AI and is not a general-purpose decoration or button color. Stat
 
 **Web:** the preview demonstrates CSS custom properties and a `data-theme` switch. An eventual shadcn/ui adapter should map these semantic roles to its `background`, `foreground`, `primary`, `primary-foreground`, `destructive`, `ring` and related slots without changing generated component APIs.
 
-**Native:** no React Native/Expo or NativeWind application exists in this checkout. A future typed adapter should consume the same canonical semantic keys, use OS-scalable text, platform pressed/focus behavior, safe-area surfaces and native elevation. The CSS file alone is not a native theme integration.
+Native work remains deferred. These web styles leave the recovery materials and mobile runtime untouched.
 
 ## 8. Verification
 

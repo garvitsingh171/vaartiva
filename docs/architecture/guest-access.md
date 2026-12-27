@@ -8,6 +8,12 @@ An active meeting creator or active roster HOST/CO_HOST can create a one-use gue
 
 Redemption creates a meeting-scoped `GuestIdentity` in `PENDING` and a 12-hour `GuestSession` in one transaction. The independent `vaartiva_guest_session` cookie is HttpOnly, SameSite Strict, Secure in production, and path-limited to `/api/business/guest`. Its opaque secret is stored only as a SHA-256 digest. A valid session proves a guest identity; it does not prove admission. Session reads report `EXPIRED` after guest expiry or meeting end/cancellation. Sign-out revokes the session. Guest endpoints require the configured web Origin for mutations and use database-backed fixed-window rate limits for link inspection and redemption; rejected requests do not extend a window.
 
+## Withdrawing a pending request
+
+Signing out while waiting also withdraws the current unexpired request. Migration `20270309000000_pending_guest_withdrawal` adds a parameterless function limited to the authenticated guest, meeting and workspace in the current transaction. It can only change `PENDING` to `REVOKED`. It grants no general update privilege. Apply the migration before deploying the API.
+
+`POST /guest/sign-out` keeps its existing response. The API records `guest.request.withdrawn` when applicable and revokes the session in the same audited transaction. The admission stream signals a refresh after commit. A concurrent host decision checks the previous status in the write. If admission wins first, sign-out still ends the guest session and leaves the admitted roster entry intact. The guest must explicitly connect before sharing media.
+
 ## Admission and isolation
 
 The authorized host may move `PENDING` to `ADMITTED`, `DENIED`, or `REVOKED`; `ADMITTED` may move to `REVOKED`. Admission creates a `MeetingParticipant` with `PARTICIPANT` role in the same transaction. SQL enforces exactly one of `workspace_member_id` or `guest_identity_id`, guest meeting/workspace scope, guest-only PARTICIPANT role, and a durable roster row for every admitted guest. Prior registered participant rows retain their member reference. The API authorizes host operations through current membership plus meeting creator/roster status, and scopes every guest query to the requested meeting. Guest sessions cannot use account, workspace, member, or host routes.

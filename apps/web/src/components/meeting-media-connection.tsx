@@ -1,9 +1,16 @@
 'use client';
+import { MeetingChat } from './meeting-chat';
+import { MeetingPanel } from './meeting-panel';
+import { MeetingPeople } from './meeting-people';
+import { RoomStatus } from './room-elements';
+import { handArrivals, type Hand } from './meeting-engagement';
+import { MeetingToolbar, type RoomPanel } from './meeting-toolbar';
+import { WaitingNotification, WaitingRoom, useWaitingRoom } from './waiting-room';
+import { Icon } from './icon';
 import { MeetingAgentRosterPanel } from './meeting-agent-roster';
-import { AssistantSpeechConsent } from './assistant-speech-consent';
-
-import { TranscriptionConsent } from './transcription-consent';
-import { MeetingAssistant } from './meeting-assistant';
+import LocalDevicePreview from './local-device-preview';
+import { SurfaceDialog } from './surface-dialog';
+import { MeetingTools, type MeetingTool } from './meeting-tools';
 import { MeetingSuggestions } from './meeting-suggestions';
 
 import {
@@ -22,11 +29,10 @@ import {
   type RemoteTrack,
   type RemoteTrackPublication,
 } from 'livekit-client';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   availablePresentations,
-  engagementParticipantRows,
-  gridColumns,
+  participantPage,
   orderedParticipants,
   selectedPresentation,
   type AdmittedParticipant,
@@ -47,15 +53,6 @@ type Credential = {
   };
 };
 type Media = { sid: string; track: RemoteTrack };
-type Hand = { identity: string; raisedAt: string; order: string; revision: string };
-type WaitingParticipant = { id: string; name: string; kind: 'registered' | 'guest' };
-type ChatMessage = {
-  id: string;
-  authorIdentity: string;
-  body: string;
-  sequence: string;
-  createdAt: string;
-};
 type InitialMedia = {
   camera: boolean;
   microphone: boolean;
@@ -125,7 +122,142 @@ function RemoteTrackView({
   );
 }
 
-function LocalVideo({ room }: { room: Room }) {
+const ParticipantTile = memo(function ParticipantTile({
+  p,
+  ai,
+  currentRoom,
+  remote,
+  cameraTrack,
+  localCamera,
+  connection,
+  hand,
+  pinned,
+  position,
+  canPin,
+  pin,
+  mic,
+}: {
+  p: RoomParticipant;
+  ai: boolean;
+  currentRoom: Room | null;
+  remote?: RemoteTrack;
+  cameraTrack?: RoomTrack;
+  localCamera: boolean;
+  connection: string;
+  hand: boolean;
+  pinned: boolean;
+  position?: React.CSSProperties;
+  canPin: boolean;
+  pin: (id: string) => void;
+  mic: boolean;
+}) {
+  const name = ai ? 'Vaartiva AI · AI participant' : p.name;
+  const known = connection === 'connected' || p.local;
+  return (
+    <article
+      data-ai={ai}
+      data-camera={p.local ? localCamera : !!remote}
+      data-pinned={pinned}
+      data-hand={hand}
+      style={position}
+      className={p.speaking ? 'room-tile room-tile-speaking' : 'room-tile'}
+      aria-label={p.local ? 'Your participant tile' : name + ' participant tile'}
+    >
+      {hand && (
+        <div className="tile-hand">
+          <RoomStatus icon="hand" label="Hand raised" />
+        </div>
+      )}
+      {canPin && (
+        <button
+          type="button"
+          className="pin-control"
+          aria-pressed={pinned}
+          title={pinned ? 'Unpin participant' : 'Pin participant'}
+          aria-label={(pinned ? 'Unpin ' : 'Pin ') + name}
+          onClick={() => pin(p.identity)}
+        >
+          <Icon name="pin" />
+        </button>
+      )}
+      {p.local && currentRoom ? (
+        <LocalVideo room={currentRoom} name={p.name} />
+      ) : cameraTrack?.subscribed && remote ? (
+        <RemoteTrackView
+          key={cameraTrack.sid}
+          track={remote}
+          label={`${ai ? 'Vaartiva AI · AI participant' : p.name} camera`}
+        />
+      ) : (
+        <CameraPlaceholder
+          name={ai ? 'Vaartiva AI' : p.name}
+          status={
+            connection !== 'connected'
+              ? 'Reconnecting…'
+              : cameraTrack
+                ? 'Video unavailable'
+                : 'Camera off'
+          }
+        />
+      )}
+
+      <div className="room-tile-caption">
+        <span title={name}>
+          {name}
+          {p.local ? ' (you)' : ''}
+        </span>
+        <small>
+          {p.speaking && <RoomStatus icon="activity" label="Speaking" />}
+          <RoomStatus
+            icon={!known ? 'clock' : mic ? 'mic' : 'micOff'}
+            label={!known ? 'Audio status unknown' : mic ? 'Microphone on' : 'Microphone off'}
+          />
+        </small>
+      </div>
+    </article>
+  );
+});
+
+function CallTime() {
+  const [started] = useState(() => Date.now());
+  const [elapsed, setElapsed] = useState(0);
+  useEffect(() => {
+    const id = setInterval(
+      () => setElapsed(Math.max(0, Math.floor((Date.now() - started) / 1000))),
+      1000,
+    );
+    return () => clearInterval(id);
+  }, [started]);
+  const duration =
+    Math.floor(elapsed / 60)
+      .toString()
+      .padStart(2, '0') +
+    ':' +
+    (elapsed % 60).toString().padStart(2, '0');
+  return (
+    <time className="call-time" dateTime={'PT' + elapsed + 'S'} title="Time in this call">
+      <span className="sr-only">Time in this call </span>
+      {duration}
+    </time>
+  );
+}
+function CameraPlaceholder({ name, status }: { name: string; status: string }) {
+  return (
+    <div className="room-camera-placeholder">
+      <span aria-hidden="true">
+        {name
+          .trim()
+          .split(/\s+/)
+          .slice(0, 2)
+          .map((part) => Array.from(part)[0]?.toLocaleUpperCase())
+          .join('') || '•'}
+      </span>
+      <small>{status}</small>
+    </div>
+  );
+}
+
+function LocalVideo({ room, name }: { room: Room; name: string }) {
   const container = useRef<HTMLDivElement>(null);
   const publication = room.localParticipant.getTrackPublication(Track.Source.Camera);
   const track = room.localParticipant.isCameraEnabled ? publication?.videoTrack : undefined;
@@ -142,7 +274,12 @@ function LocalVideo({ room }: { room: Room }) {
   }, [track]);
   return (
     <div ref={container} className="room-camera-media" aria-label="Your camera preview">
-      {!track && <span className="room-camera-placeholder">Camera off</span>}
+      {!track && (
+        <CameraPlaceholder
+          name={name}
+          status={room.localParticipant.isCameraEnabled ? 'Preview unavailable' : 'Camera off'}
+        />
+      )}
     </div>
   );
 }
@@ -152,6 +289,10 @@ export default function MeetingMediaConnection({
   active,
   meetingId,
   title = 'Meeting',
+  workspaceName,
+  returnPath,
+  workspaceWork,
+  children,
   initialMedia = disabledMedia,
   occurrenceId,
 }: {
@@ -159,21 +300,28 @@ export default function MeetingMediaConnection({
   active: boolean;
   meetingId: string;
   title?: string;
+  workspaceName?: string;
+  returnPath?: string;
+  children?: ReactNode;
+  workspaceWork?: ReactNode;
   initialMedia?: InitialMedia;
   occurrenceId?: string;
 }) {
+  const [left, setLeft] = useState(false);
+  const [visitedWork, setVisitedWork] = useState(false);
+  const [workOpen, setWorkOpen] = useState(false);
   const owner = useRef<Room | null>(null);
   const connectionId = useRef<string | null>(null);
   const generation = useRef(0);
   const pending = useRef<AbortController | null>(null);
   const mediaBusy = useRef(false);
-  const joinedBefore = useRef(false);
+  const [joinedBefore, setJoinedBefore] = useState(false);
   const shareBusy = useRef(false);
   const stage = useRef<HTMLDivElement>(null);
   const [view, setView] = useState(() => initialRoomState(meetingId));
   const [aiIdentity, setAiIdentity] = useState<string | null>(null);
   useEffect(() => {
-    if (!credentialPath.includes('/guest/')) return;
+    if (!active || left || !credentialPath.includes('/guest/')) return;
     const abort = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
     async function sync() {
@@ -197,7 +345,7 @@ export default function MeetingMediaConnection({
       abort.abort();
       clearTimeout(timer);
     };
-  }, [credentialPath, meetingId]);
+  }, [credentialPath, meetingId, active, left]);
   const [media, setMedia] = useState<Record<string, Media>>({});
   const [error, setError] = useState('');
   const speakerNames = useMemo(
@@ -214,6 +362,7 @@ export default function MeetingMediaConnection({
   const [shareAudio, setShareAudio] = useState(false);
   const [operation, setOperation] = useState('');
   const [selectedScreen, setSelectedScreen] = useState('');
+  const [pin, setPin] = useState<string | null>(null);
   const [page, setPage] = useState(0);
   const [size, setSize] = useState({ width: 900, height: 600 });
   const [devices, setDevices] = useState<{
@@ -234,16 +383,59 @@ export default function MeetingMediaConnection({
   const [hands, setHands] = useState<Hand[]>([]);
   const [admittedParticipants, setAdmittedParticipants] = useState<AdmittedParticipant[]>([]);
   const [removalRetries, setRemovalRetries] = useState<AdmittedParticipant[]>([]);
-  const [participantSearch, setParticipantSearch] = useState('');
-  const [panelTab, setPanelTab] = useState<'participants' | 'chat' | 'suggestions'>('participants');
+  const [captions, setCaptions] = useState(false);
+  const [handNotice, setHandNotice] = useState<Hand[]>([]);
+  const [handIntent, setHandIntent] = useState<boolean | null>(null);
+  const handRevision = useRef(0);
+  const [syncError, setSyncError] = useState('');
+  useEffect(() => {
+    if (!handNotice.length) return;
+    const timer = setTimeout(() => setHandNotice([]), 4200);
+    return () => clearTimeout(timer);
+  }, [handNotice]);
+  const [indicator, setIndicator] = useState<HTMLDivElement | null>(null);
+  const [tool, setTool] = useState<MeetingTool | null>(null);
+  const [captionTarget, setCaptionTarget] = useState<HTMLDivElement | null>(null);
+  const [deviceDialog, setDeviceDialog] = useState(false);
+  const [preferences, setPreferences] = useState<InitialMedia | null>(null);
+  const joinMedia = preferences ?? initialMedia;
+  const guest = credentialPath.includes('/guest/');
+  const [panelTab, setPanelTab] = useState<RoomPanel | null>(null);
   const [unreadChat, setUnreadChat] = useState(0);
-  const [waiting, setWaiting] = useState<WaitingParticipant[]>([]);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const latestChatSequence = useRef<string | null>(null);
-  const [chatDraft, setChatDraft] = useState('');
-  const [chatSendState, setChatSendState] = useState<'idle' | 'sending' | 'failed'>('idle');
-  const pendingChatRequest = useRef<{ body: string; id: string } | null>(null);
-  const [olderAvailable, setOlderAvailable] = useState(true);
+  const panelOpener = useRef<HTMLElement | null>(null);
+  const panelClose = useRef<HTMLButtonElement>(null);
+  const isHost = !guest && (role === 'HOST' || role === 'CO_HOST');
+  const queue = useWaitingRoom(
+    meetingId,
+    active && isHost && !!currentRoom && view.connection === 'connected',
+  );
+  const count = queue.snapshot?.requests.length;
+
+  function closePanel() {
+    if (panelTab === 'waiting') queue.dismiss();
+    setPanelTab(null);
+    const target = panelOpener.current;
+    if (target?.isConnected && target.getClientRects().length) target.focus();
+    else
+      panelClose.current
+        ?.closest('.room-live')
+        ?.querySelector<HTMLButtonElement>('[data-kind="more"]')
+        ?.focus();
+  }
+  function selectPanel(panel: RoomPanel) {
+    if (panelTab === panel) {
+      closePanel();
+      return;
+    }
+    if (panel === 'work') setVisitedWork(true);
+
+    if (panel === 'waiting') queue.dismiss();
+    if (!panelClose.current?.closest('aside')?.contains(document.activeElement))
+      panelOpener.current =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setPanelTab(panel);
+    requestAnimationFrame(() => panelClose.current?.focus());
+  }
   const [engagementBusy, setEngagementBusy] = useState(false);
   const [engagementError, setEngagementError] = useState('');
   const engagementPath = credentialPath.replace(/\/media-token$/, '');
@@ -284,15 +476,28 @@ export default function MeetingMediaConnection({
     setHands([]);
     setAdmittedParticipants([]);
     setRemovalRetries([]);
-    setWaiting([]);
-    setMessages([]);
+    setPanelTab(null);
+    setDeviceDialog(false);
+    setTool(null);
+    setWorkOpen(false);
+    setPin(null);
+    setPage(0);
+    handRevision.current++;
+    setCaptions(false);
+    setHandNotice([]);
+    setHandIntent(null);
     setUnreadChat(0);
-    setChatSendState('idle');
-    setChatDraft('');
-    pendingChatRequest.current = null;
-    latestChatSequence.current = null;
+    setEngagementBusy(false);
+    setEngagementError('');
+    setSyncError('');
   }, [meetingId, credentialPath]);
-  useEffect(() => () => release(), [release]);
+  useEffect(() => {
+    window.addEventListener('pagehide', release);
+    return () => {
+      window.removeEventListener('pagehide', release);
+      release();
+    };
+  }, [release]);
   useEffect(() => {
     if (!active) queueMicrotask(release);
   }, [active, release]);
@@ -326,8 +531,10 @@ export default function MeetingMediaConnection({
     let live = true;
     let working = false;
     const controller = new AbortController();
+    let previous: Hand[] | null = null;
     const refresh = async () => {
       if (working) return;
+      const revision = handRevision.current;
       working = true;
       try {
         const [handResponse, participantResponse] = await Promise.all([
@@ -348,103 +555,25 @@ export default function MeetingMediaConnection({
         const participantData = (await participantResponse.json()) as {
           participants: AdmittedParticipant[];
         };
-        if (role === 'HOST' || role === 'CO_HOST') {
-          const [registered, guests] = await Promise.all([
-            fetch(`${engagementPath}/admissions`, {
-              credentials: 'same-origin',
-              cache: 'no-store',
-              signal: controller.signal,
-            }),
-            fetch(`${engagementPath}/guests?limit=100`, {
-              credentials: 'same-origin',
-              cache: 'no-store',
-              signal: controller.signal,
-            }),
-          ]);
-          if (registered.ok && guests.ok) {
-            const registeredData = (await registered.json()) as {
-              admissions: { id: string; displayName: string }[];
-            };
-            const guestData = (await guests.json()) as {
-              guests: { id: string; displayName: string; status: string }[];
-            };
-            if (live)
-              setWaiting((old) => {
-                const next = [
-                  ...registeredData.admissions.map((item) => ({
-                    id: item.id,
-                    name: item.displayName,
-                    kind: 'registered' as const,
-                  })),
-                  ...guestData.guests
-                    .filter((item) => item.status === 'PENDING')
-                    .map((item) => ({
-                      id: item.id,
-                      name: item.displayName,
-                      kind: 'guest' as const,
-                    })),
-                ];
-                return JSON.stringify(old) === JSON.stringify(next) ? old : next;
-              });
-          }
-        }
-        let cursor = latestChatSequence.current;
-        const hadCursor = !!cursor;
-        const updates: ChatMessage[] = [];
-        for (let page = 0; page < 20; page++) {
-          const response = await fetch(
-            `${engagementPath}/chat${cursor ? `?after=${encodeURIComponent(cursor)}` : ''}`,
-            {
-              credentials: 'same-origin',
-              cache: 'no-store',
-              signal: controller.signal,
-            },
-          );
-          if (!response.ok) throw new Error('Meeting chat unavailable.');
-          const batch = ((await response.json()) as { messages: ChatMessage[] }).messages;
-          updates.push(...batch);
-          if (!batch.length || batch.length < 50 || !cursor) break;
-          cursor = batch[batch.length - 1].sequence;
-        }
-        if (live) {
-          setHands((old) =>
-            JSON.stringify(old) === JSON.stringify(handData.hands) ? old : handData.hands,
-          );
-          setAdmittedParticipants((old) =>
-            JSON.stringify(old) === JSON.stringify(participantData.participants)
-              ? old
-              : participantData.participants,
-          );
-          if (updates.length)
-            setMessages((old) => {
-              const merged = new Map(old.map((item) => [item.id, item]));
-              for (const item of updates) merged.set(item.id, item);
-              return [...merged.values()].sort((a, b) =>
-                BigInt(a.sequence) < BigInt(b.sequence)
-                  ? -1
-                  : BigInt(a.sequence) > BigInt(b.sequence)
-                    ? 1
-                    : 0,
-              );
-            });
-          if (hadCursor && panelTab !== 'chat' && window.matchMedia('(max-width: 640px)').matches)
-            setUnreadChat(
-              (old) =>
-                old +
-                updates.filter(
-                  (item) => item.authorIdentity !== currentRoom.localParticipant.identity,
-                ).length,
-            );
-          if (updates.length)
-            latestChatSequence.current = updates.reduce(
-              (maximum, item) =>
-                BigInt(item.sequence) > BigInt(maximum) ? item.sequence : maximum,
-              latestChatSequence.current ?? '0',
-            );
-          setEngagementError('');
-        }
+        if (!live || revision !== handRevision.current) return;
+        const arrivals = handArrivals(
+          previous,
+          handData.hands,
+          currentRoom.localParticipant.identity,
+        );
+        previous = handData.hands;
+        if (arrivals.length) setHandNotice(arrivals);
+        setHands((old) =>
+          JSON.stringify(old) === JSON.stringify(handData.hands) ? old : handData.hands,
+        );
+        setAdmittedParticipants((old) =>
+          JSON.stringify(old) === JSON.stringify(participantData.participants)
+            ? old
+            : participantData.participants,
+        );
+        setSyncError('');
       } catch {
-        if (live) setEngagementError('Chat and raised hands could not refresh. Retrying…');
+        if (live) setSyncError('Could not refresh the participant list. Retrying…');
       } finally {
         working = false;
       }
@@ -456,7 +585,7 @@ export default function MeetingMediaConnection({
       controller.abort();
       clearInterval(timer);
     };
-  }, [currentRoom, view.connection, engagementPath, role, panelTab]);
+  }, [currentRoom, view.connection, engagementPath]);
   useEffect(() => {
     if (!currentRoom) return;
     const controller = new AbortController();
@@ -552,44 +681,37 @@ export default function MeetingMediaConnection({
     return response;
   }
   async function toggleHand(identity: string, raised: boolean, another = false) {
-    if (engagementBusy) return;
+    if (engagementBusy || !currentRoom || view.connection !== 'connected') return;
+    const room = currentRoom;
+    handRevision.current++;
     setEngagementBusy(true);
+    if (!another) setHandIntent(raised);
     try {
       await engagementPost('hands', { raised, ...(another ? { target: identity } : {}) });
-      const response = await fetch(`${engagementPath}/hands`, {
+      const response = await fetch(engagementPath + '/hands', {
         credentials: 'same-origin',
         cache: 'no-store',
       });
       if (!response.ok) throw new Error();
-      setHands(((await response.json()) as { hands: Hand[] }).hands);
+      const result: { hands: Hand[] } = await response.json();
+      if (room !== owner.current) return;
+      setHands(result.hands);
       setEngagementError('');
     } catch {
-      setEngagementError('Could not update raised hand.');
+      if (room === owner.current)
+        setEngagementError('Could not confirm the hand update. Refreshing…');
     } finally {
-      setEngagementBusy(false);
-    }
-  }
-  async function decideWaiting(item: WaitingParticipant, action: 'admit' | 'deny') {
-    if (engagementBusy) return;
-    setEngagementBusy(true);
-    try {
-      await engagementPost(
-        item.kind === 'guest'
-          ? `guests/${encodeURIComponent(item.id)}/${action}`
-          : `admissions/${encodeURIComponent(item.id)}/${action}`,
-        {},
-      );
-      setWaiting((old) => old.filter((row) => row.id !== item.id));
-      setEngagementError('');
-    } catch {
-      setEngagementError('Could not update the waiting-room request.');
-    } finally {
-      setEngagementBusy(false);
+      handRevision.current++;
+      if (room === owner.current) {
+        setEngagementBusy(false);
+        setHandIntent(null);
+      }
     }
   }
   async function removeParticipant(item: AdmittedParticipant, retry = false) {
     if (engagementBusy || (!retry && !window.confirm(`Remove ${item.name} from this meeting?`)))
       return;
+    handRevision.current++;
     setEngagementBusy(true);
     try {
       await engagementPost(`participants/${encodeURIComponent(item.identity)}/remove`, {});
@@ -607,69 +729,14 @@ export default function MeetingMediaConnection({
         setEngagementError('Could not complete participant removal. Retry the action.');
       }
     } finally {
+      handRevision.current++;
       setEngagementBusy(false);
     }
   }
-  async function sendMessage(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (engagementBusy || !chatDraft.trim()) return;
-    setEngagementBusy(true);
-    const body = chatDraft;
-    const requestId =
-      pendingChatRequest.current?.body === body
-        ? pendingChatRequest.current.id
-        : crypto.randomUUID();
-    pendingChatRequest.current = { body, id: requestId };
-    setChatSendState('sending');
-    try {
-      const response = await engagementPost('chat', { requestId, body });
-      const item = (await response.json()) as ChatMessage;
-      setMessages((old) =>
-        [...old.filter((row) => row.id !== item.id), item].sort((a, b) =>
-          BigInt(a.sequence) < BigInt(b.sequence) ? -1 : 1,
-        ),
-      );
-      setChatDraft('');
-      pendingChatRequest.current = null;
-      setChatSendState('idle');
-      setEngagementError('');
-    } catch {
-      setChatSendState('failed');
-      setEngagementError('Message could not be sent. Your draft is still here.');
-    } finally {
-      setEngagementBusy(false);
-    }
-  }
-  async function loadOlderMessages() {
-    if (engagementBusy || !messages.length) return;
-    setEngagementBusy(true);
-    try {
-      const response = await fetch(
-        `${engagementPath}/chat?before=${encodeURIComponent(messages[0].sequence)}`,
-        { credentials: 'same-origin', cache: 'no-store' },
-      );
-      if (!response.ok) throw new Error();
-      const page = (await response.json()) as { messages: ChatMessage[] };
-      setOlderAvailable(page.messages.length === 50);
-      setMessages((old) => {
-        const merged = new Map([...page.messages, ...old].map((item) => [item.id, item]));
-        return [...merged.values()].sort((a, b) =>
-          BigInt(a.sequence) < BigInt(b.sequence)
-            ? -1
-            : BigInt(a.sequence) > BigInt(b.sequence)
-              ? 1
-              : 0,
-        );
-      });
-    } catch {
-      setEngagementError('Could not load older messages.');
-    } finally {
-      setEngagementBusy(false);
-    }
-  }
-
   async function connect() {
     if (!active || view.terminal || view.ended || owner.current || pending.current) return;
+    setPreferences(disabledMedia);
+    setSelectedDevice({ camera: joinMedia.cameraId, microphone: joinMedia.microphoneId });
     connectionId.current ??= crypto.randomUUID();
     const id = ++generation.current;
     const controller = new AbortController();
@@ -906,17 +973,17 @@ export default function MeetingMediaConnection({
       sync();
       void refreshDevices();
       dispatch({ type: 'connection', state: 'connected' });
-      const firstJoin = !joinedBefore.current;
-      joinedBefore.current = true;
+      const firstJoin = !joinedBefore;
+      setJoinedBefore(true);
       if (
         firstJoin &&
-        initialMedia.microphone &&
+        joinMedia.microphone &&
         credential.participant.permissions.canPublishMicrophone
       ) {
         try {
           await next.localParticipant.setMicrophoneEnabled(
             true,
-            initialMedia.microphoneId ? { deviceId: initialMedia.microphoneId } : undefined,
+            joinMedia.microphoneId ? { deviceId: joinMedia.microphoneId } : undefined,
           );
           if (valid()) setMicrophone(next.localParticipant.isMicrophoneEnabled);
         } catch {
@@ -926,14 +993,14 @@ export default function MeetingMediaConnection({
       }
       if (
         firstJoin &&
-        initialMedia.camera &&
+        joinMedia.camera &&
         credential.participant.permissions.canPublishCamera &&
         valid()
       ) {
         try {
           await next.localParticipant.setCameraEnabled(
             true,
-            initialMedia.cameraId ? { deviceId: initialMedia.cameraId } : undefined,
+            joinMedia.cameraId ? { deviceId: joinMedia.cameraId } : undefined,
           );
           if (valid()) setCamera(next.localParticipant.isCameraEnabled);
         } catch {
@@ -1101,18 +1168,25 @@ export default function MeetingMediaConnection({
       if (owner.current === room) setOperation('');
     }
   }
-  const participants = orderedParticipants(Object.values(view.participants));
-  const raised = new Set(hands.map((item) => item.identity));
-  const admitted = engagementParticipantRows(
-    admittedParticipants,
-    view.participants,
-    raised,
-    currentRoom?.localParticipant.identity ?? null,
-    participantSearch,
+  const participants = useMemo(
+    () => orderedParticipants(Object.values(view.participants)),
+    [view.participants],
   );
-  const pageCount = Math.max(1, Math.ceil(participants.length / 16));
-  const currentPage = Math.min(page, pageCount - 1);
-  const visibleParticipants = participants.slice(currentPage * 16, currentPage * 16 + 16);
+  const raised = new Set(hands.map((item) => item.identity));
+  const local = currentRoom?.localParticipant.identity ?? '';
+  if (handIntent !== null) {
+    if (handIntent) raised.add(local);
+    else raised.delete(local);
+  }
+  const names = {
+    ...speakerNames,
+    ...Object.fromEntries(admittedParticipants.map((p) => [p.identity, p.name])),
+  };
+  const activeNotice = handNotice.filter((item) => raised.has(item.identity));
+  const pinPerson = useCallback((id: string) => {
+    setPin((old) => (old === id ? null : id));
+    setPage(0);
+  }, []);
   const tracks = Object.values(view.tracks);
   const presentations = availablePresentations(tracks).filter(
     (track) =>
@@ -1121,49 +1195,143 @@ export default function MeetingMediaConnection({
         track.sid,
   );
   const chosen = selectedPresentation(presentations, selectedScreen);
+  const presenting = !!chosen;
+  const { currentPage, pageCount, visibleParticipants, grid, position, pinned } = useMemo(
+    () => participantPage(participants, size.width, size.height, page, pin, presenting),
+    [participants, size, page, pin, presenting],
+  );
+  const tilePositions = useMemo(
+    () => visibleParticipants.map((_, index) => position(index)),
+    [visibleParticipants, position],
+  );
+  if (!active) return null;
+  if (left)
+    return (
+      <section className="leave-summary">
+        <Icon name="leave" />
+        <h2>You left the meeting</h2>
+        <p>Camera and microphone released.</p>
+        <div className="flex flex-wrap justify-center gap-3">
+          {returnPath && (
+            <a className="primary-button" href={returnPath}>
+              Return to meeting details
+            </a>
+          )}
+          <button
+            className="secondary-button"
+            onClick={() => {
+              setLeft(false);
+              setError('');
+              setBusinessRecovery('');
+            }}
+          >
+            Rejoin meeting
+          </button>
+        </div>
+      </section>
+    );
+  const inCall = ['connected', 'reconnecting', 'recovering'].includes(view.connection);
+  const preparing = view.connection === 'preparing' || view.connection === 'connecting';
+  const ready =
+    !view.terminal && !view.ended && !handoffRevision && !currentRoom && !inCall && !preparing;
+  const privacy = (
+    <button
+      type="button"
+      className="text-button"
+      aria-haspopup={inCall ? undefined : 'dialog'}
+      aria-pressed={inCall ? panelTab === 'privacy' : undefined}
+      aria-label="Meeting privacy"
+      title="Meeting privacy"
+      onClick={() => (inCall ? selectPanel('privacy') : setTool('transcription'))}
+    >
+      <Icon name="shield" />
+      Meeting privacy
+    </button>
+  );
   return (
     <section
       className={`room-shell mt-6${view.connection === 'connected' || view.connection === 'reconnecting' || view.connection === 'recovering' ? ' room-shell-connected' : ''}`}
+      data-theme={inCall ? 'dark' : undefined}
       aria-label="Meeting room"
     >
-      <header className="room-header">
-        <h2 className="text-lg font-semibold truncate" title={title}>
-          {title}
-        </h2>
-        <p role="status" aria-live="polite">
-          {view.connection === 'preparing'
-            ? 'Requesting access…'
-            : view.terminal
-              ? view.terminal === 'replaced'
-                ? 'Meeting open on another device'
-                : 'Meeting access changed'
-              : view.ended
-                ? 'Meeting ended'
-                : view.connection === 'recovering'
-                  ? 'Restoring meeting state…'
-                  : view.connection === 'reconnecting'
-                    ? 'Reconnecting…'
-                    : view.connection === 'connected'
-                      ? 'Connected'
-                      : view.connection === 'failed'
-                        ? 'Connection failed'
-                        : view.connection === 'connecting'
-                          ? 'Connecting…'
-                          : 'Ready to connect'}
-        </p>
-      </header>
-      {active && !view.terminal && !view.ended && (
-        <TranscriptionConsent
-          meetingId={meetingId}
-          guest={credentialPath.includes('/guest/')}
-          synchronizationKey={view.connection}
-        />
+      {!ready && (
+        <header className="room-header">
+          <span className="room-mark" aria-hidden="true" />
+          <h2 className="text-lg font-semibold truncate" title={title}>
+            {title}
+          </h2>
+          <p role="status" aria-live="polite">
+            {view.connection === 'preparing'
+              ? 'Requesting access…'
+              : view.terminal
+                ? view.terminal === 'replaced'
+                  ? 'Meeting open on another device'
+                  : 'Meeting access changed'
+                : view.ended
+                  ? 'Meeting ended'
+                  : view.connection === 'recovering'
+                    ? 'Restoring meeting state…'
+                    : view.connection === 'reconnecting'
+                      ? 'Reconnecting…'
+                      : view.connection === 'connected'
+                        ? 'Connected'
+                        : view.connection === 'failed'
+                          ? 'Connection failed'
+                          : view.connection === 'connecting'
+                            ? 'Connecting…'
+                            : 'Ready to connect'}
+          </p>
+
+          {inCall && <CallTime />}
+          <div ref={setIndicator} />
+          {!view.terminal && !view.ended && privacy}
+        </header>
       )}
-      {active && !view.terminal && !view.ended && (
-        <AssistantSpeechConsent meetingId={meetingId} guest={credentialPath.includes('/guest/')} />
-      )}
-      {active && !view.terminal && !credentialPath.includes('/guest/') && (
-        <MeetingAssistant meetingId={meetingId} names={speakerNames} onIdentity={setAiIdentity} />
+      <div className="room-feedback">
+        {inCall && !!activeNotice.length && (
+          <div role="status" className="hand-notice">
+            <Icon name="hand" />
+            <span>
+              {activeNotice.length === 1
+                ? (names[activeNotice[0].identity] ?? 'A participant') + ' raised their hand'
+                : activeNotice.length + ' people raised their hands'}
+            </span>
+          </div>
+        )}
+        {inCall && syncError && <p role="status">{syncError}</p>}
+        {inCall && isHost && panelTab !== 'waiting' && (
+          <WaitingNotification queue={queue} open={() => selectPanel('waiting')} />
+        )}
+        {inCall && engagementError && (
+          <p role="alert" className="form-error">
+            {engagementError}
+          </p>
+        )}
+        {inCall && sharing && <p role="status">You are sharing your screen</p>}
+        {(businessRecovery || offline) && (
+          <div role="status" aria-live="polite">
+            <p>{offline ? 'You’re offline.' : businessRecovery}</p>
+            {!offline && (
+              <button
+                type="button"
+                className="text-button"
+                onClick={() => setRecoveryAttempt((attempt) => attempt + 1)}
+              >
+                Retry recovery
+              </button>
+            )}
+          </div>
+        )}
+        {error && (
+          <p className="form-error mt-3" role="alert">
+            {error}
+          </p>
+        )}
+      </div>
+      {(view.terminal || view.ended) && returnPath && (
+        <a className="secondary-button" href={returnPath}>
+          Return to meeting details
+        </a>
       )}
       {handoffRevision && (
         <div className="room-handoff" role="alert">
@@ -1192,27 +1360,85 @@ export default function MeetingMediaConnection({
           </button>
         </div>
       )}
-      {view.connection !== 'connected' && !handoffRevision && (
-        <button
-          className="primary-button mt-4"
-          disabled={
-            !active ||
-            !!view.terminal ||
-            view.ended ||
-            !!currentRoom ||
-            view.connection === 'preparing' ||
-            view.connection === 'connecting' ||
-            view.connection === 'reconnecting'
+      {ready && (
+        <LocalDevicePreview
+          heading={title}
+          workspaceName={workspaceName}
+          entryDevices={joinedBefore ? undefined : joinMedia}
+          initialDevices={{ camera: joinMedia.cameraId, microphone: joinMedia.microphoneId }}
+          onPreferenceChange={(kind, enabled, id) =>
+            setPreferences((previous) => ({
+              ...(previous ?? initialMedia),
+              [kind]: enabled,
+              [kind + 'Id']: id,
+            }))
           }
-          onClick={() => void connect()}
         >
-          Connect to meeting
-        </button>
+          <div className="join-context">
+            {joinedBefore ? (
+              <p className="small">
+                Preview only. Rejoin with both devices off and turn them on in the meeting.
+              </p>
+            ) : (
+              <>
+                <p className="small">
+                  On entry · Camera {joinMedia.camera ? 'on' : 'off'} · Microphone{' '}
+                  {joinMedia.microphone ? 'on' : 'off'}
+                </p>
+                {(joinMedia.camera || joinMedia.microphone) && (
+                  <p className="small">Enabled devices will be shared if the host permits them.</p>
+                )}
+              </>
+            )}
+          </div>
+          <button type="button" className="primary-button" onClick={() => void connect()}>
+            <Icon name="meetings" />
+            Join meeting
+          </button>
+          <div className="prejoin-consent">
+            <div ref={setIndicator} />
+            <p>Joining does not grant consent to transcription, AI or knowledge processing.</p>
+            <div className="flex flex-wrap gap-2">
+              {privacy}
+              {children && (
+                <button
+                  type="button"
+                  className="text-button"
+                  aria-haspopup="dialog"
+                  onClick={() => setWorkOpen(true)}
+                >
+                  <Icon name="work" />
+                  Meeting work
+                </button>
+              )}
+              {!guest && (
+                <button
+                  className="text-button"
+                  type="button"
+                  aria-haspopup="dialog"
+                  onClick={() => setTool('assistant')}
+                >
+                  <Icon name="ai" />
+                  AI tools
+                </button>
+              )}
+            </div>
+          </div>
+        </LocalDevicePreview>
       )}
-      {(view.connection === 'connected' ||
-        view.connection === 'reconnecting' ||
-        view.connection === 'recovering') && (
-        <>
+      {!inCall && children && (
+        <SurfaceDialog
+          variant="wide"
+          label="Meeting work"
+          open={workOpen}
+          onDismiss={() => setWorkOpen(false)}
+        >
+          <h2>Meeting work</h2>
+          {children}
+        </SurfaceDialog>
+      )}
+      {inCall && (
+        <div className={panelTab ? 'room-live' : 'room-live cinema'} data-section={panelTab}>
           <div
             ref={stage}
             className={chosen ? 'room-stage room-stage-presentation' : 'room-stage'}
@@ -1264,77 +1490,41 @@ export default function MeetingMediaConnection({
             )}
             <div
               className={chosen ? 'room-gallery room-filmstrip' : 'room-gallery'}
-              style={
-                !chosen
-                  ? {
-                      gridTemplateColumns: `repeat(${gridColumns(visibleParticipants.length, size.width, size.height)}, minmax(0, 1fr))`,
-                    }
-                  : undefined
-              }
+              style={grid}
               aria-label="Participants"
             >
-              {visibleParticipants.map((p) => (
-                <article
-                  key={p.identity}
-                  className={p.speaking ? 'room-tile room-tile-speaking' : 'room-tile'}
-                  aria-label={
-                    p.local
-                      ? 'Your participant tile'
-                      : `${p.identity === aiIdentity ? 'Vaartiva AI · AI participant' : p.name} participant tile`
-                  }
-                >
-                  {p.local && currentRoom ? (
-                    <LocalVideo room={currentRoom} />
-                  ) : (
-                    (() => {
-                      const cameraTrack = tracks.find(
-                        (t) =>
-                          t.participantIdentity === p.identity &&
-                          t.source === 'camera' &&
-                          t.subscribed &&
-                          !t.muted &&
-                          media[t.sid],
-                      );
-                      return cameraTrack ? (
-                        <RemoteTrackView
-                          key={cameraTrack.sid}
-                          track={media[cameraTrack.sid].track}
-                          label={`${p.identity === aiIdentity ? 'Vaartiva AI · AI participant' : p.name} camera`}
-                        />
-                      ) : (
-                        <div className="room-camera-placeholder" aria-label="Camera off">
-                          <span>{p.name.trim().slice(0, 1).toUpperCase() || '•'}</span>
-                          <small>Camera off</small>
-                        </div>
-                      );
-                    })()
-                  )}
-                  <div className="room-tile-caption">
-                    <span
-                      title={p.identity === aiIdentity ? 'Vaartiva AI · AI participant' : p.name}
-                    >
-                      {p.identity === aiIdentity ? 'Vaartiva AI · AI participant' : p.name}
-                      {p.local ? ' (you)' : ''}
-                    </span>
-                    <small>
-                      {p.speaking ? 'Speaking · ' : ''}
-                      {raised.has(p.identity) ? 'Hand raised · ' : ''}
-                      {p.local
+              {visibleParticipants.map((p, index) => {
+                const cameraTrack = tracks.find(
+                  (t) => t.participantIdentity === p.identity && t.source === 'camera' && !t.muted,
+                );
+                return (
+                  <ParticipantTile
+                    key={p.identity}
+                    p={p}
+                    ai={p.identity === aiIdentity}
+                    currentRoom={p.local ? currentRoom : null}
+                    localCamera={p.local && camera}
+                    cameraTrack={cameraTrack}
+                    remote={cameraTrack ? media[cameraTrack.sid]?.track : undefined}
+                    connection={view.connection}
+                    hand={raised.has(p.identity)}
+                    pinned={pinned === p}
+                    position={tilePositions[index]}
+                    canPin={!chosen && participants.length > 1}
+                    pin={pinPerson}
+                    mic={
+                      p.local
                         ? microphone
-                          ? 'Microphone on'
-                          : 'Microphone off'
                         : tracks.some(
-                              (t) =>
-                                t.participantIdentity === p.identity &&
-                                t.source === 'microphone' &&
-                                !t.muted,
-                            )
-                          ? 'Microphone on'
-                          : 'Microphone off'}
-                    </small>
-                  </div>
-                </article>
-              ))}
+                            (t) =>
+                              t.participantIdentity === p.identity &&
+                              t.source === 'microphone' &&
+                              !t.muted,
+                          )
+                    }
+                  />
+                );
+              })}
             </div>
             {pageCount > 1 && (
               <nav className="room-pages" aria-label="Participant pages">
@@ -1359,6 +1549,7 @@ export default function MeetingMediaConnection({
                 </button>
               </nav>
             )}
+            <div className="live-captions" ref={setCaptionTarget} />
           </div>
           <div className="room-audio-layer" aria-label="Remote audio">
             {tracks
@@ -1371,368 +1562,191 @@ export default function MeetingMediaConnection({
                 />
               ))}
           </div>
-          <div className="room-controls" aria-label="Meeting controls">
-            <button
-              className="text-button"
-              type="button"
-              aria-pressed={microphone}
-              disabled={
-                !permissions.canPublishMicrophone ||
-                !!operation ||
-                (!microphone && view.connection !== 'connected')
-              }
-              onClick={() => void setDevice('microphone', !microphone)}
-            >
-              {operation === 'microphone'
-                ? 'Updating microphone…'
-                : microphone
-                  ? 'Turn microphone off'
-                  : 'Turn microphone on'}
-            </button>
-            <button
-              className="text-button"
-              type="button"
-              aria-pressed={camera}
-              disabled={
-                !permissions.canPublishCamera ||
-                !!operation ||
-                (!camera && view.connection !== 'connected')
-              }
-              onClick={() => void setDevice('camera', !camera)}
-            >
-              {operation === 'camera'
-                ? 'Updating camera…'
-                : camera
-                  ? 'Turn camera off'
-                  : 'Turn camera on'}
-            </button>
-            <button
-              className="text-button"
-              type="button"
-              aria-pressed={sharing}
-              disabled={
-                !permissions.canShareScreen || !!operation || view.connection !== 'connected'
-              }
-              onClick={() => void toggleShare()}
-            >
-              {operation === 'sharing-start'
-                ? 'Starting share…'
-                : operation === 'sharing-stop'
-                  ? 'Stopping share…'
-                  : sharing
-                    ? 'Stop sharing'
-                    : 'Share screen'}
-            </button>
-            <button className="text-button" type="button" onClick={release}>
-              Leave meeting
-            </button>
-          </div>
-          <div className="room-devices">
-            <label>
-              <input
-                type="checkbox"
-                checked={shareAudio}
-                disabled={sharing || !!operation}
-                onChange={(event) => setShareAudio(event.target.checked)}
-              />{' '}
-              Request share audio if the browser offers it
-            </label>
-            {(['microphone', 'camera'] as const).map((kind) => (
-              <label key={kind}>
-                {kind === 'camera' ? 'Camera' : 'Microphone'} device
-                <select
-                  value={selectedDevice[kind]}
-                  disabled={!!operation || view.connection !== 'connected'}
-                  onChange={(event) => void switchDevice(kind, event.target.value)}
-                >
-                  <option value="">Default {kind}</option>
-                  {devices[kind].map((item, index) => (
-                    <option key={item.deviceId} value={item.deviceId}>
-                      {item.label || `${kind === 'camera' ? 'Camera' : 'Microphone'} ${index + 1}`}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ))}
-          </div>
-          <div className="room-panel-tabs" role="group" aria-label="Meeting side panel">
-            <button
-              type="button"
-              aria-pressed={panelTab === 'participants'}
-              onClick={() => setPanelTab('participants')}
-            >
-              Participants
-            </button>
-            <button
-              type="button"
-              aria-pressed={panelTab === 'chat'}
-              onClick={() => {
-                setPanelTab('chat');
-                setUnreadChat(0);
-              }}
-            >
-              Chat{unreadChat ? ` (${unreadChat} new)` : ''}
-            </button>
-            {!credentialPath.includes('/guest/') && (
-              <button
-                type="button"
-                aria-pressed={panelTab === 'suggestions'}
-                onClick={() => setPanelTab('suggestions')}
-              >
-                Reminders
-              </button>
-            )}
-          </div>
-          <div className={`room-engagement room-engagement-${panelTab}`}>
-            <section className="room-participant-panel" aria-label="Participants and raised hands">
-              <h3>
-                Participants ({admittedParticipants.length} admitted, {participants.length}{' '}
-                connected)
-              </h3>
-              {!credentialPath.includes('/guest/') && (
-                <MeetingAgentRosterPanel
-                  key={`${meetingId}:${occurrenceId ?? 'meeting'}`}
-                  meetingId={meetingId}
-                  occurrenceId={occurrenceId}
-                />
-              )}
+          <MeetingToolbar
+            microphone={microphone}
+            camera={camera}
+            sharing={sharing}
+            ready={view.connection === 'connected'}
+            canMic={permissions.canPublishMicrophone}
+            canCamera={permissions.canPublishCamera}
+            canShare={permissions.canShareScreen}
+            hand={raised.has(currentRoom?.localParticipant.identity ?? '')}
+            guest={guest}
+            host={isHost}
+            operation={operation}
+            pending={engagementBusy}
+            panel={panelTab}
+            waiting={count}
+            unread={unreadChat}
+            toggleDevice={setDevice}
+            share={toggleShare}
+            raise={() => {
+              if (currentRoom)
+                void toggleHand(
+                  currentRoom.localParticipant.identity,
+                  !raised.has(currentRoom.localParticipant.identity),
+                );
+            }}
+            leave={() => {
+              release();
+              setLeft(true);
+            }}
+            select={selectPanel}
+            devices={() => setDeviceDialog(true)}
+            captions={captions}
+            toggleCaptions={() => setCaptions((old) => !old)}
+            workspaceWork={!!(workspaceWork || children)}
+            returnPath={returnPath}
+          />
+          <SurfaceDialog
+            label="Devices and sharing"
+            open={deviceDialog}
+            onDismiss={() => setDeviceDialog(false)}
+          >
+            <h2>Devices and sharing</h2>
+            <div className="room-devices">
               <label>
-                Search participants
                 <input
-                  type="search"
-                  value={participantSearch}
-                  onChange={(event) => setParticipantSearch(event.target.value)}
-                />
+                  type="checkbox"
+                  checked={shareAudio}
+                  disabled={sharing || !!operation}
+                  onChange={(event) => setShareAudio(event.target.checked)}
+                />{' '}
+                Request share audio if the browser offers it
               </label>
-              <button
-                type="button"
-                className="text-button"
-                disabled={engagementBusy || view.connection !== 'connected'}
-                aria-pressed={hands.some(
-                  (item) => item.identity === currentRoom?.localParticipant.identity,
-                )}
-                onClick={() =>
-                  currentRoom &&
-                  void toggleHand(
-                    currentRoom.localParticipant.identity,
-                    !hands.some((item) => item.identity === currentRoom.localParticipant.identity),
-                  )
-                }
-              >
-                {hands.some((item) => item.identity === currentRoom?.localParticipant.identity)
-                  ? 'Lower hand'
-                  : 'Raise hand'}
-              </button>
-              {(role === 'HOST' || role === 'CO_HOST') && waiting.length > 0 && (
-                <div aria-label="Waiting room">
-                  <h4>Waiting room ({waiting.length})</h4>
-                  <ul>
-                    {waiting.map((item) => (
-                      <li key={`${item.kind}:${item.id}`}>
-                        {item.name} · {item.kind === 'guest' ? 'Guest' : 'Registered'}
-                        <button
-                          type="button"
-                          className="text-button"
-                          disabled={engagementBusy}
-                          onClick={() => void decideWaiting(item, 'admit')}
-                        >
-                          Admit
-                        </button>
-                        <button
-                          type="button"
-                          className="text-button"
-                          disabled={engagementBusy}
-                          onClick={() => void decideWaiting(item, 'deny')}
-                        >
-                          Deny
-                        </button>
-                      </li>
+              {(['microphone', 'camera'] as const).map((kind) => (
+                <label key={kind}>
+                  {kind === 'camera' ? 'Camera' : 'Microphone'} device
+                  <select
+                    value={selectedDevice[kind]}
+                    disabled={!!operation || view.connection !== 'connected'}
+                    onChange={(event) => void switchDevice(kind, event.target.value)}
+                  >
+                    <option value="">Default {kind}</option>
+                    {devices[kind].map((item, index) => (
+                      <option key={item.deviceId} value={item.deviceId}>
+                        {item.label ||
+                          `${kind === 'camera' ? 'Camera' : 'Microphone'} ${index + 1}`}
+                      </option>
                     ))}
-                  </ul>
-                </div>
-              )}
-              <h4>Raised hands ({hands.length})</h4>
-              <ol>
-                {hands.map((item) => (
-                  <li key={item.identity}>
-                    {admittedParticipants.find(
-                      (participant) => participant.identity === item.identity,
-                    )?.name ?? 'Participant'}{' '}
-                    · Hand raised
-                    {(role === 'HOST' || role === 'CO_HOST') &&
-                      item.identity !== currentRoom?.localParticipant.identity && (
-                        <button
-                          type="button"
-                          className="text-button"
-                          disabled={engagementBusy}
-                          onClick={() => void toggleHand(item.identity, false, true)}
-                        >
-                          Lower hand
-                        </button>
-                      )}
-                  </li>
-                ))}
-              </ol>
-              <ul>
-                {aiIdentity && view.participants[aiIdentity] && (
-                  <li>Vaartiva AI · Verified AI participant · Connected · Listening off</li>
-                )}
-                {admitted.map((item) => (
-                  <li key={item.identity}>
-                    {item.name}
-                    {item.local ? ' (you)' : ''}
-                    {` · ${item.role === 'HOST' ? 'Host' : item.role === 'CO_HOST' ? 'Co-host' : item.role === 'GUEST' ? 'Guest' : 'Participant'}`}
-                    {item.connected ? ' · Connected' : ' · Not connected'}
-                    {item.speaking ? ' · Speaking' : ''}
-                    {item.hand ? ' · Hand raised' : ''}
-                    {(role === 'HOST' || role === 'CO_HOST') &&
-                      !item.local &&
-                      (item.identity.startsWith('a_') || item.identity.startsWith('g_')) && (
-                        <button
-                          type="button"
-                          className="text-button"
-                          disabled={engagementBusy}
-                          onClick={() => void removeParticipant(item)}
-                        >
-                          Remove
-                        </button>
-                      )}
-                  </li>
-                ))}
-              </ul>
-              {(role === 'HOST' || role === 'CO_HOST') && removalRetries.length > 0 && (
-                <div role="status">
-                  <h4>Media removal pending</h4>
-                  <ul>
-                    {removalRetries.map((item) => (
-                      <li key={item.identity}>
-                        {item.name} · Access revoked
-                        <button
-                          type="button"
-                          className="text-button"
-                          disabled={engagementBusy}
-                          onClick={() => void removeParticipant(item, true)}
-                        >
-                          Retry media removal
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-              {admitted.length === 0 && <p>No matching participants.</p>}
-            </section>
-            <section className="room-chat-panel" aria-label="Meeting chat">
-              <h3>Meeting chat</h3>
-              {olderAvailable && messages.length > 0 && (
-                <button
-                  type="button"
-                  className="text-button"
-                  disabled={engagementBusy}
-                  onClick={() => void loadOlderMessages()}
-                >
-                  Load older
-                </button>
-              )}
-              <ol className="room-chat-history">
-                {messages.map((item) => (
-                  <li key={item.id}>
-                    <strong>
-                      {admittedParticipants.find(
-                        (participant) => participant.identity === item.authorIdentity,
-                      )?.name ??
-                        view.participants[item.authorIdentity]?.name ??
-                        'Participant'}
-                    </strong>{' '}
-                    <time dateTime={item.createdAt}>
-                      {new Date(item.createdAt).toLocaleTimeString([], {
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })}
-                    </time>
-                    <p>{item.body}</p>
-                  </li>
-                ))}
-              </ol>
-              <form onSubmit={(event) => void sendMessage(event)}>
-                <label htmlFor="meeting-chat-draft">Message</label>
-                <textarea
-                  id="meeting-chat-draft"
-                  maxLength={2000}
-                  value={chatDraft}
-                  onChange={(event) => {
-                    setChatDraft(event.target.value);
-                    if (chatSendState === 'failed') setChatSendState('idle');
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing)
-                      return;
-                    event.preventDefault();
-                    if (!engagementBusy && chatDraft.trim())
-                      event.currentTarget.form?.requestSubmit();
-                  }}
-                />
-                <p className="text-sm" role="status">
-                  {chatSendState === 'sending'
-                    ? 'Sending message…'
-                    : chatSendState === 'failed'
-                      ? 'Send failed. Retry will use the same request.'
-                      : `${chatDraft.length}/2000 characters`}
-                </p>
-                <button
-                  type="submit"
-                  className="text-button"
-                  disabled={engagementBusy || !chatDraft.trim() || view.connection !== 'connected'}
-                >
-                  {chatSendState === 'failed' ? 'Retry send' : 'Send'}
-                </button>
-              </form>
-            </section>
-          </div>
-          {!credentialPath.includes('/guest/') && (
-            <div className={`room-reminders room-reminders-${panelTab}`}>
-              <MeetingSuggestions
-                key={`${meetingId}:${occurrenceId ?? 'meeting'}`}
-                meetingId={meetingId}
-                occurrenceId={occurrenceId}
-              />
+                  </select>
+                </label>
+              ))}
             </div>
-          )}
-          {engagementError && (
-            <p role="alert" className="form-error">
-              {engagementError}
-            </p>
-          )}
-          {sharing && (
-            <p className="room-sharing-status" role="status">
-              You are sharing your screen with meeting participants.
-            </p>
-          )}
-          {!permissions.canShareScreen && (
-            <p className="text-sm" role="status">
-              Screen sharing is restricted for this participant.
-            </p>
-          )}
-        </>
-      )}
-      {(businessRecovery || offline) && (
-        <div role="status" aria-live="polite">
-          <p>{offline ? 'You’re offline.' : businessRecovery}</p>
-          {!offline && (
-            <button
-              type="button"
-              className="text-button"
-              onClick={() => setRecoveryAttempt((attempt) => attempt + 1)}
+          </SurfaceDialog>
+          <MeetingPanel
+            current={panelTab}
+            select={selectPanel}
+            close={closePanel}
+            closeRef={panelClose}
+            guest={guest}
+            host={isHost}
+            work={!!(workspaceWork || children)}
+            count={
+              admittedParticipants.length +
+              Number(
+                !!aiIdentity &&
+                  !!view.participants[aiIdentity] &&
+                  !admittedParticipants.some((item) => item.identity === aiIdentity),
+              )
+            }
+          >
+            <MeetingTools
+              meetingId={meetingId}
+              guest={guest}
+              indicator={indicator}
+              connection={view.connection}
+              names={speakerNames}
+              onIdentity={setAiIdentity}
+              tool={null}
+              onSelect={setTool}
+              captionTarget={captionTarget}
+              panel={panelTab}
+              displayCaptions={captions}
+              onCaptions={setCaptions}
+            />
+            {visitedWork && (workspaceWork || children) && (
+              <div className="work-dock" hidden={panelTab !== 'work'}>
+                {workspaceWork ?? children}
+              </div>
+            )}
+            <div
+              className="room-engagement"
+              hidden={
+                !panelTab ||
+                !['chat', 'participants', 'waiting', 'agents', 'suggestions'].includes(panelTab)
+              }
             >
-              Retry recovery
-            </button>
-          )}
+              {isHost && (
+                <div hidden={panelTab !== 'waiting'}>
+                  <WaitingRoom queue={queue} disabled={view.connection !== 'connected'} />
+                </div>
+              )}
+              {!guest && (
+                <div hidden={panelTab !== 'agents'}>
+                  <MeetingAgentRosterPanel
+                    key={meetingId + ':' + (occurrenceId ?? 'meeting')}
+                    meetingId={meetingId}
+                    occurrenceId={occurrenceId}
+                  />
+                </div>
+              )}
+              <div hidden={panelTab !== 'participants'} className="people-viewport">
+                <MeetingPeople
+                  admitted={admittedParticipants}
+                  connected={view.participants}
+                  local={local}
+                  ai={aiIdentity}
+                  hands={hands}
+                  tracks={tracks}
+                  microphone={microphone}
+                  camera={camera}
+                  host={isHost}
+                  ready={view.connection === 'connected'}
+                  busy={engagementBusy}
+                  pinned={pin}
+                  pin={!chosen && participants.length > 1 ? pinPerson : undefined}
+                  lower={(id) => void toggleHand(id, false, id !== local)}
+                  remove={removeParticipant}
+                  retries={removalRetries}
+                  waiting={count ?? 0}
+                  review={() => selectPanel('waiting')}
+                />
+              </div>
+              <MeetingChat
+                base={engagementPath}
+                local={local}
+                names={names}
+                connected={view.connection === 'connected'}
+                open={panelTab === 'chat'}
+                onUnread={setUnreadChat}
+                post={engagementPost}
+              />
+              {!guest && (
+                <div hidden={panelTab !== 'suggestions'} className="room-reminders">
+                  <MeetingSuggestions
+                    key={`${meetingId}:${occurrenceId ?? 'meeting'}`}
+                    meetingId={meetingId}
+                    occurrenceId={occurrenceId}
+                  />
+                </div>
+              )}
+            </div>
+          </MeetingPanel>
         </div>
       )}
-      {error && (
-        <p className="form-error mt-3" role="alert">
-          {error}
-        </p>
+      {!inCall && !view.terminal && !view.ended && (
+        <MeetingTools
+          meetingId={meetingId}
+          guest={guest}
+          indicator={indicator}
+          connection={view.connection}
+          names={speakerNames}
+          onIdentity={setAiIdentity}
+          tool={tool}
+          onSelect={setTool}
+          captionTarget={captionTarget}
+        />
       )}
     </section>
   );

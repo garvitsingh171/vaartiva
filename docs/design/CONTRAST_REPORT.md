@@ -1,51 +1,48 @@
-# VRT-004 — Selected Token Contrast Check
+# Vaartiva contrast checks
 
-Ratios below were calculated from the refined token hex values using the WCAG relative luminance formula. **Only these listed solid-color pairs are checked**; this does not measure full-screen composition, images, transparency, rendered focus shapes, native rendering or assistive technology behavior.
+These pairs use the solid sRGB values in [tokens.css](../../packages/design-tokens/tokens.css).
+The table uses relative luminance with a 0.05 offset and rounds the resulting ratios to two decimal places.
+The last five rows check control boundaries and focus at 3 to 1. The text rows above them clear 4.5 to 1.
 
-| Theme | Pair | Foreground | Background | Ratio | Minimum | Result |
-|---|---|---|---|---:|---:|---|
-| Light | Primary text / canvas | `#272427` | `#F8F5F1` | 14.13:1 | 4.5:1 | PASS |
-| Light | Secondary text / canvas | `#625B57` | `#F8F5F1` | 6.13:1 | 4.5:1 | PASS |
-| Light | Primary text / surface | `#272427` | `#FEFCFA` | 15.00:1 | 4.5:1 | PASS |
-| Light | Secondary text / surface | `#625B57` | `#FEFCFA` | 6.51:1 | 4.5:1 | PASS |
-| Light | Primary button label | `#FFFFFF` | `#9C3D20` | 6.77:1 | 4.5:1 | PASS |
-| Light | Primary button hover label | `#FFFFFF` | `#7D301A` | 9.09:1 | 4.5:1 | PASS |
-| Light | AI button label | `#FFFFFF` | `#80531B` | 6.62:1 | 4.5:1 | PASS |
-| Light | AI text / AI surface | `#654316` | `#F0E5D2` | 7.11:1 | 4.5:1 | PASS |
-| Light | Secondary button label | `#272427` | `#F0ECE7` | 13.05:1 | 4.5:1 | PASS |
-| Light | Disabled label / surface | `#625B57` | `#E8E3DD` | 5.22:1 | 4.5:1 | PASS |
-| Light | Success text / surface | `#315B73` | `#F1F5F7` | 6.66:1 | 4.5:1 | PASS |
-| Light | Information text / surface | `#315B73` | `#EAF1F5` | 6.40:1 | 4.5:1 | PASS |
-| Light | Warning text / surface | `#70470C` | `#F5EAD6` | 6.79:1 | 4.5:1 | PASS |
-| Light | Destructive text / surface | `#A12E28` | `#FBEFEE` | 6.36:1 | 4.5:1 | PASS |
-| Light | Destructive button label | `#FFFFFF` | `#A12E28` | 7.15:1 | 4.5:1 | PASS |
-| Light | Interactive boundary / canvas | `#827A74` | `#F8F5F1` | 3.88:1 | 3.0:1 | PASS |
-| Light | Interactive boundary / surface | `#827A74` | `#FEFCFA` | 4.12:1 | 3.0:1 | PASS |
-| Light | Focus ring / canvas | `#9C3D20` | `#F8F5F1` | 6.23:1 | 3.0:1 | PASS |
-| Light | Focus ring / surface | `#9C3D20` | `#FEFCFA` | 6.61:1 | 3.0:1 | PASS |
-| Dark | Primary text / canvas | `#F4F0EC` | `#141316` | 16.33:1 | 4.5:1 | PASS |
-| Dark | Secondary text / surface | `#C0B9B3` | `#1E1C20` | 8.72:1 | 4.5:1 | PASS |
-| Dark | Primary button label | `#2D1911` | `#F6A17E` | 8.20:1 | 4.5:1 | PASS |
-| Dark | Primary button hover label | `#2D1911` | `#FFC0A5` | 10.59:1 | 4.5:1 | PASS |
-| Dark | AI button label | `#322514` | `#F4D097` | 10.15:1 | 4.5:1 | PASS |
-| Dark | AI text / AI surface | `#F4D097` | `#382F23` | 8.95:1 | 4.5:1 | PASS |
-| Dark | Secondary button label | `#F4F0EC` | `#2A272C` | 13.00:1 | 4.5:1 | PASS |
-| Dark | Disabled label / surface | `#A099A2` | `#302D32` | 4.89:1 | 4.5:1 | PASS |
-| Dark | Success text / surface | `#A9CDE2` | `#24313A` | 7.95:1 | 4.5:1 | PASS |
-| Dark | Information text / surface | `#A9CDE2` | `#24313A` | 7.95:1 | 4.5:1 | PASS |
-| Dark | Warning text / surface | `#F3C66F` | `#39301F` | 8.11:1 | 4.5:1 | PASS |
-| Dark | Destructive text / surface | `#FFAAA3` | `#392423` | 7.95:1 | 4.5:1 | PASS |
-| Dark | Destructive button label | `#392423` | `#FFAAA3` | 7.95:1 | 4.5:1 | PASS |
-| Dark | Interactive boundary / canvas | `#827B82` | `#141316` | 4.50:1 | 3.0:1 | PASS |
-| Dark | Interactive boundary / surface | `#827B82` | `#1E1C20` | 4.11:1 | 3.0:1 | PASS |
-| Dark | Focus ring / canvas | `#F6A17E` | `#141316` | 9.09:1 | 3.0:1 | PASS |
-| Dark | Focus ring / surface | `#F6A17E` | `#1E1C20` | 8.31:1 | 3.0:1 | PASS |
+| Foreground | Background | Light | Dark |
+| --- | --- | ---: | ---: |
+| `text-primary` | `bg-canvas` | 15.21 | 16.16 |
+| `text-primary` | `bg-surface` | 15.74 | 14.94 |
+| `text-primary` | `bg-raised` | 13.72 | 13.14 |
+| `text-secondary` | `bg-canvas` | 6.15 | 9.46 |
+| `text-secondary` | `bg-surface` | 6.36 | 8.75 |
+| `text-secondary` | `bg-raised` | 5.55 | 7.69 |
+| `text-disabled` | `bg-disabled` | 4.78 | 5.77 |
+| `action-primary` | `bg-canvas` | 8.46 | 9.53 |
+| `action-on-primary` | `action-primary` | 8.75 | 8.85 |
+| `action-on-primary` | `action-primary-hover` | 11.41 | 10.47 |
+| `action-on-secondary` | `action-secondary` | 13.97 | 12.03 |
+| `emphasis` | `selected` | 7.97 | 7.81 |
+| `ai-accent` | `bg-canvas` | 7.38 | 10.08 |
+| `ai-on-accent` | `ai-accent` | 7.63 | 8.83 |
+| `ai-on-surface` | `ai-surface` | 7.87 | 7.90 |
+| `rail-text` | `rail` | 13.59 | 14.54 |
+| `rail-muted` | `rail` | 6.90 | 9.18 |
+| `rail-accent` | `rail-active` | 6.30 | 6.29 |
+| `status-success` | `status-success-surface` | 6.74 | 7.66 |
+| `status-warning` | `status-warning-surface` | 6.93 | 8.54 |
+| `status-danger` | `status-danger-surface` | 6.17 | 7.50 |
+| `status-information` | `status-information-surface` | 6.95 | 8.11 |
+| `status-on-danger` | `status-danger` | 7.10 | 8.53 |
+| `scene-text` | `scene` | 12.65 | 12.89 |
+| `scene-accent` | `scene` | 6.89 | 7.97 |
+| `stage-text` | `stage` | 17.35 | 17.35 |
+| `stage-muted` | `tile` | 8.87 | 8.87 |
+| `stage-text` | `stage-control` | 11.56 | 11.56 |
+| `stage-active-text` | `stage-active` | 9.32 | 9.32 |
+| `on-leave` | `leave` | 6.23 | 6.23 |
+| `focus-ring` | `bg-canvas` | 8.46 | 10.83 |
+| `focus-ring` | `bg-raised` | 7.63 | 8.80 |
+| `border-interactive` | `bg-surface` | 3.83 | 5.14 |
+| `border-interactive` | `bg-canvas` | 3.70 | 5.56 |
+| `border-interactive` | `bg-raised` | 3.34 | 4.52 |
 
-## Scope and remaining review
-
-- Text uses the 4.5:1 threshold; meaningful component boundaries and indicators use 3:1 where required.
-- Inactive controls are exempt from WCAG contrast requirements; the neutral disabled text/background pairs listed here also exceed 4.5:1.
-- Web focus appearance, theme switching, native rendering, text scaling, touch target size, reduced motion and screen-reader announcements require manual product/device review.
-- The HTML preview is a static design handoff; it is not a complete application or proof of WCAG conformance.
-
-Reference: https://www.w3.org/TR/WCAG22/
+The muted rule token separates related rows. Inputs use the stronger interactive border.
+Keep captions on an opaque surface when the video underneath can change.
+Use [browser checks](../ux/DEDICATED_MEETINGS.md) and keyboard review for rendered states.
+These measurements cover the listed pairs. Screen readers, forced colors, text scaling and overlays need separate evaluation.

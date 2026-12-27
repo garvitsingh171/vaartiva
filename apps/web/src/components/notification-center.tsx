@@ -1,5 +1,6 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Icon } from './icon';
 import Link from 'next/link';
 import { businessRequest } from '../lib/account-api';
 import { subscribeArtifactEvents } from '../lib/artifact-events';
@@ -37,10 +38,19 @@ const labels: Record<string, string> = {
 };
 export const activityLabel = (event: Activity) =>
   labels[event.eventType] ?? 'Collaboration activity';
-export const activityHref = (event: Activity) =>
-  event.meetingId
-    ? `/workspaces/${event.workspaceId}/meetings/${event.meetingId}`
-    : `/workspaces/${event.workspaceId}`;
+export function activityHref(event: Activity) {
+  const root = '/workspaces/' + event.workspaceId;
+  const target = event.eventType?.startsWith('task.')
+    ? '#tasks'
+    : event.eventType?.startsWith('file.') || event.eventType === 'user.mentioned'
+      ? '#files'
+      : '';
+  if (event.meetingId) return root + '/meetings/' + event.meetingId + target;
+  if (target) return root + '?view=collaboration' + target;
+  if (event.eventType?.startsWith('knowledge.') || event.eventType?.startsWith('publication.'))
+    return root + '?view=knowledge';
+  return root;
+}
 export function NotificationCenter() {
   const trigger = useRef<HTMLButtonElement | null>(null),
     panel = useRef<HTMLElement | null>(null);
@@ -50,7 +60,22 @@ export function NotificationCenter() {
     [busy, setBusy] = useState(false),
     [connected, setConnected] = useState(true);
   useEffect(() => {
-    if (open) panel.current?.focus();
+    if (!open) return;
+    panel.current?.focus();
+    const dismiss = (event: Event) => {
+      if (
+        event.target instanceof Node &&
+        !panel.current?.contains(event.target) &&
+        !trigger.current?.contains(event.target)
+      )
+        setOpen(false);
+    };
+    document.addEventListener('pointerdown', dismiss);
+    document.addEventListener('focusin', dismiss);
+    return () => {
+      document.removeEventListener('pointerdown', dismiss);
+      document.removeEventListener('focusin', dismiss);
+    };
   }, [open]);
   const refresh = useCallback(async () => {
     try {
@@ -102,10 +127,13 @@ export function NotificationCenter() {
         className="text-button"
         aria-expanded={open}
         aria-controls="notification-inbox"
-        aria-label={`Notifications, ${data?.unreadCount ?? 0} unread`}
+        title="Notifications"
+        aria-label={data ? 'Notifications, ' + data.unreadCount + ' unread' : 'Notifications'}
         onClick={() => setOpen(!open)}
       >
-        🔔 Notifications {data ? `(${data.unreadCount})` : ''}
+        <Icon name="bell" />
+        <span className="notification-label">Notifications</span>
+        {data && data.unreadCount > 0 && <strong>{data.unreadCount}</strong>}
       </button>
       {open && (
         <section
@@ -113,6 +141,7 @@ export function NotificationCenter() {
           tabIndex={-1}
           onKeyDown={(event) => {
             if (event.key === 'Escape') {
+              event.stopPropagation();
               setOpen(false);
               trigger.current?.focus();
             }
@@ -121,7 +150,19 @@ export function NotificationCenter() {
           aria-label="Notifications"
           className="settings-card absolute right-4 z-50 mt-3 max-h-[70vh] w-[min(26rem,90vw)] overflow-auto"
         >
-          <h2 className="text-xl font-semibold">Notifications</h2>
+          <div className="flex justify-between items-center">
+            <h2>Notifications</h2>
+            <button
+              className="text-button"
+              aria-label="Close notifications"
+              onClick={() => {
+                setOpen(false);
+                trigger.current?.focus();
+              }}
+            >
+              <Icon name="close" />
+            </button>
+          </div>
           {!connected && <p role="status">Reconnecting…</p>}
           {error && (
             <p role="alert">
@@ -240,8 +281,8 @@ export function ActivityFeed({ workspaceId }: { workspaceId: string }) {
     };
   }, [workspaceId]);
   return (
-    <section className="settings-card mt-8" aria-label="Workspace activity">
-      <h2 className="text-xl font-semibold">Activity</h2>
+    <section className="activity-feed" aria-label="Workspace activity">
+      <h2 className="flex gap-2 items-center">Recent activity</h2>
       {error && <p role="alert">{error}</p>}
       {!data && !error && <p role="status">Loading activity…</p>}
       {data && !data.activities.length && <p>No activity yet.</p>}
@@ -249,7 +290,7 @@ export function ActivityFeed({ workspaceId }: { workspaceId: string }) {
         {data?.activities.map((a) => (
           <li className="py-2" key={a.id}>
             <Link href={activityHref(a)}>{activityLabel(a)}</Link>
-            <time className="ml-3 text-xs text-muted-foreground" dateTime={a.createdAt}>
+            <time className="text-xs text-muted-foreground" dateTime={a.createdAt}>
               {new Date(a.createdAt).toLocaleString()}
             </time>
           </li>

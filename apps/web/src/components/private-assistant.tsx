@@ -1,4 +1,6 @@
 'use client';
+import { AssistantResponse } from './assistant-response';
+import { SurfaceDialog } from './surface-dialog';
 import { AgentActionProposal } from './agent-action-proposal';
 import { useEffect, useRef, useState } from 'react';
 import { AgentDelegationControls } from './agent-delegation-controls';
@@ -283,7 +285,7 @@ export function PrivateAssistant({
   return (
     <section aria-label="Private personal assistant" className="mt-3 space-y-3">
       <h3 className="font-semibold">Private personal assistant</h3>
-      <p>
+      <p className="private-notice">
         Only you can access this conversation. Messages are sent to your private assistant and are
         never posted to the meeting.
       </p>
@@ -342,18 +344,25 @@ export function PrivateAssistant({
             type="button"
             className="text-button"
             disabled={busy}
-            onClick={() => void remove()}
+            onClick={() => {
+              if (
+                window.confirm(
+                  'Delete this private conversation and stop its responses? This cannot be undone.',
+                )
+              )
+                void remove();
+            }}
           >
             Delete this private conversation and stop its responses
           </button>
           <ol
             aria-label="Private assistant history"
-            className="max-h-96 overflow-y-auto space-y-3"
+            className="conversation personal-conversation"
             tabIndex={0}
           >
             {snapshot?.messages.map((m) => (
-              <li key={m.id} className="rounded-lg border border-border p-3 break-words">
-                <p>
+              <li key={m.id} className="exchange">
+                <p className="question">
                   <strong>You, privately:</strong> {m.question}
                 </p>
                 <p role="status">
@@ -369,7 +378,7 @@ export function PrivateAssistant({
                 {m.representation && <p>{m.representation}</p>}
                 {m.simulation && <p className="text-sm">Synthetic local simulation.</p>}
                 {m.response?.claims?.map((c, i) => (
-                  <p key={i}>{c.text}</p>
+                  <AssistantResponse key={i} text={c.text} />
                 ))}
                 {m.response?.candidates?.map((c, i) => (
                   <div key={i}>
@@ -447,17 +456,28 @@ export function PrivateAssistant({
             Whispers stay in your private conversation and never use the public speaking floor.
             Private audio is unavailable.
           </p>
-          <details onToggle={(e) => setDelegationOpen(e.currentTarget.open)}>
-            <summary>Read-only representative permission</summary>
-            {delegationOpen && (
+          <button
+            type="button"
+            className="secondary-button"
+            aria-haspopup="dialog"
+            onClick={() => setDelegationOpen(true)}
+          >
+            Read-only representative permission
+          </button>
+          {delegationOpen && (
+            <SurfaceDialog
+              label="Read-only representative permission"
+              onDismiss={() => setDelegationOpen(false)}
+            >
+              <h2>Read-only representative permission</h2>
               <AgentDelegationControls
                 meetingId={meetingId}
                 occurrenceId={occurrenceId}
                 agentId={agent}
                 onSelect={setDelegationId}
               />
-            )}
-          </details>
+            </SurfaceDialog>
+          )}
           {delegationId && (
             <p role="status">AI representative for you · read-only grant selected</p>
           )}
@@ -465,6 +485,7 @@ export function PrivateAssistant({
             <label>
               Private question
               <textarea
+                placeholder="Ask privately…"
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
                 maxLength={2000}

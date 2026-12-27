@@ -182,8 +182,17 @@ export function upcomingOccurrences(workspaceId: string) {
     }[];
   }>(`/api/business/workspaces/${encodeURIComponent(workspaceId)}/meetings/upcoming`);
 }
-export function getScheduledMeeting(id: string) {
-  return businessRequest<ScheduledMeeting>(meetingPath(id));
+export function updateMeetingMetadata(
+  meeting: MeetingDetails,
+  title: string,
+  description: string | null,
+) {
+  const body: components['schemas']['UpdateMeetingRequest'] = {
+    title,
+    description,
+    expectedVersion: meeting.version,
+  };
+  return businessRequest<Meeting>(meetingPath(meeting.id), mutation('PATCH', body));
 }
 export function getMeetingDetails(id: string) {
   return businessRequest<MeetingDetails>(meetingPath(id));
@@ -265,6 +274,14 @@ export async function listMeetings(workspaceId: string): Promise<Meeting[]> {
     cursor = page.nextCursor;
   } while (cursor);
   return meetings;
+}
+
+export function meetingSummary({ meetingType, status }: Pick<Meeting, 'meetingType' | 'status'>) {
+  const label = status.toLowerCase().replaceAll('_', ' ');
+  if (meetingType === 'SCHEDULED' && status === 'SCHEDULED') return 'Scheduled meeting';
+  const type =
+    meetingType === 'RECURRING' ? 'Recurring' : meetingType === 'INSTANT' ? 'Instant' : 'Scheduled';
+  return type + ' meeting · ' + label;
 }
 
 export function formatMeetingId(value: string): string {

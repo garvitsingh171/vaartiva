@@ -1,5 +1,7 @@
 'use client';
 
+import { MeetingAvatar } from './room-elements';
+import { Icon } from './icon';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 type Kind = 'camera' | 'microphone';
@@ -21,10 +23,24 @@ function mediaMessage(error: unknown, kind: Kind) {
 }
 
 export default function LocalDevicePreview({
+  children,
   active = true,
+  initialDevices,
+  entryDevices,
+  heading = 'Check your devices',
+  workspaceName,
+  previewName,
+  status,
   onPreferenceChange,
 }: {
+  children?: React.ReactNode;
   active?: boolean;
+  entryDevices?: Record<Kind, boolean>;
+  initialDevices?: { camera: string; microphone: string };
+  heading?: string;
+  workspaceName?: string;
+  previewName?: string;
+  status?: React.ReactNode;
   onPreferenceChange?: (kind: Kind, enabled: boolean, deviceId: string) => void;
 }) {
   const video = useRef<HTMLVideoElement>(null);
@@ -39,7 +55,7 @@ export default function LocalDevicePreview({
     camera: [],
     microphone: [],
   });
-  const [selected, setSelected] = useState({ camera: '', microphone: '' });
+  const [selected, setSelected] = useState(initialDevices ?? { camera: '', microphone: '' });
   const [enabled, setEnabled] = useState({ camera: false, microphone: false });
   const [error, setError] = useState<{ camera: string; microphone: string }>({
     camera: '',
@@ -81,12 +97,10 @@ export default function LocalDevicePreview({
       const next = { camera: map('videoinput'), microphone: map('audioinput') };
       setDevices(next);
       setSelected((old) => ({
-        camera: next.camera.some((item) => item.deviceId === old.camera)
-          ? old.camera
-          : (next.camera[0]?.deviceId ?? ''),
-        microphone: next.microphone.some((item) => item.deviceId === old.microphone)
+        camera: next.camera.some((d) => d.deviceId === old.camera) ? old.camera : '',
+        microphone: next.microphone.some((d) => d.deviceId === old.microphone)
           ? old.microphone
-          : (next.microphone[0]?.deviceId ?? ''),
+          : '',
       }));
     } catch {
       /* Enumeration can be blocked before permission is granted. */
@@ -121,6 +135,7 @@ export default function LocalDevicePreview({
   const acquire = useCallback(
     async (kind: Kind, deviceId = '') => {
       if (!navigator.mediaDevices?.getUserMedia || !window.isSecureContext) {
+        if (!streams.current[kind]) onPreferenceChange?.(kind, false, deviceId);
         setError((old) => ({
           ...old,
           [kind]: 'Device preview requires a supported browser on a secure connection.',
@@ -150,6 +165,7 @@ export default function LocalDevicePreview({
           () => {
             if (streams.current[kind] === stream) {
               release(kind);
+              onPreferenceChange?.(kind, false, '');
               setError((old) => ({
                 ...old,
                 [kind]: `The ${kind} disconnected. Choose another device or retry.`,
@@ -167,12 +183,15 @@ export default function LocalDevicePreview({
         }
         if (kind === 'microphone') startAnalysis(stream);
         stopLocalStream(previous);
+        setSelected((old) => ({ ...old, [kind]: deviceId }));
         setEnabled((old) => ({ ...old, [kind]: true }));
         onPreferenceChange?.(kind, true, deviceId);
         void refreshDevices();
       } catch (cause) {
-        if (mounted.current && requests.current[kind] === request)
+        if (mounted.current && requests.current[kind] === request) {
+          if (!streams.current[kind]) onPreferenceChange?.(kind, false, deviceId);
           setError((old) => ({ ...old, [kind]: mediaMessage(cause, kind) }));
+        }
       }
     },
     [refreshDevices, release, startAnalysis, onPreferenceChange],
@@ -198,117 +217,140 @@ export default function LocalDevicePreview({
     }
   }, [active, release]);
   const changeDevice = (kind: Kind, deviceId: string) => {
-    setSelected((old) => ({ ...old, [kind]: deviceId }));
     if (enabled[kind]) void acquire(kind, deviceId);
+    else {
+      setSelected((old) => ({ ...old, [kind]: deviceId }));
+      onPreferenceChange?.(kind, false, deviceId);
+    }
   };
 
   return (
-    <section className="settings-card mt-6" aria-label="Local device preview">
-      <h2 className="text-xl font-semibold">Check your devices</h2>
-      <p className="mt-2 text-sm text-muted-foreground">
-        Your camera and microphone stay on this device. They are not sent to the meeting while you
-        wait.
-      </p>
-      <div className="mt-4 aspect-video overflow-hidden rounded-lg bg-black text-white">
-        <video
-          ref={video}
-          autoPlay
-          muted
-          playsInline
-          className={
-            enabled.camera ? 'h-full w-full object-cover [transform:scaleX(-1)]' : 'hidden'
-          }
-          aria-label="Local camera preview"
-        />
-        {!enabled.camera && (
-          <div className="flex h-full items-center justify-center">Camera off</div>
-        )}
-      </div>
-      <div className="mt-4 flex flex-wrap gap-3">
-        <button
-          type="button"
-          className="text-button"
-          onClick={() => {
-            if (enabled.camera) {
-              release('camera');
-              onPreferenceChange?.('camera', false, selected.camera);
-            } else void acquire('camera', selected.camera);
-          }}
-        >
-          {enabled.camera ? 'Turn camera off' : 'Turn camera on'}
-        </button>
-        <button
-          type="button"
-          className="text-button"
-          onClick={() => {
-            if (enabled.microphone) {
-              release('microphone');
-              onPreferenceChange?.('microphone', false, selected.microphone);
-            } else void acquire('microphone', selected.microphone);
-          }}
-        >
-          {enabled.microphone ? 'Turn microphone off' : 'Turn microphone on'}
-        </button>
-      </div>
-      <div className="form-stack mt-4">
-        <label htmlFor="preview-camera">Camera</label>
-        <select
-          id="preview-camera"
-          value={selected.camera}
-          onChange={(event) => changeDevice('camera', event.target.value)}
-        >
-          <option value="">Default camera</option>
-          {devices.camera
-            .filter((item) => item.deviceId)
-            .map((item) => (
-              <option key={item.deviceId} value={item.deviceId}>
-                {item.label}
-              </option>
-            ))}
-        </select>
-        <label htmlFor="preview-microphone">Microphone</label>
-        <select
-          id="preview-microphone"
-          value={selected.microphone}
-          onChange={(event) => changeDevice('microphone', event.target.value)}
-        >
-          <option value="">Default microphone</option>
-          {devices.microphone
-            .filter((item) => item.deviceId)
-            .map((item) => (
-              <option key={item.deviceId} value={item.deviceId}>
-                {item.label}
-              </option>
-            ))}
-        </select>
-      </div>
-      {enabled.microphone && (
-        <div
-          className="mt-4"
-          role="meter"
-          aria-label="Microphone input level"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={level}
-        >
-          <div className="h-2 rounded bg-muted">
-            <div
-              className="h-full rounded bg-primary motion-reduce:transition-none"
-              style={{ width: `${level}%` }}
-            />
-          </div>
+    <section className="settings-card device-preview" aria-label="Local device preview">
+      <div className="preview-stage">
+        <div className="preview-media">
+          <span className="preview-mic">
+            <Icon name={enabled.microphone ? 'mic' : 'micOff'} />
+            {enabled.microphone ? 'Microphone on' : 'Microphone off'}
+          </span>
+          <video
+            ref={video}
+            autoPlay
+            muted
+            playsInline
+            className={
+              enabled.camera ? 'h-full w-full object-cover [transform:scaleX(-1)]' : 'hidden'
+            }
+            aria-label="Local camera preview"
+          />
+          {!enabled.camera && (
+            <div className="preview-off">
+              {previewName ? <MeetingAvatar name={previewName} /> : <Icon name="cameraOff" />}
+              {previewName || 'Camera off'}
+            </div>
+          )}
         </div>
-      )}
-      {error.camera && (
-        <p role="alert" className="form-error mt-3">
-          {error.camera}
+        <div className="preview-controls">
+          <button
+            type="button"
+            className="secondary-button"
+            aria-pressed={enabled.camera}
+            onClick={() => {
+              if (enabled.camera) {
+                release('camera');
+                onPreferenceChange?.('camera', false, selected.camera);
+              } else void acquire('camera', selected.camera);
+            }}
+          >
+            <Icon name={enabled.camera ? 'meetings' : 'cameraOff'} />
+            {enabled.camera ? 'Turn camera off' : 'Turn camera on'}
+          </button>
+          <button
+            type="button"
+            className="secondary-button"
+            aria-pressed={enabled.microphone}
+            onClick={() => {
+              if (enabled.microphone) {
+                release('microphone');
+                onPreferenceChange?.('microphone', false, selected.microphone);
+              } else void acquire('microphone', selected.microphone);
+            }}
+          >
+            <Icon name={enabled.microphone ? 'mic' : 'micOff'} />
+            {enabled.microphone ? 'Turn microphone off' : 'Turn microphone on'}
+          </button>
+        </div>
+      </div>
+      <div className="preview-setup">
+        {workspaceName && <p className="preview-workspace">{workspaceName}</p>}
+        <h2>{heading}</h2>
+        {status}
+        {(['camera', 'microphone'] as const).map(
+          (kind) =>
+            entryDevices?.[kind] &&
+            !enabled[kind] && (
+              <button
+                key={kind}
+                type="button"
+                className="text-button"
+                onClick={() => onPreferenceChange?.(kind, false, selected[kind])}
+              >
+                Keep {kind} off on entry
+              </button>
+            ),
+        )}
+        <p className="small">
+          Only you can see and hear this preview. Nothing is sent to the meeting while you wait.
         </p>
-      )}
-      {error.microphone && (
-        <p role="alert" className="form-error mt-3">
-          {error.microphone}
-        </p>
-      )}
+        <div className="form-stack mt-4">
+          {(['camera', 'microphone'] as const).map((kind) => (
+            <label className="field" key={kind} htmlFor={'preview-' + kind}>
+              {kind === 'camera' ? 'Camera' : 'Microphone'}
+              <select
+                id={'preview-' + kind}
+                value={selected[kind]}
+                onChange={(e) => changeDevice(kind, e.target.value)}
+              >
+                <option value="">Default</option>
+                {devices[kind]
+                  .filter((d) => d.deviceId)
+                  .map((item) => (
+                    <option key={item.deviceId} value={item.deviceId}>
+                      {item.label}
+                    </option>
+                  ))}
+              </select>
+            </label>
+          ))}
+        </div>
+        {enabled.microphone && (
+          <div
+            className="mt-4"
+            role="meter"
+            aria-label="Microphone input level"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={level}
+          >
+            <div className="h-2 rounded bg-muted">
+              <div
+                className="h-full rounded bg-primary motion-reduce:transition-none"
+                style={{ width: `${level}%` }}
+              />
+            </div>
+          </div>
+        )}
+        {error.camera && (
+          <p role="alert" className="form-error mt-3">
+            {error.camera}
+          </p>
+        )}
+        {error.microphone && (
+          <p role="alert" className="form-error mt-3">
+            {error.microphone}
+          </p>
+        )}
+        {children}
+      </div>
     </section>
   );
 }

@@ -3,6 +3,7 @@ import {
   availablePresentations,
   engagementParticipantRows,
   gridColumns,
+  participantPage,
   orderedParticipants,
   selectedPresentation,
 } from '../src/components/meeting-layout.ts';
@@ -75,4 +76,42 @@ test('presentation selection stays on the selected share and falls back on remov
   expect(selectedPresentation(tracks, 'second')?.sid).toBe('second');
   expect(selectedPresentation(tracks.slice(1), 'second')?.sid).toBe('first');
   expect(selectedPresentation([], 'second')).toBeNull();
+});
+
+test('adaptive pages retain every identity and stop pinning during a presentation', () => {
+  for (const [width, height] of [
+    [344, 620],
+    [738, 868],
+    [825, 348],
+    [1260, 590],
+    [1900, 940],
+  ]) {
+    for (const count of [1, 2, 3, 4, 6, 9, 16, 25]) {
+      const people = Array.from({ length: count }, (_, i) => person('member' + i));
+      const layouts = participantPage(people, width, height, 0, null, false);
+      const visible = [];
+      for (let i = 0; i < layouts.pageCount; i++) {
+        const slice = participantPage(people, width, height, i, null, false);
+        visible.push(...slice.visibleParticipants);
+        expect(slice.visibleParticipants.length).toBeLessThanOrEqual(16);
+      }
+      expect(visible).toEqual(people);
+      const selected = participantPage(people, width, height, 0, 'member1', false);
+      expect(selected.pinned).toBe(people[1]);
+      if (count > 1) {
+        expect(selected.visibleParticipants[0]).toBe(people[1]);
+        expect(selected.visibleParticipants.filter((item) => item === people[1])).toHaveLength(1);
+        const share = participantPage(people, width, height, 0, 'member1', true);
+        expect(share.pinned).toBeUndefined();
+        expect(share.grid).toBeUndefined();
+      }
+    }
+  }
+});
+test('incomplete rows use half-column offsets and stale pins cannot hide participants', () => {
+  const group = ['Alex', 'Morgan', 'Ari'].map((n) => person(n));
+  const result = participantPage(group, 1024, 740, 80, 'departed', false);
+  expect(result.currentPage).toBe(0);
+  expect(result.visibleParticipants).toEqual(group);
+  expect(result.position(2)).toEqual({ gridColumn: '2 / span 2' });
 });

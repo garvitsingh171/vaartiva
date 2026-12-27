@@ -353,7 +353,7 @@ export function MeetingNotes({
         <>
           <textarea
             ref={textarea}
-            className="mt-4 min-h-64 w-full rounded-lg border border-border bg-background p-3"
+            className="notes-paper mt-4"
             aria-label="Shared meeting notes"
             value={text}
             readOnly={!connected || (access?.readOnly ?? true)}

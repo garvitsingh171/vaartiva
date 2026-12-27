@@ -1,4 +1,6 @@
 'use client';
+import type { MeetingTool } from './meeting-tools';
+import { Icon } from './icon';
 import { useEffect, useRef, useState } from 'react';
 import type { components } from '@vaartiva/contracts/business-api';
 import { businessRequest } from '../lib/account-api';
@@ -12,12 +14,24 @@ export function MeetingAssistant({
   meetingId,
   names,
   onIdentity,
+  section,
+  captionTarget,
+  displayCaptions,
+  onCaptions,
+  docked = false,
 }: {
+  displayCaptions?: boolean;
+  onCaptions?: (value: boolean) => void;
+  docked?: boolean;
+  section?: MeetingTool;
+  captionTarget?: HTMLDivElement | null;
   meetingId: string;
   names: Readonly<Record<string, string>>;
   onIdentity: (identity: string | null) => void;
 }) {
   const base = `/api/business/meetings/${meetingId}/assistant`;
+  const [publicOpen, setPublicOpen] = useState(false);
+  const [visitedPrivate, setVisitedPrivate] = useState(false);
   const [privateOpen, setPrivateOpen] = useState(false);
   const [status, setStatus] = useState<Status | null>(null),
     [error, setError] = useState(''),
@@ -93,7 +107,12 @@ export function MeetingAssistant({
   }
   const s = status?.session;
   return (
-    <section className="mt-3 min-w-0" aria-label="Meeting AI and captions">
+    <section className="assistant-panel" aria-label="Meeting AI and captions">
+      {(!section || section === 'assistant') && (
+        <h3>
+          <Icon name="ai" /> Meeting assistant
+        </h3>
+      )}
       {error && (
         <p role="alert">
           {error}{' '}
@@ -106,93 +125,137 @@ export function MeetingAssistant({
       {status && !s && <p>No media session is available.</p>}
       {s && (
         <>
-          <p className="text-sm" role="status">
-            Vaartiva AI ·{' '}
-            {['CONNECTED', 'PROCESSING', 'SPEAKING'].includes(s.state)
-              ? s.state === 'SPEAKING'
-                ? 'Speaking explicit response'
-                : s.state === 'PROCESSING'
-                  ? 'Processing explicit request'
-                  : 'Connected'
-              : s.state === 'REQUESTED' || s.state === 'DISPATCHING'
-                ? 'Joining (connection not yet confirmed)'
-                : s.state === 'UNAVAILABLE' || s.state === 'FAILED'
-                  ? 'Unavailable'
-                  : s.state === 'STOPPING'
-                    ? 'Stopping · media removal pending'
-                    : s.state === 'STOPPED'
-                      ? 'Stopped'
-                      : 'Not present'}
-            . AI listening is off.
-          </p>
-          {s.providerId === 'mock-local' && (
-            <p>Local test mode. Spoken replies use silent test audio.</p>
-          )}
-          {s.canManage && !s.ended && (
-            <div className="mt-2 flex flex-wrap gap-3">
-              <button
-                className="text-button"
-                disabled={
-                  busy ||
-                  !status.available ||
-                  s.state === 'STOPPING' ||
-                  ['CONNECTED', 'PROCESSING', 'SPEAKING'].includes(s.state)
-                }
-                onClick={() => void participation(true)}
-              >
-                Add Vaartiva AI
-              </button>
-              <button
-                className="text-button"
-                disabled={busy || ['ABSENT', 'STOPPED'].includes(s.state)}
-                onClick={() => void participation(false)}
-              >
-                Remove Vaartiva AI
-              </button>
-            </div>
-          )}
-          <MeetingCaptions
-            key={s.sessionId}
-            meetingId={meetingId}
-            sessionId={s.sessionId}
-            names={names}
-            ended={s.ended}
-            startedAt={s.startedAt}
-          />
-          <FacilitationControls
-            key={`facilitation:${s.sessionId}`}
-            meetingId={meetingId}
-            sessionId={s.sessionId}
-          />
-          <details className="mt-3" onToggle={(event) => setPrivateOpen(event.currentTarget.open)}>
-            <summary className="cursor-pointer font-semibold">
-              Private personal assistant · only you
-            </summary>
-            {privateOpen && (
-              <PrivateAssistant
-                key={`${s.workspaceId}:${meetingId}:${s.occurrenceId ?? 'meeting'}`}
-                workspaceId={s.workspaceId}
-                meetingId={meetingId}
-                occurrenceId={s.occurrenceId ?? undefined}
-              />
+          <div hidden={!!section && section !== 'assistant'}>
+            <p className="ai-state" role="status">
+              Vaartiva AI ·{' '}
+              {['CONNECTED', 'PROCESSING', 'SPEAKING'].includes(s.state)
+                ? s.state === 'SPEAKING'
+                  ? 'Speaking explicit response'
+                  : s.state === 'PROCESSING'
+                    ? 'Processing explicit request'
+                    : 'Connected'
+                : s.state === 'REQUESTED' || s.state === 'DISPATCHING'
+                  ? 'Joining (connection not yet confirmed)'
+                  : s.state === 'UNAVAILABLE' || s.state === 'FAILED'
+                    ? 'Unavailable'
+                    : s.state === 'STOPPING'
+                      ? 'Stopping · media removal pending'
+                      : s.state === 'STOPPED'
+                        ? 'Stopped'
+                        : 'Not present'}
+              .
+            </p>
+            {s.providerId === 'mock-local' && (
+              <p>Local test mode. Spoken replies use silent test audio.</p>
             )}
-          </details>
-          <details className="mt-3">
-            <summary className="cursor-pointer font-semibold">
-              Ask Vaartiva · public meeting questions
-            </summary>
-            <AskVaartiva
+            {s.canManage && !s.ended && (
+              <div className="mt-2 flex flex-wrap gap-3">
+                <button
+                  className="text-button"
+                  disabled={
+                    busy ||
+                    !status.available ||
+                    s.state === 'STOPPING' ||
+                    ['CONNECTED', 'PROCESSING', 'SPEAKING'].includes(s.state)
+                  }
+                  onClick={() => void participation(true)}
+                >
+                  Add Vaartiva AI
+                </button>
+                <button
+                  className="text-button"
+                  disabled={busy || ['ABSENT', 'STOPPED'].includes(s.state)}
+                  onClick={() => void participation(false)}
+                >
+                  Remove Vaartiva AI
+                </button>
+              </div>
+            )}
+          </div>
+          <div hidden={!!section && section !== 'captions'}>
+            <MeetingCaptions
+              captionTarget={captionTarget}
+              displayCaptions={displayCaptions}
+              onCaptions={onCaptions}
+              docked={docked}
               key={s.sessionId}
               meetingId={meetingId}
               sessionId={s.sessionId}
-              workspaceId={s.workspaceId}
-              available={
-                status.available && ['CONNECTED', 'PROCESSING', 'SPEAKING'].includes(s.state)
-              }
+              names={names}
               ended={s.ended}
-              voiceAvailable={status.voiceAvailable}
+              startedAt={s.startedAt}
             />
-          </details>
+          </div>
+          <div hidden={!!section && section !== 'facilitation'}>
+            <FacilitationControls
+              key={`facilitation:${s.sessionId}`}
+              meetingId={meetingId}
+              sessionId={s.sessionId}
+            />
+          </div>
+          <div hidden={!!section && section !== 'assistant'}>
+            <div role="group" aria-label="Question audience" className="ai-audience">
+              <button
+                type="button"
+                aria-pressed={privateOpen}
+                aria-controls="private-thread"
+                aria-label="Private personal assistant · only you"
+                onClick={() => {
+                  setVisitedPrivate(true);
+                  setPrivateOpen(true);
+                  setPublicOpen(false);
+                }}
+              >
+                <Icon name="lock" /> Private
+              </button>
+              <button
+                type="button"
+                aria-pressed={publicOpen}
+                aria-controls="public-thread"
+                aria-label="Ask Vaartiva · public meeting questions"
+                onClick={() => {
+                  setPublicOpen(true);
+                  setPrivateOpen(false);
+                }}
+              >
+                <Icon name="members" /> Public
+              </button>
+            </div>
+            {!privateOpen && !publicOpen && (
+              <div className="ai-scope-copy">
+                <h4>Who can see the answer?</h4>
+                <p>Private questions and replies are visible only to you.</p>
+                <p>Public questions and replies are shared with authorized meeting participants.</p>
+              </div>
+            )}
+            <div className="ai-thread private-thread">
+              <div id="private-thread" hidden={!privateOpen}>
+                {visitedPrivate && (
+                  <PrivateAssistant
+                    key={`${s.workspaceId}:${meetingId}:${s.occurrenceId ?? 'meeting'}`}
+                    workspaceId={s.workspaceId}
+                    meetingId={meetingId}
+                    occurrenceId={s.occurrenceId ?? undefined}
+                  />
+                )}
+              </div>
+            </div>
+            <div className="ai-thread">
+              <div id="public-thread" hidden={!publicOpen}>
+                <AskVaartiva
+                  key={s.sessionId}
+                  meetingId={meetingId}
+                  sessionId={s.sessionId}
+                  workspaceId={s.workspaceId}
+                  available={
+                    status.available && ['CONNECTED', 'PROCESSING', 'SPEAKING'].includes(s.state)
+                  }
+                  ended={s.ended}
+                  voiceAvailable={status.voiceAvailable}
+                />
+              </div>
+            </div>
+          </div>
         </>
       )}
     </section>

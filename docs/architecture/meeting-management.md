@@ -6,6 +6,8 @@ VRT-061's active-speaker adapter now applies LiveKit speaker identity changes to
 participant state without rebuilding track snapshots. Web and native clients keep participant
 order and media attachment ownership while multiple speaking indicators update.
 
+The [web room interaction report](../ux/MEETING_INTERACTIONS.md) describes the docked tools, mobile controls and browser checks. The server remains authoritative for membership, admission, hands and chat. [Guest withdrawal](guest-access.md#withdrawing-a-pending-request) uses the existing sign-out endpoint.
+
 ## Meeting engagement and connection ownership (VRT-061–VRT-068)
 
 The existing LiveKit room connection remains the source of active speaker and live publication
