@@ -102,7 +102,20 @@ test(
           code = 200;
         if (url.pathname.endsWith('/library'))
           value = { documents: deleted ? [] : [document], nextOffset: null };
-        else if (url.pathname.endsWith('/scopes'))
+        else if (url.pathname.endsWith('/files'))
+          value = {
+            files: [
+              { ...version, id: 'file', meetingId: null, occurrenceId: null },
+              { ...version, id: 'pending', displayName: 'Pending file', status: 'UPLOADING' },
+              { ...version, id: 'meeting-file', displayName: 'Restricted', meetingId: 'another' },
+            ],
+            nextOffset: null,
+          };
+        else if (url.pathname.endsWith('/versions/from-file')) {
+          code =
+            requests.filter((r) => r.path.endsWith('/versions/from-file')).length === 1 ? 503 : 202;
+          value = code === 503 ? { error: { message: 'Try again.' } } : { version };
+        } else if (url.pathname.endsWith('/scopes'))
           value = {
             scopes: [
               {
@@ -325,17 +338,21 @@ test(
         .waitFor();
       assert.equal(await page.locator('script').count(), 1);
       await page.getByRole('button', { name: 'Close document' }).click();
-      await page.getByText('Upload a document', { exact: true }).click();
+      await page.getByRole('button', { name: 'Upload document', exact: true }).click();
       await page.getByLabel('Destination', { exact: true }).selectOption('private');
       await page
         .getByLabel('Choose a file or drop it here')
         .setInputFiles({ name: 'source.txt', mimeType: 'text/plain', buffer: upload });
-      await page.getByRole('button', { name: 'Upload / retry' }).click();
+      await page.getByRole('button', { name: 'Upload', exact: true }).click();
       await page
         .getByText(
           'Uploaded and quarantined. Processing must finish before this version is available.',
         )
         .waitFor();
+      await page
+        .getByRole('dialog', { name: 'Upload document' })
+        .getByRole('button', { name: 'Dismiss' })
+        .click();
       await page.getByRole('button', { name: 'Agent memory', exact: true }).click();
       await page
         .getByText('Test notice: explicit memory only; no external processing.', { exact: false })
@@ -395,6 +412,20 @@ test(
       );
       await page.getByRole('button', { name: 'Keep indexing request' }).click();
       await page.getByRole('button', { name: 'Library', exact: true }).click();
+      await page.getByRole('button', { name: 'Use an existing file' }).click();
+      const picker = page.getByLabel('File to copy');
+      await picker.selectOption('file');
+      assert.equal(await picker.locator('option').count(), 2);
+      const copy = page.getByRole('button', { name: 'Copy as new version' });
+      await copy.click();
+      await page.getByRole('dialog', { name: 'Use an existing file' }).getByRole('alert').waitFor();
+      await copy.click();
+      await page.getByText(/Version submitted/).waitFor();
+      const copies = requests.filter((r) => r.path.endsWith('/versions/from-file'));
+      assert.equal(copies.length, 2);
+      assert.equal(copies[0].body.fileId, 'file');
+      assert.ok(copies[0].body.requestId);
+      assert.deepEqual(copies[0].body, copies[1].body);
       await page.getByRole('button', { name: 'Delete document', exact: true }).click();
       assert.equal(deleted, false);
       await page.getByRole('button', { name: 'Confirm deletion', exact: true }).click();

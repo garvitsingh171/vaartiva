@@ -12,15 +12,21 @@ export function AuthShell({
 }) {
   return (
     <main className="auth-layout">
-      <section className="auth-intro">
+      <div className="auth-scene">
         <Link href="/" className="brand">
-          vaarti<span>va</span>
+          vaartiva
         </Link>
-        <p className="eyebrow">Your space for better conversations</p>
+        <p aria-hidden="true">
+          Meet together.
+          <br />
+          <em>Think together.</em>
+        </p>
+      </div>
+      <section className="auth-card">
         <h1>{title}</h1>
         <p>{description}</p>
+        {children}
       </section>
-      <section className="auth-card">{children}</section>
     </main>
   );
 }

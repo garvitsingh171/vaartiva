@@ -6,25 +6,38 @@ import {
   createMeeting,
   formatMeetingId,
   invitationText,
-  listMeetings,
+  listMeetingPage,
   type CreatedMeeting,
   type Meeting,
 } from '../lib/meeting-api';
-import { MeetingSchedulePanel } from './meeting-schedule-panel';
+import { InvitationEntry } from './invitation-entry';
+import { Icon } from './icon';
+import { ActivityFeed } from './notification-center';
+import { SurfaceDialog } from './surface-dialog';
+import { MeetingSchedulePanel, UpcomingMeetings } from './meeting-schedule-panel';
 
 export function MeetingExperience({
   workspaceId,
   workspaceName,
+  displayName,
   canCreate,
 }: {
   workspaceId: string;
   workspaceName: string;
+  displayName: string;
   canCreate: boolean;
 }) {
+  const now = new Date();
+  const hour = now.getHours();
+  const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  const firstName = displayName?.trim().split(/\s+/)[0];
   const [meetings, setMeetings] = useState<Meeting[]>([]);
   const [listError, setListError] = useState('');
   const [loading, setLoading] = useState(true);
-  const [open, setOpen] = useState(false);
+  const [panel, setPanel] = useState<'create' | 'join' | 'schedule' | null>(null);
+  const open = panel === 'create';
+  const [scheduleVersion, refreshSchedule] = useState(0);
+  const [reload, retry] = useState(0);
   const [title, setTitle] = useState('');
   const [requirePasscode, setRequirePasscode] = useState(true);
   const [created, setCreated] = useState<CreatedMeeting | null>(null);
@@ -33,6 +46,7 @@ export function MeetingExperience({
   const [copyStatus, setCopyStatus] = useState('');
   const [manualCopy, setManualCopy] = useState('');
   const submitting = useRef(false);
+  const scheduleTrigger = useRef<HTMLButtonElement>(null);
   const openedOnce = useRef(false);
   const nameInput = useRef<HTMLInputElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -40,10 +54,22 @@ export function MeetingExperience({
   const success = useRef<HTMLElement>(null);
 
   useEffect(() => {
+    // Consume the directory shortcut once, only when the create action is available.
+    if (canCreate && window.location.hash === '#create-meeting') {
+      window.history.replaceState(null, '', '#meetings');
+      trigger.current?.click();
+    }
+  }, [canCreate]);
+
+  useEffect(() => {
     let active = true;
-    listMeetings(workspaceId)
-      .then((items) => {
-        if (active) setMeetings(items);
+    listMeetingPage(workspaceId, { sort: 'newest', limit: 5 })
+      .then(({ meetings: items }) => {
+        if (active)
+          setMeetings((existing) => [
+            ...existing.filter((item) => !items.some((row) => row.id === item.id)),
+            ...items,
+          ]);
       })
       .catch((cause: unknown) => {
         if (active)
@@ -55,7 +81,7 @@ export function MeetingExperience({
     return () => {
       active = false;
     };
-  }, [workspaceId]);
+  }, [workspaceId, reload]);
 
   useEffect(() => {
     if (open && !created) nameInput.current?.focus();
@@ -68,7 +94,7 @@ export function MeetingExperience({
   }, [manualCopy]);
 
   function close() {
-    setOpen(false);
+    setPanel(null);
     setCreated(null);
     setManualCopy('');
     setCopyStatus('');
@@ -116,209 +142,318 @@ export function MeetingExperience({
   }
 
   return (
-    <div
-      id="meetings"
-      className="settings-card mt-8"
-      onKeyDown={(event) => {
-        if (event.key === 'Escape' && open && !busy) close();
-      }}
-    >
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h2 className="text-xl font-semibold">Meetings</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Create and manage meetings in {workspaceName}.
-          </p>
-        </div>
-        <Link className="text-button" href={`/workspaces/${workspaceId}/meetings`}>
-          Browse meetings
-        </Link>
-        {canCreate && !open && (
+    <div id="meetings" className="home-meetings">
+      <header className="welcome">
+        <time dateTime={now.toISOString()}>
+          {now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}
+        </time>
+        <h1>
+          <span className="sr-only">{workspaceName} · </span>
+          {greeting}
+          {firstName && (
+            <>
+              , <em>{firstName}</em>
+            </>
+          )}
+        </h1>
+        <div className="quick-actions">
+          {canCreate && (
+            <button
+              id="create-meeting"
+              ref={trigger}
+              className="primary-button"
+              type="button"
+              disabled={busy || open || panel === 'schedule'}
+              onClick={() => {
+                openedOnce.current = true;
+                setPanel('create');
+              }}
+            >
+              <Icon name="meetings" />
+              Create meeting
+            </button>
+          )}
           <button
-            ref={trigger}
             type="button"
-            className="primary-button"
-            onClick={() => {
-              openedOnce.current = true;
-              setOpen(true);
-            }}
+            className="secondary-button"
+            disabled={open || panel === 'schedule'}
+            aria-expanded={panel === 'join'}
+            onClick={() => setPanel(panel === 'join' ? null : 'join')}
           >
-            Create meeting
+            <Icon name="link" />
+            Join meeting
           </button>
-        )}
-      </div>
+          {canCreate && (
+            <button
+              type="button"
+              className="secondary-button"
+              ref={scheduleTrigger}
+              disabled={open || panel === 'schedule'}
+              aria-expanded={panel === 'schedule'}
+              onClick={() => setPanel('schedule')}
+            >
+              <Icon name="calendar" />
+              Schedule
+            </button>
+          )}
+        </div>
+      </header>
+      <div className="home-print" aria-hidden="true" />
+      {panel === 'join' && (
+        <section className="join-invite">
+          <h2>Join with an invitation</h2>
+          <InvitationEntry />
+        </section>
+      )}
       {!canCreate && (
         <p className="mt-4 text-sm text-muted-foreground">
           Only workspace owners and organization admins can create meetings.
         </p>
       )}
-      {open && !created && (
-        <form className="form-stack mt-6" onSubmit={(event) => void submit(event)}>
-          <p className="text-sm text-muted-foreground">Workspace: {workspaceName}</p>
-          <label htmlFor="meeting-title">
-            Meeting name
-            <input
-              ref={nameInput}
-              id="meeting-title"
-              required
-              maxLength={200}
-              value={title}
-              onChange={(event) => setTitle(event.target.value)}
-            />
-          </label>
-          <label className="meeting-passcode-option" htmlFor="meeting-passcode">
-            <input
-              id="meeting-passcode"
-              type="checkbox"
-              checked={requirePasscode}
-              onChange={(event) => setRequirePasscode(event.target.checked)}
-            />
-            Require a system-generated passcode
-          </label>
-          {error && (
-            <p role="alert" className="form-error">
-              {error}
-            </p>
-          )}
-          <div className="flex flex-wrap gap-3">
-            <button type="submit" className="primary-button" disabled={busy}>
-              {busy ? 'Creating…' : 'Create meeting'}
-            </button>
-            <button type="button" className="text-button" disabled={busy} onClick={close}>
-              Cancel
-            </button>
-          </div>
-        </form>
-      )}
-      {open && created && (
-        <section
-          ref={success}
-          tabIndex={-1}
-          className="mt-6 space-y-4"
-          aria-label="Meeting invitation"
+      {open && (
+        <SurfaceDialog
+          busy={busy}
+          label={created ? 'Meeting invitation' : 'Create meeting'}
+          onDismiss={close}
         >
-          <p className="form-success" role="status">
-            Meeting created: {created.title}
-          </p>
-          <p className="text-sm text-muted-foreground">
-            Save these details now. The invitation link and passcode cannot be retrieved after you
-            close this view.
-          </p>
-          <div>
-            <p className="text-sm text-muted-foreground">Meeting ID</p>
-            <p className="font-semibold">
-              {created.meetingId ? formatMeetingId(created.meetingId) : 'Unavailable'}
-            </p>
-            <button
-              className="text-button"
-              type="button"
-              onClick={() => void copy('Meeting ID', created.meetingId ?? '')}
-            >
-              Copy meeting ID
-            </button>
-          </div>
-          <div>
-            <label className="text-sm text-muted-foreground" htmlFor="meeting-join-url">
-              Invitation link
-            </label>
-            <input
-              id="meeting-join-url"
-              className="mt-1 w-full rounded-lg border border-border bg-surface p-3"
-              readOnly
-              value={created.invitation.joinUrl}
-              onFocus={(event) => event.target.select()}
-            />
-            <button
-              className="text-button mt-2"
-              type="button"
-              onClick={() => void copy('Invitation link', created.invitation.joinUrl)}
-            >
-              Copy link
-            </button>
-          </div>
-          <div>
-            <p className="text-sm text-muted-foreground">Passcode</p>
-            <p className="font-semibold">{created.invitation.passcode ?? 'Not required'}</p>
-            {created.invitation.passcode && (
-              <button
-                className="text-button"
-                type="button"
-                onClick={() => void copy('Passcode', created.invitation.passcode!)}
-              >
-                Copy passcode
-              </button>
-            )}
-          </div>
-          <button
-            type="button"
-            className="secondary-button"
-            onClick={() => void copy('Complete invitation', invitationText(created))}
-          >
-            Copy complete invitation
-          </button>
-          {copyStatus && (
-            <p role="status" aria-live="polite">
-              {copyStatus}
-            </p>
-          )}
-          {manualCopy && (
-            <textarea
-              ref={fallback}
-              aria-label="Text to copy manually"
-              className="w-full rounded-lg border border-border bg-surface p-3"
-              rows={4}
-              readOnly
-              value={manualCopy}
-              onFocus={(event) => event.target.select()}
-            />
-          )}
-          <button type="button" className="text-button" onClick={close}>
-            Done
-          </button>
-        </section>
-      )}
-      {loading && (
-        <p className="mt-6" role="status">
-          Loading meetings…
-        </p>
-      )}
-      {listError && (
-        <p className="form-error mt-6" role="alert">
-          {listError}
-        </p>
-      )}
-      {!loading &&
-        !listError &&
-        !open &&
-        (meetings.length ? (
-          <ul className="mt-6 space-y-3">
-            {meetings.map((meeting) => (
-              <li key={meeting.id} className="rounded-lg border border-border p-4">
-                <Link
-                  className="font-semibold hover:underline"
-                  href={`/workspaces/${workspaceId}/meetings/${meeting.id}`}
-                >
-                  {meeting.title}
-                </Link>
-                <p className="text-sm text-muted-foreground">
-                  {meeting.status.toLowerCase()} ·{' '}
-                  {meeting.meetingId ? formatMeetingId(meeting.meetingId) : 'Legacy meeting'}
+          <h2>{created ? 'Your invitation' : 'Create meeting'}</h2>
+          {!created && (
+            <form className="settings-card form-stack" onSubmit={(event) => void submit(event)}>
+              <p className="text-sm text-muted-foreground">Workspace: {workspaceName}</p>
+              <label htmlFor="meeting-title">
+                Meeting name
+                <input
+                  ref={nameInput}
+                  id="meeting-title"
+                  required
+                  maxLength={200}
+                  value={title}
+                  onChange={(event) => setTitle(event.target.value)}
+                />
+              </label>
+              <label className="meeting-passcode-option" htmlFor="meeting-passcode">
+                <input
+                  id="meeting-passcode"
+                  type="checkbox"
+                  checked={requirePasscode}
+                  onChange={(event) => setRequirePasscode(event.target.checked)}
+                />
+                Require a system-generated passcode
+              </label>
+              {error && (
+                <p role="alert" className="form-error">
+                  {error}
                 </p>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="mt-6 text-muted-foreground">No meetings yet.</p>
-        ))}
-      <MeetingSchedulePanel
-        workspaceId={workspaceId}
-        canCreate={canCreate}
-        onCreated={(meeting) => {
-          setMeetings((items) => [meeting, ...items]);
-          setCreated(meeting);
-          setOpen(true);
-        }}
-      />
+              )}
+              <div className="flex flex-wrap gap-3">
+                <button type="submit" className="primary-button" disabled={busy}>
+                  {busy ? 'Creating…' : 'Create meeting'}
+                </button>
+                <button type="button" className="text-button" disabled={busy} onClick={close}>
+                  Cancel
+                </button>
+              </div>
+            </form>
+          )}
+          {created && (
+            <section
+              ref={success}
+              tabIndex={-1}
+              className="settings-card space-y-4"
+              aria-label="Meeting invitation"
+            >
+              <p className="form-success" role="status">
+                Meeting created: {created.title}
+              </p>
+              <p className="text-sm text-muted-foreground">
+                Save these details now. The invitation link and passcode cannot be retrieved after
+                you close this view.
+              </p>
+              <div>
+                <p className="text-sm text-muted-foreground">Meeting ID</p>
+                <p className="font-semibold">
+                  {created.meetingId ? formatMeetingId(created.meetingId) : 'Unavailable'}
+                </p>
+                <button
+                  className="text-button"
+                  type="button"
+                  onClick={() => void copy('Meeting ID', created.meetingId ?? '')}
+                >
+                  Copy meeting ID
+                </button>
+              </div>
+              <div>
+                <label className="text-sm text-muted-foreground" htmlFor="meeting-join-url">
+                  Invitation link
+                </label>
+                <input
+                  id="meeting-join-url"
+                  className="mt-1 w-full rounded-lg border border-border bg-surface p-3"
+                  readOnly
+                  value={created.invitation.joinUrl}
+                  onFocus={(event) => event.target.select()}
+                />
+                <button
+                  className="text-button mt-2"
+                  type="button"
+                  onClick={() => void copy('Invitation link', created.invitation.joinUrl)}
+                >
+                  Copy link
+                </button>
+              </div>
+              <div>
+                <p className="text-sm text-muted-foreground">Passcode</p>
+                <p className="font-semibold">{created.invitation.passcode ?? 'Not required'}</p>
+                {created.invitation.passcode && (
+                  <button
+                    className="text-button"
+                    type="button"
+                    onClick={() => void copy('Passcode', created.invitation.passcode!)}
+                  >
+                    Copy passcode
+                  </button>
+                )}
+              </div>
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => void copy('Complete invitation', invitationText(created))}
+              >
+                Copy complete invitation
+              </button>
+              {copyStatus && (
+                <p role="status" aria-live="polite">
+                  {copyStatus}
+                </p>
+              )}
+              {manualCopy && (
+                <textarea
+                  ref={fallback}
+                  aria-label="Text to copy manually"
+                  className="w-full rounded-lg border border-border bg-surface p-3"
+                  rows={4}
+                  readOnly
+                  value={manualCopy}
+                  onFocus={(event) => event.target.select()}
+                />
+              )}
+              <Link
+                href={'/workspaces/' + workspaceId + '/meetings/' + created.id}
+                className="primary-button"
+              >
+                Open meeting
+              </Link>
+              <button type="button" className="text-button" onClick={close}>
+                Done
+              </button>
+            </section>
+          )}
+        </SurfaceDialog>
+      )}
+      {canCreate && panel === 'schedule' && (
+        <MeetingSchedulePanel
+          mode="create"
+          workspaceId={workspaceId}
+          onClose={() => {
+            setPanel(null);
+            requestAnimationFrame(() => scheduleTrigger.current?.focus());
+          }}
+          onCreated={(meeting) => {
+            refreshSchedule((value) => value + 1);
+            setMeetings((items) => [meeting, ...items]);
+            setCreated(meeting);
+            openedOnce.current = true;
+            setPanel('create');
+          }}
+        />
+      )}
+
+      <aside className="day-plan" aria-label="Schedule and activity">
+        <UpcomingMeetings key={scheduleVersion} workspaceId={workspaceId} hidden={false} />
+        <ActivityFeed workspaceId={workspaceId} />
+      </aside>
+      <section className="recent-list">
+        <div className="flex items-center flex-wrap gap-2 justify-between">
+          <h2>Recent meetings</h2>
+          <Link className="text-button" href={'/workspaces/' + workspaceId + '/meetings'}>
+            Browse meetings
+            <Icon name="arrow" />
+          </Link>
+        </div>
+        {loading && (
+          <div className="loading-lines" role="status">
+            <p>Loading meetings…</p>
+            <span />
+            <span />
+            <span />
+          </div>
+        )}
+        {listError && (
+          <p className="form-error mt-6" role="alert">
+            {listError}{' '}
+            <button
+              type="button"
+              onClick={() => {
+                setLoading(true);
+                setListError('');
+                retry((v) => v + 1);
+              }}
+            >
+              Retry
+            </button>
+          </p>
+        )}
+        {!loading &&
+          !listError &&
+          (meetings.length ? (
+            <ul className="meeting-list">
+              {meetings.slice(0, 5).map((meeting) => (
+                <li key={meeting.id} data-state={meeting.status}>
+                  <Link href={'/workspaces/' + workspaceId + '/meetings/' + meeting.id}>
+                    <span className="meeting-symbol">
+                      <Icon
+                        name={
+                          meeting.status === 'ENDED'
+                            ? 'notes'
+                            : meeting.status === 'SCHEDULED'
+                              ? 'calendar'
+                              : 'meetings'
+                        }
+                      />
+                    </span>
+                    <span className="grow">
+                      <strong>{meeting.title}</strong>
+                      <small>
+                        {meeting.organizerName && meeting.organizerName + ' · '}
+                        <time dateTime={meeting.createdAt}>
+                          {new Date(meeting.createdAt).toLocaleDateString(undefined, {
+                            day: 'numeric',
+                            month: 'short',
+                            year: 'numeric',
+                          })}
+                        </time>
+                      </small>
+                    </span>
+                    <span className={meeting.status === 'IN_PROGRESS' ? 'live-state' : 'muted'}>
+                      {meeting.status.toLowerCase().replaceAll('_', ' ')}
+                    </span>
+                    <Icon name="arrow" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div className="empty-copy">
+              <Icon name="meetings" />
+              <strong>No meetings yet.</strong>
+              <p>
+                {canCreate
+                  ? 'Create a meeting or schedule one for later.'
+                  : 'Use a meeting invitation from your host.'}
+              </p>
+            </div>
+          ))}
+      </section>
     </div>
   );
 }

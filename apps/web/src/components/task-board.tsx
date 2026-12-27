@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Icon } from './icon';
+import { useId, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   taskStatuses,
   taskPriorities,
@@ -56,10 +57,7 @@ export function TaskCard({
   const overdue =
     task.dueAt && !['DONE', 'CANCELED'].includes(task.status) && Date.parse(task.dueAt) < now;
   return (
-    <article
-      className="rounded-lg border border-border bg-surface p-3"
-      aria-label={`Task: ${task.title}`}
-    >
+    <article className="task-item" aria-label={`Task: ${task.title}`}>
       <h4 className="font-semibold break-words">{task.title}</h4>
       <p className="mt-1 text-sm">
         {task.priority.toLowerCase()} priority ·{' '}
@@ -83,7 +81,7 @@ export function TaskCard({
         </details>
       )}
       {!task.archivedAt && (
-        <div className="mt-3 grid gap-2">
+        <div className="task-actions">
           {task.capabilities.transition && (
             <label className="text-sm">
               Move task
@@ -171,6 +169,11 @@ export function TaskBoard({
   const mutation = useRef<AbortController | null>(null);
   const path = `/api/business/workspaces/${encodeURIComponent(workspaceId)}/tasks`;
   const scope = { ...(meetingId ? { meetingId } : {}), ...(occurrenceId ? { occurrenceId } : {}) };
+  const [moreFilters, setMoreFilters] = useState(false);
+  const filterId = useId();
+  const advancedCount = Object.entries(filter).filter(
+    ([key, value]) => key !== 'q' && key !== 'status' && value,
+  ).length;
   const params = new URLSearchParams({
     ...scope,
     ...(filter.q ? { q: filter.q } : {}),
@@ -381,7 +384,7 @@ export function TaskBoard({
   return (
     <section
       id="tasks"
-      className="settings-card mt-5 min-w-0"
+      className="settings-card task-board mt-5 min-w-0"
       aria-label={meetingId ? 'Meeting task board' : 'Workspace task board'}
     >
       <h2 className="text-xl font-semibold">Tasks</h2>
@@ -394,6 +397,7 @@ export function TaskBoard({
         <label>
           Search tasks
           <input
+            placeholder="Find by title"
             type="search"
             maxLength={100}
             value={filter.q}
@@ -414,110 +418,124 @@ export function TaskBoard({
             ))}
           </select>
         </label>
-        <label>
-          Priority
-          <select
-            value={filter.priority}
-            onChange={(event) => setFilter({ ...filter, priority: event.target.value })}
+        <div className="task-filters">
+          <button
+            type="button"
+            className="secondary-button"
+            aria-expanded={moreFilters}
+            aria-controls={filterId}
+            onClick={() => setMoreFilters(!moreFilters)}
           >
-            <option value="">All</option>
-            {taskPriorities.map((priority) => (
-              <option key={priority}>{priority}</option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Assignment
-          <select
-            value={filter.assignee}
-            onChange={(event) => setFilter({ ...filter, assignee: event.target.value })}
-          >
-            <option value="">All</option>
-            {page && <option value={page.myMembershipId}>My tasks</option>}
-            <option value="unassigned">Unassigned</option>
-            {page?.members.map((member) => (
-              <option key={member.id} value={member.id}>
-                {member.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Creator
-          <select
-            value={filter.creator}
-            onChange={(event) => setFilter({ ...filter, creator: event.target.value })}
-          >
-            <option value="">All creators</option>
-            {page && <option value={page.myMembershipId}>Created by me</option>}
-            {page?.members.map((member) => (
-              <option key={member.id} value={member.id}>
-                {member.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          <input
-            type="checkbox"
-            checked={filter.overdue}
-            onChange={(event) =>
-              setFilter({ ...filter, overdue: event.target.checked, upcoming: false })
-            }
-          />{' '}
-          Overdue
-        </label>
-        <label>
-          <input
-            type="checkbox"
-            checked={filter.upcoming}
-            onChange={(event) =>
-              setFilter({
-                ...filter,
-                upcoming: event.target.checked,
-                overdue: false,
-                dueFrom: '',
-                dueTo: '',
-              })
-            }
-          />{' '}
-          Upcoming
-        </label>
-        <label>
-          Due from (local)
-          <input
-            type="datetime-local"
-            value={filter.dueFrom}
-            onChange={(event) =>
-              setFilter({ ...filter, dueFrom: event.target.value, upcoming: false })
-            }
-          />
-        </label>
-        <label>
-          Due until (local)
-          <input
-            type="datetime-local"
-            value={filter.dueTo}
-            onChange={(event) =>
-              setFilter({ ...filter, dueTo: event.target.value, upcoming: false })
-            }
-          />
-        </label>
-        <label>
-          <input
-            type="checkbox"
-            checked={filter.archived}
-            onChange={(event) => setFilter({ ...filter, archived: event.target.checked })}
-          />{' '}
-          Archived
-        </label>
+            <Icon name="filter" />
+            More filters {advancedCount > 0 && '· ' + advancedCount + ' active'}
+          </button>
+          <div id={filterId} hidden={!moreFilters} className="flex flex-wrap gap-3">
+            <label>
+              Priority
+              <select
+                value={filter.priority}
+                onChange={(event) => setFilter({ ...filter, priority: event.target.value })}
+              >
+                <option value="">All</option>
+                {taskPriorities.map((priority) => (
+                  <option key={priority}>{priority}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Assignment
+              <select
+                value={filter.assignee}
+                onChange={(event) => setFilter({ ...filter, assignee: event.target.value })}
+              >
+                <option value="">All</option>
+                {page && <option value={page.myMembershipId}>My tasks</option>}
+                <option value="unassigned">Unassigned</option>
+                {page?.members.map((member) => (
+                  <option key={member.id} value={member.id}>
+                    {member.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Creator
+              <select
+                value={filter.creator}
+                onChange={(event) => setFilter({ ...filter, creator: event.target.value })}
+              >
+                <option value="">All creators</option>
+                {page && <option value={page.myMembershipId}>Created by me</option>}
+                {page?.members.map((member) => (
+                  <option key={member.id} value={member.id}>
+                    {member.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={filter.overdue}
+                onChange={(event) =>
+                  setFilter({ ...filter, overdue: event.target.checked, upcoming: false })
+                }
+              />{' '}
+              Overdue
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={filter.upcoming}
+                onChange={(event) =>
+                  setFilter({
+                    ...filter,
+                    upcoming: event.target.checked,
+                    overdue: false,
+                    dueFrom: '',
+                    dueTo: '',
+                  })
+                }
+              />{' '}
+              Upcoming
+            </label>
+            <label>
+              Due from (local)
+              <input
+                type="datetime-local"
+                value={filter.dueFrom}
+                onChange={(event) =>
+                  setFilter({ ...filter, dueFrom: event.target.value, upcoming: false })
+                }
+              />
+            </label>
+            <label>
+              Due until (local)
+              <input
+                type="datetime-local"
+                value={filter.dueTo}
+                onChange={(event) =>
+                  setFilter({ ...filter, dueTo: event.target.value, upcoming: false })
+                }
+              />
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={filter.archived}
+                onChange={(event) => setFilter({ ...filter, archived: event.target.checked })}
+              />{' '}
+              Archived
+            </label>
+          </div>
+        </div>
       </div>
       {(error || loadError) && (
         <p role="alert" className="form-error mt-3">
           {error || loadError}
         </p>
       )}
-      {!fresh && <p role="status">Refreshing tasks…</p>}
+      {!fresh && !loadError && <p role="status">Refreshing tasks…</p>}
       {notice && (
         <p role="status" className="mt-2">
           {notice}
@@ -536,7 +554,7 @@ export function TaskBoard({
       {page?.capabilities.create && !formOpen && (
         <button
           type="button"
-          className="text-button m-3"
+          className="secondary-button m-3"
           disabled={busy || !fresh}
           onClick={() => {
             setEditing(null);
@@ -654,52 +672,55 @@ export function TaskBoard({
           )}
         </form>
       )}
-      <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {taskStatuses
-          .filter((status) => !filter.status || filter.status === status)
-          .map((status) => {
-            const tasks = page?.tasks.filter((task) => task.status === status) ?? [];
-            return (
-              <section
-                key={status}
-                aria-label={`${labels[status]} tasks`}
-                className="min-w-0 rounded-lg bg-raised p-3"
-              >
-                <h3 className="font-semibold">
-                  {labels[status]} ({page?.counts[status] ?? 0})
-                </h3>
-                <div className="mt-3 grid gap-3">
-                  {!tasks.length && (
-                    <p className="text-sm">
-                      {(page?.counts[status] ?? 0) > 0
-                        ? 'Load more tasks to view this column.'
-                        : 'No tasks.'}
-                    </p>
-                  )}
-                  {tasks.map((task, index) => (
-                    <TaskCard
-                      key={task.id}
-                      task={task}
-                      now={clock}
-                      busy={busy || !fresh}
-                      onChange={change}
-                      onEdit={edit}
-                      onUp={
-                        index > 0
-                          ? () =>
-                              change(task, {
-                                beforeTaskId: tasks[index - 1]!.id,
-                                expectedTargetRevision: tasks[index - 1]!.revision,
-                              })
-                          : undefined
-                      }
-                    />
-                  ))}
-                </div>
-              </section>
-            );
-          })}
-      </div>
+      {page && (
+        <div className="task-columns mt-4 grid gap-4">
+          {taskStatuses
+            .filter((status) => !filter.status || filter.status === status)
+            .map((status) => {
+              const tasks = page.tasks.filter((task) => task.status === status);
+              return (
+                <section
+                  key={status}
+                  data-column={status}
+                  aria-label={`${labels[status]} tasks`}
+                  className="min-w-0"
+                >
+                  <h3 className="font-semibold">
+                    {labels[status]} ({page.counts[status]})
+                  </h3>
+                  <div className="mt-3 grid gap-3">
+                    {!tasks.length && (
+                      <p className="text-sm">
+                        {page.counts[status] > 0
+                          ? 'Load more tasks to view this column.'
+                          : 'No tasks.'}
+                      </p>
+                    )}
+                    {tasks.map((task, index) => (
+                      <TaskCard
+                        key={task.id}
+                        task={task}
+                        now={clock}
+                        busy={busy || !fresh}
+                        onChange={change}
+                        onEdit={edit}
+                        onUp={
+                          index > 0
+                            ? () =>
+                                change(task, {
+                                  beforeTaskId: tasks[index - 1]!.id,
+                                  expectedTargetRevision: tasks[index - 1]!.revision,
+                                })
+                            : undefined
+                        }
+                      />
+                    ))}
+                  </div>
+                </section>
+              );
+            })}
+        </div>
+      )}
       {page?.nextOffset !== null && page?.nextOffset !== undefined && (
         <button
           type="button"

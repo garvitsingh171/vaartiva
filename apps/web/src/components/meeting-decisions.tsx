@@ -45,7 +45,11 @@ export function DecisionCard({
   onChange?: (decision: Decision, change: { status?: DecisionStatus; archive?: true }) => void;
 }) {
   return (
-    <article className="settings-card mt-3 min-w-0" aria-label={`Decision: ${decision.title}`}>
+    <article
+      className="decision-entry"
+      data-state={decision.status}
+      aria-label={`Decision: ${decision.title}`}
+    >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <h3 className="font-semibold break-words">{decision.title}</h3>
         <span className={`decision-status decision-status-${decision.status.toLowerCase()}`}>
@@ -188,9 +192,11 @@ export function MeetingDecisions({
     let active = true,
       working = false,
       again = false;
+    let transportRetry: ReturnType<typeof setTimeout> | undefined;
     const controller = new AbortController();
-    async function reconcile() {
+    async function reconcile(retried = false) {
       if (!active) return;
+      clearTimeout(transportRetry);
       if (working) {
         again = true;
         return;
@@ -230,7 +236,19 @@ export function MeetingDecisions({
       } catch (cause) {
         if (active) {
           setPage(null);
-          setError(cause instanceof Error ? cause.message : 'Decisions unavailable.');
+          // The first read after an online event can precede network recovery.
+          // Retry the read once, never a mutation or a server denial.
+          if (cause instanceof TypeError && !retried && !again) {
+            transportRetry = setTimeout(() => void reconcile(true), 1500);
+          }
+          if (!mutationFailure.current)
+            setError(
+              cause instanceof TypeError
+                ? 'Could not reach the decision register. Check your connection.'
+                : cause instanceof Error
+                  ? cause.message
+                  : 'Decisions unavailable.',
+            );
           setLoading(false);
         }
       } finally {
@@ -251,6 +269,7 @@ export function MeetingDecisions({
     void reconcile();
     return () => {
       active = false;
+      clearTimeout(transportRetry);
       controller.abort();
       window.removeEventListener('vaartiva:meeting-reconcile', reconcileEvent);
       window.removeEventListener('online', reconcileEvent);

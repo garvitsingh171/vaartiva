@@ -46,11 +46,24 @@ export function selectedWorkspaceKey(userId: string) {
   return `vaartiva-selected-workspace:v1:${userId}`;
 }
 
+export function rememberWorkspace(userId: string, workspaceId: string) {
+  try {
+    localStorage.setItem(selectedWorkspaceKey(userId), workspaceId);
+  } catch {
+    // The URL remains usable even if the browser disallows saved preferences.
+  }
+}
+
 export function restoreSelectedWorkspace(
   userId: string,
   workspaces: Workspace[],
 ): Workspace | undefined {
-  const stored = localStorage.getItem(selectedWorkspaceKey(userId));
+  let stored: string | null = null;
+  try {
+    stored = localStorage.getItem(selectedWorkspaceKey(userId));
+  } catch {
+    // Fall back to an accessible personal workspace.
+  }
   return (
     workspaces.find((workspace) => workspace.id === stored) ??
     workspaces.find((workspace) => workspace.type === 'PERSONAL') ??

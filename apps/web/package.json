@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint .",
     "test": "bun test tests/*.test.mjs",
+    "test:experience": "node --test tests/experience-browser.node.mjs",
     "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {

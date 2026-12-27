@@ -1,4 +1,6 @@
 'use client';
+import { SurfaceDialog } from './surface-dialog';
+import { Icon } from './icon';
 import { useEffect, useState } from 'react';
 import type { KnowledgeDeletionStatus } from '@vaartiva/contracts/knowledge';
 import { businessRequest } from '../lib/account-api';
@@ -36,15 +38,19 @@ export function KnowledgeDeletionProgress({
   return (
     <div className="mt-3" aria-label="Deletion progress">
       <p role="status">
-        {data?.status === 'COMPLETED'
-          ? 'Online cleanup verified.'
-          : data?.status === 'RETENTION_RESTRICTED'
-            ? 'Access removed. A retention hold restricts physical cleanup.'
-            : data?.status === 'FAILED'
-              ? 'Access removed. Cleanup failed and needs a retry.'
-              : data?.status === 'PROCESSING'
-                ? 'Access removed. Cleanup is in progress.'
-                : 'Access removed. Cleanup is pending.'}
+        {!data
+          ? error
+            ? 'Cleanup status unverified.'
+            : 'Checking cleanup status…'
+          : data.status === 'COMPLETED'
+            ? 'Online cleanup verified.'
+            : data?.status === 'RETENTION_RESTRICTED'
+              ? 'Access removed. A retention hold restricts physical cleanup.'
+              : data?.status === 'FAILED'
+                ? 'Access removed. Cleanup failed and needs a retry.'
+                : data?.status === 'PROCESSING'
+                  ? 'Access removed. Cleanup is in progress.'
+                  : 'Access removed. Cleanup is pending.'}
       </p>
       <p className="mt-1 text-sm">
         Previously downloaded copies, unexpired download links and backup or provider retention have
@@ -62,6 +68,7 @@ export function KnowledgeDeletionProgress({
                   { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' },
                 ),
               );
+              setError('');
             } catch {
               setError('Could not retry cleanup.');
             }
@@ -90,48 +97,105 @@ export function KnowledgeDeletionProgress({
 }
 
 export function KnowledgeDeletionHistory({ base }: { base: string }) {
-  const [operations, setOperations] = useState<KnowledgeDeletionStatus[]>([]),
-    [next, setNext] = useState<number | null>(0),
-    [selected, setSelected] = useState<string | null>(null),
-    [error, setError] = useState('');
+  const [open, setOpen] = useState(false);
   return (
-    <details className="mt-5">
-      <summary className="cursor-pointer font-semibold">Deletion requests</summary>
-      <p className="mt-2 text-sm">
-        Review cleanup progress for resources you can currently manage.
-      </p>
-      {error && <p role="alert">{error}</p>}
+    <>
+      <button className="secondary-button" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+        <Icon name="trash" />
+        Deletion requests
+      </button>
+      {open && (
+        <SurfaceDialog variant="drawer" label="Deletion requests" onDismiss={() => setOpen(false)}>
+          <h2>Deletion requests</h2>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Review cleanup progress for resources you can currently manage.
+          </p>
+          <DeletionList base={base} />
+        </SurfaceDialog>
+      )}
+    </>
+  );
+}
+function DeletionList({ base }: { base: string }) {
+  const [operations, setOperations] = useState<KnowledgeDeletionStatus[]>([]);
+  const [next, setNext] = useState<number | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [request, setRequest] = useState({ offset: 0 });
+  const [error, setError] = useState(false);
+  const [busy, setBusy] = useState(true);
+  function load(offset: number) {
+    setError(false);
+    setBusy(true);
+    setRequest({ offset });
+  }
+  useEffect(() => {
+    const control = new AbortController();
+    businessRequest<{ operations: KnowledgeDeletionStatus[]; nextOffset: number | null }>(
+      `${base}/deletions?offset=${request.offset}`,
+      { signal: control.signal },
+    )
+      .then((page) => {
+        if (control.signal.aborted) return;
+        setOperations((old) => (request.offset ? [...old, ...page.operations] : page.operations));
+        setNext(page.nextOffset);
+      })
+      .catch(() => {
+        if (!control.signal.aborted) setError(true);
+      })
+      .finally(() => {
+        if (!control.signal.aborted) setBusy(false);
+      });
+    return () => control.abort();
+  }, [base, request]);
+  return (
+    <>
+      {!busy && !error && !operations.length && (
+        <div className="empty-copy" role="status">
+          <Icon name="trash" />
+          <strong>No deletion requests to show</strong>
+          <p>When you delete a document or memory, check its cleanup status here.</p>
+        </div>
+      )}
       <ul>
         {operations.map((op) => (
-          <li key={op.id} className="mt-2">
-            <button className="text-button" onClick={() => setSelected(op.id)}>
+          <li key={op.id} className="file-row">
+            <button
+              className="text-button"
+              aria-expanded={selected === op.id}
+              onClick={() => setSelected(selected === op.id ? null : op.id)}
+            >
+              <Icon name={op.resourceType === 'DOCUMENT' ? 'file' : 'ai'} />
               {op.resourceType === 'DOCUMENT' ? 'Document' : 'Memory'} ·{' '}
               {op.status.toLowerCase().replaceAll('_', ' ')}
-              {op.requestedAt ? ` · ${new Date(op.requestedAt).toLocaleString()}` : ''}
+              <Icon name="down" />
             </button>
+            {op.requestedAt && (
+              <p className="text-sm text-muted-foreground">
+                {new Date(op.requestedAt).toLocaleString()}
+              </p>
+            )}
+            {selected === op.id && <KnowledgeDeletionProgress base={base} operationId={op.id} />}
           </li>
         ))}
       </ul>
-      {next !== null && (
-        <button
-          className="text-button mt-3"
-          onClick={async () => {
-            try {
-              const p = await businessRequest<{
-                operations: KnowledgeDeletionStatus[];
-                nextOffset: number | null;
-              }>(`${base}/deletions?offset=${next}`);
-              setOperations((old) => [...old, ...p.operations]);
-              setNext(p.nextOffset);
-            } catch {
-              setError('Deletion history unavailable. Retry.');
-            }
-          }}
-        >
-          Load deletion requests
-        </button>
+      {busy ? (
+        <p className="mt-4" role="status">
+          Checking deletion requests…
+        </p>
+      ) : error ? (
+        <div className="form-error" role="alert">
+          Deletion history unavailable.{' '}
+          <button className="text-button" onClick={() => load(request.offset)}>
+            Retry
+          </button>
+        </div>
+      ) : (
+        next !== null && (
+          <button className="text-button" onClick={() => load(next)}>
+            Load more requests
+          </button>
+        )
       )}
-      {selected && <KnowledgeDeletionProgress key={selected} base={base} operationId={selected} />}
-    </details>
+    </>
   );
 }

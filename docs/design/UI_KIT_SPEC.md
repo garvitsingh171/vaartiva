@@ -1,6 +1,6 @@
 # Vaartiva — UI Kit Specification
 
-> **VRT-004** · Version 0.2 · Proposed component specifications; product components are not implemented in this checkout.
+> See the [web implementation review](../ux/DEDICATED_MEETINGS.md) for shipped component behavior. Native component notes remain design guidance.
 
 ## 1. Common anatomy
 
@@ -51,7 +51,7 @@ Component owner is the functional DRI role, not a real assigned person. Match ac
 
 - Human tile: name, optional role and true track state (camera off, mic muted, reconnecting); keep styling neutral.
 - Guest tile: visible `Guest` label; do not imply workspace membership.
-- AI tile: explicit `AI` badge, distinct icon, gold accent and text for `Not invited`, `Joining`, `Ready`, `Listening`, `Thinking`, `Speaking`, `Canceled`, `Unavailable` or `Error`.
+- AI tile: explicit `AI` badge, distinct icon, copper accent and text for `Not invited`, `Joining`, `Ready`, `Listening`, `Thinking`, `Speaking`, `Canceled`, `Unavailable` or `Error`.
 - Audio activity is not a recording/consent indicator; transcription status is separate.
 - Screen readers announce identity and state without repeated noisy live updates.
 

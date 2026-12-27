@@ -27,6 +27,32 @@ async def observe(targets: list[str], *, cancelled: asyncio.Event, timeout: floa
         k: v for k, v in os.environ.items() if k in {"PATH", "UV_CACHE_DIR", "TMPDIR", "SYSTEMROOT"}
     }
     env.update({"TEST_DATABASE_URL": database, "NODE_ENV": "test"})
+    # Import acceptance tests use the CI Moto service. Keep its explicit local
+    # endpoint while continuing to exclude provider credentials and activation flags.
+    storage_endpoint = os.environ.get("OBJECT_STORAGE_ENDPOINT")
+    if storage_endpoint:
+        storage = urlparse(storage_endpoint)
+        if (
+            storage.scheme != "http"
+            or storage.hostname not in {"127.0.0.1", "localhost", "::1"}
+            or storage.username is not None
+            or storage.password is not None
+            or storage.path not in {"", "/"}
+            or storage.query
+            or storage.fragment
+        ):
+            raise ValueError("Integration object storage requires a loopback HTTP endpoint")
+        env.update(
+            {
+                "OBJECT_STORAGE_PROVIDER": "moto",
+                "OBJECT_STORAGE_ENDPOINT": storage_endpoint,
+                "OBJECT_STORAGE_REGION": "us-east-1",
+                "OBJECT_STORAGE_BUCKET": "vaartiva-ci",
+                "OBJECT_STORAGE_ACCESS_KEY_ID": "test",
+                "OBJECT_STORAGE_SECRET_ACCESS_KEY": "test",
+                "OBJECT_STORAGE_FORCE_PATH_STYLE": "true",
+            }
+        )
     process = await asyncio.create_subprocess_exec(
         "node",
         "apps/api/scripts/evaluate-confidentiality.mjs",

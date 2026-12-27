@@ -238,7 +238,7 @@ test(
       assert.equal(await transcript.evaluate((e) => e.scrollTop), 0);
       await follow.click();
       assert.ok((await transcript.evaluate((e) => e.scrollTop)) > 0);
-      await page.locator('summary').filter({ hasText: 'Ask Vaartiva' }).click();
+      await page.getByRole('button', { name: /^Ask Vaartiva · public/ }).click();
       await page
         .getByRole('button', { name: 'I agree to public AI transcript context', exact: true })
         .click();
@@ -253,10 +253,9 @@ test(
       await received;
       assert.equal(
         await page
-          .locator('details')
-          .filter({ has: page.locator('summary').filter({ hasText: 'Ask Vaartiva' }) })
-          .evaluate((e) => e.open),
-        true,
+          .getByRole('button', { name: /^Ask Vaartiva · public/ })
+          .getAttribute('aria-pressed'),
+        'true',
         await page.locator('body').innerText(),
       );
       assert.equal(await page.locator('form button[type="submit"]').isDisabled(), true);
@@ -283,7 +282,7 @@ test(
       await page.getByRole('button', { name: 'View evidence 1' }).click();
       await page.getByText('Evidence could not be authorized.', { exact: true }).waitFor();
       await page.reload();
-      await page.locator('summary').filter({ hasText: 'Ask Vaartiva' }).click();
+      await page.getByRole('button', { name: /^Ask Vaartiva · public/ }).click();
       await page.getByText('<img src=x onerror=alert(1)> Safe text', { exact: true }).waitFor();
       assert.equal(submissions, 1);
       await page.getByRole('button', { name: 'Open transcript', exact: true }).click();

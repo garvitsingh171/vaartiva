@@ -1,13 +1,17 @@
 'use client';
 
+import { InvitationEntry } from '../../components/invitation-entry';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Icon } from '../../components/icon';
 import LocalDevicePreview from '../../components/local-device-preview';
 import MeetingMediaConnection from '../../components/meeting-media-connection';
+import { MeetingWork } from '../../components/meeting-work';
 import { MeetingAgenda } from '../../components/meeting-agenda';
 import { MeetingDecisions } from '../../components/meeting-decisions';
 import { MeetingWhiteboard } from '../../components/meeting-whiteboard';
 import { MeetingNotes } from '../../components/meeting-notes';
+import { BusinessRequestError } from '../../lib/account-api';
 import { admissionNeedsRefresh } from '../../lib/admission-api';
 import RegisteredMeetingJoin from '../../components/registered-meeting-join';
 import {
@@ -32,6 +36,8 @@ export default function GuestJoinPage() {
     timezone: string;
   } | null>(null);
   const [invitationStatus, setInvitationStatus] = useState('');
+  const [checking, setChecking] = useState(false);
+  const [cancelled, setCancelled] = useState(false);
   const [name, setName] = useState('');
   const [session, setSession] = useState<Session | null>(null);
   const [busy, setBusy] = useState(false);
@@ -55,11 +61,13 @@ export default function GuestJoinPage() {
   const [meetingUnavailable, setMeetingUnavailable] = useState(false);
   const [registeredToken, setRegisteredToken] = useState('');
   const [recovery, setRecovery] = useState<{ meetingId: string; admissionId: string } | null>(null);
+  const invalidLinkSeen = useRef(false);
   const meetingLinkSeen = useRef('');
   useEffect(() => {
     let active = true;
     const meetingToken = new URLSearchParams(window.location.hash.slice(1)).get('meeting');
-    if (meetingToken && !/^mi_[A-Za-z0-9_-]{43}$/.test(meetingToken)) {
+    if (invalidLinkSeen.current || (meetingToken && !/^mi_[A-Za-z0-9_-]{43}$/.test(meetingToken))) {
+      invalidLinkSeen.current = true;
       window.history.replaceState(null, '', '/join');
       queueMicrotask(() => {
         if (active) setMeetingUnavailable(true);
@@ -144,12 +152,24 @@ export default function GuestJoinPage() {
       try {
         const current = await getGuestAdmission();
         if (!active) return;
-        setSession(current);
+        setChecking(false);
+        setSession((previous) =>
+          previous?.guestId === guestId && current.guestId === guestId ? current : null,
+        );
         interval = 3000;
         if (admissionNeedsRefresh(current.status)) timer = setTimeout(poll, interval);
       } catch (cause) {
         if (!active) return;
-        setError(cause instanceof Error ? cause.message : 'Could not check admission.');
+        if (cause instanceof BusinessRequestError && [401, 403].includes(cause.status)) {
+          setChecking(false);
+          setSession((previous) =>
+            previous && previous.guestId === guestId
+              ? { ...previous, status: 'EXPIRED' }
+              : previous,
+          );
+          return;
+        }
+        setChecking(true);
         interval = Math.min(interval * 2, 30000);
         timer = setTimeout(poll, interval);
       } finally {
@@ -190,17 +210,44 @@ export default function GuestJoinPage() {
       setBusy(false);
     }
   }
+  async function endSession() {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      await signOutGuest();
+      setCancelled(session?.status === 'PENDING');
+      setSession(null);
+      setInvitationStatus('');
+      setMeetingTitle('');
+      setNextOccurrence(null);
+      setChecking(false);
+      if (session?.status !== 'PENDING')
+        setError('Signed out. Open a new invitation to request access again.');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not sign out. Retry.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  const waiting = session?.status === 'PENDING';
   return (
-    <main className="mx-auto max-w-xl px-5 py-12 sm:px-8">
-      <Link href="/" className="brand">
+    <main className="meeting-page join-page" data-waiting={waiting}>
+      <Link href={registeredToken || recovery ? '/workspaces' : '/'} className="brand">
         vaarti<span>va</span>
       </Link>
-      <h1 className="mt-10 text-3xl font-semibold">
+      <h1 className={waiting ? 'sr-only' : 'mt-5'}>
         {registeredToken || recovery
           ? 'Join meeting'
           : meetingUnavailable
             ? 'Meeting invitation'
-            : 'Join as a guest'}
+            : cancelled
+              ? 'Request cancelled'
+              : session?.status === 'ADMITTED'
+                ? 'Ready to join'
+                : session && !waiting
+                  ? 'Guest access'
+                  : 'Join as a guest'}
       </h1>
       {(registeredToken || recovery) && (
         <RegisteredMeetingJoin token={registeredToken} recovery={recovery ?? undefined} />
@@ -210,45 +257,72 @@ export default function GuestJoinPage() {
           This meeting invitation is invalid. Ask the host for a new link.
         </p>
       )}
-      {meetingTitle && <p className="mt-3 text-muted-foreground">Meeting: {meetingTitle}</p>}
-      {nextOccurrence && (
+      {cancelled && (
+        <p role="status">
+          You left the waiting room. Ask the host for a new invitation to join again.
+        </p>
+      )}
+      {meetingTitle && !session && <p className="join-title">{meetingTitle}</p>}
+      {nextOccurrence && !session && (
         <p className="mt-2 text-sm text-muted-foreground">
           Next occurrence: {new Date(nextOccurrence.startsAt).toLocaleString()} in your timezone.
           Organizer timezone: {nextOccurrence.timezone}.
         </p>
       )}
-      {!session && invitationStatus === 'VALID' && (
-        <>
-          <LocalDevicePreview onPreferenceChange={preference} />
-          <form
-            className="form-stack settings-card mt-6"
-            onSubmit={(event) => void requestAdmission(event)}
-          >
-            <label htmlFor="guest-name">Your display name</label>
-            <input
-              id="guest-name"
-              autoComplete="name"
-              required
-              maxLength={100}
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-            />
-            <button className="primary-button" disabled={busy}>
-              {busy ? 'Requesting…' : 'Request admission'}
+      {((!session && invitationStatus === 'VALID') || waiting) && (
+        <LocalDevicePreview
+          onPreferenceChange={preference}
+          previewName={session?.displayName ?? name.trim()}
+          heading={waiting ? 'Waiting to join' : 'Check your devices'}
+          workspaceName={waiting ? meetingTitle : undefined}
+          status={
+            waiting ? (
+              <div className="waiting-status" role="status">
+                <Icon name="clock" />
+                {checking
+                  ? 'Connection interrupted. Checking your request again…'
+                  : 'Waiting for a meeting host to admit you.'}
+              </div>
+            ) : undefined
+          }
+        >
+          {waiting ? (
+            <button
+              type="button"
+              className="secondary-button cancel-admission"
+              disabled={busy}
+              onClick={() => void endSession()}
+            >
+              {busy ? 'Cancelling…' : 'Cancel request'}
             </button>
-          </form>
-        </>
+          ) : (
+            <form
+              className="form-stack settings-card mt-6"
+              onSubmit={(event) => void requestAdmission(event)}
+            >
+              <label htmlFor="guest-name">Your display name</label>
+              <input
+                id="guest-name"
+                autoComplete="name"
+                required
+                maxLength={100}
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+              />
+              <button className="primary-button" disabled={busy}>
+                {busy ? 'Requesting…' : 'Request admission'}
+              </button>
+            </form>
+          )}
+        </LocalDevicePreview>
       )}
-      {session && (
+      {session && !waiting && (
         <>
-          <div className="settings-card mt-6" role="status" aria-live="polite">
+          <div className="guest-outcome" role="status">
             <p className="font-semibold">{session.displayName}</p>
-            {session.status === 'PENDING' && (
-              <p className="mt-3">Waiting for a meeting host to admit you…</p>
-            )}
             {session.status === 'ADMITTED' && (
               <p className="mt-3">
-                You have been admitted. You can connect when the host starts the meeting.
+                Admitted as a guest. Use the room controls to connect when the host starts.
               </p>
             )}
             {session.status === 'DENIED' && <p className="mt-3">The host declined your request.</p>}
@@ -256,53 +330,56 @@ export default function GuestJoinPage() {
             {session.status === 'EXPIRED' && (
               <p className="mt-3">Your guest access has expired or the meeting has ended.</p>
             )}
-            <button
-              className="text-button mt-5"
-              onClick={() =>
-                void signOutGuest()
-                  .then(() => {
-                    setSession(null);
-                    setError('Signed out. Open a new invitation to request access again.');
-                  })
-                  .catch((cause: unknown) =>
-                    setError(cause instanceof Error ? cause.message : 'Could not sign out.'),
-                  )
-              }
-            >
+            <button className="text-button" disabled={busy} onClick={() => void endSession()}>
               Sign out
             </button>
           </div>
-          {session.meetingId && (
+          {session.meetingId && session.status === 'ADMITTED' && (
             <MeetingMediaConnection
               credentialPath={`/api/business/guest/meetings/${encodeURIComponent(session.meetingId)}/media-token`}
               meetingId={session.meetingId}
               title={meetingTitle || 'Meeting'}
               initialMedia={initialMedia}
               active={session.status === 'ADMITTED'}
-            />
+            >
+              <MeetingWork>
+                {{
+                  Agenda: <MeetingAgenda meetingId={session.meetingId} canManage={false} guest />,
+                  Notes: (
+                    <MeetingNotes
+                      meetingId={session.meetingId}
+                      guestId={session.guestId}
+                      guestName={session.displayName}
+                    />
+                  ),
+                  Decisions: (
+                    <MeetingDecisions key={session.meetingId} meetingId={session.meetingId} guest />
+                  ),
+                  Whiteboard: (
+                    <MeetingWhiteboard
+                      meetingId={session.meetingId}
+                      guestId={session.guestId}
+                      guestName={session.displayName}
+                    />
+                  ),
+                }}
+              </MeetingWork>
+            </MeetingMediaConnection>
           )}
-          {session.status === 'ADMITTED' && session.meetingId && (
-            <>
-              <MeetingAgenda meetingId={session.meetingId} canManage={false} guest />
-              <MeetingDecisions key={session.meetingId} meetingId={session.meetingId} guest />
-              <MeetingWhiteboard
-                meetingId={session.meetingId}
-                guestId={session.guestId}
-                guestName={session.displayName}
-              />
-              <MeetingNotes
-                meetingId={session.meetingId}
-                guestId={session.guestId}
-                guestName={session.displayName}
-              />
-            </>
-          )}
-          {session.status === 'PENDING' && <LocalDevicePreview onPreferenceChange={preference} />}
         </>
       )}
       {!session && invitationStatus && invitationStatus !== 'VALID' && (
         <p className="mt-6">This guest invitation is {invitationStatus.toLowerCase()}.</p>
       )}
+      {!session &&
+        !registeredToken &&
+        !recovery &&
+        (!token || invitationStatus !== 'VALID') &&
+        (error || cancelled || meetingUnavailable || invitationStatus) && (
+          <section className="settings-card">
+            <InvitationEntry />
+          </section>
+        )}
       {error && (
         <p className="form-error mt-5" role="alert">
           {error}

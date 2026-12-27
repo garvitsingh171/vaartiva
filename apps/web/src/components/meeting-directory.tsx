@@ -2,8 +2,10 @@
 
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
-import { listMeetingPage, type Meeting } from '../lib/meeting-api';
-import { getWorkspace } from '../lib/workspace-api';
+import { listMeetingPage, meetingSummary, type Meeting } from '../lib/meeting-api';
+import { Icon } from './icon';
+import { WorkspaceShell } from './workspace-shell';
+import { getWorkspace, type Workspace } from '../lib/workspace-api';
 
 type Scope = 'all' | 'upcoming' | 'active' | 'previous';
 type Sort = 'newest' | 'oldest';
@@ -15,7 +17,7 @@ export function MeetingDirectory({
   workspaceId: string;
   initial?: { search: string; scope: Scope; sort: Sort; cursor: string | null };
 }) {
-  const [workspaceName, setWorkspaceName] = useState('Workspace');
+  const [workspace, setWorkspace] = useState<Workspace | null>(null);
   const [search, setSearch] = useState(initial.search);
   const [debouncedSearch, setDebouncedSearch] = useState(initial.search);
   const [scope, setScope] = useState<Scope>(initial.scope);
@@ -26,6 +28,7 @@ export function MeetingDirectory({
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [retry, setRetry] = useState(0);
   const requestSequence = useRef(0);
 
   useEffect(() => {
@@ -46,7 +49,7 @@ export function MeetingDirectory({
     let active = true;
     getWorkspace(workspaceId)
       .then((workspace) => {
-        if (active) setWorkspaceName(workspace.name);
+        if (active) setWorkspace(workspace);
       })
       .catch((cause: unknown) => {
         if (active) setError(cause instanceof Error ? cause.message : 'Workspace unavailable.');
@@ -54,7 +57,7 @@ export function MeetingDirectory({
     return () => {
       active = false;
     };
-  }, [workspaceId]);
+  }, [workspaceId, retry]);
 
   useEffect(() => {
     let active = true;
@@ -91,7 +94,7 @@ export function MeetingDirectory({
     return () => {
       active = false;
     };
-  }, [workspaceId, debouncedSearch, scope, sort, cursor]);
+  }, [workspaceId, debouncedSearch, scope, sort, cursor, retry]);
 
   function resetPage() {
     requestSequence.current++;
@@ -108,24 +111,24 @@ export function MeetingDirectory({
   const returnQuery = returnParams.size ? `?${returnParams}` : '';
 
   return (
-    <main className="mx-auto max-w-5xl px-5 py-10 sm:px-8">
-      <Link className="brand" href="/workspaces">
-        vaarti<span>va</span>
-      </Link>
-      <nav className="mt-7 flex flex-wrap gap-4 text-sm" aria-label="Meeting navigation">
-        <Link href={`/workspaces/${workspaceId}`}>← {workspaceName}</Link>
-        <Link href={`/workspaces/${workspaceId}#meetings`}>Create meeting</Link>
-      </nav>
-      <div className="mt-8">
-        <h1 className="text-3xl font-semibold">Meetings</h1>
-        <p className="mt-2 text-muted-foreground">
-          Find meetings you can access in {workspaceName}.
-        </p>
+    <WorkspaceShell current={workspace} view="meetings">
+      <div className="page-heading">
+        <h1>Meetings</h1>
+        {(workspace?.role === 'OWNER' ||
+          (workspace?.type === 'ORGANIZATION' && workspace.role === 'ADMIN')) && (
+          <Link className="primary-button" href={'/workspaces/' + workspaceId + '#create-meeting'}>
+            <Icon name="plus" />
+            Create meeting
+          </Link>
+        )}
       </div>
-      <div className="settings-card mt-7 grid gap-4 sm:grid-cols-[minmax(0,1fr)_180px_150px]">
+      <div className="directory-tools">
         <label className="form-stack">
-          Search by name
+          <span className="sr-only">Search by name</span>
+          <Icon name="search" />
           <input
+            type="search"
+            placeholder="Search meetings"
             value={search}
             maxLength={120}
             onChange={(event) => {
@@ -134,7 +137,7 @@ export function MeetingDirectory({
           />
         </label>
         <label className="form-stack">
-          Show
+          <span className="sr-only">Show</span>
           <select
             value={scope}
             onChange={(event) => {
@@ -149,7 +152,7 @@ export function MeetingDirectory({
           </select>
         </label>
         <label className="form-stack">
-          Sort
+          <span className="sr-only">Sort by creation</span>
           <select
             value={sort}
             onChange={(event) => {
@@ -157,8 +160,8 @@ export function MeetingDirectory({
               resetPage();
             }}
           >
-            <option value="newest">Newest created</option>
-            <option value="oldest">Oldest created</option>
+            <option value="newest">Newest first</option>
+            <option value="oldest">Oldest first</option>
           </select>
         </label>
       </div>
@@ -169,53 +172,80 @@ export function MeetingDirectory({
       )}
       {error && (
         <p className="form-error mt-7" role="alert">
-          {error}
+          {error}{' '}
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => {
+              setLoading(true);
+              setError('');
+              setRetry((value) => value + 1);
+            }}
+          >
+            Retry
+          </button>
         </p>
       )}
       {!loading &&
         !error &&
         (meetings.length ? (
-          <ul className="mt-7 space-y-3">
+          <ul className="directory-list">
             {meetings.map((meeting) => (
-              <li key={meeting.id} className="rounded-xl border border-border bg-surface p-5">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <Link
-                      className="text-lg font-semibold underline-offset-4 hover:underline"
-                      href={`/workspaces/${workspaceId}/meetings/${meeting.id}${returnQuery}`}
-                    >
-                      {meeting.title}
-                    </Link>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                      {meeting.meetingType.toLowerCase()} ·{' '}
-                      {meeting.status.toLowerCase().replace('_', ' ')} ·{' '}
-                      {meeting.myRole.toLowerCase().replace('_', ' ')}
-                    </p>
-                    {meeting.organizerName && (
-                      <p className="mt-1 text-sm text-muted-foreground">
-                        Organized by {meeting.organizerName}
-                      </p>
-                    )}
-                    {meeting.description && (
-                      <p className="mt-2 line-clamp-2 text-sm">{meeting.description}</p>
-                    )}
-                    {meeting.scheduledAt && (
-                      <p className="mt-2 text-sm">
-                        Next scheduled: {new Date(meeting.scheduledAt).toLocaleString()}
-                      </p>
-                    )}
-                  </div>
+              <li key={meeting.id} className="directory-row" data-state={meeting.status}>
+                <span className="meeting-symbol">
+                  <Icon
+                    name={
+                      meeting.status === 'ENDED'
+                        ? 'notes'
+                        : meeting.status === 'IN_PROGRESS'
+                          ? 'meetings'
+                          : 'calendar'
+                    }
+                  />
+                </span>
+                <div>
+                  <Link href={`/workspaces/${workspaceId}/meetings/${meeting.id}${returnQuery}`}>
+                    {meeting.title}
+                  </Link>
+                  <small>
+                    {meeting.myRole.toLowerCase().replace('_', ' ')}
+                    {meeting.organizerName && ' · Organized by ' + meeting.organizerName}
+                  </small>
+                  {meeting.description && (
+                    <p className="mt-1 line-clamp-2 text-sm">{meeting.description}</p>
+                  )}
                 </div>
+                <div>
+                  <small>{meeting.scheduledAt ? 'Next scheduled' : 'Created'}</small>
+                  <time dateTime={meeting.scheduledAt ?? meeting.createdAt}>
+                    {new Date(meeting.scheduledAt ?? meeting.createdAt).toLocaleString(undefined, {
+                      month: 'short',
+                      day: 'numeric',
+                      year: 'numeric',
+                      hour: 'numeric',
+                      minute: '2-digit',
+                      timeZoneName: 'short',
+                    })}
+                  </time>
+                </div>
+                <span className="meeting-status">{meetingSummary(meeting)}</span>
+                <Icon name="arrow" />
               </li>
             ))}
           </ul>
         ) : (
-          <p className="mt-7 text-muted-foreground">
+          <p className="empty-copy">
+            <Icon name="search" />
             {debouncedSearch ? 'No meetings match this search.' : 'No meetings in this view.'}
+            <span>
+              {debouncedSearch
+                ? 'Try another name or clear the search.'
+                : 'Check All accessible for meetings in other states.'}
+            </span>
           </p>
         ))}
-      {!loading && !error && (
-        <div className="mt-6 flex gap-3">
+      {!loading && !error && (cursor || nextCursor) && (
+        <div className="mt-6 flex gap-3 justify-end">
           {cursor && (
             <button
               className="secondary-button"
@@ -248,6 +278,6 @@ export function MeetingDirectory({
           )}
         </div>
       )}
-    </main>
+    </WorkspaceShell>
   );
 }

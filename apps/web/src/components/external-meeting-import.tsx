@@ -1,4 +1,5 @@
 'use client';
+import { ProviderMark } from './provider-connections';
 import { useEffect, useState, useRef } from 'react';
 import type { ConnectionView, ProposalView } from '@vaartiva/contracts/connectors';
 import type {
@@ -146,8 +147,8 @@ export function ExternalMeetingImport({
       ))}
       {gate && (
         <p>
-          Zoom RTMS: {gate.status}. No real media connection is implemented. Required:{' '}
-          {gate.missing.join(', ')}.
+          <ProviderMark id="zoom-rtms" /> Zoom RTMS: {gate.status}. No real media connection is
+          implemented. Required: {gate.missing.join(', ')}.
         </p>
       )}
       {error && <p role="alert">{error}</p>}
@@ -226,6 +227,7 @@ export function ExternalMeetingImport({
             <label>
               External artifact
               <select
+                aria-label="External artifact"
                 value={artifact}
                 disabled={busy}
                 onChange={(e) => {

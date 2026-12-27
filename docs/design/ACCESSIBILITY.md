@@ -57,7 +57,7 @@
 | AX-08 | Guest/private knowledge denial | No unauthorized information in UI, audio or metadata |
 | AX-09 | AI unavailable mid-call | Core human meeting remains operable |
 
-**Status:** Planned acceptance checks; none are marked complete. This checkout has no browser application, native app, automated accessibility suite or device test harness.
+The [web review](../ux/DEDICATED_MEETINGS.md) records automated checks and rendered samples. Manual checks with assistive technologies and physical devices remain open.
 
 ## Official references
 

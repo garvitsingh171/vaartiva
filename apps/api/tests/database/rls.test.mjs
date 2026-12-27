@@ -181,7 +181,7 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
       /Invalid registered database authorization context/,
     );
     const config = {
-      publicOrigin: 'http://localhost:3000',
+      publicOrigin: 'http://localhost:53000',
       secret: 'vrt032-rls-test-secret-at-least-32-characters',
       smtp: { host: 'localhost', port: 1025, secure: false, from: 'test@example.test' },
       production: false,
@@ -583,6 +583,43 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
       'PENDING',
     );
     assert.equal((await supertest(app).get('/me').set('Cookie', guestCookie)).status, 401);
+    // A stale host view cannot admit a guest who withdrew their request.
+    const another = await alice.browser
+      .post(`/meetings/${meeting.id}/guest-invitations`)
+      .set('Origin', config.publicOrigin)
+      .send({});
+    const withdrawal = await supertest(app)
+      .post('/guest/invitations/redeem')
+      .set('Origin', config.publicOrigin)
+      .send({
+        token: new URLSearchParams(new URL(another.body.url).hash.slice(1)).get('token'),
+        displayName: 'Leaving guest',
+      });
+    const leavingCookie = withdrawal.headers['set-cookie'][0].split(';')[0];
+    await supertest(app)
+      .post('/guest/sign-out')
+      .set('Origin', config.publicOrigin)
+      .set('Cookie', leavingCookie)
+      .send({})
+      .expect(200);
+    await supertest(app).get('/guest/admission').set('Cookie', leavingCookie).expect(401);
+    assert.equal(
+      (await ownerDb.guestIdentity.findUniqueOrThrow({ where: { id: withdrawal.body.id } })).status,
+      'REVOKED',
+    );
+    assert.equal(
+      (
+        await alice.browser
+          .post(`/meetings/${meeting.id}/guests/${withdrawal.body.id}/admit`)
+          .set('Origin', config.publicOrigin)
+          .send({})
+      ).status,
+      409,
+    );
+    assert.equal(
+      (await ownerDb.guestIdentity.findUniqueOrThrow({ where: { id: redeemed.body.id } })).status,
+      'PENDING',
+    );
     const admitted = await alice.browser
       .post(`/meetings/${meeting.id}/guests/${redeemed.body.id}/admit`)
       .set('Origin', config.publicOrigin)
@@ -628,6 +665,10 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
     assert.equal(
       (await supertest(app).get('/guest/session').set('Cookie', guestCookie)).status,
       401,
+    );
+    assert.equal(
+      (await ownerDb.guestIdentity.findUniqueOrThrow({ where: { id: redeemed.body.id } })).status,
+      'ADMITTED',
     );
     assert.equal(
       (
@@ -979,7 +1020,7 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
     assert.equal(createdMeeting.body.requiresPasscode, true);
     assert.match(
       createdMeeting.body.invitation.joinUrl,
-      /^http:\/\/localhost:3000\/join#meeting=mi_[A-Za-z0-9_-]{43}$/,
+      /^http:\/\/localhost:53000\/join#meeting=mi_[A-Za-z0-9_-]{43}$/,
     );
     assert.match(createdMeeting.body.invitation.passcode, /^\d{6}$/);
     assert.equal(createdMeeting.headers['cache-control'], 'private, no-store');
@@ -1813,7 +1854,7 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
       process.env.LIVEKIT_DEPLOYMENT_MODE,
     ];
     const savedCollaborationSecret = process.env.COLLABORATION_GRANT_SECRET;
-    process.env.LIVEKIT_URL = 'ws://localhost:7880';
+    process.env.LIVEKIT_URL = 'ws://localhost:57880';
     process.env.LIVEKIT_API_KEY = 'test-media-key';
     process.env.LIVEKIT_API_SECRET = 'test-media-secret-at-least-32-characters';
     process.env.LIVEKIT_DEPLOYMENT_MODE = 'self_hosted';
@@ -2029,7 +2070,21 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
         .send({ requestId: messageId, body: 'Hello from admitted participant' });
       assert.equal(repeatedChat.body.id, sentChat.body.id);
       const chatList = await host.browser.get(`/meetings/${mediaId}/chat`);
-      assert.equal(chatList.body.messages[0].body, 'Hello from admitted participant');
+      // The optional LiveKit browser exercise sends three durable messages
+      // before this API test. History must include them exactly once, newest first.
+      assert.deepEqual(
+        chatList.body.messages.map((message) => message.body),
+        [
+          'Hello from admitted participant',
+          ...(process.env.LIVEKIT_TEST_IMAGE
+            ? [
+                'Thank you for inviting me.',
+                'Looks good. I can cover the last item. 👋',
+                'Here is the updated agenda.\nPlease review the timing.',
+              ]
+            : []),
+        ],
+      );
       const participantList = await host.browser.get(
         `/meetings/${mediaId}/engagement-participants`,
       );
@@ -2057,7 +2112,7 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
       );
       assert.deepEqual(
         olderChat.body.messages.map((item) => item.id),
-        [sentChat.body.id],
+        chatList.body.messages.map((item) => item.id),
       );
       assert.equal(
         (

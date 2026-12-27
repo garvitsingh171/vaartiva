@@ -1,0 +1,229 @@
+.auth-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(480px, 1.1fr);
+  min-height: 100svh;
+}
+.auth-scene {
+  display: flex;
+  flex-direction: column;
+  background: var(--v-scene);
+  color: var(--v-scene-text);
+  padding: clamp(32px, 5vw, 80px) 0 0;
+}
+.auth-scene .brand,
+.auth-scene p {
+  margin-inline: clamp(32px, 5vw, 80px);
+  align-self: start;
+}
+.auth-scene p {
+  font: 475 clamp(3rem, 5.3vw, 6rem) / 1.02 var(--v-font-display);
+  letter-spacing: -0.05em;
+  margin-block: auto;
+  padding-block: 60px;
+}
+.auth-scene:after {
+  content: '';
+  display: block;
+  background: url('/arcade.svg') center/cover;
+  aspect-ratio: 720/328;
+}
+.auth-scene em,
+.entry-intro em {
+  color: var(--v-scene-accent);
+  font-style: normal;
+}
+.auth-card {
+  width: min(var(--v-layout-form), calc(100% - 3rem));
+  margin: auto;
+  padding-block: 40px;
+}
+.auth-card h1 {
+  font-weight: 500;
+  letter-spacing: -0.04em;
+  font-size: clamp(2.1rem, 3.2vw, 3rem);
+}
+.auth-card .settings-card {
+  border: 0;
+  padding: 0;
+}
+.auth-card input {
+  min-height: 46px;
+}
+.auth-card button:is(.primary-button, .secondary-button) {
+  min-height: 46px;
+  width: 100%;
+}
+.auth-card form {
+  gap: 1.125rem;
+}
+.auth-card .primary-button {
+  margin-top: 0.35rem;
+}
+.auth-card h1 + p {
+  margin: var(--v-space-2) 0 var(--v-space-6);
+  color: var(--v-text-secondary);
+  font-size: var(--v-font-sm);
+}
+.auth-links {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--v-space-2);
+  flex-wrap: wrap;
+  margin-top: var(--v-space-5);
+  font-size: var(--v-font-sm);
+}
+.auth-links a {
+  color: var(--v-action-primary);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.auth-card .secondary-button {
+  width: 100%;
+}
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: var(--v-space-3);
+  margin-block: var(--v-space-4);
+  color: var(--v-text-secondary);
+  font-size: var(--v-font-sm);
+}
+.auth-divider::before,
+.auth-divider::after {
+  content: '';
+  height: 1px;
+  flex: 1;
+  background: var(--v-border-subtle);
+}
+.password-control {
+  position: relative;
+}
+.password-control input {
+  padding-right: 4rem;
+}
+.password-control button {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  min-height: 36px;
+}
+
+.entry {
+  max-width: 1340px;
+  margin: auto;
+  padding: 0 clamp(20px, 5vw, 80px) 48px;
+}
+.entry .settings-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 84px;
+  background: none;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--v-border-subtle);
+}
+
+.entry main {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(340px, 1fr);
+  align-items: center;
+  gap: clamp(48px, 8vw, 125px);
+  padding: clamp(44px, 11vh, 114px) 0;
+}
+.entry-intro h1 {
+  font: 500 clamp(3.4rem, 6vw, 6rem) / 1.02 var(--v-font-display);
+  letter-spacing: -0.055em;
+}
+.entry-intro p {
+  margin: 18px 0 26px;
+  max-width: 35ch;
+  font-size: 1.14rem;
+  color: var(--v-text-secondary);
+}
+.entry-form {
+  display: grid;
+  align-content: start;
+  border-left: 1px solid var(--v-strong);
+  padding-left: clamp(36px, 5vw, 68px);
+}
+.entry-form h2 {
+  font-size: 1.65rem;
+  letter-spacing: -0.04em;
+}
+.entry-form input {
+  width: 100%;
+}
+.entry-art {
+  aspect-ratio: 4.5;
+  background: url('/arcade.svg') center 60% / cover;
+}
+[data-theme='dark'] :is(.entry-art, .auth-scene:after) {
+  filter: brightness(0.82);
+}
+@media (max-width: 820px) {
+  .auth-layout,
+  .entry main {
+    display: block;
+  }
+  .auth-scene {
+    background: none;
+    color: var(--v-text-primary);
+    padding: 24px 0;
+    margin: auto;
+    width: min(var(--v-layout-form), calc(100% - 3rem));
+    border-bottom: 1px solid var(--v-border-subtle);
+  }
+  .auth-scene p,
+  .auth-scene:after {
+    display: none;
+  }
+  .auth-scene .brand {
+    margin: 0;
+  }
+  .auth-card {
+    padding-block: 36px;
+  }
+  .entry main {
+    padding: 36px 0 20px;
+  }
+  .entry-intro h1 {
+    font-size: clamp(2.8rem, 9vw, 4.4rem);
+  }
+  .entry-intro p {
+    font-size: 1rem;
+    margin-block: 10px 20px;
+  }
+  .entry-form {
+    margin-top: 32px;
+    border-left: 0;
+    border-top: 1px solid var(--v-border-subtle);
+    padding: 24px 0 0;
+  }
+  .entry-form h2 {
+    font-size: 1.35rem;
+  }
+  .entry .settings-header {
+    gap: 6px;
+    min-height: 66px;
+  }
+  .entry header nav {
+    gap: 4px;
+  }
+  .entry .brand {
+    font-size: 1.21rem;
+  }
+  .entry .brand:before {
+    width: 22px;
+    margin-right: 4px;
+  }
+  .entry header :is(.text-button, .secondary-button) {
+    padding: 6px;
+    font-size: 13px;
+  }
+  .entry-art {
+    aspect-ratio: 2.4;
+  }
+}

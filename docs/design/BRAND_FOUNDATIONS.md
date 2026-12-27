@@ -1,7 +1,6 @@
 # Vaartiva — Brand Foundations
 
-> **Issue:** VRT-004 · **Version:** 0.2 · **Date:** 2026-11-19 · **Status:** Updated to the approved VRT-004 palette direction; visual review remains pending.
-> **Accountable role:** Product / UX Lead (named assignee pending).
+> See the [web redesign review](../ux/DEDICATED_MEETINGS.md) for working examples.
 
 ## 1. Product promise
 
@@ -20,18 +19,16 @@ An AI-native collaboration platform where groups talk, evaluate evidence, preser
 | Respectful | Visible consent, permission and disclosure | Hidden transcription, private-source surprises |
 | Adaptable | Responsive layouts and native conventions | Desktop layout copied to mobile unchanged |
 
-## 3. Refined visual direction
+## 3. Web visual direction
 
-- **Primary brand:** copper orange `#9C3D20` for light-mode primary actions and active navigation. Dark mode uses soft copper `#F6A17E`.
-- **AI identity:** champagne gold `#80531B` in light mode and soft gold `#F4D097` in dark mode. Pair the color with a distinct AI label/icon and state text.
-- **Light canvas:** warm ivory `#F8F5F1`, with warm off-white surfaces and subtle neutral separation.
-- **Dark canvas:** graphite `#141316`, with slightly elevated charcoal surfaces and light warm-neutral text.
-- **Status colors:** success uses labeled blue-slate, warning uses muted amber, destructive uses accessible red, and information uses blue-slate. Status colors do not replace text or icon labels.
-- **Hierarchy:** copper is for important actions; gold identifies AI and is not a general decorative accent.
-- **Surfaces:** mostly flat layered cards with purposeful borders; avoid permanent visual noise.
-- **Typography:** Inter where available, platform-native sans fallbacks; prioritize readable 16px base and responsive scaling. No bundled font files.
+The voice mark and a print of two people in a sunlit arcade connect the entry and workspace views. Simple planes of color keep the illustration legible at a small scale. Keep it out of the call and document editors.
 
-The canonical primitive and semantic values are in [tokens.json](../../packages/design-tokens/tokens.json); theme values are mirrored for the preview in [tokens.css](../../packages/design-tokens/tokens.css).
+- Use oxblood `#832C40` for commitments against porcelain `#FCFBF8`. On charcoal `#191819`, use rose `#F1ACB4` with a dark label.
+- Use copper `#854020` or sand `#E8BB93` for explicitly labeled AI activity. Always show audience, availability and review requirements in text.
+- Use slate, amber and red with words for success, caution and destructive actions. Keep the video stage dark in both themes.
+- Pair Newsreader display headings with Instrument Sans for everyday reading. Use rules, space and alignment to group work. Reserve floating surfaces for menus, dialogs and temporary panels.
+
+The [token source](../../packages/design-tokens/tokens.json) and [CSS definitions](../../packages/design-tokens/tokens.css) share these roles. See [contrast checks](CONTRAST_REPORT.md).
 
 ## 4. Approved-type copy patterns
 

@@ -1,4 +1,5 @@
 'use client';
+import { Icon } from './icon';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   workspaceFileTypes,
@@ -27,22 +28,23 @@ export function FileCard({
   onFinalize?: (file: WorkspaceFile) => void;
 }) {
   return (
-    <article
-      aria-label={`File: ${file.displayName}`}
-      className="border border-border rounded-lg p-4"
-    >
-      <h3 className="font-semibold break-words">{file.displayName}</h3>
-      <p className="text-sm mt-1">
-        {file.contentType} · {(file.sizeBytes / 1024).toFixed(1)} KiB · {file.status.toLowerCase()}
-      </p>
-      <p className="text-sm">
-        Uploaded by {file.uploader.name}
-        {file.uploader.active ? '' : ' (inactive)'} ·{' '}
-        <time dateTime={file.createdAt}>{new Date(file.createdAt).toLocaleString()}</time>
-      </p>
-      {file.meetingId && <p className="text-sm">Restricted meeting resource</p>}
-      <p className="text-sm">{file.commentCount} comments</p>
-      <div className="flex flex-wrap gap-3 mt-3">
+    <article aria-label={`File: ${file.displayName}`} className="file-row resource-row">
+      <Icon name="file" />
+      <div>
+        <h3 className="font-semibold break-words">{file.displayName}</h3>
+        <p className="text-sm mt-1">
+          {file.contentType} · {(file.sizeBytes / 1024).toFixed(1)} KiB ·{' '}
+          {file.status.toLowerCase()}
+        </p>
+        <p className="text-sm">
+          Uploaded by {file.uploader.name}
+          {file.uploader.active ? '' : ' (inactive)'} ·{' '}
+          <time dateTime={file.createdAt}>{new Date(file.createdAt).toLocaleString()}</time>
+        </p>
+        {file.meetingId && <p className="text-sm">Restricted meeting resource</p>}
+        <p className="text-sm">{file.commentCount} comments</p>
+      </div>
+      <div className="flex flex-wrap gap-2">
         {file.status === 'READY' && (
           <>
             <button
@@ -435,7 +437,7 @@ export function WorkspaceFiles({
           {notice}
         </p>
       )}
-      {!fresh && <p role="status">Refreshing files…</p>}
+      {!fresh && !loadError && <p role="status">Refreshing files…</p>}
       {phase && <p role="status">{phase}</p>}
       <button
         type="button"
@@ -445,11 +447,12 @@ export function WorkspaceFiles({
           setRefresh((value) => value + 1);
         }}
       >
+        <Icon name="refresh" />
         Refresh files
       </button>
       {page?.capabilities.create && (
         <form
-          className="form-stack mt-4 grid gap-3"
+          className="form-stack mt-4 file-uploader"
           aria-label="Upload workspace file"
           onSubmit={(event) => void upload(event)}
         >
@@ -468,11 +471,12 @@ export function WorkspaceFiles({
             />
           </label>
           <p className="text-sm">
-            Plain text, PDF, PNG or JPEG; up to {(page.maxFileBytes / 1048576).toFixed(1)} MiB.
+            Plain text, PDF, PNG or JPEG up to {(page.maxFileBytes / 1048576).toFixed(1)} MiB.
             Success requires stored-byte verification.
           </p>
           <div className="flex gap-3">
-            <button className="text-button" disabled={busy || !fresh || !file}>
+            <button className="primary-button" disabled={busy || !fresh || !file}>
+              <Icon name="upload" />
               Upload file
             </button>
             {busy && phase && (
@@ -576,7 +580,19 @@ export function WorkspaceFiles({
         </form>
       )}
       <div className="mt-4 grid gap-3">
-        {page && !page.files.length && <p>No files found.</p>}
+        {fresh && page && !loadError && !page.files.length && (
+          <div className="empty-copy" role="status">
+            <Icon name="folder" />
+            <strong>{search ? 'No matching files' : 'No files in this view'}</strong>
+            <p>
+              {search
+                ? 'Try a different file name.'
+                : page.capabilities.create
+                  ? 'Upload a file above to share it in this scope.'
+                  : 'Files available to you will appear here.'}
+            </p>
+          </div>
+        )}
         {page?.files.map((file) => (
           <FileCard
             key={file.id}

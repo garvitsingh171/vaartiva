@@ -1,5 +1,6 @@
 'use client';
 
+import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { components } from '@vaartiva/contracts/business-api';
 import { BusinessRequestError } from '../lib/account-api';
@@ -85,7 +86,12 @@ async function consentRequest<T>(path: string, init?: RequestInit): Promise<T> {
   return response.json() as Promise<T>;
 }
 
-type ConsentProps = { meetingId: string; guest?: boolean; synchronizationKey?: string };
+type ConsentProps = {
+  meetingId: string;
+  guest?: boolean;
+  synchronizationKey?: string;
+  indicator?: HTMLDivElement | null;
+};
 export function TranscriptionConsent(props: ConsentProps) {
   return (
     <TranscriptionConsentSession
@@ -98,6 +104,7 @@ function TranscriptionConsentSession({
   meetingId,
   guest = false,
   synchronizationKey = '',
+  indicator,
 }: ConsentProps) {
   const base = `/api/business/${guest ? 'guest/' : ''}meetings/${encodeURIComponent(meetingId)}/transcription`;
   const [data, setData] = useState<Status | null>(null);
@@ -279,6 +286,22 @@ function TranscriptionConsentSession({
       aria-label="Transcription consent"
       aria-busy={Boolean(busy)}
     >
+      {indicator &&
+        createPortal(
+          <p role="status" className="room-capture">
+            {!data || !synced
+              ? 'Transcription status unverified'
+              : data.state === 'ACTIVE'
+                ? 'Transcription active'
+                : data.state === 'BLOCKED'
+                  ? 'Transcription blocked'
+                  : data.state === 'AWAITING_ELIGIBILITY'
+                    ? 'Transcription waiting'
+                    : 'Transcription not requested'}
+            {data && synced ? ' · Your consent: ' + labels[data.myDecision] : ''}
+          </p>,
+          indicator,
+        )}
       <h3 className="text-lg font-semibold">Transcription consent</h3>
       <p className="mt-2 text-sm">
         Joining, microphone access and recording permission do not grant transcription consent.
@@ -288,21 +311,27 @@ function TranscriptionConsentSession({
       {!data && !error && <p role="status">Loading authoritative consent…</p>}
       {data && (
         <>
-          <p className="mt-2" role="status" aria-live="polite">
-            {synced ? 'Your consent' : 'Last confirmed consent'}: {labels[data.myDecision]}.{' '}
-            {busy ? 'Saving; confirmation pending.' : !synced ? 'Current state is unverified.' : ''}
-          </p>
-          <p className="mt-2 text-sm" role="status">
-            Meeting transcription:{' '}
-            {data.state === 'ACTIVE'
-              ? 'worker reports active'
-              : data.state === 'BLOCKED'
-                ? 'blocked'
-                : data.state === 'AWAITING_ELIGIBILITY'
-                  ? 'waiting for eligible tracks'
-                  : 'not requested'}
-            .
-          </p>
+          <div className="consent-summary">
+            <p className="mt-2" role="status" aria-live="polite">
+              {synced ? 'Your consent' : 'Last confirmed consent'}: {labels[data.myDecision]}.{' '}
+              {busy
+                ? 'Saving. Confirmation pending.'
+                : !synced
+                  ? 'Current state is unverified.'
+                  : ''}
+            </p>
+            <p className="mt-2 text-sm" role="status">
+              Meeting transcription:{' '}
+              {data.state === 'ACTIVE'
+                ? 'worker reports active'
+                : data.state === 'BLOCKED'
+                  ? 'blocked'
+                  : data.state === 'AWAITING_ELIGIBILITY'
+                    ? 'waiting for eligible tracks'
+                    : 'not requested'}
+              .
+            </p>
+          </div>
           {!data.providerAvailable && (
             <p className="mt-2 text-sm">
               An approved speech provider and verified media transport are unavailable.

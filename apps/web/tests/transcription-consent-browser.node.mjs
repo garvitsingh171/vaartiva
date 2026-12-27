@@ -129,7 +129,7 @@ test(
       await page.getByRole('button', { name: 'I agree to transcription', exact: true }).focus();
       await page.keyboard.press('Enter');
       await grantReceived;
-      await page.getByText('Saving; confirmation pending.', { exact: false }).waitFor();
+      await page.getByText('Saving. Confirmation pending.', { exact: false }).waitFor();
       assert.equal(
         await page.getByText('Server confirmed transcription consent:', { exact: false }).count(),
         0,

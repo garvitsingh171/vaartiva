@@ -8,6 +8,8 @@
 <link rel="stylesheet" href="../../packages/design-tokens/tokens.css" />
 <style>
 * { box-sizing: border-box; }
+@font-face { font-family: 'Instrument Sans'; src: url('../../apps/web/src/app/fonts/instrument-sans.woff2') format('woff2'); font-display: swap; font-weight: 400 700; }
+@font-face { font-family: Newsreader; src: url('../../apps/web/src/app/fonts/newsreader.woff2') format('woff2'); font-display: swap; font-weight: 200 800; }
 html { font-family: var(--v-font-sans); color-scheme: light; scroll-behavior: smooth; }
 html[data-theme="dark"] { color-scheme: dark; }
 body { margin:0; background:var(--v-bg-canvas); color:var(--v-text-primary); line-height:1.5; }
@@ -19,7 +21,7 @@ nav { display:flex; align-items:center; justify-content:space-between; gap:16px;
 .wordmark span { color:var(--v-action-primary); }
 .sub { color:var(--v-text-secondary); margin:8px 0 0; max-width:740px; }
 .eyebrow { color:var(--v-text-secondary); font-size:12px; letter-spacing:1.2px; text-transform:uppercase; font-weight:750; }
-h1 { font-size:clamp(28px,4vw,43px); letter-spacing:-1px; line-height:1.2; margin:26px 0 10px; }
+h1 { font-family:var(--v-font-display); font-weight:500; font-size:clamp(28px,4vw,43px); letter-spacing:-1px; line-height:1.2; margin:26px 0 10px; }
 h2 { font-size:23px; margin:40px 0 14px; letter-spacing:-.4px; }
 h3 { font-size:16px; margin:0 0 8px; }
 p { margin-top:8px; }
@@ -86,18 +88,18 @@ footer { margin-top:45px; padding-top:16px; border-top:1px solid var(--v-border-
 <header>
   <div class="eyebrow">Design system preview · light and dark</div>
   <h1>One language for every meeting.</h1>
-  <p class="sub">A calm collaboration system with copper actions, a gold-accented AI identity, warm-neutral surfaces and explicit meeting states. Toggle the theme above to inspect both modes.</p>
+  <p class="sub">A calm collaboration system with oxblood and rose actions, copper AI accents, warm-neutral surfaces and explicit meeting states. Toggle the theme above to inspect both modes.</p>
 </header>
 
 <section aria-labelledby="colors-heading">
   <h2 id="colors-heading">Color foundations</h2>
   <div class="grid">
-    <div class="swatch"><div class="color" style="background:var(--v-action-primary)"></div><div class="lbl"><strong>Primary · Copper Orange</strong><div class="small">Primary actions and active navigation</div></div></div>
-    <div class="swatch"><div class="color" style="background:var(--v-ai-accent)"></div><div class="lbl"><strong>AI identity · Champagne Gold</strong><div class="small">AI labels and limited AI emphasis</div></div></div>
+    <div class="swatch"><div class="color" style="background:var(--v-action-primary)"></div><div class="lbl"><strong>Primary · Oxblood / Rose</strong><div class="small">Primary actions and active navigation</div></div></div>
+    <div class="swatch"><div class="color" style="background:var(--v-ai-accent)"></div><div class="lbl"><strong>AI identity · Copper / Sand</strong><div class="small">AI labels and limited AI emphasis</div></div></div>
     <div class="swatch"><div class="color" style="background:var(--v-bg-canvas)"></div><div class="lbl"><strong>Canvas · Ivory / Graphite</strong><div class="small">Theme foundation</div></div></div>
     <div class="swatch"><div class="color" style="background:var(--v-bg-raised)"></div><div class="lbl"><strong>Raised neutral</strong><div class="small">Secondary panels and controls</div></div></div>
     <div class="swatch"><div class="color" style="background:var(--v-status-success)"></div><div class="lbl"><strong>Success · Blue-slate</strong><div class="small">Text and icon accompany status</div></div></div>
-    <div class="swatch"><div class="color" style="background:var(--v-status-warning)"></div><div class="lbl"><strong>Warning · Muted amber</strong><div class="small">Distinct from primary copper actions</div></div></div>
+    <div class="swatch"><div class="color" style="background:var(--v-status-warning)"></div><div class="lbl"><strong>Warning · Muted amber</strong><div class="small">Distinct from primary actions</div></div></div>
   </div>
 </section>
 
