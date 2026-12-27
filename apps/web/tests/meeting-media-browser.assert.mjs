@@ -5,7 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 const execute = promisify(execFile);
 
 /** Explicit supplemental test: owns only this labeled, loopback-bound local SFU container. */
-export async function assertMediaBrowser({ first, viewer, image }) {
+export async function assertMediaBrowser({ first, secondHost, viewer, image }) {
   const name = `vaartiva-media-test-${process.pid}`;
   const run = async () => {
     await execute('docker', [
@@ -71,16 +71,28 @@ export async function assertMediaBrowser({ first, viewer, image }) {
     };
     const button = (root, name) => root.getByRole('button', { name, exact: true });
     await capture(first, 'solo');
-    const otherTab = await first.context().newPage();
-    try {
-      await otherTab.goto(first.url());
-      await otherTab.getByRole('button', { name: 'Join meeting', exact: true }).click();
-      await otherTab.getByRole('button', { name: 'Switch to this device' }).waitFor();
-      await otherTab.getByRole('button', { name: 'Cancel', exact: true }).click();
-      await hostRoom.locator('.room-header').getByText('Connected', { exact: true }).waitFor();
-    } finally {
-      await otherTab.close();
-    }
+    // Use the host's other signed-in device. A third tab would share the HTTP/1
+    // connection pool with the details page and the live room's event streams.
+    await secondHost.goto(first.url());
+    const secondRoom = secondHost.getByRole('region', { name: 'Meeting room', exact: true });
+    const join = button(secondRoom, 'Join meeting');
+    const denied = secondHost.getByRole('heading', { name: 'Unable to join', exact: true });
+    await join.or(denied).waitFor();
+    assert.ok(await join.isVisible(), 'The second host could not access the lobby');
+    const [claim] = await Promise.all([
+      secondHost.waitForResponse((response) => response.url().endsWith('/media-token')),
+      join.click(),
+    ]);
+    assert.equal(
+      claim.status(),
+      409,
+      'The active host must keep ownership until a switch is confirmed',
+    );
+    await button(secondRoom, 'Switch to this device').waitFor();
+    await button(secondRoom, 'Cancel').click();
+    await join.waitFor();
+    await hostRoom.locator('.room-header').getByText('Connected', { exact: true }).waitFor();
+    await secondHost.close();
     await attendeeRoom.getByRole('button', { name: 'Join meeting', exact: true }).click();
     await Promise.all([
       hostRoom.locator('.room-header').getByText('Connected', { exact: true }).waitFor(),

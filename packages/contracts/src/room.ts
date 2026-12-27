@@ -56,7 +56,8 @@ export type RoomEvent =
 
 const transitions: Record<RoomConnection, readonly RoomConnection[]> = {
   idle: ['preparing', 'disconnected'],
-  preparing: ['connecting', 'disconnecting', 'failed'],
+  // A handoff conflict can end the token request before an SDK room exists.
+  preparing: ['connecting', 'disconnecting', 'disconnected', 'failed'],
   connecting: ['connected', 'reconnecting', 'disconnecting', 'disconnected', 'failed'],
   connected: ['recovering', 'reconnecting', 'disconnecting', 'disconnected', 'failed'],
   reconnecting: ['recovering', 'connected', 'disconnecting', 'disconnected', 'failed'],

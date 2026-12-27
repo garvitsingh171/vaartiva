@@ -106,12 +106,11 @@ export async function assertMeetingBrowser({
     for (const page of [first, second, viewer])
       page.on('pageerror', (error) => errors.push(error.message));
     const url = `${origin}/workspaces/${workspaceId}/meetings/${meetingId}`;
-    await Promise.all([
-      first.goto(url),
-      second.goto(url),
-      viewer.goto(`${origin}/join?meetingId=${meetingId}&admissionId=${admissionId}`),
-    ]);
+    // Let the attendee recover their admission before the dev server compiles
+    // the workspace route and both host clients start their subscriptions.
+    await viewer.goto(`${origin}/join?meetingId=${meetingId}&admissionId=${admissionId}`);
     await viewer.getByRole('button', { name: 'Meeting work', exact: true }).click();
+    await Promise.all([first.goto(url), second.goto(url)]);
     for (const page of [first, second, viewer]) {
       const work = page.getByRole('group', { name: 'Meeting work', exact: true });
       await work.getByRole('button', { name: 'Decisions', exact: true }).click();
@@ -450,7 +449,12 @@ export async function assertMeetingBrowser({
       assert.equal(new URL(first.url()).pathname, new URL(url).pathname);
       assert.equal(await first.locator('.room-shell').count(), 0);
       assert.equal(await lobby.locator('.meeting-work').count(), 0);
-      await assertMediaBrowser({ first: lobby, viewer, image: process.env.LIVEKIT_TEST_IMAGE });
+      await assertMediaBrowser({
+        first: lobby,
+        secondHost: second,
+        viewer,
+        image: process.env.LIVEKIT_TEST_IMAGE,
+      });
       await lobby.getByRole('link', { name: 'Return to meeting details' }).waitFor();
       await lobby.close();
       await launch.waitFor();

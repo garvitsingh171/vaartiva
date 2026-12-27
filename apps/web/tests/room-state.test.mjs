@@ -11,6 +11,15 @@ const track = (sid, identity) => ({
   subscribed: true,
 });
 
+test('a handoff conflict can return to the lobby and start another join', () => {
+  let state = initialRoomState('meeting');
+  state = reduceRoom(state, { type: 'connection', state: 'preparing' });
+  state = reduceRoom(state, { type: 'connection', state: 'disconnected' });
+  expect(state.connection).toBe('disconnected');
+  state = reduceRoom(state, { type: 'connection', state: 'preparing' });
+  expect(state.connection).toBe('preparing');
+});
+
 test('room state deduplicates participants and tracks and removes every departed track', () => {
   let state = initialRoomState('meeting');
   state = reduceRoom(state, { type: 'participant.upsert', participant: participant('one') });
