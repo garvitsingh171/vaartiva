@@ -172,6 +172,14 @@ insecure approval-request endpoint.
 
 ## Consent, retention and revocation
 
+Migration `20270311000000_facilitation_restriction_versioning` reconciles the older
+facilitation guard with restriction-only saves. Disabling keyword activation or
+proactive facilitation independently retains the policy version; enabling either
+still requires a new version. Phrase, notice and retention guards remain separate.
+The applied governance and facilitation migrations are unchanged. The HTTP regression
+checks revision/audit advancement, independent revocation, queued-work fencing,
+unchanged consent history and version requirements on re-enablement.
+
 Enabling a permission and every retention change use a new server-generated approved
 policy version, as required by the existing database guards. Because current consumers
 share one policy version, those material changes require renewal of applicable
@@ -334,7 +342,25 @@ existing redirect-operation warnings; no warning or failed check was suppressed.
 Final focused API lint, formatting and diff checks also passed after the test-fixture
 correction. The temporary scanner container was removed after verification.
 
+Review follow-up verification on 28 December 2026:
+
+- API build, Prisma validation, architecture boundaries and API/web lint passed.
+- Disposable database tests for `workspace-ai.test.mjs`, `facilitation-controls.test.mjs`
+  and `assistant-upgrade.test.mjs` passed all six tests. The refined consent-version
+  regression also passed independently.
+- `rls.test.mjs` passed its real browser/collaboration/recovery workflow while a
+  separate listener deliberately occupied `127.0.0.1:53000` throughout the run.
+- Only the new forward migration was introduced; existing migration files and
+  application databases were left unchanged.
+
 ### Browser evidence and limits
+
+The CI RLS/browser harness reserves an OS-assigned loopback port before configuring
+authentication, holds it through fixture setup, and releases it immediately before
+Next starts. Its invitation assertions use that same origin. Browser readiness also
+requires the spawned child's ready signal, so another listener cannot satisfy the
+startup probe. This replaces the fixed `53000` origin implicated in the supplied
+CI failure; application origin enforcement remains unchanged.
 
 - [Desktop settings](../ux/workspace-ai-governance/desktop.png)
 - [Dark phone settings](../ux/workspace-ai-governance/phone-dark.png)

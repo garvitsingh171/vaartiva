@@ -12,7 +12,11 @@ import express from 'express';
 import supertest from 'supertest';
 import { jwtVerify } from 'jose';
 import { discoveryFixture } from './discovery-fixture.mjs';
-import { attributedFixture, addTranscriptionGuest } from './transcription-fixture.mjs';
+import {
+  attributedFixture,
+  addTranscriptionGuest,
+  transcriptionFixture,
+} from './transcription-fixture.mjs';
 import { assertAccessContract } from './access-contract.assert.mjs';
 import { createWorkspaceRouters } from '../../dist/modules/workspace/workspace.routes.js';
 import { createAssistantRouters } from '../../dist/modules/meeting/assistant.routes.js';
@@ -657,5 +661,151 @@ test(
         voiceRequested: false,
       });
     assert.equal(denied.status, 409);
+  },
+);
+
+test(
+  'facilitation permissions revoke independently through HTTP without replacing consent versions',
+  { timeout: 120000 },
+  async (t) => {
+    const f = await transcriptionFixture(t);
+    await providers(t);
+    const version = 'APPROVED-facilitation-revocation';
+    await f.owner.query(
+      `UPDATE knowledge_governance_policies SET version=$2,
+    keyword_activation_allowed=true,proactive_facilitation_allowed=true,
+    approval_scope=approval_scope||'{"keywordActivationAllowed":true,"proactiveFacilitationAllowed":true}'::jsonb
+    WHERE workspace_id=$1`,
+      [f.workspaceId, version],
+    );
+    for (const purpose of ['KEYWORD_ACTIVATION', 'PROACTIVE_FACILITATION'])
+      await f.as(
+        0,
+        (tx) =>
+          tx.$queryRaw`SELECT vaartiva_decide_processing_consent(${f.sessionId}::uuid,${purpose},'GRANTED',${version},${randomUUID()}::uuid,0::bigint)`,
+      );
+    const ledger = (
+      await f.owner.query('SELECT * FROM meeting_processing_consents ORDER BY sequence')
+    ).rows;
+    await f.owner.query(
+      `INSERT INTO meeting_ai_sessions(session_id,generation,dispatch_id,request_id,status,policy_version,provider_id,lease_until,keyword_enabled,proactive_enabled)
+    VALUES($1,1,$2,$3,'CONNECTED',$4,'synthetic-test',clock_timestamp()+interval '1 hour',true,true)`,
+      [f.sessionId, randomUUID(), randomUUID(), version],
+    );
+    const keyword = randomUUID(),
+      proactive = randomUUID();
+    for (const [id, kind] of [
+      [keyword, 'KEYWORD'],
+      [proactive, 'PROACTIVE'],
+    ])
+      await f.owner.query(
+        `INSERT INTO meeting_ai_interactions(id,session_id,requester_id,prompt,status,generation,retain_until,invocation_kind)
+      VALUES($1,$2,$3,'Synthetic pending facilitation','QUEUED',1,clock_timestamp()+interval '1 hour',$4)`,
+        [id, f.sessionId, f.users[0].userId, kind],
+      );
+    const auth = {
+      api: {
+        getSession: async () => ({
+          headers: new Headers(),
+          response: {
+            user: { id: f.users[0].userId, emailVerified: true },
+            session: { id: f.users[0].sessionId },
+          },
+        }),
+      },
+    };
+    const app = express();
+    app.use(correlateRequest, express.json());
+    app.use(
+      '/api/business/workspaces',
+      createWorkspaceRouters({ auth, database: f.db, publicOrigin: 'http://localhost:3000' })
+        .workspace,
+    );
+    app.use(errorHandler);
+    const http = supertest(app),
+      path = `/api/business/workspaces/${f.workspaceId}/settings/ai`;
+    let saved = (await http.get(path)).body;
+    for (const [field, other, id, otherId] of [
+      ['keywordActivationAllowed', 'proactiveFacilitationAllowed', keyword, proactive],
+      ['proactiveFacilitationAllowed', 'keywordActivationAllowed', proactive, keyword],
+    ]) {
+      const prior = saved;
+      const result = await http
+        .patch(path)
+        .set('Origin', 'http://localhost:3000')
+        .send({ expectedRevision: prior.revision, changes: { [field]: false }, confirmed: true });
+      assert.equal(result.status, 200, JSON.stringify(result.body));
+      assertAccessContract('/workspaces/{workspaceId}/settings/ai', 'patch', result);
+      saved = result.body;
+      assert.equal(saved.version, version);
+      assert.equal(saved.revision, prior.revision + 1);
+      assert.equal(saved.preferences[field], false);
+      assert.equal(saved.preferences[other], prior.preferences[other]);
+      const rows = (
+        await f.owner.query('SELECT id,status FROM meeting_ai_interactions WHERE session_id=$1', [
+          f.sessionId,
+        ])
+      ).rows;
+      assert.equal(rows.find((r) => r.id === id).status, 'CANCELLED');
+      if (prior.preferences[other])
+        assert.equal(rows.find((r) => r.id === otherId).status, 'QUEUED');
+      assert.deepEqual(
+        (await f.owner.query('SELECT * FROM meeting_processing_consents ORDER BY sequence')).rows,
+        ledger,
+      );
+    }
+    const host = (
+      await f.owner.query(
+        'SELECT keyword_enabled,proactive_enabled FROM meeting_ai_sessions WHERE session_id=$1',
+        [f.sessionId],
+      )
+    ).rows[0];
+    assert.deepEqual(host, { keyword_enabled: false, proactive_enabled: false });
+    const audit = (
+      await f.owner.query(
+        "SELECT actor_user_id FROM access_audits WHERE action='workspace.ai.updated' AND workspace_id=$1",
+        [f.workspaceId],
+      )
+    ).rows;
+    assert.equal(audit.length, 2);
+    assert.ok(audit.every((row) => row.actor_user_id === f.users[0].userId));
+    for (const column of ['keyword_activation_allowed', 'proactive_facilitation_allowed'])
+      await assert.rejects(
+        f.owner.query(
+          `UPDATE knowledge_governance_policies SET ${column}=true WHERE workspace_id=$1`,
+          [f.workspaceId],
+        ),
+        (error) => error.code === '23514',
+      );
+    await assert.rejects(
+      f.owner.query(
+        `UPDATE knowledge_governance_policies SET keyword_phrases='["hey vaartiva"]'::jsonb WHERE workspace_id=$1`,
+        [f.workspaceId],
+      ),
+      (error) => error.code === '23514',
+    );
+    await f.as(
+      0,
+      (tx) =>
+        tx.$queryRaw`SELECT vaartiva_save_workspace_ai(${f.workspaceId}::uuid,${saved.revision}::integer,'{"keywordActivationAllowed":true,"proactiveFacilitationAllowed":true}'::jsonb,true,false)`,
+    );
+    const renewed = await workspaceAiSettings(f.db, f.users[0], f.workspaceId);
+    assert.notEqual(renewed.version, version);
+    assert.equal(renewed.preferences.keywordActivationAllowed, true);
+    assert.equal(renewed.preferences.proactiveFacilitationAllowed, true);
+    for (const purpose of ['KEYWORD_ACTIVATION', 'PROACTIVE_FACILITATION'])
+      assert.deepEqual(
+        (
+          await f.owner.query(
+            'SELECT vaartiva_processing_policy_allows($1,$2,$3) AS old,vaartiva_processing_policy_allows($1,$2,$4) AS current',
+            [f.workspaceId, purpose, version, renewed.version],
+          )
+        ).rows[0],
+        { old: false, current: true },
+      );
+    assert.deepEqual(
+      (await f.owner.query('SELECT * FROM meeting_processing_consents ORDER BY sequence')).rows,
+      ledger,
+    );
   },
 );

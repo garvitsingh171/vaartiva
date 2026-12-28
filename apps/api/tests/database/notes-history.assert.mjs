@@ -40,6 +40,7 @@ async function port() {
 
 export async function assertNotesHistory({
   app,
+  releaseWebPort,
   host,
   viewer,
   meetingId,
@@ -394,6 +395,7 @@ export async function assertNotesHistory({
     assert.equal(recoveredCanvas.document.getMap('deleted').get(shapeId), true);
     const { assertMeetingBrowser } = await import('../../../web/tests/meeting-browser.assert.mjs');
     await assertMeetingBrowser({
+      releaseWebPort,
       apiUrl: `http://127.0.0.1:${api.address().port}`,
       collaborationUrl: process.env.COLLABORATION_CONTROL_URL,
       meetingId,
