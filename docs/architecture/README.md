@@ -7,6 +7,9 @@ This directory documents the intended architecture, security boundaries, compone
 
 ## Architecture Documents
 
+[Workspace AI governance](./workspace-ai-governance.md) documents owner settings,
+deployment eligibility, provider disclosures, consent versioning and safe local setup.
+
 | Document | Purpose |
 |---|---|
 | [System Context](./system-context.md) | Components, responsibilities, dependencies, and data ownership |

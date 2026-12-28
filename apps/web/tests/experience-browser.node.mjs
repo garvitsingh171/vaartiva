@@ -6,6 +6,7 @@ import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import AxeBuilder from '@axe-core/playwright';
 import { chromium } from 'playwright';
+import { aiSettingsFixture } from './workspace-ai-fixture.mjs';
 
 // Exercise the production CSS and App Router on loopback. All data requests are intercepted.
 const home = '/workspaces/studio';
@@ -25,6 +26,7 @@ const routes = {
   account: '/settings',
   team: home + '/members',
   settings: home + '/settings',
+  ai: home + '/settings?view=ai',
   create: '/workspaces/new',
   invite: '/invitations/accept',
   closed: '/account-closed',
@@ -218,6 +220,8 @@ function fixtures(view) {
       nextCursor: null,
     },
     [home]: space,
+    [home + '/settings/ai']: aiSettingsFixture({ canManage: view !== 'member' }),
+    [home + '/settings/ai/history']: { changes: [] },
     [directory]: { meetings: view === 'empty' ? [] : meetings, nextCursor: null },
     [directory + '/upcoming']: { occurrences: view === 'empty' ? [] : [occurrence] },
     '/meetings/m0': {
@@ -545,6 +549,36 @@ test(
         assert.deepEqual(errors.splice(0), [], view);
       });
     }
+
+    await t.test(
+      'workspace AI settings navigation, confirmation and member disclosure',
+      async () => {
+        await visit('settings');
+        await page
+          .getByRole('navigation', { name: 'Workspace settings', exact: true })
+          .getByRole('link', { name: 'AI & Intelligence', exact: true })
+          .click();
+        await page.getByRole('heading', { name: 'AI & Intelligence', exact: true }).waitFor();
+        await page
+          .getByRole('switch', { name: 'Vaartiva AI meeting participation', exact: true })
+          .check();
+        await button('Review and save').click();
+        const review = page.getByRole('dialog', { name: 'Confirm AI policy changes', exact: true });
+        await review.waitFor();
+        await inspect(page, 'ai-settings-confirmation');
+        await review.getByRole('button', { name: 'Keep editing', exact: true }).click();
+        await button('Discard changes').click();
+        await page
+          .getByRole('dialog', { name: 'Discard unsaved AI changes', exact: true })
+          .getByRole('button', { name: 'Discard changes', exact: true })
+          .click();
+        await visit('member', routes.ai);
+        await page.getByText('You can review these settings.', { exact: false }).waitFor();
+        assert.equal(await page.getByRole('switch').count(), 0);
+        assert.equal(await button('Review and save').count(), 0);
+        await inspect(page, 'ai-settings-member');
+      },
+    );
 
     await t.test('workspace navigation, keyboard and forms', async () => {
       await visit('workspace');

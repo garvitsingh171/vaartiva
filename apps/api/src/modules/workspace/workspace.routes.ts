@@ -4,6 +4,14 @@ import { requireAuth, requireSameOrigin } from '../../auth/require-auth.js';
 import type { PrismaClient } from '../../database/client.js';
 import { withAuthorizationContext } from '../../database/authorization-context.js';
 import { AppError } from '../../middleware/app-error.js';
+import { enforceRateLimit } from '../access/rate-limit.js';
+import { object } from '../meeting/agenda.routes.js';
+import {
+  workspaceAiSettings,
+  saveWorkspaceAiSettings,
+  workspaceAiPatch,
+  workspaceAiHistory,
+} from './workspace-ai.service.js';
 import {
   createOrganizationWorkspace,
   initializePersonalWorkspace,
@@ -115,6 +123,43 @@ export function createWorkspaceRouters(dependencies: {
     const id = workspaceId(request.params.workspaceId);
     const name = namePayload(request.body);
     response.json(await renameWorkspace(dependencies.database, request.principal!, id, name));
+  });
+
+  workspace.get('/:workspaceId/settings/ai', async (request, response) => {
+    const id = workspaceId(request.params.workspaceId);
+    object(request.query, []);
+    await enforceRateLimit(
+      dependencies.database,
+      `workspace-ai-read:${request.principal!.userId}`,
+      60000,
+      60,
+    );
+    response.json(await workspaceAiSettings(dependencies.database, request.principal!, id));
+  });
+  workspace.patch('/:workspaceId/settings/ai', async (request, response) => {
+    const id = workspaceId(request.params.workspaceId);
+    object(request.query, []);
+    const patch = workspaceAiPatch(request.body);
+    await enforceRateLimit(
+      dependencies.database,
+      `workspace-ai-write:${request.principal!.userId}`,
+      60000,
+      12,
+    );
+    response.json(
+      await saveWorkspaceAiSettings(dependencies.database, request.principal!, id, patch),
+    );
+  });
+  workspace.get('/:workspaceId/settings/ai/history', async (request, response) => {
+    const id = workspaceId(request.params.workspaceId);
+    object(request.query, []);
+    await enforceRateLimit(
+      dependencies.database,
+      `workspace-ai-history:${request.principal!.userId}`,
+      60000,
+      30,
+    );
+    response.json(await workspaceAiHistory(dependencies.database, request.principal!, id));
   });
 
   return { personal, workspace };

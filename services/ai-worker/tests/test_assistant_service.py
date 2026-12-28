@@ -15,7 +15,16 @@ def test_assistant_capability_is_separate_and_disabled_by_default(service):
         assert client.get(path, headers={"authorization": "Bearer " + token()}).status_code == 403
         result = client.get(path, headers={"authorization": "Bearer " + token("assistant:manage")})
         assert result.status_code == 200
-        assert result.json() == {"available": False, "providerId": None, "voiceAvailable": False}
+        assert result.json() == {
+            "available": False,
+            "providerId": None,
+            "voiceAvailable": False,
+            "voiceConfigured": False,
+            "configured": False,
+            "runtimeEnabled": False,
+            "localSyntheticAuthorized": False,
+            "facilitationAvailable": False,
+        }
         assert (
             client.get(
                 "/internal/transcription/capabilities",

@@ -265,3 +265,12 @@ docker compose up -d --build
 Never use `down -v`, global volume pruning or `docker system prune --volumes` as a
 normal workflow. Fresh data invalidates prior local sessions even if the auth secret
 is preserved. This task does not approve future resets of existing data.
+
+## Workspace AI settings
+
+Use [AI & Intelligence setup](../docs/architecture/workspace-ai-governance.md#safe-local-setup)
+for explicitly authorized local synthetic testing. The canonical db-init now runs
+`migrate:local`: forward migrations followed by narrowly scoped local eligibility.
+It seeds no enabled workspace. API/worker flags, service authentication and owner
+confirmation are independent requirements. Existing environment files and secrets
+must be preserved. Real-provider activation still requires its separate review.

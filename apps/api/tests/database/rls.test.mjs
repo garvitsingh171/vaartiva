@@ -3,6 +3,8 @@ import { spawnSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { createServer } from 'node:net';
+import { once } from 'node:events';
 import pg from 'pg';
 import supertest from 'supertest';
 import { jwtVerify } from 'jose';
@@ -34,7 +36,7 @@ if (
   throw new Error('RLS tests require a local _test database.');
 }
 
-test('restricted runtime enforces workspace RLS and preserves account bootstrap', async () => {
+test('restricted runtime enforces workspace RLS and preserves account bootstrap', async (t) => {
   const suffix = randomBytes(8).toString('hex');
   const name = `vrt032_rls_${suffix}`;
   const appRole = `vrt032_app_${suffix}`;
@@ -60,6 +62,18 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
   fileWorkerUrl.username = fileWorkerRole;
   fileWorkerUrl.password = fileWorkerPassword;
   const admin = new pg.Client({ connectionString: base.toString() });
+  // Reserve the browser origin until Next is ready to bind it. A fixed port
+  // collides with concurrent test listeners and unrelated local processes.
+  const webPortReservation = createServer().listen(0, '127.0.0.1');
+  await once(webPortReservation, 'listening');
+  const webPort = webPortReservation.address().port;
+  const releaseWebPort = async () => {
+    if (webPortReservation.listening)
+      await new Promise((resolve, reject) =>
+        webPortReservation.close((error) => (error ? reject(error) : resolve())),
+      );
+  };
+  t.after(releaseWebPort);
   let ownerDb;
   let appDb;
   let authDb;
@@ -181,7 +195,7 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
       /Invalid registered database authorization context/,
     );
     const config = {
-      publicOrigin: 'http://localhost:53000',
+      publicOrigin: `http://localhost:${webPort}`,
       secret: 'vrt032-rls-test-secret-at-least-32-characters',
       smtp: { host: 'localhost', port: 1025, secure: false, from: 'test@example.test' },
       production: false,
@@ -1020,7 +1034,7 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
     assert.equal(createdMeeting.body.requiresPasscode, true);
     assert.match(
       createdMeeting.body.invitation.joinUrl,
-      /^http:\/\/localhost:53000\/join#meeting=mi_[A-Za-z0-9_-]{43}$/,
+      new RegExp(`^http://localhost:${webPort}/join#meeting=mi_[A-Za-z0-9_-]{43}$`),
     );
     assert.match(createdMeeting.body.invitation.passcode, /^\d{6}$/);
     assert.equal(createdMeeting.headers['cache-control'], 'private, no-store');
@@ -1961,6 +1975,7 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
       const { assertNotesHistory } = await import('./notes-history.assert.mjs');
       await assertNotesHistory({
         app,
+        releaseWebPort,
         host: host.browser,
         viewer: bob.browser,
         meetingId: mediaId,

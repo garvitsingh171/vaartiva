@@ -203,3 +203,4 @@ vite.config.ts.timestamp-*
 
 # Private local infrastructure backups (may contain historical user data).
 /infra/backups/
+/infra/secrets/

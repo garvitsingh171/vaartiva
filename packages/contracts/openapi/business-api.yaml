@@ -15,6 +15,117 @@ security:
   - sessionCookie: []
   - nativeBearer: []
 paths:
+  /workspaces/{workspaceId}/settings/ai:
+    {
+      'parameters':
+        [
+          {
+            'name': 'workspaceId',
+            'in': 'path',
+            'required': true,
+            'schema': { 'type': 'string', 'format': 'uuid' },
+          },
+        ],
+      'get':
+        {
+          'operationId': 'getWorkspaceAiSettings',
+          'summary': 'getWorkspaceAiSettings',
+          'tags': ['Workspace'],
+          'description': 'Current active membership and workspace scope are required. Owners alone may manage preferences within the separately approved scope. No credentials, provider IDs or approval metadata are accepted. Revisions fence concurrent writes; confirmation acknowledges the processing notice, never participant consent. Changes do not start meeting processing.',
+          'responses':
+            {
+              '200':
+                {
+                  'description': 'Authoritative workspace result',
+                  'content':
+                    {
+                      'application/json':
+                        { 'schema': { '$ref': '#/components/schemas/WorkspaceAiSettings' } },
+                    },
+                },
+              '400': { '$ref': '#/components/responses/KnowledgeError' },
+              '401': { '$ref': '#/components/responses/KnowledgeError' },
+              '403': { '$ref': '#/components/responses/KnowledgeError' },
+              '404': { '$ref': '#/components/responses/KnowledgeError' },
+              '409': { '$ref': '#/components/responses/KnowledgeError' },
+              '429': { '$ref': '#/components/responses/KnowledgeError' },
+              '503': { '$ref': '#/components/responses/KnowledgeError' },
+            },
+        },
+      'patch':
+        {
+          'operationId': 'updateWorkspaceAiSettings',
+          'summary': 'updateWorkspaceAiSettings',
+          'tags': ['Workspace'],
+          'description': 'Current active membership and workspace scope are required. Owners alone may manage preferences within the separately approved scope. No credentials, provider IDs or approval metadata are accepted. Revisions fence concurrent writes; confirmation acknowledges the processing notice, never participant consent. Changes do not start meeting processing.',
+          'responses':
+            {
+              '200':
+                {
+                  'description': 'Authoritative workspace result',
+                  'content':
+                    {
+                      'application/json':
+                        { 'schema': { '$ref': '#/components/schemas/WorkspaceAiSettings' } },
+                    },
+                },
+              '400': { '$ref': '#/components/responses/KnowledgeError' },
+              '401': { '$ref': '#/components/responses/KnowledgeError' },
+              '403': { '$ref': '#/components/responses/KnowledgeError' },
+              '404': { '$ref': '#/components/responses/KnowledgeError' },
+              '409': { '$ref': '#/components/responses/KnowledgeError' },
+              '429': { '$ref': '#/components/responses/KnowledgeError' },
+              '503': { '$ref': '#/components/responses/KnowledgeError' },
+            },
+          'requestBody':
+            {
+              'required': true,
+              'content':
+                {
+                  'application/json':
+                    { 'schema': { '$ref': '#/components/schemas/WorkspaceAiPatch' } },
+                },
+            },
+        },
+    }
+  /workspaces/{workspaceId}/settings/ai/history:
+    {
+      'parameters':
+        [
+          {
+            'name': 'workspaceId',
+            'in': 'path',
+            'required': true,
+            'schema': { 'type': 'string', 'format': 'uuid' },
+          },
+        ],
+      'get':
+        {
+          'operationId': 'getWorkspaceAiHistory',
+          'summary': 'getWorkspaceAiHistory',
+          'tags': ['Workspace'],
+          'description': 'Current active membership and workspace scope are required. Owners alone may manage preferences within the separately approved scope. No credentials, provider IDs or approval metadata are accepted. Revisions fence concurrent writes; confirmation acknowledges the processing notice, never participant consent. Changes do not start meeting processing.',
+          'responses':
+            {
+              '200':
+                {
+                  'description': 'Authoritative workspace result',
+                  'content':
+                    {
+                      'application/json':
+                        { 'schema': { '$ref': '#/components/schemas/WorkspaceAiHistory' } },
+                    },
+                },
+              '400': { '$ref': '#/components/responses/KnowledgeError' },
+              '401': { '$ref': '#/components/responses/KnowledgeError' },
+              '403': { '$ref': '#/components/responses/KnowledgeError' },
+              '404': { '$ref': '#/components/responses/KnowledgeError' },
+              '409': { '$ref': '#/components/responses/KnowledgeError' },
+              '429': { '$ref': '#/components/responses/KnowledgeError' },
+              '503': { '$ref': '#/components/responses/KnowledgeError' },
+            },
+        },
+    }
   /workspaces/{workspaceId}/integration-activity/health:
     {
       'parameters':
@@ -13188,6 +13299,298 @@ components:
       description: Opaque client connection attempt ID; server verifies current ownership for writes.
       schema: { type: string, format: uuid }
   schemas:
+    WorkspaceAiReason:
+      {
+        'type': 'string',
+        'enum':
+          [
+            'WORKSPACE_DISABLED',
+            'OPERATOR_APPROVAL_REQUIRED',
+            'LOCAL_AUTHORIZATION_REQUIRED',
+            'WORKER_UNAVAILABLE',
+            'PROVIDER_MISMATCH',
+            'RUNTIME_DISABLED',
+            'PROVIDER_NOT_CONFIGURED',
+            'REGIONAL_VALIDATION_REQUIRED',
+            'GOOGLE_ACTIVATION_BLOCKED',
+            'FEATURE_DISABLED',
+            'DEPENDENCY_DISABLED',
+            'MEETING_HOST_REQUEST_REQUIRED',
+            'PARTICIPANT_CONSENT_REQUIRED',
+          ],
+      }
+    WorkspaceAiPreferences:
+      {
+        'type': 'object',
+        'additionalProperties': false,
+        'properties':
+          {
+            'publicAiAllowed': { 'type': 'boolean' },
+            'publicAiVoiceAllowed': { 'type': 'boolean' },
+            'liveTranscriptionAllowed': { 'type': 'boolean' },
+            'selectiveTranscriptionAllowed': { 'type': 'boolean' },
+            'transcriptAiContextAllowed': { 'type': 'boolean' },
+            'transcriptIndexingAllowed': { 'type': 'boolean' },
+            'keywordActivationAllowed': { 'type': 'boolean' },
+            'proactiveFacilitationAllowed': { 'type': 'boolean' },
+            'personalMemoryAllowed': { 'type': 'boolean' },
+            'organizationMemoryAllowed': { 'type': 'boolean' },
+            'publicAiMaxAgeSeconds':
+              { 'type': ['integer', 'null'], 'minimum': 1, 'maximum': 2147483647 },
+            'transcriptionMaxAgeSeconds':
+              { 'type': ['integer', 'null'], 'minimum': 1, 'maximum': 2147483647 },
+            'transcriptMaxAgeSeconds':
+              { 'type': ['integer', 'null'], 'minimum': 1, 'maximum': 2147483647 },
+            'memoryMaxAgeSeconds':
+              { 'type': ['integer', 'null'], 'minimum': 1, 'maximum': 2147483647 },
+          },
+        'required':
+          [
+            'publicAiAllowed',
+            'publicAiVoiceAllowed',
+            'liveTranscriptionAllowed',
+            'selectiveTranscriptionAllowed',
+            'transcriptAiContextAllowed',
+            'transcriptIndexingAllowed',
+            'keywordActivationAllowed',
+            'proactiveFacilitationAllowed',
+            'personalMemoryAllowed',
+            'organizationMemoryAllowed',
+            'publicAiMaxAgeSeconds',
+            'transcriptionMaxAgeSeconds',
+            'transcriptMaxAgeSeconds',
+            'memoryMaxAgeSeconds',
+          ],
+      }
+    WorkspaceAiCapability:
+      {
+        'type': 'object',
+        'additionalProperties': false,
+        'properties':
+          {
+            'id':
+              {
+                'type': 'string',
+                'enum':
+                  [
+                    'publicAiAllowed',
+                    'publicAiVoiceAllowed',
+                    'liveTranscriptionAllowed',
+                    'selectiveTranscriptionAllowed',
+                    'transcriptAiContextAllowed',
+                    'transcriptIndexingAllowed',
+                    'keywordActivationAllowed',
+                    'proactiveFacilitationAllowed',
+                    'personalMemoryAllowed',
+                    'organizationMemoryAllowed',
+                    'knowledgeContext',
+                  ],
+              },
+            'requested': { 'type': 'boolean' },
+            'approved': { 'type': 'boolean' },
+            'configured': { 'type': ['boolean', 'null'] },
+            'runtimeAvailable': { 'type': 'boolean' },
+            'canEnable': { 'type': 'boolean' },
+            'eligible': { 'type': 'boolean' },
+            'requiresMeetingRequest': { 'type': 'boolean' },
+            'requiresParticipantConsent': { 'type': 'boolean' },
+            'reasons':
+              {
+                'type': 'array',
+                'items': { '$ref': '#/components/schemas/WorkspaceAiReason' },
+                'maxItems': 12,
+              },
+          },
+        'required':
+          [
+            'id',
+            'requested',
+            'approved',
+            'configured',
+            'runtimeAvailable',
+            'canEnable',
+            'eligible',
+            'requiresMeetingRequest',
+            'requiresParticipantConsent',
+            'reasons',
+          ],
+      }
+    WorkspaceAiProvider:
+      {
+        'type': 'object',
+        'additionalProperties': false,
+        'properties':
+          {
+            'id': { 'type': 'string', 'enum': ['mock-local', 'google', 'deepgram'] },
+            'name': { 'type': 'string' },
+            'model': { 'type': ['string', 'null'] },
+            'region': { 'type': ['string', 'null'] },
+            'mode': { 'type': 'string', 'enum': ['SYNTHETIC', 'EXTERNAL'] },
+            'configured': { 'type': ['boolean', 'null'] },
+            'runtimeAvailable': { 'type': 'boolean' },
+            'approvalRequired': { 'type': 'boolean' },
+            'reasons':
+              {
+                'type': 'array',
+                'items': { '$ref': '#/components/schemas/WorkspaceAiReason' },
+                'maxItems': 12,
+              },
+          },
+        'required':
+          [
+            'id',
+            'name',
+            'model',
+            'region',
+            'mode',
+            'configured',
+            'runtimeAvailable',
+            'approvalRequired',
+            'reasons',
+          ],
+      }
+    WorkspaceAiPatch:
+      {
+        'type': 'object',
+        'additionalProperties': false,
+        'properties':
+          {
+            'expectedRevision': { 'type': 'integer', 'minimum': 0, 'maximum': 2147483646 },
+            'changes':
+              {
+                'type': 'object',
+                'additionalProperties': false,
+                'properties':
+                  {
+                    'publicAiAllowed': { 'type': 'boolean' },
+                    'publicAiVoiceAllowed': { 'type': 'boolean' },
+                    'liveTranscriptionAllowed': { 'type': 'boolean' },
+                    'selectiveTranscriptionAllowed': { 'type': 'boolean' },
+                    'transcriptAiContextAllowed': { 'type': 'boolean' },
+                    'transcriptIndexingAllowed': { 'type': 'boolean' },
+                    'keywordActivationAllowed': { 'type': 'boolean' },
+                    'proactiveFacilitationAllowed': { 'type': 'boolean' },
+                    'personalMemoryAllowed': { 'type': 'boolean' },
+                    'organizationMemoryAllowed': { 'type': 'boolean' },
+                    'publicAiMaxAgeSeconds':
+                      { 'type': ['integer', 'null'], 'minimum': 1, 'maximum': 2147483647 },
+                    'transcriptionMaxAgeSeconds':
+                      { 'type': ['integer', 'null'], 'minimum': 1, 'maximum': 2147483647 },
+                    'transcriptMaxAgeSeconds':
+                      { 'type': ['integer', 'null'], 'minimum': 1, 'maximum': 2147483647 },
+                    'memoryMaxAgeSeconds':
+                      { 'type': ['integer', 'null'], 'minimum': 1, 'maximum': 2147483647 },
+                  },
+                'required': [],
+                'minProperties': 1,
+              },
+            'confirmed': { 'type': 'boolean', 'const': true },
+          },
+        'required': ['expectedRevision', 'changes', 'confirmed'],
+      }
+    WorkspaceAiSettings:
+      {
+        'type': 'object',
+        'additionalProperties': false,
+        'properties':
+          {
+            'workspaceId': { 'type': 'string', 'format': 'uuid' },
+            'revision': { 'type': 'integer', 'minimum': 0 },
+            'version': { 'type': ['string', 'null'] },
+            'status':
+              { 'type': 'string', 'enum': ['MISSING', 'LOCAL_SYNTHETIC', 'OPERATOR_APPROVED'] },
+            'canManage': { 'type': 'boolean' },
+            'notice': { 'type': 'string', 'maxLength': 4000 },
+            'updatedAt': { 'type': ['string', 'null'], 'format': 'date-time' },
+            'preferences': { '$ref': '#/components/schemas/WorkspaceAiPreferences' },
+            'approvedScope': { '$ref': '#/components/schemas/WorkspaceAiPreferences' },
+            'capabilities':
+              {
+                'type': 'array',
+                'items': { '$ref': '#/components/schemas/WorkspaceAiCapability' },
+                'maxItems': 11,
+              },
+            'providers':
+              {
+                'type': 'array',
+                'items': { '$ref': '#/components/schemas/WorkspaceAiProvider' },
+                'maxItems': 3,
+              },
+            'participantConsent': { 'type': 'string', 'enum': ['MEETING_SPECIFIC'] },
+            'processing': { 'type': 'string', 'enum': ['MEETING_SPECIFIC'] },
+          },
+        'required':
+          [
+            'workspaceId',
+            'revision',
+            'version',
+            'status',
+            'canManage',
+            'notice',
+            'updatedAt',
+            'preferences',
+            'approvedScope',
+            'capabilities',
+            'providers',
+            'participantConsent',
+            'processing',
+          ],
+      }
+    WorkspaceAiHistory:
+      {
+        'type': 'object',
+        'additionalProperties': false,
+        'properties':
+          {
+            'changes':
+              {
+                'type': 'array',
+                'maxItems': 20,
+                'items':
+                  {
+                    'type': 'object',
+                    'additionalProperties': false,
+                    'properties':
+                      {
+                        'id': { 'type': 'string', 'format': 'uuid' },
+                        'actorUserId': { 'type': 'string', 'format': 'uuid' },
+                        'occurredAt': { 'type': 'string', 'format': 'date-time' },
+                        'revision': { 'type': 'integer', 'minimum': 1 },
+                        'version': { 'type': 'string' },
+                        'changedFields':
+                          {
+                            'type': 'array',
+                            'items':
+                              {
+                                'type': 'string',
+                                'enum':
+                                  [
+                                    'publicAiAllowed',
+                                    'publicAiVoiceAllowed',
+                                    'liveTranscriptionAllowed',
+                                    'selectiveTranscriptionAllowed',
+                                    'transcriptAiContextAllowed',
+                                    'transcriptIndexingAllowed',
+                                    'keywordActivationAllowed',
+                                    'proactiveFacilitationAllowed',
+                                    'personalMemoryAllowed',
+                                    'organizationMemoryAllowed',
+                                    'publicAiMaxAgeSeconds',
+                                    'transcriptionMaxAgeSeconds',
+                                    'transcriptMaxAgeSeconds',
+                                    'memoryMaxAgeSeconds',
+                                  ],
+                              },
+                            'maxItems': 14,
+                          },
+                      },
+                    'required':
+                      ['id', 'actorUserId', 'occurredAt', 'revision', 'version', 'changedFields'],
+                  },
+              },
+          },
+        'required': ['changes'],
+      }
     SyncScopeView:
       {
         'type': 'object',
@@ -14750,6 +15153,11 @@ components:
       type: object
       additionalProperties: false
       properties:
+        unavailableReasons:
+          type: array
+          maxItems: 12
+          items:
+            $ref: '#/components/schemas/WorkspaceAiReason'
         session:
           anyOf:
             - $ref: '#/components/schemas/PublicAiState'
@@ -15007,6 +15415,11 @@ components:
       type: object
       additionalProperties: false
       properties:
+        unavailableReasons:
+          type: array
+          maxItems: 12
+          items:
+            $ref: '#/components/schemas/WorkspaceAiReason'
         sessionId:
           type: string
           format: uuid

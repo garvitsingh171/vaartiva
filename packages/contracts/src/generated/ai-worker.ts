@@ -214,13 +214,38 @@ export interface components {
     AssistantCapabilities: {
       /** Available */
       available: boolean;
+      /**
+       * Configured
+       * @default false
+       */
+      configured: boolean;
+      /**
+       * Facilitationavailable
+       * @default false
+       */
+      facilitationAvailable: boolean;
+      /**
+       * Localsyntheticauthorized
+       * @default false
+       */
+      localSyntheticAuthorized: boolean;
       /** Providerid */
       providerId: string | null;
+      /**
+       * Runtimeenabled
+       * @default false
+       */
+      runtimeEnabled: boolean;
       /**
        * Voiceavailable
        * @default false
        */
       voiceAvailable: boolean;
+      /**
+       * Voiceconfigured
+       * @default false
+       */
+      voiceConfigured: boolean;
     };
     /** CancelAccepted */
     CancelAccepted: {
@@ -381,12 +406,20 @@ export interface components {
       activeStreams: number;
       /** Available */
       available: boolean;
+      /** Configured */
+      configured: boolean;
       /** Confirmedaudioms */
       confirmedAudioMs: number;
       /** Estimatedcostmicrousd */
       estimatedCostMicroUsd: number | null;
+      /** Modelimprovementoptout */
+      modelImprovementOptOut: boolean;
       /** Providerid */
       providerId: string | null;
+      /** Regionalvalidation */
+      regionalValidation: boolean;
+      /** Runtimeenabled */
+      runtimeEnabled: boolean;
       /** Submittedaudioms */
       submittedAudioMs: number;
       /** Transportavailable */

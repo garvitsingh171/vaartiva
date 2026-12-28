@@ -1,5 +1,17 @@
 # Environment reference
 
+Workspace **AI & Intelligence** settings now manage eligible preferences without policy SQL.
+See the [governance setup and boundaries](../docs/architecture/workspace-ai-governance.md#safe-local-setup).
+Local synthetic self-service requires the explicit authorization marker in infrastructure,
+API and worker configuration, an operator-selected synthetic retention limit, and authenticated
+worker availability. Defaults remain disabled; Google credentials remain optional.
+
+| Setting                              | Owned files                                              | Default and scope                                                                                                           |
+| ------------------------------------ | -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `AI_LOCAL_SYNTHETIC_AUTHORIZATION`   | `infra/.env`, `apps/api/.env`, `services/ai-worker/.env` | `disabled`; explicit `local-synthetic-only` permits eligible synthetic self-service only in development with mock selected. |
+| `AI_LOCAL_SYNTHETIC_MAX_AGE_SECONDS` | `infra/.env`                                             | Unset; explicit 60–86400 second synthetic ceiling required when authorizing local deployment eligibility.                   |
+| `ASSISTANT_PROVIDER`                 | The same three files                                     | `disabled`; local db-init also checks `mock` before provisioning synthetic eligibility. This never activates Google.        |
+
 This file and [the local guide](README.md) describe the same canonical stack. Templates below are safe examples, **not existing secrets**. Run `bun run infra:setup` to generate ignored files without copying placeholders over credentials. Existing secret files are backed up privately before updates. No external credential is necessary for the default stack. All optional processing/connector flags remain disabled on new setup.
 
 ## Files and precedence
@@ -317,6 +329,7 @@ LIVEKIT_DEPLOYMENT_MODE=self_hosted
 LIVEKIT_TOKEN_TTL_SECONDS=300
 # API orchestration must explicitly select a synthetic provider before mock-only features.
 ASSISTANT_PROVIDER=disabled
+AI_LOCAL_SYNTHETIC_AUTHORIZATION=disabled
 # Authenticated SMTP is optional with Mailpit, required for production. Supply both together.
 # SMTP_USER=
 # SMTP_PASSWORD=
@@ -500,6 +513,7 @@ TRANSCRIPTION_RETRY_ATTEMPTS=3
 # Interactive assistant; production processing is hard-disabled pending activation.
 ASSISTANT_ENABLED=false
 ASSISTANT_PROVIDER=disabled
+AI_LOCAL_SYNTHETIC_AUTHORIZATION=disabled
 ASSISTANT_VOICE_ENABLED=false
 ASSISTANT_MAX_MEETINGS=4
 ASSISTANT_TIMEOUT_SECONDS=20

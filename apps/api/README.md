@@ -218,3 +218,10 @@ off; real artifact processing and Zoom RTMS remain blocked. See the
 [operating guide](../../docs/architecture/connector-sync-and-external-meetings.md),
 [validation report](../../docs/architecture/sync-external-meetings-implementation-report.md)
 and [RTMS feasibility](../../docs/architecture/zoom-rtms-feasibility.md).
+
+## Workspace AI governance
+
+Workspace settings now expose authenticated owner preference management through the
+existing workspace router. See [governance contracts, RLS and local setup](../../docs/architecture/workspace-ai-governance.md).
+`ai:authorize-local` is deployment tooling with a separately restricted local migration
+target, never an HTTP request-handler connection or an external-provider approval API.

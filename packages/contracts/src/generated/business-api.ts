@@ -4314,6 +4314,54 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/workspaces/{workspaceId}/settings/ai': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    /**
+     * getWorkspaceAiSettings
+     * @description Current active membership and workspace scope are required. Owners alone may manage preferences within the separately approved scope. No credentials, provider IDs or approval metadata are accepted. Revisions fence concurrent writes; confirmation acknowledges the processing notice, never participant consent. Changes do not start meeting processing.
+     */
+    get: operations['getWorkspaceAiSettings'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * updateWorkspaceAiSettings
+     * @description Current active membership and workspace scope are required. Owners alone may manage preferences within the separately approved scope. No credentials, provider IDs or approval metadata are accepted. Revisions fence concurrent writes; confirmation acknowledges the processing notice, never participant consent. Changes do not start meeting processing.
+     */
+    patch: operations['updateWorkspaceAiSettings'];
+    trace?: never;
+  };
+  '/workspaces/{workspaceId}/settings/ai/history': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    /**
+     * getWorkspaceAiHistory
+     * @description Current active membership and workspace scope are required. Owners alone may manage preferences within the separately approved scope. No credentials, provider IDs or approval metadata are accepted. Revisions fence concurrent writes; confirmation acknowledges the processing notice, never participant consent. Changes do not start meeting processing.
+     */
+    get: operations['getWorkspaceAiHistory'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/workspaces/{workspaceId}/tasks': {
     parameters: {
       query?: never;
@@ -4568,6 +4616,7 @@ export interface components {
     AssistantStatus: {
       available: boolean;
       session: components['schemas']['PublicAiState'] | null;
+      unavailableReasons?: components['schemas']['WorkspaceAiReason'][];
       voiceAvailable: boolean;
     };
     AssistantTick: {
@@ -4787,6 +4836,7 @@ export interface components {
       sessionId: string;
       /** @enum {string} */
       state: 'DISABLED' | 'BLOCKED' | 'ACTIVE' | 'AWAITING_ELIGIBILITY';
+      unavailableReasons?: components['schemas']['WorkspaceAiReason'][];
     };
     CaptureStoredEvent: {
       confidence?: number | null;
@@ -7199,6 +7249,143 @@ export interface components {
       type: components['schemas']['WorkspaceType'];
       /** Format: date-time */
       updatedAt: string;
+    };
+    WorkspaceAiCapability: {
+      approved: boolean;
+      canEnable: boolean;
+      configured: boolean | null;
+      eligible: boolean;
+      /** @enum {string} */
+      id:
+        | 'publicAiAllowed'
+        | 'publicAiVoiceAllowed'
+        | 'liveTranscriptionAllowed'
+        | 'selectiveTranscriptionAllowed'
+        | 'transcriptAiContextAllowed'
+        | 'transcriptIndexingAllowed'
+        | 'keywordActivationAllowed'
+        | 'proactiveFacilitationAllowed'
+        | 'personalMemoryAllowed'
+        | 'organizationMemoryAllowed'
+        | 'knowledgeContext';
+      reasons: components['schemas']['WorkspaceAiReason'][];
+      requested: boolean;
+      requiresMeetingRequest: boolean;
+      requiresParticipantConsent: boolean;
+      runtimeAvailable: boolean;
+    };
+    WorkspaceAiHistory: {
+      changes: {
+        /** Format: uuid */
+        actorUserId: string;
+        changedFields: (
+          | 'publicAiAllowed'
+          | 'publicAiVoiceAllowed'
+          | 'liveTranscriptionAllowed'
+          | 'selectiveTranscriptionAllowed'
+          | 'transcriptAiContextAllowed'
+          | 'transcriptIndexingAllowed'
+          | 'keywordActivationAllowed'
+          | 'proactiveFacilitationAllowed'
+          | 'personalMemoryAllowed'
+          | 'organizationMemoryAllowed'
+          | 'publicAiMaxAgeSeconds'
+          | 'transcriptionMaxAgeSeconds'
+          | 'transcriptMaxAgeSeconds'
+          | 'memoryMaxAgeSeconds'
+        )[];
+        /** Format: uuid */
+        id: string;
+        /** Format: date-time */
+        occurredAt: string;
+        revision: number;
+        version: string;
+      }[];
+    };
+    WorkspaceAiPatch: {
+      changes: {
+        keywordActivationAllowed?: boolean;
+        liveTranscriptionAllowed?: boolean;
+        memoryMaxAgeSeconds?: number | null;
+        organizationMemoryAllowed?: boolean;
+        personalMemoryAllowed?: boolean;
+        proactiveFacilitationAllowed?: boolean;
+        publicAiAllowed?: boolean;
+        publicAiMaxAgeSeconds?: number | null;
+        publicAiVoiceAllowed?: boolean;
+        selectiveTranscriptionAllowed?: boolean;
+        transcriptAiContextAllowed?: boolean;
+        transcriptIndexingAllowed?: boolean;
+        transcriptionMaxAgeSeconds?: number | null;
+        transcriptMaxAgeSeconds?: number | null;
+      };
+      /** @constant */
+      confirmed: true;
+      expectedRevision: number;
+    };
+    WorkspaceAiPreferences: {
+      keywordActivationAllowed: boolean;
+      liveTranscriptionAllowed: boolean;
+      memoryMaxAgeSeconds: number | null;
+      organizationMemoryAllowed: boolean;
+      personalMemoryAllowed: boolean;
+      proactiveFacilitationAllowed: boolean;
+      publicAiAllowed: boolean;
+      publicAiMaxAgeSeconds: number | null;
+      publicAiVoiceAllowed: boolean;
+      selectiveTranscriptionAllowed: boolean;
+      transcriptAiContextAllowed: boolean;
+      transcriptIndexingAllowed: boolean;
+      transcriptionMaxAgeSeconds: number | null;
+      transcriptMaxAgeSeconds: number | null;
+    };
+    WorkspaceAiProvider: {
+      approvalRequired: boolean;
+      configured: boolean | null;
+      /** @enum {string} */
+      id: 'mock-local' | 'google' | 'deepgram';
+      /** @enum {string} */
+      mode: 'SYNTHETIC' | 'EXTERNAL';
+      model: string | null;
+      name: string;
+      reasons: components['schemas']['WorkspaceAiReason'][];
+      region: string | null;
+      runtimeAvailable: boolean;
+    };
+    /** @enum {string} */
+    WorkspaceAiReason:
+      | 'WORKSPACE_DISABLED'
+      | 'OPERATOR_APPROVAL_REQUIRED'
+      | 'LOCAL_AUTHORIZATION_REQUIRED'
+      | 'WORKER_UNAVAILABLE'
+      | 'PROVIDER_MISMATCH'
+      | 'RUNTIME_DISABLED'
+      | 'PROVIDER_NOT_CONFIGURED'
+      | 'REGIONAL_VALIDATION_REQUIRED'
+      | 'GOOGLE_ACTIVATION_BLOCKED'
+      | 'FEATURE_DISABLED'
+      | 'DEPENDENCY_DISABLED'
+      | 'MEETING_HOST_REQUEST_REQUIRED'
+      | 'PARTICIPANT_CONSENT_REQUIRED';
+    WorkspaceAiSettings: {
+      approvedScope: components['schemas']['WorkspaceAiPreferences'];
+      canManage: boolean;
+      capabilities: components['schemas']['WorkspaceAiCapability'][];
+      notice: string;
+      /** @enum {string} */
+      participantConsent: 'MEETING_SPECIFIC';
+      preferences: components['schemas']['WorkspaceAiPreferences'];
+      /** @enum {string} */
+      processing: 'MEETING_SPECIFIC';
+      providers: components['schemas']['WorkspaceAiProvider'][];
+      revision: number;
+      /** @enum {string} */
+      status: 'MISSING' | 'LOCAL_SYNTHETIC' | 'OPERATOR_APPROVED';
+      /** Format: date-time */
+      updatedAt: string | null;
+      version: string | null;
+      /** Format: uuid */
+      workspaceId: string;
     };
     WorkspaceFile: {
       capabilities: {
@@ -18833,6 +19020,97 @@ export interface operations {
       };
       400: components['responses']['KnowledgeError'];
       401: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  getWorkspaceAiSettings: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Authoritative workspace result */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['WorkspaceAiSettings'];
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      403: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  updateWorkspaceAiSettings: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['WorkspaceAiPatch'];
+      };
+    };
+    responses: {
+      /** @description Authoritative workspace result */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['WorkspaceAiSettings'];
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      403: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
+    };
+  };
+  getWorkspaceAiHistory: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Authoritative workspace result */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['WorkspaceAiHistory'];
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      403: components['responses']['KnowledgeError'];
       404: components['responses']['KnowledgeError'];
       409: components['responses']['KnowledgeError'];
       429: components['responses']['KnowledgeError'];

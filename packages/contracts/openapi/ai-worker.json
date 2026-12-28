@@ -7,6 +7,21 @@
             "title": "Available",
             "type": "boolean"
           },
+          "configured": {
+            "default": false,
+            "title": "Configured",
+            "type": "boolean"
+          },
+          "facilitationAvailable": {
+            "default": false,
+            "title": "Facilitationavailable",
+            "type": "boolean"
+          },
+          "localSyntheticAuthorized": {
+            "default": false,
+            "title": "Localsyntheticauthorized",
+            "type": "boolean"
+          },
           "providerId": {
             "anyOf": [
               {
@@ -18,9 +33,19 @@
             ],
             "title": "Providerid"
           },
+          "runtimeEnabled": {
+            "default": false,
+            "title": "Runtimeenabled",
+            "type": "boolean"
+          },
           "voiceAvailable": {
             "default": false,
             "title": "Voiceavailable",
+            "type": "boolean"
+          },
+          "voiceConfigured": {
+            "default": false,
+            "title": "Voiceconfigured",
             "type": "boolean"
           }
         },
@@ -342,6 +367,10 @@
             "title": "Available",
             "type": "boolean"
           },
+          "configured": {
+            "title": "Configured",
+            "type": "boolean"
+          },
           "confirmedAudioMs": {
             "title": "Confirmedaudioms",
             "type": "integer"
@@ -357,6 +386,10 @@
             ],
             "title": "Estimatedcostmicrousd"
           },
+          "modelImprovementOptOut": {
+            "title": "Modelimprovementoptout",
+            "type": "boolean"
+          },
           "providerId": {
             "anyOf": [
               {
@@ -367,6 +400,14 @@
               }
             ],
             "title": "Providerid"
+          },
+          "regionalValidation": {
+            "title": "Regionalvalidation",
+            "type": "boolean"
+          },
+          "runtimeEnabled": {
+            "title": "Runtimeenabled",
+            "type": "boolean"
           },
           "submittedAudioMs": {
             "title": "Submittedaudioms",
@@ -384,7 +425,11 @@
           "activeStreams",
           "submittedAudioMs",
           "confirmedAudioMs",
-          "estimatedCostMicroUsd"
+          "estimatedCostMicroUsd",
+          "configured",
+          "runtimeEnabled",
+          "regionalValidation",
+          "modelImprovementOptOut"
         ],
         "title": "TranscriptionCapabilities",
         "type": "object"

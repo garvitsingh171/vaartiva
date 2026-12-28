@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     agents_enabled: bool = False
     assistant_enabled: bool = False
     assistant_provider: Literal["disabled", "mock", "google"] = "disabled"
+    ai_local_synthetic_authorization: Literal["disabled", "local-synthetic-only"] = "disabled"
     assistant_voice_enabled: bool = False
     assistant_google_project: str = ""
     assistant_google_model: str = "gemini-3.8-flash"
@@ -56,6 +57,10 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def assistant_configuration(self):
+        if self.ai_local_synthetic_authorization == "local-synthetic-only" and (
+            self.ai_worker_env != "development" or self.assistant_provider != "mock"
+        ):
+            raise ValueError("Local synthetic authorization requires development and mock provider")
         if self.facilitation_enabled and (
             self.ai_worker_env == "production" or self.assistant_provider != "mock"
         ):

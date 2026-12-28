@@ -39,6 +39,10 @@ const IntegrationManagement = dynamic(
   () => import('./integration-management').then((m) => m.IntegrationManagement),
   { loading },
 );
+const WorkspaceAiSettings = dynamic(
+  () => import('./workspace-ai-settings').then((m) => m.WorkspaceAiSettings),
+  { loading },
+);
 type Mode = 'index' | 'new' | 'detail' | 'settings';
 type Loaded = {
   routeKey: string;
@@ -54,7 +58,7 @@ export function WorkspaceExperience({
 }: {
   mode: Mode;
   workspaceId?: string;
-  section?: 'home' | 'collaboration' | 'knowledge' | 'integrations';
+  section?: 'home' | 'collaboration' | 'knowledge' | 'integrations' | 'ai';
 }) {
   const router = useRouter();
   const routeKey = `${mode}:${workspaceId ?? ''}`;
@@ -148,7 +152,9 @@ export function WorkspaceExperience({
   if (!data && !error) return <WorkspaceLoading message="Loading your workspace…" />;
   const view =
     mode === 'detail'
-      ? section
+      ? section === 'ai'
+        ? 'home'
+        : section
       : mode === 'settings' && section === 'integrations'
         ? 'integrations'
         : mode === 'new'
@@ -254,18 +260,43 @@ export function WorkspaceExperience({
               canManageWorkspace={current.type === 'ORGANIZATION' && canRename}
             />
           )}
+          {mode === 'settings' && (
+            <nav className="workspace-settings-nav" aria-label="Workspace settings">
+              <Link
+                href={`/workspaces/${current.id}/settings`}
+                aria-current={section === 'home' ? 'page' : undefined}
+              >
+                General
+              </Link>
+              <Link
+                href={`/workspaces/${current.id}/settings?view=ai`}
+                aria-current={section === 'ai' ? 'page' : undefined}
+              >
+                AI &amp; Intelligence
+              </Link>
+              <Link
+                href={`/workspaces/${current.id}/settings?view=integrations`}
+                aria-current={section === 'integrations' ? 'page' : undefined}
+              >
+                Integrations
+              </Link>
+            </nav>
+          )}
+          {mode === 'settings' && section === 'ai' && (
+            <WorkspaceAiSettings key={current.id} workspaceId={current.id} />
+          )}
           {view === 'integrations' && (
             <>
               <h1>Integrations</h1>
               <IntegrationManagement workspaceId={current.id} />
             </>
           )}
-          {view === 'settings' && (
+          {view === 'settings' && section !== 'ai' && (
             <>
               <header className="collection-head">
                 <div>
                   <h1>Workspace settings</h1>
-                  <p>Manage the identity and integrations of {current.name}.</p>
+                  <p>Manage the identity, AI preferences and integrations of {current.name}.</p>
                 </div>
               </header>
               <div className="workspace-properties">

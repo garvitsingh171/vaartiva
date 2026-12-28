@@ -8,6 +8,7 @@ import { chromium } from 'playwright';
 import AxeBuilder from '@axe-core/playwright';
 
 export async function assertMeetingBrowser({
+  releaseWebPort,
   apiUrl,
   collaborationUrl,
   meetingId,
@@ -17,6 +18,7 @@ export async function assertMeetingBrowser({
   seedDecision,
 }) {
   const started = Date.now();
+  await releaseWebPort();
   const web = spawn(
     process.execPath,
     [
@@ -50,7 +52,7 @@ export async function assertMeetingBrowser({
     while (true) {
       if (web.exitCode !== null) assert.fail(output);
       try {
-        if ((await fetch(`${origin}/sign-in`)).ok) break;
+        if (output.includes('Ready in') && (await fetch(`${origin}/sign-in`)).ok) break;
       } catch {
         /* Wait for the child to bind its local listener. */
       }

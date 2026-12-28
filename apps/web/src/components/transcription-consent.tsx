@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { components } from '@vaartiva/contracts/business-api';
 import { BusinessRequestError } from '../lib/account-api';
+import { workspaceAiReasonText } from '../lib/workspace-ai-state';
 
 type Status = components['schemas']['CaptureStatus'];
 type Choice = components['schemas']['CaptureConsentChoice'];
@@ -336,6 +337,11 @@ function TranscriptionConsentSession({
             <p className="mt-2 text-sm">
               An approved speech provider and verified media transport are unavailable.
               Transcription cannot start.
+            </p>
+          )}
+          {!!data.unavailableReasons?.length && (
+            <p className="mt-2 text-sm">
+              {data.unavailableReasons.map((reason) => workspaceAiReasonText[reason]).join(' ')}
             </p>
           )}
           {data.policy ? (

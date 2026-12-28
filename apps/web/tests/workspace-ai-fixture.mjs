@@ -1,0 +1,83 @@
+export function aiSettingsFixture(overrides = {}) {
+  const preferences = {
+    publicAiAllowed: false,
+    publicAiVoiceAllowed: false,
+    liveTranscriptionAllowed: false,
+    selectiveTranscriptionAllowed: false,
+    transcriptAiContextAllowed: false,
+    transcriptIndexingAllowed: false,
+    keywordActivationAllowed: false,
+    proactiveFacilitationAllowed: false,
+    personalMemoryAllowed: false,
+    organizationMemoryAllowed: false,
+    publicAiMaxAgeSeconds: 3600,
+    transcriptionMaxAgeSeconds: null,
+    transcriptMaxAgeSeconds: null,
+    memoryMaxAgeSeconds: null,
+  };
+  const scope = { ...preferences, publicAiAllowed: true, publicAiVoiceAllowed: true };
+  return {
+    workspaceId: 'studio',
+    revision: 0,
+    version: null,
+    status: 'MISSING',
+    canManage: true,
+    notice:
+      'Synthetic local testing only. Deterministic test replies are not generative AI. Test voice is silent. Use synthetic content only.',
+    updatedAt: null,
+    preferences,
+    approvedScope: scope,
+    participantConsent: 'MEETING_SPECIFIC',
+    processing: 'MEETING_SPECIFIC',
+    capabilities: Object.keys(preferences)
+      .filter((key) => typeof preferences[key] === 'boolean')
+      .map((id) => ({
+        id,
+        requested: false,
+        approved: scope[id],
+        configured: true,
+        runtimeAvailable: true,
+        canEnable: scope[id],
+        eligible: false,
+        requiresMeetingRequest: true,
+        requiresParticipantConsent: id !== 'publicAiAllowed',
+        reasons: scope[id] ? ['WORKSPACE_DISABLED'] : ['OPERATOR_APPROVAL_REQUIRED'],
+      })),
+    providers: [
+      {
+        id: 'mock-local',
+        name: 'Local test provider',
+        model: 'Deterministic test replies',
+        region: 'Local deployment',
+        mode: 'SYNTHETIC',
+        configured: true,
+        runtimeAvailable: true,
+        approvalRequired: false,
+        reasons: [],
+      },
+      {
+        id: 'google',
+        name: 'Google conversational AI and voice',
+        model: 'gemini-3.8-flash · Chirp 3 HD Aoede',
+        region: 'Tokyo (AI) · Singapore (voice)',
+        mode: 'EXTERNAL',
+        configured: null,
+        runtimeAvailable: false,
+        approvalRequired: true,
+        reasons: ['GOOGLE_ACTIVATION_BLOCKED', 'OPERATOR_APPROVAL_REQUIRED'],
+      },
+      {
+        id: 'deepgram',
+        name: 'Deepgram transcription',
+        model: 'Nova-3 · multilingual · improvement opt-out',
+        region: 'India',
+        mode: 'EXTERNAL',
+        configured: false,
+        runtimeAvailable: false,
+        approvalRequired: true,
+        reasons: ['PROVIDER_NOT_CONFIGURED', 'OPERATOR_APPROVAL_REQUIRED'],
+      },
+    ],
+    ...overrides,
+  };
+}

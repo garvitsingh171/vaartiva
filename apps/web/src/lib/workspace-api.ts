@@ -3,6 +3,29 @@ import { accountRequest, businessRequest } from './account-api';
 
 export type Workspace = components['schemas']['Workspace'];
 export type WorkspaceList = components['schemas']['WorkspaceList'];
+export type WorkspaceAiSettings = components['schemas']['WorkspaceAiSettings'];
+export type WorkspaceAiPatch = components['schemas']['WorkspaceAiPatch'];
+
+export function getWorkspaceAiSettings(id: string, signal?: AbortSignal) {
+  return businessRequest<WorkspaceAiSettings>(`${base}/${encodeURIComponent(id)}/settings/ai`, {
+    signal,
+  });
+}
+
+export function saveWorkspaceAiSettings(id: string, patch: WorkspaceAiPatch) {
+  return businessRequest<WorkspaceAiSettings>(`${base}/${encodeURIComponent(id)}/settings/ai`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(patch),
+  });
+}
+
+export function getWorkspaceAiHistory(id: string, signal?: AbortSignal) {
+  return businessRequest<components['schemas']['WorkspaceAiHistory']>(
+    `${base}/${encodeURIComponent(id)}/settings/ai/history`,
+    { signal },
+  );
+}
 
 const base = '/api/business/workspaces';
 
