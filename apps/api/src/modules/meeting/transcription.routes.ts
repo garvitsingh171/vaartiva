@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import type { components } from '@vaartiva/contracts/business-api';
 import type { AuthInstance } from '../../auth/auth.js';
 import { requireAuth, requireSameOrigin } from '../../auth/require-auth.js';
 import type { AuthPrincipal } from '../../auth/require-auth.js';
@@ -97,8 +98,24 @@ async function status(db: PrismaClient, p: AuthPrincipal | GuestPrincipal, mid: 
   const capability = await transcriptionCapabilities();
   const providerAvailable =
     capability.available && capability.providerId === data.policy?.providerId;
+  const unavailableReasons: components['schemas']['WorkspaceAiReason'][] = [];
+  if (!data.policy?.allowed)
+    unavailableReasons.push(data.policy ? 'WORKSPACE_DISABLED' : 'OPERATOR_APPROVAL_REQUIRED');
+  if (!capability.available)
+    unavailableReasons.push(
+      capability.configured === false
+        ? 'PROVIDER_NOT_CONFIGURED'
+        : capability.runtimeEnabled === false
+          ? 'RUNTIME_DISABLED'
+          : 'WORKER_UNAVAILABLE',
+    );
+  if (data.policy?.providerId && capability.providerId !== data.policy.providerId)
+    unavailableReasons.push('PROVIDER_MISMATCH');
+  if (!data.requested) unavailableReasons.push('MEETING_HOST_REQUEST_REQUIRED');
+  if (data.myDecision !== 'GRANTED') unavailableReasons.push('PARTICIPANT_CONSENT_REQUIRED');
   return {
     ...data,
+    unavailableReasons,
     providerAvailable,
     state: !data.requested
       ? 'DISABLED'

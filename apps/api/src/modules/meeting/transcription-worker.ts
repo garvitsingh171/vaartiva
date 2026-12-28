@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { AccessToken } from 'livekit-server-sdk';
-import type { operations } from '@vaartiva/contracts/internal/ai-worker';
+import type { components, operations } from '@vaartiva/contracts/internal/ai-worker';
 import type { PrismaClient } from '../../database/client.js';
 import { parseEnvironment } from '../../config/env.js';
 import { AppError } from '../../middleware/app-error.js';
@@ -9,10 +9,11 @@ import { workerConfig, signWorkerToken } from '../../integrations/ai-worker/clie
 import { transcriptProducerConfigured } from '../knowledge/transcript-ingestion.js';
 import { captureContext, issueCaptureGrant, type CaptureGrant } from './transcription-grant.js';
 
-export async function transcriptionCapabilities(): Promise<{
-  available: boolean;
-  providerId: string | null;
-}> {
+type WorkerTranscriptionCapabilities = components['schemas']['TranscriptionCapabilities'];
+export async function transcriptionCapabilities(): Promise<
+  Pick<WorkerTranscriptionCapabilities, 'available' | 'providerId'> &
+    Partial<WorkerTranscriptionCapabilities>
+> {
   if (
     !transcriptProducerConfigured() ||
     !process.env.AI_WORKER_INTERNAL_URL ||
@@ -37,13 +38,22 @@ export async function transcriptionCapabilities(): Promise<{
       typeof result !== 'object' ||
       !result ||
       !('available' in result) ||
-      result.available !== true ||
+      typeof result.available !== 'boolean' ||
       !('providerId' in result) ||
-      typeof result.providerId !== 'string' ||
-      !/^[a-z][a-z0-9._-]{0,99}$/.test(result.providerId)
+      (result.providerId !== null &&
+        (typeof result.providerId !== 'string' ||
+          !/^[a-z][a-z0-9._-]{0,99}$/.test(result.providerId)))
     )
       return { available: false, providerId: null };
-    return { available: true, providerId: result.providerId };
+    return {
+      available: result.available,
+      providerId: result.providerId,
+      configured: 'configured' in result && result.configured === true,
+      runtimeEnabled: 'runtimeEnabled' in result && result.runtimeEnabled === true,
+      regionalValidation: 'regionalValidation' in result && result.regionalValidation === true,
+      modelImprovementOptOut:
+        'modelImprovementOptOut' in result && result.modelImprovementOptOut === true,
+    };
   } catch {
     console.warn(
       JSON.stringify({

@@ -332,3 +332,11 @@ in integration mode and requires complete coverage in CI. See the
 [manual checklist](../../docs/operations/ai-evaluation-manual-checklist.md) for
 owner review, operator setup and human quality criteria. Real processing remains
 disabled by the owner's explicit follow-up decision.
+
+## Workspace AI availability
+
+Authenticated assistant/transcription capabilities distinguish configured adapters,
+runtime enablement and explicit local synthetic authorization. See the
+[workspace governance operating contract](../../docs/architecture/workspace-ai-governance.md).
+The local marker requires development and mock; it neither grants participant consent
+nor changes the existing Google activation block or Deepgram processing requirements.

@@ -139,6 +139,22 @@ test(
       assert.deepEqual(row.stream_segments, []);
       assert.equal(row.published_characters, 0);
       assert.deepEqual(row.context_metadata, {});
+      const governance = (
+        await owner.query(
+          'SELECT revision,approval_scope,version,notice,transcript_indexing_allowed FROM knowledge_governance_policies',
+        )
+      ).rows[0];
+      assert.equal(governance.revision, 1);
+      assert.equal(governance.version, 'APPROVED-UPGRADE');
+      assert.equal(governance.notice, 'Existing local indexing approval');
+      assert.equal(governance.transcript_indexing_allowed, true);
+      assert.equal(governance.approval_scope.transcriptIndexingAllowed, true);
+      assert.equal(governance.approval_scope.transcriptMaxAgeSeconds, 3600);
+      assert.equal(governance.approval_scope.publicAiAllowed, false);
+      assert.equal(
+        (await owner.query('SELECT count(*) FROM ai_deployment_authorizations')).rows[0].count,
+        '0',
+      );
       const history = (
         await owner.query(
           'SELECT migration_name,checksum FROM _prisma_migrations WHERE finished_at IS NOT NULL',

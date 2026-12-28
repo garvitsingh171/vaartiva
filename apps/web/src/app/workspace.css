@@ -1,3 +1,129 @@
+.workspace-settings-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin-bottom: 32px;
+  border-bottom: 1px solid var(--v-border-subtle);
+}
+.workspace-settings-nav a {
+  padding: 12px 0;
+  color: var(--v-text-secondary);
+  border-bottom: 2px solid transparent;
+}
+.workspace-settings-nav a[aria-current='page'] {
+  color: var(--v-text-primary);
+  border-bottom-color: var(--v-text-primary);
+}
+.workspace-ai-settings {
+  max-width: 960px;
+}
+.workspace-ai-settings h2 {
+  font-size: 21px;
+  margin-bottom: 12px;
+}
+.workspace-ai-settings h3 {
+  font-family: var(--font-sans);
+  font-size: 15px;
+  font-weight: 600;
+  margin-bottom: 5px;
+}
+.ai-settings-section {
+  padding: 28px 0;
+  border-bottom: 1px solid var(--v-border-subtle);
+}
+.ai-settings-section > p,
+.ai-setting-row p,
+.ai-provider-row p {
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--v-text-secondary);
+  margin-bottom: 8px;
+}
+.ai-setting-row,
+.ai-provider-row {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 18px 0;
+}
+.ai-setting-row > div {
+  max-width: 680px;
+}
+.ai-setting-row > span {
+  font-size: 13px;
+  color: var(--v-text-secondary);
+  flex: 0 0 auto;
+}
+.ai-setting-row input[type='checkbox'] {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  margin-top: 3px;
+}
+.ai-setting-row .ai-setting-reason,
+.ai-provider-row .ai-setting-reason {
+  font-size: 13px;
+  margin: 0;
+}
+.ai-disclosure {
+  padding: 16px 20px;
+  background: var(--v-bg-raised);
+  border-left: 3px solid var(--v-border-subtle);
+  border-radius: 4px;
+}
+.ai-retention-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  margin-top: 24px;
+}
+.ai-retention-grid input {
+  max-width: 240px;
+}
+.ai-retention-grid small {
+  color: var(--v-text-secondary);
+}
+.ai-settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  margin-top: 20px;
+}
+.ai-settings-actions > span {
+  font-size: 13px;
+  color: var(--v-text-secondary);
+}
+.ai-policy-version {
+  overflow-wrap: anywhere;
+  font-family: monospace;
+}
+.ai-history,
+.ai-advanced {
+  margin: 16px 0;
+}
+.ai-history summary,
+.ai-advanced summary {
+  cursor: pointer;
+  padding: 12px 0;
+  font-weight: 550;
+}
+.ai-history li {
+  padding: 12px 0;
+  font-size: 14px;
+}
+@media (max-width: 600px) {
+  .ai-retention-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ai-setting-row > span {
+    flex: 0 1 100px;
+  }
+  .ai-setting-row {
+    gap: 16px;
+  }
+}
 .app-shell {
   display: grid;
   grid-template-columns: var(--rail-width, var(--v-layout-rail)) minmax(0, 1fr);

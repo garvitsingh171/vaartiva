@@ -22,6 +22,11 @@ class AssistantCapabilities(BaseModel):
     available: bool
     providerId: str | None
     voiceAvailable: bool = False
+    voiceConfigured: bool = False
+    configured: bool = False
+    runtimeEnabled: bool = False
+    localSyntheticAuthorized: bool = False
+    facilitationAvailable: bool = False
 
 
 class DispatchAccepted(BaseModel):
@@ -36,6 +41,16 @@ def capabilities(request: Request, _principal: Annotated[ServicePrincipal, Depen
         available=runtime.available,
         providerId=runtime.provider_id,
         voiceAvailable=runtime.available and runtime.tts_factory is not None,
+        voiceConfigured=runtime.tts_factory is not None,
+        configured=runtime.factory is not None,
+        runtimeEnabled=runtime.settings.assistant_enabled,
+        localSyntheticAuthorized=(
+            runtime.settings.ai_local_synthetic_authorization == "local-synthetic-only"
+            and runtime.settings.ai_worker_env == "development"
+            and runtime.settings.assistant_provider == "mock"
+            and runtime.provider_id == "mock-local"
+        ),
+        facilitationAvailable=runtime.available and runtime.settings.facilitation_enabled,
     )
 
 

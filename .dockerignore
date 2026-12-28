@@ -64,3 +64,4 @@ apps/mobile/**
 docs
 # Historical local data must never enter a build context.
 infra/backups
+infra/secrets/

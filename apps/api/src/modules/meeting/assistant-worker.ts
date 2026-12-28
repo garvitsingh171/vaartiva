@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { AccessToken } from 'livekit-server-sdk';
 import { SignJWT, jwtVerify } from 'jose';
+import type { components } from '@vaartiva/contracts/internal/ai-worker';
 import type { PrismaClient } from '../../database/client.js';
 import { parseEnvironment } from '../../config/env.js';
 import { AppError } from '../../middleware/app-error.js';
@@ -9,11 +10,11 @@ import { transcriptGrantKey } from '../knowledge/transcript-ingestion.js';
 import { id } from './agenda.routes.js';
 import { aiState, type AiAuthority } from './assistant.service.js';
 
-export async function assistantCapability(): Promise<{
-  available: boolean;
-  providerId: string | null;
-  voiceAvailable?: boolean;
-}> {
+type WorkerAssistantCapabilities = components['schemas']['AssistantCapabilities'];
+export async function assistantCapability(): Promise<
+  Pick<WorkerAssistantCapabilities, 'available' | 'providerId'> &
+    Partial<WorkerAssistantCapabilities>
+> {
   try {
     const c = workerConfig(),
       token = await signWorkerToken(c, undefined, 'assistant:manage');
@@ -31,15 +32,26 @@ export async function assistantCapability(): Promise<{
       !value ||
       typeof value !== 'object' ||
       !('available' in value) ||
-      value.available !== true ||
+      typeof value.available !== 'boolean' ||
       !('providerId' in value) ||
-      typeof value.providerId !== 'string'
+      (value.providerId !== null &&
+        (typeof value.providerId !== 'string' ||
+          !/^[a-z][a-z0-9._-]{0,99}$/.test(value.providerId)))
     )
       return { available: false, providerId: null };
+    const localSyntheticAuthorized =
+      'localSyntheticAuthorized' in value && value.localSyntheticAuthorized === true;
+    const available = value.available;
     return {
-      available: true,
+      available,
       providerId: value.providerId,
-      voiceAvailable: 'voiceAvailable' in value && value.voiceAvailable === true,
+      voiceAvailable: available && 'voiceAvailable' in value && value.voiceAvailable === true,
+      voiceConfigured: 'voiceConfigured' in value && value.voiceConfigured === true,
+      configured: 'configured' in value && value.configured === true,
+      runtimeEnabled: 'runtimeEnabled' in value && value.runtimeEnabled === true,
+      localSyntheticAuthorized,
+      facilitationAvailable:
+        available && 'facilitationAvailable' in value && value.facilitationAvailable === true,
     };
   } catch {
     return { available: false, providerId: null };

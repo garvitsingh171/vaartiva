@@ -9,7 +9,7 @@ export default async function WorkspaceSettingsPage({
 }) {
   const { workspaceId } = await params;
   const { view } = await searchParams;
-  const section = view === 'integrations' ? 'integrations' : 'home';
+  const section = view === 'integrations' ? 'integrations' : view === 'ai' ? 'ai' : 'home';
   return (
     <WorkspaceExperience
       key={workspaceId}

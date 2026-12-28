@@ -1483,6 +1483,8 @@ model KnowledgePublication {
 }
 
 model KnowledgeGovernancePolicy {
+  revision                      Int       @default(1)
+  approvalScope                 Json      @default("{}") @map("approval_scope")
   keywordPhrases                Json      @default("[\"hey vaartiva\",\"हे वार्तिवा\",\"हे वार्टीवा\"]") @map("keyword_phrases")
   keywordActivationAllowed      Boolean   @default(false) @map("keyword_activation_allowed")
   proactiveFacilitationAllowed  Boolean   @default(false) @map("proactive_facilitation_allowed")
@@ -1508,6 +1510,16 @@ model KnowledgeGovernancePolicy {
   workspace                     Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "knowledge_governance_policies_workspace_id_fkey")
 
   @@map("knowledge_governance_policies")
+}
+
+// Deployment authority, never workspace preferences. Only the local operator CLI writes this.
+model AiDeploymentAuthorization {
+  id            String    @id @db.VarChar(32)
+  maxAgeSeconds Int       @map("max_age_seconds")
+  authorizedAt  DateTime  @default(now()) @map("authorized_at") @db.Timestamptz(6)
+  revokedAt     DateTime? @map("revoked_at") @db.Timestamptz(6)
+
+  @@map("ai_deployment_authorizations")
 }
 
 model MeetingKnowledgeIndexing {

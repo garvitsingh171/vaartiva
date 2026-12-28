@@ -1,5 +1,6 @@
 import { multiAgentEnabled } from './meeting-agents.service.js';
-import { parseEnvironment } from '../../config/env.js';
+import type { components } from '@vaartiva/contracts/business-api';
+import { localSyntheticAiConfigured, parseEnvironment } from '../../config/env.js';
 import { assemblePublicContext } from './assistant-context.js';
 import { voicePermission, removeAssistantMedia } from './assistant-voice.js';
 import { knowledgeDatabaseCode } from '../knowledge/knowledge.service.js';
@@ -278,12 +279,34 @@ export function createAssistantRouters(deps: {
         )[0]!.state,
     );
     const capability = await assistantCapability();
+    const deploymentAllowed =
+      state?.providerId !== 'mock-local' ||
+      (localSyntheticAiConfigured() && capability.localSyntheticAuthorized === true);
+    const unavailableReasons: components['schemas']['WorkspaceAiReason'][] = [];
+    if (!state?.allowed)
+      unavailableReasons.push(
+        state?.policyVersion ? 'WORKSPACE_DISABLED' : 'OPERATOR_APPROVAL_REQUIRED',
+      );
+    if (!capability.available)
+      unavailableReasons.push(
+        capability.runtimeEnabled === false ? 'RUNTIME_DISABLED' : 'WORKER_UNAVAILABLE',
+      );
+    if (!deploymentAllowed) unavailableReasons.push('LOCAL_AUTHORIZATION_REQUIRED');
+    if (state?.providerId && capability.providerId !== state.providerId)
+      unavailableReasons.push('PROVIDER_MISMATCH');
+    if (state && ['ABSENT', 'STOPPED', 'FAILED', 'UNAVAILABLE'].includes(state.state))
+      unavailableReasons.push('MEETING_HOST_REQUEST_REQUIRED');
     res.json({
+      unavailableReasons,
       session: state,
       available: Boolean(
-        state?.allowed && capability.available && capability.providerId === state.providerId,
+        state?.allowed &&
+          deploymentAllowed &&
+          capability.available &&
+          capability.providerId === state.providerId,
       ),
-      voiceAvailable: capability.voiceAvailable === true && state?.speechEnabled === true,
+      voiceAvailable:
+        deploymentAllowed && capability.voiceAvailable === true && state?.speechEnabled === true,
     });
   });
   meeting.put('/:meetingId/assistant', async (req, res) => {
@@ -298,7 +321,12 @@ export function createAssistantRouters(deps: {
     const before = await aiState(db, p, mid, sid);
     if (data.enabled) {
       const c = await assistantCapability();
-      if (!c.available || c.providerId !== before.providerId)
+      if (
+        !c.available ||
+        c.providerId !== before.providerId ||
+        (c.providerId === 'mock-local' &&
+          (!localSyntheticAiConfigured() || c.localSyntheticAuthorized !== true))
+      )
         throw new AppError(
           503,
           'AI_UNAVAILABLE',
@@ -402,7 +430,13 @@ export function createAssistantRouters(deps: {
       throw new AppError(400, 'BAD_REQUEST', 'Invalid speech request.');
     if (data.voiceRequested && !(await assistantCapability()).voiceAvailable)
       throw new AppError(503, 'AI_UNAVAILABLE', 'Speech provider unavailable.');
-    await aiState(db, p, mid, sid);
+    const currentState = await aiState(db, p, mid, sid);
+    if (currentState.providerId === 'mock-local' && !localSyntheticAiConfigured())
+      throw new AppError(
+        503,
+        'AI_UNAVAILABLE',
+        'Local synthetic processing is not authorized in this deployment.',
+      );
     await enforceRateLimit(db, `ai-invoke:${sid}:${p.userId}`, 60000, 12);
     await withAssistant(
       db,
@@ -457,6 +491,12 @@ export function createAssistantRouters(deps: {
     if (typeof data.connected !== 'boolean')
       throw new AppError(400, 'BAD_REQUEST', 'Connection confirmation required.');
     const state = await aiState(db, g.principal, g.meetingId, g.sessionId);
+    if (state.providerId === 'mock-local' && !localSyntheticAiConfigured())
+      throw new AppError(
+        503,
+        'AI_UNAVAILABLE',
+        'Local synthetic processing is not authorized in this deployment.',
+      );
     const lease = await withAssistant(
       db,
       g.principal,

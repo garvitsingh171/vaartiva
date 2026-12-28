@@ -315,6 +315,16 @@ def test_real_http_with_typescript_client(tmp_path):
     env = {
         **os.environ,
         "AI_WORKER_ENV": "test",
+        # The connectivity subprocess must not inherit optional local providers
+        # or self-service authorization from the developer's ignored .env.
+        "AI_LOCAL_SYNTHETIC_AUTHORIZATION": "disabled",
+        "ASSISTANT_ENABLED": "false",
+        "ASSISTANT_PROVIDER": "disabled",
+        "TRANSCRIPTION_ENABLED": "false",
+        "KNOWLEDGE_PROCESSING_ENABLED": "false",
+        "EMBEDDING_ENABLED": "false",
+        "AGENTS_ENABLED": "false",
+        "FACILITATION_ENABLED": "false",
         "SERVICE_AUTH_PUBLIC_KEYS": '{"key-1":"' + str(public_path) + '"}',
     }
     worker = subprocess.Popen(
@@ -323,13 +333,17 @@ def test_real_http_with_typescript_client(tmp_path):
             "-m",
             "uvicorn",
             "app.main:create_app",
+            "--app-dir",
+            str(root / "services/ai-worker"),
             "--factory",
             "--host",
             "127.0.0.1",
             "--port",
             str(port),
         ],
-        cwd=root / "services/ai-worker",
+        # Pydantic merges dictionary keys across settings sources; overriding
+        # SERVICE_AUTH_PUBLIC_KEYS alone cannot erase container-only .env keys.
+        cwd=tmp_path,
         env=env,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,

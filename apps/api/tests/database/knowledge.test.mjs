@@ -5,6 +5,7 @@ import { createHash, generateKeyPairSync, randomBytes, randomUUID } from 'node:c
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import net from 'node:net';
 import test from 'node:test';
 import pg from 'pg';
@@ -507,10 +508,14 @@ test(
         [
           'run',
           '--directory',
-          'services/ai-worker',
+          temp,
+          '--project',
+          fileURLToPath(new URL('../../../../services/ai-worker', import.meta.url)),
           '--locked',
           'uvicorn',
           'app.main:create_app',
+          '--app-dir',
+          fileURLToPath(new URL('../../../../services/ai-worker', import.meta.url)),
           '--factory',
           '--host',
           '127.0.0.1',
@@ -520,7 +525,10 @@ test(
         {
           cwd: new URL('../../../..', import.meta.url),
           env: {
-            ...process.env,
+            PATH: process.env.PATH,
+            PYTHONPATH: fileURLToPath(new URL('../../../../services/ai-worker', import.meta.url)),
+            UV_CACHE_DIR: process.env.UV_CACHE_DIR,
+            UV_OFFLINE: '1',
             AI_WORKER_ENV: 'test',
             SERVICE_AUTH_PUBLIC_KEYS: JSON.stringify({ test: publicFile }),
             KNOWLEDGE_PROCESSING_ENABLED: 'true',

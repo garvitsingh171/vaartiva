@@ -8,6 +8,7 @@ import { MeetingCaptions } from './meeting-captions';
 import { AskVaartiva } from './ask-vaartiva';
 import { PrivateAssistant } from './private-assistant';
 import { FacilitationControls } from './facilitation-controls';
+import { workspaceAiReasonText } from '../lib/workspace-ai-state';
 
 type Status = components['schemas']['AssistantStatus'];
 export function MeetingAssistant({
@@ -146,7 +147,15 @@ export function MeetingAssistant({
               .
             </p>
             {s.providerId === 'mock-local' && (
-              <p>Local test mode. Spoken replies use silent test audio.</p>
+              <p>
+                Synthetic local test provider, not generative AI. Spoken replies use silent test
+                audio.
+              </p>
+            )}
+            {!!status.unavailableReasons?.length && (
+              <p>
+                {status.unavailableReasons.map((reason) => workspaceAiReasonText[reason]).join(' ')}
+              </p>
             )}
             {s.canManage && !s.ended && (
               <div className="mt-2 flex flex-wrap gap-3">

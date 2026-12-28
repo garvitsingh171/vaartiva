@@ -65,6 +65,7 @@ export function facilitatorPolicy(environment: NodeJS.ProcessEnv = process.env) 
 }
 
 export function parseEnvironment(environment: NodeJS.ProcessEnv = process.env): ApiEnvironment {
+  localSyntheticAiConfigured(environment);
   facilitatorPolicy(environment);
   for (const name of [
     'MULTI_AGENT_ENABLED',
@@ -283,4 +284,20 @@ export function parseEnvironment(environment: NodeJS.ProcessEnv = process.env): 
     ...(collaborationControlUrl ? { collaborationControlUrl } : {}),
     ...(collaborationGrantSecret ? { collaborationGrantSecret } : {}),
   };
+}
+
+/** An explicit deployment authorization, separate from environment and browser preferences. */
+export function localSyntheticAiConfigured(environment: NodeJS.ProcessEnv = process.env): boolean {
+  const value = environment.AI_LOCAL_SYNTHETIC_AUTHORIZATION ?? 'disabled';
+  if (!['disabled', 'local-synthetic-only'].includes(value))
+    throw new Error('AI_LOCAL_SYNTHETIC_AUTHORIZATION must be disabled or local-synthetic-only.');
+  if (value === 'disabled') return false;
+  if (
+    (environment.NODE_ENV ?? 'development') !== 'development' ||
+    environment.ASSISTANT_PROVIDER !== 'mock'
+  )
+    throw new Error(
+      'Local synthetic authorization requires development and ASSISTANT_PROVIDER=mock.',
+    );
+  return true;
 }

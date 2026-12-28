@@ -21,6 +21,10 @@ class TranscriptionCapabilities(BaseModel):
     submittedAudioMs: int
     confirmedAudioMs: int
     estimatedCostMicroUsd: int | None
+    configured: bool
+    runtimeEnabled: bool
+    regionalValidation: bool
+    modelImprovementOptOut: bool
 
 
 class CaptureAccepted(BaseModel):
@@ -38,6 +42,16 @@ def capabilities(
         available=runtime.available,
         providerId=runtime.provider.provider_id if runtime.provider is not None else None,
         transportAvailable=runtime.media.available,
+        configured=runtime.provider is not None,
+        runtimeEnabled=runtime.settings.transcription_enabled,
+        regionalValidation=(
+            runtime.provider is not None
+            and runtime.provider.provider_id == "deepgram"
+            and runtime.settings.transcription_deepgram_endpoint
+            == "wss://api.in.deepgram.com/v1/listen"
+        ),
+        modelImprovementOptOut=runtime.provider is not None
+        and runtime.provider.provider_id == "deepgram",
         activeStreams=runtime.metrics["active_sessions"],
         submittedAudioMs=runtime.metrics["provider_audio_submitted_ms"],
         confirmedAudioMs=runtime.metrics["provider_audio_confirmed_ms"],

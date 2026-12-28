@@ -132,7 +132,7 @@ export type PolicyInput =
       admission?: { active: boolean };
     }
   | {
-      action: 'workspace.read' | 'workspace.rename';
+      action: 'workspace.read' | 'workspace.rename' | 'workspace.ai.read' | 'workspace.ai.manage';
       principal: Principal;
       workspaceId: string;
       type: 'PERSONAL' | 'ORGANIZATION';
@@ -483,6 +483,8 @@ export function evaluatePolicy(input: PolicyInput): PolicyDecision {
       return input.status === 'IN_PROGRESS' ? allow : deny;
     }
     case 'workspace.read':
+    case 'workspace.ai.read':
+    case 'workspace.ai.manage':
     case 'workspace.rename': {
       if (
         principal.kind !== 'registered' ||
@@ -494,7 +496,11 @@ export function evaluatePolicy(input: PolicyInput): PolicyDecision {
         return deny;
       if (input.type === 'PERSONAL') return input.membership.role === 'OWNER' ? allow : deny;
       if (input.type !== 'ORGANIZATION') return deny;
-      if (input.action === 'workspace.read') return allow;
+      if (input.action === 'workspace.read' || input.action === 'workspace.ai.read') return allow;
+      // AI governance has no implicit administrator grant. Owners manage only
+      // preferences inside separately approved deployment/workspace scope.
+      if (input.action === 'workspace.ai.manage')
+        return input.membership.role === 'OWNER' ? allow : deny;
       return input.membership.role === 'OWNER' || input.membership.role === 'ADMIN' ? allow : deny;
     }
     case 'members.read':
