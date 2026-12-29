@@ -139,7 +139,8 @@ Neither a browser flag nor `NODE_ENV` alone establishes eligibility. The deploym
 table cannot be written by the HTTP runtime. No privileged application role or public
 operator endpoint was invented. `configure-local-ai.mjs` is deployment-only tooling;
 its migration connection is never used by a request handler. Canonical Compose
-`db-init` runs it after migrations. It provisions no enabled workspace. Lowering the
+`db-init` applies schema migrations only; the existing `ai:authorize-local` CLI is
+a separate explicit operator action. It provisions no enabled workspace. Lowering the
 local ceiling restricts existing synthetic policy bounds and deadlines; raising it
 does not silently expand their approved envelope. Disabling it revokes eligibility
 and disables application-provisioned synthetic policies. API configuration also
@@ -244,11 +245,13 @@ authorized **synthetic content only** testing:
    Keep `TRANSCRIPTION_ENABLED=false` and real providers disabled. Preserve the
    existing public-key trust map and producer credential.
 4. Start the canonical local stack with `docker compose up -d --build`. Its existing
-   db-init applies forward migrations and the explicit deployment eligibility. For a
-   host-managed local database, inspect the target privately, use the usual
-   `bun run --cwd apps/api migrate:deploy`, then
-   `bun run --cwd apps/api ai:authorize-local`. The latter reads `infra/.env` and
-   accepts only the canonical local `vaartiva_local`/`vaartiva` target.
+   db-init applies forward migrations without changing deployment eligibility.
+   After reviewing the local target and the separately authorized synthetic flags,
+   explicitly run `bun run --cwd apps/api ai:authorize-local`. That operator CLI
+   reads `infra/.env` and accepts only the canonical local
+   `vaartiva_local`/`vaartiva` target. For host-managed startup, first apply the
+   usual `bun run --cwd apps/api migrate:deploy`. Schema changes also require
+   regenerating the mounted Prisma Client as described in the infrastructure guide.
 5. Sign in as a verified owner, open Workspace settings → AI & Intelligence, confirm
    provider availability and synthetic retention, enable meeting participation and
    confirm the notice. No manual policy SQL is needed.
@@ -258,7 +261,7 @@ authorized **synthetic content only** testing:
    consent requirements.
 7. Disable the preference and save to test revocation. To revoke deployment eligibility,
    set the marker to `disabled` in the three owned files, disable worker processing,
-   and rerun the local db-init/authorization tooling. Do not repurpose it for a remote
+   and explicitly rerun the local authorization CLI. Do not repurpose it for a remote
    or production database.
 
 No application deployment, production migration, real-provider call or existing-data

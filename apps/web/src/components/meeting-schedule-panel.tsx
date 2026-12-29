@@ -48,10 +48,12 @@ function localParts(instant: string, timezone: string) {
 }
 
 export function UpcomingMeetings({
+  refresh,
   workspaceId,
   hidden,
 }: {
   workspaceId: string;
+  refresh?: number;
   hidden: boolean;
 }) {
   const [listError, setListError] = useState(false);
@@ -78,7 +80,7 @@ export function UpcomingMeetings({
     return () => {
       active = false;
     };
-  }, [workspaceId, reload]);
+  }, [refresh, workspaceId, reload]);
 
   return (
     <section hidden={hidden} className="schedule-panel upcoming" aria-label="Meeting schedule">
@@ -116,6 +118,9 @@ export function UpcomingMeetings({
           {upcoming.map((item) => (
             <li key={item.id} className="flex flex-wrap items-center gap-2">
               <Link
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Open meeting details in a new tab"
                 href={
                   '/workspaces/' +
                   workspaceId +
@@ -141,10 +146,12 @@ export function UpcomingMeetings({
                       minute: '2-digit',
                       timeZoneName: 'short',
                     })}{' '}
-                    <span className="block">Organizer · {item.timezone}</span>
+                    <span className="block">Organizer time zone · {item.timezone}</span>
                   </small>
                 </span>
-                <Icon name="arrow" />
+                <span className="plan-action">
+                  Prepare <Icon name="arrow" />
+                </span>
               </Link>
             </li>
           ))}

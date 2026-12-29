@@ -22,6 +22,10 @@
       "types": "./src/canvas.d.ts",
       "default": "./src/canvas.js"
     },
+    "./reactions": {
+      "types": "./src/reactions.d.ts",
+      "default": "./src/reactions.js"
+    },
     "./polls": {
       "types": "./src/polls.d.ts",
       "default": "./src/polls.js"

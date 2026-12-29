@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { authClient } from '../../lib/auth-client';
 import { accountRequest, jsonRequest } from '../../lib/account-api';
 import type { Profile, Settings } from '../../lib/account-api';
+import { SoundSettings } from '../../components/sound-settings';
 import { applyTheme } from '../../components/theme-controller';
 import { PrivacyDataSection } from '../../components/privacy-data-section';
 
@@ -283,6 +284,7 @@ export default function SettingsPage() {
                   {busy ? 'Saving…' : 'Save preferences'}
                 </button>
               </form>
+              <SoundSettings />
             </section>
             <div hidden={view !== 'Privacy & data'}>
               <PrivacyDataSection />

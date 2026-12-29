@@ -46,6 +46,11 @@ checks restricted role memberships and the protected RLS catalog before listenin
 reset or an in-process API migration. `storage-init` idempotently creates the private
 Moto bucket, public-access blocks and exact-origin browser CORS policy.
 
+Do not also run `npm run dev` or `bun run dev`: root `dev` starts host API/web
+processes, not Docker. An already running Docker web owns port 3000; a duplicate
+host Next.js process can fall back to 3001, which is not the supported auth origin.
+Use the host workflow below only after stopping the corresponding containers.
+
 ## Services and networking
 
 All published ports bind to `127.0.0.1`. The default Compose network is
@@ -120,17 +125,26 @@ and container application processes on the same ports. Return to Docker with
 
 ## Daily commands, migrations and health
 
+The API and web development containers mount the contracts source and its export
+manifest together. After adding a contract export, restart these services if they
+still report a stale package resolution. Rebuild the shared Node image when
+dependency versions or the lockfile change.
+
 ```bash
 docker compose logs --tail=100 -f api web
 docker compose restart api
-# Applies source mounts immediately; rebuild for manifests, lockfiles or image configuration:
+# Rebuild for dependency changes, lockfiles or image configuration:
 docker compose up -d --build api web collaboration ai-worker
-# Apply newly reviewed migrations while serving no API traffic:
-docker compose stop web collaboration api
+# Apply newly reviewed migrations while serving no application traffic.
+# Inspect history/checksums and take the protected backup below first.
+docker compose stop web collaboration api ai-worker
+# db-init has no source bind: rebuild before checking newly pulled migrations.
+docker compose build db-init
+docker compose run --rm db-init bun run migrate:status
 docker compose run --rm db-init
-docker compose up -d api collaboration web
-# Schema changes also require refreshing the mounted generated-client volume:
-docker compose exec api bun run generate
+# Refresh the mounted generated-client volume before restarting the API:
+docker compose run --rm --no-deps api bun run generate
+docker compose up -d --build
 # Migration status and schema/client validation:
 docker compose run --rm db-init bun run migrate:status
 bun run db:validate
@@ -224,6 +238,18 @@ repair credentials deliberately rather than resetting data. If a migration fails
 inspect its error/history and use a reviewed forward fix or documented recovery;
 never rewrite migration SQL or mark a failed migration applied without evidence.
 
+If API startup reports missing `public.ai_deployment_authorizations`, compare
+`docker compose logs db-init` with the committed migration directory. Old migration
+images may report “no pending migrations” because they contain only the old files,
+while the API source bind already requires the newer schema. Follow the rebuild,
+status, backup, migration and client generation sequence above. Keep startup's
+restricted-role checks enabled. A stale generated-client named volume also survives
+an image rebuild, so generation must run against that mounted volume.
+
+The [December 28 startup recovery report](STARTUP_RECOVERY_REPORT.md) records the
+verified stale-image/duplicate-host-process incident, protected backup, data
+preservation, migration results and browser verification limits.
+
 ## Backups and intentional reset
 
 Volumes: `vaartiva_postgres_dev_v1` (business/auth/test DB),
@@ -270,7 +296,11 @@ is preserved. This task does not approve future resets of existing data.
 
 Use [AI & Intelligence setup](../docs/architecture/workspace-ai-governance.md#safe-local-setup)
 for explicitly authorized local synthetic testing. The canonical db-init now runs
-`migrate:local`: forward migrations followed by narrowly scoped local eligibility.
-It seeds no enabled workspace. API/worker flags, service authentication and owner
-confirmation are independent requirements. Existing environment files and secrets
-must be preserved. Real-provider activation still requires its separate review.
+`migrate:deploy`: forward schema migrations only. Routine startup never provisions
+or revokes deployment eligibility. When separately authorized, use the existing
+`bun run --cwd apps/api ai:authorize-local` operator command after reviewing the
+local target and configuration. It can restrict existing synthetic policies when
+lowering the retention ceiling or revoking eligibility. API/worker flags, service
+authentication and owner confirmation remain independent requirements. Preserve
+existing environment files and secrets. Real-provider activation still requires
+its separate review.

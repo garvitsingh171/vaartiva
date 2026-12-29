@@ -30,24 +30,54 @@ export function ConsentChoiceButtons({
   canGrant: boolean;
   onDecision: (decision: Decision) => void;
 }) {
+  const [confirm, setConfirm] = useState(false);
+  const grant = () => {
+    setConfirm(false);
+    onDecision('GRANTED');
+  };
   return (
     <div className="mt-2 flex flex-wrap gap-4">
-      {decision !== 'GRANTED' && (
-        <button
-          type="button"
-          className="text-button"
-          disabled={busy || !canGrant}
-          onClick={() => onDecision('GRANTED')}
-        >
-          I agree to {label}
-        </button>
+      {decision !== 'GRANTED' && confirm && canGrant ? (
+        <div role="group" aria-label={'Confirm consent to ' + label}>
+          <p className="text-sm">
+            Allow {label} under the terms shown here? You can withdraw consent later.
+          </p>
+          <div className="flex gap-3 mt-2">
+            <button type="button" className="secondary-button" onClick={() => setConfirm(false)}>
+              Cancel
+            </button>
+            <button type="button" className="primary-button" disabled={busy} onClick={grant}>
+              Confirm consent
+            </button>
+          </div>
+        </div>
+      ) : (
+        decision !== 'GRANTED' && (
+          <button
+            type="button"
+            className="text-button"
+            disabled={busy || !canGrant}
+            onClick={(event) => {
+              const section = event.currentTarget.closest('section');
+              section
+                ?.querySelectorAll('details.purpose-disclosure')
+                .forEach((detail) => detail.setAttribute('open', ''));
+              setConfirm(true);
+            }}
+          >
+            I agree to {label}
+          </button>
+        )
       )}
       {decision !== 'GRANTED' && decision !== 'DENIED' && (
         <button
           type="button"
           className="text-button"
           disabled={busy}
-          onClick={() => onDecision('DENIED')}
+          onClick={() => {
+            setConfirm(false);
+            onDecision('DENIED');
+          }}
         >
           Decline {label}
         </button>
@@ -91,6 +121,7 @@ type ConsentProps = {
   meetingId: string;
   guest?: boolean;
   synchronizationKey?: string;
+  onStatus?: (value: Status | null) => void;
   indicator?: HTMLDivElement | null;
 };
 export function TranscriptionConsent(props: ConsentProps) {
@@ -106,11 +137,15 @@ function TranscriptionConsentSession({
   guest = false,
   synchronizationKey = '',
   indicator,
+  onStatus,
 }: ConsentProps) {
   const base = `/api/business/${guest ? 'guest/' : ''}meetings/${encodeURIComponent(meetingId)}/transcription`;
   const [data, setData] = useState<Status | null>(null);
   const [busy, setBusy] = useState('');
   const [synced, setSynced] = useState(false);
+  useEffect(() => {
+    onStatus?.(synced ? data : null);
+  }, [onStatus, synced, data]);
   const [error, setError] = useState('');
   const [confirmation, setConfirmation] = useState('');
   const [failed, setFailed] = useState(false);
@@ -299,16 +334,21 @@ function TranscriptionConsentSession({
                   : data.state === 'AWAITING_ELIGIBILITY'
                     ? 'Transcription waiting'
                     : 'Transcription not requested'}
-            {data && synced ? ' · Your consent: ' + labels[data.myDecision] : ''}
+            <span className="consent-detail">
+              {data && synced ? ' · Your consent: ' + labels[data.myDecision] : ''}
+            </span>
           </p>,
           indicator,
         )}
       <h3 className="text-lg font-semibold">Transcription consent</h3>
-      <p className="mt-2 text-sm">
-        Joining, microphone access and recording permission do not grant transcription consent.
-        Declining lets you continue the call. Knowledge indexing, AI listening, summaries and agent
-        memory need separate permission.
-      </p>
+      <details className="purpose-disclosure">
+        <summary>What joining and declining mean</summary>
+        <p className="mt-2 text-sm">
+          Joining, microphone access and recording permission do not grant transcription consent.
+          Declining lets you continue the call. Knowledge indexing, AI listening, summaries and
+          agent memory need separate permission.
+        </p>
+      </details>
       {!data && !error && <p role="status">Loading authoritative consent…</p>}
       {data && (
         <>
@@ -339,33 +379,36 @@ function TranscriptionConsentSession({
               Transcription cannot start.
             </p>
           )}
-          {!!data.unavailableReasons?.length && (
+          <details className="purpose-disclosure">
+            <summary>Eligibility, provider, retention and withdrawal</summary>
+            {!!data.unavailableReasons?.length && (
+              <p className="mt-2 text-sm">
+                {data.unavailableReasons.map((reason) => workspaceAiReasonText[reason]).join(' ')}
+              </p>
+            )}
+            {data.policy ? (
+              <p className="mt-2 whitespace-pre-wrap text-sm">
+                {data.policy.notice} Approved processor: {data.policy.providerId ?? 'none'}. Maximum
+                transcript lifetime:{' '}
+                {data.policy.maxAgeSeconds === null
+                  ? 'not approved'
+                  : `${data.policy.maxAgeSeconds} seconds`}
+                .{' '}
+                {data.policy.selective
+                  ? 'Only consenting eligible microphone tracks may be processed.'
+                  : 'All required contributors must consent before processing.'}
+              </p>
+            ) : (
+              <p className="mt-2 text-sm">
+                An approved transcription notice, provider and retention policy are required.
+              </p>
+            )}
             <p className="mt-2 text-sm">
-              {data.unavailableReasons.map((reason) => workspaceAiReasonText[reason]).join(' ')}
+              You can revoke at any time. Worker authorizations expire within one second; audio
+              already sent to a processor cannot be recalled. Previously finalized text follows its
+              approved retention and separate deletion controls.
             </p>
-          )}
-          {data.policy ? (
-            <p className="mt-2 whitespace-pre-wrap text-sm">
-              {data.policy.notice} Approved processor: {data.policy.providerId ?? 'none'}. Maximum
-              transcript lifetime:{' '}
-              {data.policy.maxAgeSeconds === null
-                ? 'not approved'
-                : `${data.policy.maxAgeSeconds} seconds`}
-              .{' '}
-              {data.policy.selective
-                ? 'Only consenting eligible microphone tracks may be processed.'
-                : 'All required contributors must consent before processing.'}
-            </p>
-          ) : (
-            <p className="mt-2 text-sm">
-              An approved transcription notice, provider and retention policy are required.
-            </p>
-          )}
-          <p className="mt-2 text-sm">
-            You can revoke at any time. Worker authorizations expire within one second; audio
-            already sent to a processor cannot be recalled. Previously finalized text follows its
-            approved retention and separate deletion controls.
-          </p>
+          </details>
           {data.policy && (
             <ConsentChoiceButtons
               decision={data.myDecision}

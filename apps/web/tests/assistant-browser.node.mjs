@@ -172,6 +172,7 @@ test(
       page.setDefaultTimeout(10000);
       await page.goto(`http://127.0.0.1:${server.address().port}`);
       await page.getByRole('button', { name: 'I agree to public AI speech', exact: true }).click();
+      await page.getByRole('button', { name: 'Confirm consent' }).click();
       await page
         .getByRole('button', { name: 'Revoke public AI speech consent', exact: true })
         .waitFor();
@@ -242,6 +243,7 @@ test(
       await page
         .getByRole('button', { name: 'I agree to public AI transcript context', exact: true })
         .click();
+      await page.getByRole('button', { name: 'Confirm consent' }).click();
       await page
         .getByRole('button', { name: 'Revoke public AI transcript context consent', exact: true })
         .waitFor();

@@ -1,6 +1,7 @@
 'use client';
 
 import { MeetingAvatar } from './room-elements';
+import { SurfaceDialog } from './surface-dialog';
 import { Icon } from './icon';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -30,6 +31,8 @@ export default function LocalDevicePreview({
   heading = 'Check your devices',
   workspaceName,
   previewName,
+  speaker = '',
+  onSpeaker,
   status,
   onPreferenceChange,
 }: {
@@ -40,9 +43,12 @@ export default function LocalDevicePreview({
   heading?: string;
   workspaceName?: string;
   previewName?: string;
+  speaker?: string;
+  onSpeaker?: (value: string) => void;
   status?: React.ReactNode;
   onPreferenceChange?: (kind: Kind, enabled: boolean, deviceId: string) => void;
 }) {
+  const [setup, setSetup] = useState(false);
   const video = useRef<HTMLVideoElement>(null);
   const streams = useRef<{ camera: MediaStream | null; microphone: MediaStream | null }>({
     camera: null,
@@ -181,7 +187,13 @@ export default function LocalDevicePreview({
           video.current.srcObject = stream;
           void video.current.play().catch(() => undefined);
         }
-        if (kind === 'microphone') startAnalysis(stream);
+        if (kind === 'microphone') {
+          try {
+            startAnalysis(stream);
+          } catch {
+            stopAnalysis();
+          }
+        }
         stopLocalStream(previous);
         setSelected((old) => ({ ...old, [kind]: deviceId }));
         setEnabled((old) => ({ ...old, [kind]: true }));
@@ -194,7 +206,7 @@ export default function LocalDevicePreview({
         }
       }
     },
-    [refreshDevices, release, startAnalysis, onPreferenceChange],
+    [refreshDevices, release, startAnalysis, stopAnalysis, onPreferenceChange],
   );
   useEffect(() => {
     mounted.current = true;
@@ -232,6 +244,9 @@ export default function LocalDevicePreview({
             <Icon name={enabled.microphone ? 'mic' : 'micOff'} />
             {enabled.microphone ? 'Microphone on' : 'Microphone off'}
           </span>
+          {enabled.microphone && (
+            <meter aria-label="Microphone input level" max={100} value={level} />
+          )}
           <video
             ref={video}
             autoPlay
@@ -244,8 +259,17 @@ export default function LocalDevicePreview({
           />
           {!enabled.camera && (
             <div className="preview-off">
-              {previewName ? <MeetingAvatar name={previewName} /> : <Icon name="cameraOff" />}
-              {previewName || 'Camera off'}
+              {previewName ? (
+                <MeetingAvatar name={previewName} />
+              ) : (
+                <span className="meeting-avatar placeholder">
+                  <Icon name="user" />
+                </span>
+              )}
+              <span className="camera-state">
+                <Icon name="cameraOff" />
+                Camera off
+              </span>
             </div>
           )}
         </div>
@@ -278,11 +302,26 @@ export default function LocalDevicePreview({
             <Icon name={enabled.microphone ? 'mic' : 'micOff'} />
             {enabled.microphone ? 'Turn microphone off' : 'Turn microphone on'}
           </button>
+          <button
+            type="button"
+            className="secondary-button"
+            aria-label="Device settings"
+            title="Device settings"
+            aria-haspopup="dialog"
+            onClick={() => setSetup(true)}
+          >
+            <Icon name="settings" />
+          </button>
         </div>
       </div>
       <div className="preview-setup">
         {workspaceName && <p className="preview-workspace">{workspaceName}</p>}
         <h2>{heading}</h2>
+        {previewName && entryDevices && (
+          <p className="join-as">
+            Joining as <strong>{previewName}</strong>
+          </p>
+        )}
         {status}
         {(['camera', 'microphone'] as const).map(
           (kind) =>
@@ -299,46 +338,36 @@ export default function LocalDevicePreview({
             ),
         )}
         <p className="small">
-          Only you can see and hear this preview. Nothing is sent to the meeting while you wait.
+          Only you can see and hear this preview. Your devices stay private until you join.
         </p>
-        <div className="form-stack mt-4">
-          {(['camera', 'microphone'] as const).map((kind) => (
-            <label className="field" key={kind} htmlFor={'preview-' + kind}>
-              {kind === 'camera' ? 'Camera' : 'Microphone'}
-              <select
-                id={'preview-' + kind}
-                value={selected[kind]}
-                onChange={(e) => changeDevice(kind, e.target.value)}
-              >
-                <option value="">Default</option>
-                {devices[kind]
-                  .filter((d) => d.deviceId)
-                  .map((item) => (
-                    <option key={item.deviceId} value={item.deviceId}>
-                      {item.label}
-                    </option>
-                  ))}
-              </select>
-            </label>
-          ))}
-        </div>
-        {enabled.microphone && (
-          <div
-            className="mt-4"
-            role="meter"
-            aria-label="Microphone input level"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={level}
-          >
-            <div className="h-2 rounded bg-muted">
-              <div
-                className="h-full rounded bg-primary motion-reduce:transition-none"
-                style={{ width: `${level}%` }}
-              />
-            </div>
+        <SurfaceDialog label="Device settings" open={setup} onDismiss={() => setSetup(false)}>
+          <h2>Device settings</h2>
+          <div className="form-stack mt-4">
+            {(['camera', 'microphone'] as const).map((kind) => (
+              <label className="field" key={kind} htmlFor={'preview-' + kind}>
+                {kind === 'camera' ? 'Camera' : 'Microphone'}
+                <select
+                  id={'preview-' + kind}
+                  value={selected[kind]}
+                  onChange={(e) => changeDevice(kind, e.target.value)}
+                >
+                  <option value="">Default</option>
+                  {devices[kind]
+                    .filter((d) => d.deviceId)
+                    .map((item) => (
+                      <option key={item.deviceId} value={item.deviceId}>
+                        {item.label}
+                      </option>
+                    ))}
+                </select>
+              </label>
+            ))}
+            {onSpeaker && <SpeakerSelector value={speaker} onChange={onSpeaker} />}
+            <button className="primary-button" type="button" onClick={() => setSetup(false)}>
+              Done
+            </button>
           </div>
-        )}
+        </SurfaceDialog>
         {error.camera && (
           <p role="alert" className="form-error mt-3">
             {error.camera}
@@ -352,5 +381,62 @@ export default function LocalDevicePreview({
         {children}
       </div>
     </section>
+  );
+}
+
+export function SpeakerSelector({
+  value,
+  onChange,
+  disabled,
+}: {
+  value: string;
+  onChange: (id: string) => void;
+  disabled?: boolean;
+}) {
+  const [outputs, setOutputs] = useState<Device[]>([]);
+  useEffect(() => {
+    if (!navigator.mediaDevices?.enumerateDevices || !('setSinkId' in HTMLMediaElement.prototype))
+      return;
+    let current = true;
+    function refresh() {
+      void navigator.mediaDevices
+        .enumerateDevices()
+        .then((list) => {
+          if (current)
+            setOutputs(
+              list.filter(
+                (d) => d.kind === 'audiooutput' && d.deviceId && d.deviceId !== 'default',
+              ),
+            );
+        })
+        .catch(() => {
+          if (current) setOutputs([]);
+        });
+    }
+    refresh();
+    navigator.mediaDevices.addEventListener('devicechange', refresh);
+    return () => {
+      current = false;
+      navigator.mediaDevices.removeEventListener('devicechange', refresh);
+    };
+  }, []);
+  if (!outputs.length && !value) return null;
+  return (
+    <label>
+      Speaker
+      <select value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
+        <option value="">System default</option>
+        {value && !outputs.some((d) => d.deviceId === value) && (
+          <option disabled value={value}>
+            Unavailable
+          </option>
+        )}
+        {outputs.map((d, i) => (
+          <option key={d.deviceId} value={d.deviceId}>
+            {d.label || 'Speaker ' + (i + 1)}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }

@@ -378,6 +378,7 @@ test(
         .getByText('This source is unavailable. Refresh the search to check current access.')
         .waitFor();
       await page.getByRole('button', { name: 'I agree to indexing', exact: true }).click();
+      await page.getByRole('button', { name: 'Confirm consent' }).click();
       assert.equal(decision.purpose, 'TRANSCRIPT_INDEXING');
       assert.equal(decision.userId, undefined);
       await page.getByText('Indexing permission: blocked', { exact: true }).waitFor();

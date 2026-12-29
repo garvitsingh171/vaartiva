@@ -2037,6 +2037,42 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
         'screen_share_audio',
       ]);
       assert.equal(issuedMedia.body.participant.permissions.canShareScreen, true);
+      // Simulate an abandoned room without changing business lifecycle history.
+      const scope = { kind: 'registered', principal: bob.principal, meetingId: mediaId };
+      const clockSession = startedMedia.body.sessionId;
+      const currentPath = '/meetings/' + mediaId + '/media-session/current';
+      assert.deepEqual((await bob.browser.get(currentPath)).body, { sessionId: clockSession });
+      assert.equal((await alice.browser.get(currentPath)).status, 404);
+      const observe = (created, connection = mediaConnection) =>
+        withAuthorizationContext(appDb, scope, async (tx) => {
+          const [row] =
+            await tx.$queryRaw`SELECT vaartiva_observe_call(${mediaId}::uuid,${clockSession}::uuid,${connection}::uuid,${created}::timestamptz) AS origin`;
+          return row.origin;
+        });
+      const stale = new Date(Date.now() - 48 * 3600000);
+      await ownerDb.meetingMediaSession.update({
+        where: { id: clockSession },
+        data: { callStartedAt: stale, roomCreatedAt: stale, callSeenAt: stale },
+      });
+      const actual = new Date(Date.now() - 2500);
+      assert.equal(await observe(actual, randomUUID()), null);
+      assert.deepEqual(await observe(actual), actual);
+      assert.deepEqual(await observe(null), actual);
+      assert.deepEqual(await observe(new Date()), actual, 'brief SFU restart keeps the call clock');
+      const longCall = new Date(Date.now() - 26 * 3600000);
+      await ownerDb.meetingMediaSession.update({
+        where: { id: clockSession },
+        data: { callStartedAt: longCall, roomCreatedAt: longCall, callSeenAt: stale },
+      });
+      assert.deepEqual(
+        await observe(longCall),
+        longCall,
+        'same SFU room remains authoritative past 24 hours',
+      );
+      assert.equal(
+        (await host.browser.get('/meetings/' + mediaId)).body.session.callStartedAt,
+        longCall.toISOString(),
+      );
       const competingConnection = randomUUID();
       const conflict = await bob.browser
         .post(`/meetings/${mediaId}/media-token`)
@@ -2528,15 +2564,49 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
         ).status,
         200,
       );
+      const reaction = (
+        principal,
+        input = { id: randomUUID(), emoji: '👏' },
+        meeting = scheduledId,
+      ) =>
+        principal
+          .post(`/meetings/${meeting}/reactions`)
+          .set('Origin', config.publicOrigin)
+          .set('X-Meeting-Connection', randomUUID())
+          .send(input);
       assert.equal(
-        (
-          await host.browser
-            .post(`/meetings/${scheduledId}/media-session/end`)
-            .set('Origin', config.publicOrigin)
-            .send({})
-        ).status,
-        200,
+        (await reaction(bob.browser, { id: randomUUID(), emoji: '👏', sender: randomUUID() }))
+          .status,
+        400,
       );
+      assert.equal((await reaction(bob.browser, undefined, randomUUID())).status, 404);
+      for (let i = 0; i < 5; i++) assert.equal((await reaction(bob.browser)).status, 409);
+      assert.equal((await reaction(bob.browser)).status, 429);
+      const currentSession = await ownerDb.meetingMediaSession.findFirstOrThrow({
+        where: { meetingId: scheduledId, endedAt: null },
+      });
+      const sessionInfo = (await host.browser.get(`/meetings/${scheduledId}`)).body.session;
+      assert.equal(sessionInfo.id, currentSession.id);
+      assert.equal(sessionInfo.startedAt, currentSession.startedAt.toISOString());
+      assert.equal(sessionInfo.endedAt, null);
+      const terminate = (browser) =>
+        browser
+          .post(`/meetings/${scheduledId}/media-session/end`)
+          .set('Origin', config.publicOrigin)
+          .send({ expectedSessionId: currentSession.id });
+      assert.ok([403, 404].includes((await terminate(bob.browser)).status));
+      const endings = await Promise.all([terminate(host.browser), terminate(host.browser)]);
+      assert.deepEqual(
+        endings.map((result) => result.status),
+        [200, 200],
+      );
+      assert.equal(endings.filter((result) => result.body.alreadyEnded).length, 1);
+      assert.equal((await terminate(host.browser)).body.alreadyEnded, true);
+      assert.equal(
+        (await host.browser.get('/meetings/' + scheduledId + '/media-session/current')).status,
+        404,
+      );
+      assert.equal((await reaction(host.browser)).status, 404);
       const endedSession = await ownerDb.meetingMediaSession.findFirstOrThrow({
         where: { meetingId: scheduledId, endedAt: { not: null } },
         orderBy: { endedAt: 'desc' },

@@ -179,6 +179,7 @@ function fixtures(view) {
             ['google-drive', 'Google Drive', 'Find files shared with your account.'],
             ['google-meet', 'Google Meet', 'Discover completed meetings.'],
             ['gmail', 'Gmail', 'Prepare email drafts.'],
+            ['zoom-rtms', 'Zoom', 'Review meeting connections.'],
             ['notion', 'Notion', 'Review accessible pages.'],
             ['jira', 'Jira', 'Prepare issues for review.'],
             ['vaartiva-tasks', 'Vaartiva Tasks', 'Create internal tasks after approval.'],
@@ -194,7 +195,7 @@ function fixtures(view) {
       },
       [home + '/action-proposals']: { proposals: [] },
     }),
-    ...(view === 'board' && {
+    ...{
       [home + '/tasks']: {
         counts: { TODO: 1, IN_PROGRESS: 1, DONE: 1, CANCELED: 0 },
         nextCursor: null,
@@ -210,7 +211,7 @@ function fixtures(view) {
           capabilities: { transition: true, update: true, manage: true },
         })),
       },
-    }),
+    },
     '/me': profile,
     '/me/settings': { theme: 'SYSTEM', timezone: occurrence.timezone },
     '/me/workspaces/initialize': space,
@@ -450,6 +451,7 @@ test(
           json: {
             ...meetings[1],
             id: 'instant',
+            status: 'SCHEDULED',
             title: route.request().postDataJSON().title,
             invitation: {
               joinUrl: 'https://example.test/join#meeting=fixture',
@@ -640,6 +642,11 @@ test(
       'instant meeting submits once and the one-time invitation closes safely',
       async () => {
         await visit('workspace');
+        const active = page
+          .getByRole('region', { name: 'In progress' })
+          .getByRole('link', { name: meetings[1].title, exact: true });
+        assert.equal(await active.getAttribute('href'), directory + '/m1');
+        assert.equal(await active.getAttribute('target'), '_blank');
         const submissions = [];
         const record = (request) => {
           if (
@@ -708,6 +715,7 @@ test(
       await filters.press('Enter');
       await visit('assistant', routes.live);
       await enter('AI tools');
+      await page.getByRole('button', { name: /^Ask Vaartiva Choose/ }).click();
       await page.getByRole('button', { name: /^Ask Vaartiva · public/ }).press('Enter');
       const panel = page.getByRole('region', { name: 'Ask Vaartiva', exact: true });
       await panel.getByText('Which prototypes should we review first?', { exact: false }).waitFor();
@@ -735,7 +743,9 @@ test(
         page.on('request', track);
         try {
           await enter('Meeting privacy');
-          const drawer = page.getByRole('dialog', { name: 'Meeting privacy and tools' });
+          const drawer = page.getByRole('dialog', { name: 'Meeting privacy', exact: true });
+          await inspect(page, 'key-transcription');
+          await drawer.getByText(/Eligibility, provider/).click();
           await drawer.getByText(/An approved transcription notice/).waitFor();
           assert.equal(await button('I agree to transcription').count(), 0);
           await inspect(page, 'key-privacy');
@@ -743,6 +753,12 @@ test(
           await button('I agree to public AI speech').waitFor();
           await key('Escape');
           await focus(button('Meeting privacy'));
+          await enter('AI tools');
+          await page.getByRole('dialog', { name: 'AI tools', exact: true }).waitFor();
+          assert.ok(!(await drawer.isVisible()));
+          await inspect(page, 'key-tools');
+          await key('Escape');
+          await focus(button('AI tools'));
           assert.deepEqual(writes, []);
         } finally {
           page.off('request', track);
@@ -798,6 +814,31 @@ test(
         .first()
         .waitFor();
       await inspect(page, 'key-providers');
+      for (const colorScheme of ['dark', 'light']) {
+        await page.emulateMedia({ colorScheme });
+        await page.waitForFunction(
+          (value) => document.documentElement.dataset.theme === value,
+          colorScheme,
+        );
+        const marks = page.locator('.provider-grid .provider-logo');
+        assert.equal(await marks.count(), 9);
+        await marks.evaluateAll(async (items) =>
+          Promise.all(
+            items.map(async (item) => {
+              const image = new Image();
+              image.src = getComputedStyle(item).backgroundImage.slice(5, -2);
+              await image.decode();
+              if (!image.naturalWidth || item.getBoundingClientRect().width < 32)
+                throw Error('Provider image failed');
+            }),
+          ),
+        );
+        if (process.env.VAARTIVA_TEST_SCREENSHOTS)
+          await page.screenshot({
+            fullPage: true,
+            path: process.env.VAARTIVA_TEST_SCREENSHOTS + '/provider-grid-' + colorScheme + '.png',
+          });
+      }
       await page.setViewportSize({ width: 360, height: 800 });
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await inspect(page, 'key-providers-phone');
@@ -815,6 +856,45 @@ test(
       await focus(button('Connect GitHub'));
     });
 
+    await t.test(
+      'details keep workspace filters, attendee management stays in a dialog and old integration links redirect',
+      async () => {
+        await visit('queue', directory + '?sort=oldest');
+        const link = page.getByRole('link', { name: meetings[1].title, exact: true });
+        const opened = page.waitForEvent('popup');
+        await link.click();
+        const details = await opened;
+        try {
+          const attendees = details.getByRole('button', { name: 'Attendees & invitations' });
+          await attendees.waitFor({ timeout: 10000 });
+          assert.ok(await details.evaluate(() => window.opener === null));
+          await link.click();
+          assert.equal(context.pages().length, 2);
+          await details.getByRole('region', { name: 'Meeting overview' }).waitFor();
+          await attendees.click();
+          await details.getByText(/2 pending requests/).waitFor();
+          await inspect(details, 'key-attendees');
+          await details.keyboard.press('Escape');
+          assert.ok(await attendees.evaluate((el) => document.activeElement === el));
+          const back = details.getByRole('link', { name: 'Meetings', exact: true });
+          assert.match(await back.getAttribute('href'), /sort=oldest/);
+          await details.getByRole('button', { name: 'Join meeting', exact: true }).click();
+          await details.waitForURL(routes.live);
+          await details.getByRole('region', { name: 'Local device preview' }).waitFor();
+          await link.click();
+          assert.equal(context.pages().length, 2);
+          assert.equal(new URL(page.url()).pathname, directory);
+          await details.goBack();
+          await back.click();
+          await details.waitForURL(/meetings.*sort=oldest/);
+        } finally {
+          await details.close();
+        }
+        assert.equal(new URL(page.url()).searchParams.get('sort'), 'oldest');
+        await visit('integrations', home + '?view=integrations');
+        await page.waitForURL(routes.integrations);
+      },
+    );
     await t.test('directory navigation and existing deep links', async () => {
       await visit('meetings');
       failOnce = directory;
@@ -902,27 +982,23 @@ test(
         assert.equal(await button('Join meeting').count(), 0);
       },
     );
+    await t.test('workspace falls back safely if meeting windows are blocked', async () => {
+      await visit('workspace');
+      await page.evaluate(() => {
+        window.open = () => null;
+      });
+      await page.locator('.live-now a').first().click();
+      await page.waitForURL(routes.management);
+      assert.equal(context.pages().length, 1);
+    });
     await t.test('one host room remains available independently of the guest queue', async () => {
       await visit('queue', routes.guests);
       await page.getByText(/2 pending requests/).waitFor();
       assert.equal(await button('Admit').count(), 2);
       assert.equal(await button('Join meeting').count(), 1);
       assert.equal(await page.locator('.room-shell').count(), 0);
-      const popup = page.waitForEvent('popup');
       await button('Join meeting').click();
-      const lobby = await popup;
-      await lobby.waitForURL(routes.live);
-      await lobby.getByRole('button', { name: 'Join meeting', exact: true }).waitFor();
-      assert.equal(await lobby.evaluate(() => window.opener === null), true);
-      await button('Join meeting').click();
-      assert.equal(context.pages().length, 2);
-      assert.equal(new URL(page.url()).pathname, routes.guests);
-      await lobby.close();
-      await page.evaluate(() => {
-        window.open = () => null;
-      });
-      await button('Join meeting').click();
-      await page.getByRole('link', { name: 'Open meeting in this tab' }).click();
+      assert.equal(context.pages().length, 1);
       await page.waitForURL(routes.live);
       await button('Join meeting').waitFor();
       await page.getByRole('link', { name: 'Cancel' }).click();
@@ -992,6 +1068,12 @@ test(
       const display = page.getByLabel('Display name');
       await display.fill('Unsaved');
       await enter('Preferences');
+      await button('Preview sound').click();
+      await page.getByText('Preview played.').waitFor();
+      const enabled = page.getByRole('checkbox', { name: 'Enable sounds' });
+      await enabled.uncheck();
+      assert.ok(await button('Preview sound').isDisabled());
+      await enabled.check();
       assert.ok(await display.isHidden());
       await enter('Profile');
       assert.equal(await display.inputValue(), 'Unsaved');

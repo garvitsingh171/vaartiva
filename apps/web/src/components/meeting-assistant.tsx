@@ -15,12 +15,16 @@ export function MeetingAssistant({
   meetingId,
   names,
   onIdentity,
+  onStatus,
+  reviewPrivacy,
   section,
   captionTarget,
   displayCaptions,
   onCaptions,
   docked = false,
 }: {
+  onStatus?: (s: Status | null) => void;
+  reviewPrivacy?: () => void;
   displayCaptions?: boolean;
   onCaptions?: (value: boolean) => void;
   docked?: boolean;
@@ -38,6 +42,9 @@ export function MeetingAssistant({
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false),
     [retry, setRetry] = useState(0);
+  useEffect(() => {
+    onStatus?.(status);
+  }, [status, onStatus]);
   const lock = useRef(false),
     pending = useRef<{ id: string; enabled: boolean } | null>(null);
   useEffect(() => {
@@ -195,13 +202,15 @@ export function MeetingAssistant({
               startedAt={s.startedAt}
             />
           </div>
-          <div hidden={!!section && section !== 'facilitation'}>
-            <FacilitationControls
-              key={`facilitation:${s.sessionId}`}
-              meetingId={meetingId}
-              sessionId={s.sessionId}
-            />
-          </div>
+          {!reviewPrivacy && (
+            <div hidden={!!section && section !== 'facilitation'}>
+              <FacilitationControls
+                key={`facilitation:${s.sessionId}`}
+                meetingId={meetingId}
+                sessionId={s.sessionId}
+              />
+            </div>
+          )}
           <div hidden={!!section && section !== 'assistant'}>
             <div role="group" aria-label="Question audience" className="ai-audience">
               <button
@@ -252,6 +261,7 @@ export function MeetingAssistant({
             <div className="ai-thread">
               <div id="public-thread" hidden={!publicOpen}>
                 <AskVaartiva
+                  reviewPrivacy={reviewPrivacy}
                   key={s.sessionId}
                   meetingId={meetingId}
                   sessionId={s.sessionId}

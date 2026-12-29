@@ -1,3 +1,4 @@
+import { sessionOverview } from './session-overview.js';
 import { AccessToken, RoomServiceClient, TrackSource } from 'livekit-server-sdk';
 import type { PrismaClient } from '../../database/client.js';
 import type { AuthPrincipal } from '../../auth/require-auth.js';
@@ -31,22 +32,69 @@ const connectionContext = (principal: AuthPrincipal | GuestPrincipal, meetingId:
     ? { kind: 'guest' as const, principal }
     : { kind: 'registered' as const, principal, meetingId };
 
+export async function currentMediaSession(
+  database: PrismaClient,
+  principal: AuthPrincipal | GuestPrincipal,
+  meetingId: string,
+) {
+  return withAuthorizationContext(database, connectionContext(principal, meetingId), async (tx) => {
+    const [active] = await tx.$queryRaw<
+      { session_id: string }[]
+    >`SELECT session_id FROM vaartiva_media_credential_state(${meetingId}::uuid)`;
+    if (!active) throw unavailable();
+    return { sessionId: active.session_id };
+  });
+}
+
 export async function heartbeatMediaConnection(
   database: PrismaClient,
   principal: AuthPrincipal | GuestPrincipal,
   meetingId: string,
   connectionId: string,
+  synchronize = false,
 ) {
-  return withAuthorizationContext(database, connectionContext(principal, meetingId), async (tx) => {
-    const eligibility = await tx.$queryRaw<
-      { identity: string }[]
-    >`SELECT identity FROM vaartiva_media_credential_state(${meetingId}::uuid)`;
-    if (!eligibility.length) throw unavailable();
+  const context = connectionContext(principal, meetingId);
+  const state = await withAuthorizationContext(database, context, async (tx) => {
+    const [eligible] = await tx.$queryRaw<
+      Pick<MediaState, 'room_name' | 'session_id'>[]
+    >`SELECT room_name,session_id FROM vaartiva_media_credential_state(${meetingId}::uuid)`;
+    if (!eligible) throw unavailable();
     const rows = await tx.$queryRaw<{ owned: boolean }[]>`
       SELECT vaartiva_heartbeat_meeting_connection(${meetingId}::uuid,${connectionId}::uuid) AS owned`;
     if (!rows[0]?.owned)
       throw new AppError(409, 'OBSOLETE_CONNECTION', 'This meeting moved to another connection.');
-    return { owned: true };
+    return eligible;
+  });
+  // Keep SFU I/O outside the transaction. Clients never supply timestamps or room names.
+  let created: Date | null = null;
+  if (synchronize) {
+    const config = parseEnvironment().livekit;
+    if (!config) return { owned: true };
+    try {
+      const rooms = await new RoomServiceClient(
+        (config.internalUrl ?? config.url).replace(/^ws/, 'http'),
+        config.apiKey,
+        config.apiSecret,
+        { requestTimeout: 3 },
+      ).listRooms([state.room_name]);
+      const room = rooms.find((item) => item.name === state.room_name);
+      if (!room?.creationTime) return { owned: true };
+      created = new Date(Number(room.creationTimeMs || room.creationTime * 1000n));
+    } catch {
+      // The lease remains valid and the client retries synchronization on its next renewal.
+      return { owned: true };
+    }
+  }
+  return withAuthorizationContext(database, context, async (tx) => {
+    const [clock] = await tx.$queryRaw<{ origin: Date | null; now: Date }[]>`
+      SELECT vaartiva_observe_call(${meetingId}::uuid,${state.session_id}::uuid,${connectionId}::uuid,${created}::timestamptz) AS origin, clock_timestamp() AS now`;
+    return {
+      owned: true,
+      ...(clock?.origin && {
+        startedAt: clock.origin.toISOString(),
+        serverTime: clock.now.toISOString(),
+      }),
+    };
   });
 }
 
@@ -158,6 +206,7 @@ export async function startMediaSession(
   database: PrismaClient,
   principal: AuthPrincipal,
   meetingId: string,
+  expectedOccurrenceId?: string,
 ) {
   return withAuthorizationContext(
     database,
@@ -172,6 +221,15 @@ export async function startMediaSession(
       >`SELECT vaartiva_start_media_session(${meetingId}::uuid)`;
       const sessionId = rows[0]?.vaartiva_start_media_session;
       if (!sessionId) throw unavailable();
+      if (
+        expectedOccurrenceId &&
+        (await sessionOverview(tx, meetingId, sessionId))?.occurrenceId !== expectedOccurrenceId
+      )
+        throw new AppError(
+          409,
+          'CONFLICT',
+          'This occurrence cannot be started now. Refresh the schedule.',
+        );
       await recordAccessChange(tx, {
         workspaceId: (
           await tx.$queryRaw<
@@ -209,27 +267,39 @@ async function endMediaSessionState(
   tx: Prisma.TransactionClient,
   principal: AuthPrincipal,
   meetingId: string,
+  expectedSessionId?: string,
 ) {
+  await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${'meeting-end:' + meetingId.toLowerCase()},0)) IS NULL AS locked`;
   const authority = await tx.$queryRaw<
     { allowed: boolean }[]
   >`SELECT vaartiva_can_manage_meeting(${meetingId}::uuid) AS allowed`;
   if (!authority[0]?.allowed) throw unavailable();
+  const target = await sessionOverview(tx, meetingId, expectedSessionId);
+  if (!target) throw unavailable();
+  if (target.endedAt)
+    return {
+      sessionId: target.id,
+      meetingId,
+      status: 'ENDED' as const,
+      roomName: undefined,
+      occurrenceId: target.occurrenceId,
+      alreadyEnded: true,
+    };
   const media = await tx.$queryRaw<
     MediaState[]
   >`SELECT * FROM vaartiva_media_credential_state(${meetingId}::uuid)`;
   const scope = await tx.$queryRaw<
     { occurrence_id: string | null }[]
   >`SELECT id AS occurrence_id FROM vaartiva_active_occurrences(${meetingId}::uuid)`;
-  const notes = !media[0]
-    ? []
-    : await tx.collaborativeDocument.findMany({
-        where: {
-          meetingId,
-          occurrenceId: scope[0]?.occurrence_id ?? null,
-          documentType: 'MEETING_NOTES',
-        },
-        select: { id: true, generation: true },
-      });
+  if (media[0]?.session_id !== target.id) throw unavailable();
+  const notes = await tx.collaborativeDocument.findMany({
+    where: {
+      meetingId,
+      occurrenceId: scope[0]?.occurrence_id ?? null,
+      documentType: 'MEETING_NOTES',
+    },
+    select: { id: true, generation: true },
+  });
   for (const document of notes) {
     const key = `collaborative-state:${document.id}`;
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key},0)) IS NULL AS locked`;
@@ -269,6 +339,7 @@ async function endMediaSessionState(
     sessionId,
     meetingId,
     status: 'ENDED' as const,
+    alreadyEnded: false,
     roomName: media[0]?.room_name,
     occurrenceId: scope[0]?.occurrence_id ?? null,
   };
@@ -278,6 +349,7 @@ export async function endMediaSession(
   database: PrismaClient,
   principal: AuthPrincipal,
   meetingId: string,
+  expectedSessionId?: string,
 ) {
   let notesCheckpoint: 'NONE' | 'FLUSHED' | 'DURABLE_ONLY' = 'NONE';
   let result: Awaited<ReturnType<typeof commitMediaSessionEnd>> | undefined;
@@ -292,7 +364,16 @@ export async function endMediaSession(
       const media = await tx.$queryRaw<
         MediaState[]
       >`SELECT * FROM vaartiva_media_credential_state(${meetingId}::uuid)`;
-      if (!media.length) return null;
+      if (!media.length || (expectedSessionId && media[0]?.session_id !== expectedSessionId)) {
+        const session = await sessionOverview(tx, meetingId, expectedSessionId);
+        if (!session?.endedAt) throw unavailable();
+        return {
+          document: null,
+          meetingId,
+          occurrenceId: session.occurrenceId,
+          sessionId: session.id,
+        };
+      }
       const occurrences = await tx.$queryRaw<
         { id: string }[]
       >`SELECT id FROM vaartiva_active_occurrences(${meetingId}::uuid)`;
@@ -301,17 +382,22 @@ export async function endMediaSession(
         where: { meetingId, occurrenceId, documentType: 'MEETING_NOTES' },
         select: { id: true },
       });
-      return document ? { meetingId, occurrenceId } : null;
+      return { document, meetingId, occurrenceId, sessionId: media[0]!.session_id };
     },
   );
-  if (notesScope) {
+  if (notesScope?.document) {
     notesCheckpoint = 'DURABLE_ONLY';
     if (parseEnvironment().collaborationControlUrl) {
       try {
         const { notesCommand } = await import('./notes-history.service.js');
-        result = (await notesCommand(database, principal, notesScope, {
-          type: 'complete',
-        })) as Awaited<ReturnType<typeof commitMediaSessionEnd>>;
+        result = (await notesCommand(
+          database,
+          principal,
+          { meetingId, occurrenceId: notesScope.occurrenceId },
+          {
+            type: 'complete',
+          },
+        )) as Awaited<ReturnType<typeof commitMediaSessionEnd>>;
         notesCheckpoint = 'FLUSHED';
       } catch {
         // Ending media must remain available during a collaboration outage. The lifecycle
@@ -323,8 +409,11 @@ export async function endMediaSession(
   result ??= await withAuthorizationContext(
     database,
     { kind: 'registered', principal, meetingId },
-    (tx) => endMediaSessionState(tx, principal, meetingId),
+    (tx) =>
+      endMediaSessionState(tx, principal, meetingId, expectedSessionId ?? notesScope?.sessionId),
   );
+  if (result.alreadyEnded)
+    return { sessionId: result.sessionId, meetingId, status: result.status, alreadyEnded: true };
   publishAgendaEvent({
     type: 'meeting.scope.ended',
     meetingId,
@@ -432,7 +521,10 @@ export async function issueMediaToken(
       targetType: 'meeting_media_session',
       targetId: state.session_id,
     });
+    const session = await sessionOverview(tx, meetingId, state.session_id);
+    if (!session || session.endedAt) throw unavailable();
     return {
+      session,
       media: {
         serverUrl: config.url,
         token,

@@ -20,6 +20,7 @@ export type ScheduleInput = {
   recurrence?: Recurrence;
 };
 export type Occurrence = {
+  session?: components['schemas']['SessionOverview'] | null;
   id: string;
   meetingId?: string;
   recurrenceKey: string;
@@ -197,8 +198,11 @@ export function updateMeetingMetadata(
 export function getMeetingDetails(id: string) {
   return businessRequest<MeetingDetails>(meetingPath(id));
 }
-export function startMeetingSession(id: string) {
-  return businessRequest(`${meetingPath(id)}/media-session/start`, mutation('POST', {}));
+export function startMeetingSession(id: string, expectedOccurrenceId?: string) {
+  return businessRequest(
+    `${meetingPath(id)}/media-session/start`,
+    mutation('POST', { expectedOccurrenceId }),
+  );
 }
 export function listMeetingPage(
   workspaceId: string,
@@ -277,6 +281,7 @@ export async function listMeetings(workspaceId: string): Promise<Meeting[]> {
 }
 
 export function meetingSummary({ meetingType, status }: Pick<Meeting, 'meetingType' | 'status'>) {
+  if (meetingType === 'INSTANT' && status === 'SCHEDULED') return 'Instant meeting · not started';
   const label = status.toLowerCase().replaceAll('_', ' ');
   if (meetingType === 'SCHEDULED' && status === 'SCHEDULED') return 'Scheduled meeting';
   const type =

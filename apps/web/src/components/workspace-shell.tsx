@@ -1,4 +1,5 @@
 'use client';
+import { openWorkspaceMeeting } from './meeting-launch';
 
 import Link from 'next/link';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
@@ -195,10 +196,11 @@ export function WorkspaceShell({
     ['collaboration', 'Tasks & files', root + '?view=collaboration', 'work'],
     ['knowledge', 'Knowledge', root + '?view=knowledge', 'knowledge'],
     ['members', 'Members', root + '/members', 'members'],
-    ['integrations', 'Integrations', root + '/settings?view=integrations', 'integrations'],
     ['settings', 'Workspace settings', root + '/settings', 'settings'],
   ] as const;
-  const location = links.find(([key]) => key === view)?.[1] ?? 'Workspaces';
+  const location =
+    links.find(([key]) => key === (view === 'integrations' ? 'settings' : view))?.[1] ??
+    'Workspaces';
   useEffect(() => {
     function shortcut(e: KeyboardEvent) {
       if (
@@ -222,7 +224,7 @@ export function WorkspaceShell({
         href={url}
         aria-label={label}
         title={label}
-        aria-current={view === key ? 'page' : undefined}
+        aria-current={(view === 'integrations' ? 'settings' : view) === key ? 'page' : undefined}
         onClick={() => setOpen(false)}
       >
         <Icon name={icon} />
@@ -233,6 +235,7 @@ export function WorkspaceShell({
     <div
       className={compact ? 'app-shell compact' : 'app-shell'}
       data-view={view}
+      onClickCapture={openWorkspaceMeeting}
       onKeyDown={(event) => {
         if (event.key !== 'Escape' || event.defaultPrevented) return;
         if (open && !(event.target instanceof Element && event.target.closest('dialog'))) {
@@ -274,7 +277,8 @@ export function WorkspaceShell({
               {current.name}
             </Link>
           )}
-          {!current && <strong>{location}</strong>}
+          {current && <span aria-hidden="true">/</span>}
+          <strong>{location}</strong>
         </div>
         {current && (
           <>

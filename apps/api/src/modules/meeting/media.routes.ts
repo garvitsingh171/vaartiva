@@ -8,6 +8,7 @@ import { requireGuestSession } from '../guest/guest.session.js';
 import { enforceRateLimit } from '../access/rate-limit.js';
 import {
   confirmMediaHandoff,
+  currentMediaSession,
   endMediaSession,
   heartbeatMediaConnection,
   issueMediaToken,
@@ -61,23 +62,48 @@ export function createMediaRouters(dependencies: {
   });
   meeting.use(requireAuth(dependencies.auth, dependencies.database));
   meeting.use(requireSameOrigin(dependencies.publicOrigin));
-  meeting.post('/:meetingId/media-session/start', async (request, response) => {
-    empty(request.body);
+  meeting.get('/:meetingId/media-session/current', async (request, response) => {
     response.json(
-      await startMediaSession(
+      await currentMediaSession(
         dependencies.database,
         request.principal!,
         id(request.params.meetingId),
       ),
     );
   });
+  meeting.post('/:meetingId/media-session/start', async (request, response) => {
+    const occurrence = request.body?.expectedOccurrenceId;
+    if (occurrence === undefined) empty(request.body);
+    else if (
+      typeof occurrence !== 'string' ||
+      !uuid.test(occurrence) ||
+      Object.keys(request.body).length !== 1
+    )
+      throw new AppError(400, 'BAD_REQUEST', 'Invalid occurrence reference.');
+    response.json(
+      await startMediaSession(
+        dependencies.database,
+        request.principal!,
+        id(request.params.meetingId),
+        occurrence?.toLowerCase(),
+      ),
+    );
+  });
   meeting.post('/:meetingId/media-session/end', async (request, response) => {
-    empty(request.body);
+    const target = request.body?.expectedSessionId;
+    if (target === undefined) empty(request.body);
+    else if (
+      typeof target !== 'string' ||
+      !uuid.test(target) ||
+      Object.keys(request.body).length !== 1
+    )
+      throw new AppError(400, 'BAD_REQUEST', 'Invalid session reference.');
     response.json(
       await endMediaSession(
         dependencies.database,
         request.principal!,
         id(request.params.meetingId),
+        target?.toLowerCase(),
       ),
     );
   });
@@ -132,6 +158,7 @@ export function createMediaRouters(dependencies: {
         request.principal!,
         id(request.params.meetingId),
         connectionId(request.header('X-Meeting-Connection')),
+        request.query.clock === '1',
       ),
     );
   });
@@ -152,6 +179,19 @@ export function createMediaRouters(dependencies: {
     next();
   });
   guest.use(requireSameOrigin(dependencies.publicOrigin));
+  guest.get(
+    '/meetings/:meetingId/media-session/current',
+    requireGuestSession(dependencies.database),
+    async (request, response) => {
+      response.json(
+        await currentMediaSession(
+          dependencies.database,
+          request.guestPrincipal!,
+          id(request.params.meetingId),
+        ),
+      );
+    },
+  );
   guest.post(
     '/meetings/:meetingId/media-token',
     requireGuestSession(dependencies.database),
@@ -223,6 +263,7 @@ export function createMediaRouters(dependencies: {
                   principal,
                   meetingId,
                   connection,
+                  request.query.clock === '1',
                 )
               : await releaseMediaConnection(
                   dependencies.database,

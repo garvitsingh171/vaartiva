@@ -1,8 +1,21 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
+import { parse } from 'yaml';
 import { evaluatePolicy } from '../src/authorization/policy.js';
 import { localSyntheticAiConfigured, parseEnvironment } from '../src/config/env.js';
 import { workspaceAiPatch } from '../src/modules/workspace/workspace-ai.service.js';
+
+test('routine Compose migration startup cannot configure deployment approvals or workspace preferences', () => {
+  const compose = parse(
+    readFileSync(new URL('../../../infra/compose.yaml', import.meta.url), 'utf8'),
+  );
+  const migration = compose.services['db-init'];
+  const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  assert.deepEqual(migration.command.slice(0, 2), ['bun', 'run']);
+  assert.equal(migration.command.length, 3);
+  assert.equal(manifest.scripts[migration.command[2]], 'prisma migrate deploy');
+});
 
 test('AI preferences require explicit owner capability and active matching membership', () => {
   const principal = { kind: 'registered' as const, userId: 'owner' };

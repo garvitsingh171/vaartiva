@@ -110,7 +110,8 @@ test('browser: room chat retry, scroll anchoring, participant filtering and capt
   assert.equal(await page.locator('.chat-thread img').count(), 0);
   assert.equal(await list.evaluate((el) => el.scrollWidth <= el.clientWidth), true);
   const select = page.getByLabel('Room panel', { exact: true });
-  await select.selectOption('participants');
+  assert.equal(await select.count(), 0);
+  await btn('Participants').click();
   const people = page.locator('.people-scroll');
   assert.equal(await people.locator('.person-row').count(), 80);
   assert.equal(await people.locator('.person-actions').count(), 0);
@@ -120,7 +121,7 @@ test('browser: room chat retry, scroll anchoring, participant filtering and capt
   await search.fill('Kim');
   assert.equal(await people.locator('.person-row').count(), 1);
   await btn('Clear search').click();
-  await select.selectOption('transcript');
+  await btn('Transcript').click();
   await btn('Show live captions').click();
   await page.getByLabel('Live captions').getByText('Discussion 31', { exact: false }).waitFor();
   const history = page.getByLabel('Finalized segments');

@@ -1,5 +1,6 @@
 'use client';
 
+import { playCue } from '../../lib/sounds';
 import { InvitationEntry } from '../../components/invitation-entry';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -39,9 +40,15 @@ export default function GuestJoinPage() {
   const [checking, setChecking] = useState(false);
   const [cancelled, setCancelled] = useState(false);
   const [name, setName] = useState('');
+  const validName =
+    Boolean(name.trim()) &&
+    Array.from(name.trim()).length <= 100 &&
+    !/[\p{Cc}]/u.test(name.trim()) &&
+    /[^\p{Cf}\s]/u.test(name);
   const [session, setSession] = useState<Session | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [speaker, setSpeaker] = useState('');
   const [initialMedia, setInitialMedia] = useState({
     camera: false,
     microphone: false,
@@ -152,6 +159,12 @@ export default function GuestJoinPage() {
       try {
         const current = await getGuestAdmission();
         if (!active) return;
+        if (
+          guestStatus === 'PENDING' &&
+          current.guestId === guestId &&
+          current.status === 'ADMITTED'
+        )
+          void playCue('admitted', current.guestId);
         setChecking(false);
         setSession((previous) =>
           previous?.guestId === guestId && current.guestId === guestId ? current : null,
@@ -192,6 +205,7 @@ export default function GuestJoinPage() {
   }, [guestId, guestStatus]);
   async function requestAdmission(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy || !validName) return;
     setBusy(true);
     setError('');
     try {
@@ -236,7 +250,7 @@ export default function GuestJoinPage() {
       <Link href={registeredToken || recovery ? '/workspaces' : '/'} className="brand">
         vaarti<span>va</span>
       </Link>
-      <h1 className={waiting ? 'sr-only' : 'mt-5'}>
+      <h1 className={waiting || (!session && invitationStatus === 'VALID') ? 'sr-only' : 'mt-5'}>
         {registeredToken || recovery
           ? 'Join meeting'
           : meetingUnavailable
@@ -262,7 +276,7 @@ export default function GuestJoinPage() {
           You left the waiting room. Ask the host for a new invitation to join again.
         </p>
       )}
-      {meetingTitle && !session && <p className="join-title">{meetingTitle}</p>}
+
       {nextOccurrence && !session && (
         <p className="mt-2 text-sm text-muted-foreground">
           Next occurrence: {new Date(nextOccurrence.startsAt).toLocaleString()} in your timezone.
@@ -271,10 +285,12 @@ export default function GuestJoinPage() {
       )}
       {((!session && invitationStatus === 'VALID') || waiting) && (
         <LocalDevicePreview
+          speaker={speaker}
+          onSpeaker={setSpeaker}
           onPreferenceChange={preference}
           previewName={session?.displayName ?? name.trim()}
-          heading={waiting ? 'Waiting to join' : 'Check your devices'}
-          workspaceName={waiting ? meetingTitle : undefined}
+          heading={waiting ? 'Waiting to join' : meetingTitle || 'Join as a guest'}
+          workspaceName={waiting ? meetingTitle : 'Guest access'}
           status={
             waiting ? (
               <div className="waiting-status" role="status">
@@ -309,7 +325,8 @@ export default function GuestJoinPage() {
                 value={name}
                 onChange={(event) => setName(event.target.value)}
               />
-              <button className="primary-button" disabled={busy}>
+              <p className="small">A host will review your request before you can join.</p>
+              <button className="primary-button" disabled={busy || !validName}>
                 {busy ? 'Requesting…' : 'Request admission'}
               </button>
             </form>
@@ -334,11 +351,13 @@ export default function GuestJoinPage() {
               Sign out
             </button>
           </div>
-          {session.meetingId && session.status === 'ADMITTED' && (
+          {session.meetingId && (
             <MeetingMediaConnection
               credentialPath={`/api/business/guest/meetings/${encodeURIComponent(session.meetingId)}/media-token`}
               meetingId={session.meetingId}
               title={meetingTitle || 'Meeting'}
+              previewName={session.displayName}
+              initialSpeaker={speaker}
               initialMedia={initialMedia}
               active={session.status === 'ADMITTED'}
             >

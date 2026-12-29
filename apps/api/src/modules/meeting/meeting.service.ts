@@ -1,3 +1,4 @@
+import { sessionOverview } from './session-overview.js';
 import { randomUUID } from 'node:crypto';
 import { Prisma } from '../../database/generated/prisma/client.js';
 import type { PrismaClient } from '../../database/client.js';
@@ -243,7 +244,8 @@ export async function getMeeting(database: PrismaClient, principal: AuthPrincipa
           cancelledAt: true,
         },
       });
-      if (!schedule) return view(meeting, role, organizerName);
+      const session = await sessionOverview(tx, id);
+      if (!schedule) return { ...view(meeting, role, organizerName), session };
       const occurrences = await tx.meetingOccurrence.findMany({
         where: { meetingId: id },
         orderBy: [{ startsAt: 'asc' }, { id: 'asc' }],
@@ -259,6 +261,7 @@ export async function getMeeting(database: PrismaClient, principal: AuthPrincipa
         },
       });
       return {
+        session,
         ...view(meeting, role, organizerName, schedule.recurrence ? 'RECURRING' : 'SCHEDULED'),
         schedule: { ...schedule, cancelledAt: schedule.cancelledAt?.toISOString() ?? null },
         occurrences: occurrences.map((row) => ({
@@ -305,6 +308,7 @@ export async function getMeetingOccurrence(
       return {
         id: row.id,
         meetingId,
+        session: await sessionOverview(tx, meetingId, undefined, occurrenceId),
         recurrenceKey: row.recurrenceKey,
         startsAt: row.startsAt.toISOString(),
         endsAt: row.endsAt.toISOString(),
@@ -364,11 +368,11 @@ export async function listMeetings(
       );
       const page = rows.slice(0, limit);
       const roles = page.length
-        ? await tx.$queryRaw<{ id: string; role: MeetingRole | null }[]>`
-            SELECT m.id,vaartiva_meeting_role(m.id) AS role FROM meetings m
+        ? await tx.$queryRaw<{ id: string; role: MeetingRole | null; present: boolean | null }[]>`
+            SELECT m.id,vaartiva_meeting_role(m.id) AS role, (SELECT present FROM vaartiva_call_clock(m.id,NULL)) AS present FROM meetings m
             WHERE m.id IN (${Prisma.join(page.map((row) => Prisma.sql`${row.id}::uuid`))})`
         : [];
-      const roleById = new Map(roles.map((row) => [row.id, row.role]));
+      const roleById = new Map(roles.map((row) => [row.id, row]));
       const schedules = page.length
         ? await tx.meetingSchedule.findMany({
             where: { meetingId: { in: page.map((row) => row.id) } },
@@ -381,21 +385,25 @@ export async function listMeetings(
         page.map((row) => row.createdByMembershipId),
       );
       const items = page.map((row) => {
-        const role = roleById.get(row.id);
+        const access = roleById.get(row.id);
+        const role = access?.role;
         if (!role) throw unavailable();
         const schedule = scheduleByMeeting.get(row.id);
-        return view(
-          row,
-          role,
-          names.get(row.createdByMembershipId) ?? null,
-          schedule
-            ? schedule.recurrence
-              ? 'RECURRING'
-              : 'SCHEDULED'
-            : row.scheduledAt
-              ? 'SCHEDULED'
-              : 'INSTANT',
-        );
+        return {
+          ...view(
+            row,
+            role,
+            names.get(row.createdByMembershipId) ?? null,
+            schedule
+              ? schedule.recurrence
+                ? 'RECURRING'
+                : 'SCHEDULED'
+              : row.scheduledAt
+                ? 'SCHEDULED'
+                : 'INSTANT',
+          ),
+          hasConnections: access.present === true,
+        };
       });
       return { meetings: items, nextCursor: rows.length > limit ? rows[limit - 1]!.id : null };
     },

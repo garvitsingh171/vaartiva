@@ -11,6 +11,7 @@ import {
   type WorkspaceAiSettings as Settings,
   type WorkspaceAiPatch,
 } from '../lib/workspace-api';
+import { Icon } from './icon';
 import { SurfaceDialog } from './surface-dialog';
 import { workspaceAiReasonText as reasonText } from '../lib/workspace-ai-state';
 
@@ -318,7 +319,10 @@ export function WorkspaceAiSettings({ workspaceId }: { workspaceId: string }) {
             }}
           >
             <section className="ai-settings-section" aria-labelledby="ai-capabilities-heading">
-              <h2 id="ai-capabilities-heading">AI capabilities</h2>
+              <h2 id="ai-capabilities-heading">
+                <Icon name="ai" />
+                AI capabilities
+              </h2>
               {choices.slice(0, 4).map(renderChoice)}
               <div className="ai-setting-row">
                 <div>
@@ -340,11 +344,11 @@ export function WorkspaceAiSettings({ workspaceId }: { workspaceId: string }) {
               </details>
             </section>
             <section className="ai-settings-section" aria-labelledby="ai-providers-heading">
-              <h2 id="ai-providers-heading">Providers and availability</h2>
-              <p>
-                Availability is checked through the authenticated worker. Workspace settings cannot
-                configure credentials or approve external processing.
-              </p>
+              <h2 id="ai-providers-heading">
+                <Icon name="integrations" />
+                Providers and availability
+              </h2>
+              <p>Only operators can configure credentials or approve external processing.</p>
               {data.providers.map((provider) => (
                 <div key={provider.id} className="ai-provider-row">
                   <div>
@@ -365,16 +369,22 @@ export function WorkspaceAiSettings({ workspaceId }: { workspaceId: string }) {
                       · {provider.runtimeAvailable ? 'Runtime available' : 'Runtime unavailable'}
                     </p>
                     {provider.reasons.length > 0 && (
-                      <p className="ai-setting-reason">
-                        {provider.reasons.map((reason) => reasonText[reason]).join(' ')}
-                      </p>
+                      <details className="purpose-disclosure">
+                        <summary>Availability details</summary>
+                        <p className="ai-setting-reason">
+                          {provider.reasons.map((reason) => reasonText[reason]).join(' ')}
+                        </p>
+                      </details>
                     )}
                   </div>
                 </div>
               ))}
             </section>
             <section className="ai-settings-section" aria-labelledby="ai-privacy-heading">
-              <h2 id="ai-privacy-heading">Privacy and retention</h2>
+              <h2 id="ai-privacy-heading">
+                <Icon name="shield" />
+                Privacy and retention
+              </h2>
               <p className="ai-disclosure">{data.notice}</p>
               <p>
                 Participant consent is separate for transcription, AI speech, transcript context and
@@ -433,7 +443,10 @@ export function WorkspaceAiSettings({ workspaceId }: { workspaceId: string }) {
               </div>
             </section>
             <section className="ai-settings-section" aria-labelledby="ai-policy-heading">
-              <h2 id="ai-policy-heading">Policy changes</h2>
+              <h2 id="ai-policy-heading">
+                <Icon name="clock" />
+                Policy changes
+              </h2>
               <p>
                 {data.status === 'MISSING'
                   ? 'No workspace policy saved. Processing is disabled.'
@@ -614,9 +627,12 @@ export function WorkspaceAiSettings({ workspaceId }: { workspaceId: string }) {
           <h3>{data.canManage ? <label htmlFor={`ai-${key}`}>{label}</label> : label}</h3>
           <p id={`ai-${key}-description`}>{description}</p>
           {blockers.length > 0 && (
-            <p id={`ai-${key}-blockers`} className="ai-setting-reason">
-              {blockers.map((reason) => reasonText[reason]).join(' ')}
-            </p>
+            <details className="purpose-disclosure">
+              <summary>{draft[key] ? 'Usage restricted' : 'Unavailable'} · Why?</summary>
+              <p id={`ai-${key}-blockers`} className="ai-setting-reason">
+                {blockers.map((reason) => reasonText[reason]).join(' ')}
+              </p>
+            </details>
           )}
         </div>
         {data.canManage ? (

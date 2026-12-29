@@ -3,7 +3,12 @@ import type { AuthPrincipal } from '../../auth/require-auth.js';
 import type { GuestPrincipal } from '../guest/guest.session.js';
 import { withAuthorizationContext } from '../../database/authorization-context.js';
 import { AppError } from '../../middleware/app-error.js';
-import { RoomServiceClient } from 'livekit-server-sdk';
+import {
+  reactionTopic,
+  type MeetingReaction,
+  type ReactionInput,
+} from '@vaartiva/contracts/reactions';
+import { RoomServiceClient, DataPacket_Kind } from 'livekit-server-sdk';
 import { parseEnvironment } from '../../config/env.js';
 import { changeGuestAdmission } from '../guest/guest.service.js';
 import { revokeAdmission } from './admission.service.js';
@@ -198,4 +203,51 @@ export async function removeEngagementParticipant(
     );
   }
   return { removed: true };
+}
+
+// Clients cannot publish arbitrary data packets. Derive both sender and destination
+// from the currently owned connection, exactly as for a raised hand.
+export async function sendReaction(
+  database: PrismaClient,
+  principal: Principal,
+  meetingId: string,
+  connectionId: string,
+  input: ReactionInput,
+) {
+  const state = await guarded(() =>
+    withAuthorizationContext(database, context(principal, meetingId), async (tx) => {
+      const [row] = await tx.$queryRaw<
+        { identity: string; room_name: string; session_id: string; owned: boolean }[]
+      >`
+    SELECT identity,room_name,session_id,vaartiva_meeting_connection_owned(${meetingId}::uuid,${connectionId}::uuid) AS owned
+    FROM vaartiva_media_credential_state(${meetingId}::uuid)`;
+      if (!row) throw inaccessible();
+      if (!row.owned)
+        throw new AppError(409, 'OBSOLETE_CONNECTION', 'This meeting moved to another connection.');
+      return row;
+    }),
+  );
+  const config = parseEnvironment().livekit;
+  if (!config) throw new AppError(503, 'MEDIA_UNAVAILABLE', 'Media service is not configured.');
+  const event: MeetingReaction = {
+    ...input,
+    sender: state.identity,
+    session: state.session_id,
+    sentAt: Date.now(),
+  };
+  const client = new RoomServiceClient(
+    (config.internalUrl ?? config.url).replace(/^ws/, 'http'),
+    config.apiKey,
+    config.apiSecret,
+  );
+  try {
+    await client.sendData(
+      state.room_name,
+      new TextEncoder().encode(JSON.stringify(event)),
+      DataPacket_Kind.LOSSY,
+      { topic: reactionTopic },
+    );
+  } catch {
+    throw new AppError(503, 'MEDIA_UNAVAILABLE', 'Reaction could not be sent.');
+  }
 }

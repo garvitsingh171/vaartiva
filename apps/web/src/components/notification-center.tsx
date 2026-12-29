@@ -1,4 +1,5 @@
 'use client';
+import { playCue } from '../lib/sounds';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Icon } from './icon';
 import Link from 'next/link';
@@ -77,9 +78,26 @@ export function NotificationCenter() {
       document.removeEventListener('focusin', dismiss);
     };
   }, [open]);
+  const latest = useRef<string | null>(null);
   const refresh = useCallback(async () => {
     try {
       const value = await businessRequest<Inbox>('/api/business/me/notifications');
+      const first = value.notifications[0];
+      if (latest.current !== null && first && !first.readAt && first.id !== latest.current) {
+        const kind = first.activity.eventType;
+        if (kind === 'task.assigned') void playCue('assigned', first.id);
+        else if (kind === 'meeting.reminder') void playCue('reminder', first.id);
+        else if (
+          [
+            'meeting.invited',
+            'workspace.invited',
+            'user.mentioned',
+            'publication.review_requested',
+          ].includes(kind)
+        )
+          void playCue('notification', first.id);
+      }
+      latest.current = first?.id ?? '';
       setData(value);
       setError('');
       setConnected(true);
@@ -187,6 +205,8 @@ export function NotificationCenter() {
                     className={`border-b border-border py-3 ${n.readAt ? '' : 'font-semibold'}`}
                   >
                     <Link
+                      target={n.activity.meetingId ? '_blank' : undefined}
+                      rel="noopener noreferrer"
                       href={activityHref(n.activity)}
                       onClick={() => {
                         void mark([n.id]);
@@ -289,9 +309,25 @@ export function ActivityFeed({ workspaceId }: { workspaceId: string }) {
       <ul>
         {data?.activities.map((a) => (
           <li className="py-2" key={a.id}>
-            <Link href={activityHref(a)}>{activityLabel(a)}</Link>
-            <time className="text-xs text-muted-foreground" dateTime={a.createdAt}>
-              {new Date(a.createdAt).toLocaleString()}
+            <Icon name={a.meetingId ? 'meetings' : 'activity'} />
+            <Link
+              target={a.meetingId ? '_blank' : undefined}
+              rel="noopener noreferrer"
+              href={activityHref(a)}
+            >
+              {activityLabel(a)}
+            </Link>
+            <time
+              className="text-xs text-muted-foreground"
+              dateTime={a.createdAt}
+              title={new Date(a.createdAt).toLocaleString()}
+            >
+              {new Date(a.createdAt).toLocaleString(undefined, {
+                month: 'short',
+                day: 'numeric',
+                hour: 'numeric',
+                minute: '2-digit',
+              })}
             </time>
           </li>
         ))}

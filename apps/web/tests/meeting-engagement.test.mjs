@@ -1,5 +1,10 @@
 import { test, expect } from 'bun:test';
-import { mergeMessages, handArrivals, initials } from '../src/components/meeting-engagement.ts';
+import {
+  mergeMessages,
+  handArrivals,
+  initials,
+  durationLabel,
+} from '../src/components/meeting-engagement.ts';
 
 test('hand alerts use authoritative raise order and ignore local raises, first snapshots and replays', () => {
   const first = { identity: 'a', order: '1' },
@@ -24,4 +29,19 @@ test('avatar initials handle empty, Unicode and multiword display names', () => 
   expect(initials('  Alex    Chen  ')).toBe('AC');
   expect(initials(' ')).toBe('•');
   expect(initials('🦉 井')).toBe('🦉井');
+});
+
+test('meeting clock rolls over to hours without wrapping days or displaying clock skew', () => {
+  for (const [seconds, text] of [
+    [-3, '00:00'],
+    [NaN, '00:00'],
+    [0, '00:00'],
+    [9, '00:09'],
+    [3599.8, '59:59'],
+    [3600, '01:00:00'],
+    [3664, '01:01:04'],
+    [90061, '25:01:01'],
+  ]) {
+    expect(durationLabel(seconds)).toBe(text);
+  }
 });

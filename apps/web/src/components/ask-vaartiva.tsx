@@ -16,6 +16,7 @@ export function AskVaartiva({
   available,
   ended,
   voiceAvailable = false,
+  reviewPrivacy,
 }: {
   meetingId: string;
   sessionId: string;
@@ -23,6 +24,7 @@ export function AskVaartiva({
   available: boolean;
   ended: boolean;
   voiceAvailable?: boolean;
+  reviewPrivacy?: () => void;
 }) {
   const base = `/api/business/meetings/${meetingId}/assistant/interactions`;
   const [voiced, setVoiced] = useState(false);
@@ -325,7 +327,13 @@ export function AskVaartiva({
       </div>
       <div id="public-context" tabIndex={-1}>
         <h3 className="font-semibold">Transcript consent</h3>
-        <AssistantSpeechConsent meetingId={meetingId} purpose="context" />
+        {reviewPrivacy ? (
+          <button type="button" className="text-button" onClick={reviewPrivacy}>
+            Review context in Meeting privacy
+          </button>
+        ) : (
+          <AssistantSpeechConsent meetingId={meetingId} purpose="context" />
+        )}
       </div>
     </section>
   );

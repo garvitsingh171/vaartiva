@@ -77,11 +77,12 @@ export const startMediaSession = (meetingId: string) =>
     `${meeting(meetingId)}/media-session/start`,
     post({}),
   );
-export const endMediaSession = (meetingId: string) =>
+export const endMediaSession = (meetingId: string, expectedSessionId?: string) =>
   businessRequest<{
     sessionId: string;
     status: 'ENDED';
-    notesCheckpoint: 'NONE' | 'FLUSHED' | 'DURABLE_ONLY';
-  }>(`${meeting(meetingId)}/media-session/end`, post({}));
+    alreadyEnded?: boolean;
+    notesCheckpoint?: 'NONE' | 'FLUSHED' | 'DURABLE_ONLY';
+  }>(`${meeting(meetingId)}/media-session/end`, post({ expectedSessionId }));
 export const participantAdmissionEventsUrl = (meetingId: string, admissionId: string) =>
   `${meeting(meetingId)}/admissions/${encodeURIComponent(admissionId)}/events`;

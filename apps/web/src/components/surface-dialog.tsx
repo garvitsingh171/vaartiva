@@ -22,15 +22,27 @@ export function SurfaceDialog({
   useLayoutEffect(() => {
     const dialog = ref.current;
     if (!dialog || !open) return;
+    const opener = document.activeElement;
     dialog.showModal();
     dialog.scrollTop = 0;
-    return () => dialog.close();
+    return () => {
+      dialog.close();
+      if (
+        opener instanceof HTMLElement &&
+        opener.isConnected &&
+        !document.querySelector('dialog[open]')
+      )
+        opener.focus({ preventScroll: true });
+    };
   }, [open]);
   return (
     <dialog
       className={'sheet ' + variant}
       aria-label={label}
       ref={ref}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') event.stopPropagation();
+      }}
       onCancel={(event) => {
         event.preventDefault();
         if (!busy) onDismiss();

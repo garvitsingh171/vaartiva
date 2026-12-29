@@ -1,5 +1,8 @@
 'use client';
-import { useState, type ComponentProps } from 'react';
+import { useEffect, useRef, useState, type ComponentProps } from 'react';
+import { SoundSettings } from './sound-settings';
+import { ReactionPicker } from './meeting-reactions';
+import type { ReactionInput } from '@vaartiva/contracts/reactions';
 import { Icon } from './icon';
 import { SurfaceDialog } from './surface-dialog';
 
@@ -7,10 +10,9 @@ export const panelLabels = {
   participants: 'Participants',
   chat: 'Chat',
   assistant: 'Assistant',
-  privacy: 'Meeting privacy',
   transcript: 'Transcript',
   work: 'Meeting work',
-  waiting: 'Waiting room',
+  polls: 'Polls',
   agents: 'Meeting AI agents',
   suggestions: 'Reminders',
 };
@@ -26,6 +28,87 @@ type Action = {
   kind?: 'device' | 'leave' | 'more' | 'secondary';
   dialog?: boolean;
 };
+const controlNames: Partial<Record<Action['icon'], string>> = {
+  mic: 'Mic',
+  micOff: 'Mic',
+  meetings: 'Camera',
+  cameraOff: 'Camera',
+  share: 'Share',
+  hand: 'Hand',
+  members: 'People',
+  work: 'Work',
+  captions: 'Captions',
+  more: 'More',
+  leave: 'Leave',
+};
+function Departure({ host, leave, end }: Pick<ToolbarProps, 'host' | 'leave' | 'end'>) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const dismiss = () => {
+    setOpen(false);
+    trigger.current?.focus();
+  };
+  useEffect(() => {
+    if (!open) return;
+    root.current?.querySelector<HTMLButtonElement>('.departure-menu button')?.focus();
+    function outside(event: Event) {
+      if (event.target instanceof Node && !root.current?.contains(event.target)) setOpen(false);
+    }
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('focusin', outside);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('focusin', outside);
+    };
+  }, [open]);
+  return (
+    <div
+      ref={root}
+      className="departure"
+      onKeyDown={(e) => {
+        if (open && e.key === 'Escape') {
+          e.preventDefault();
+          dismiss();
+        }
+      }}
+    >
+      <Control icon="leave" label="Leave meeting" kind="leave" onClick={leave} />
+      {host && (
+        <button
+          ref={trigger}
+          className="departure-toggle"
+          aria-expanded={open}
+          aria-label="Departure options"
+          title="Departure options"
+          onClick={() => setOpen(!open)}
+        >
+          <Icon name="down" />
+        </button>
+      )}
+      {host && open && (
+        <div className="departure-menu" role="group" aria-label="Departure options">
+          <button onClick={leave}>
+            <Icon name="leave" />
+            <span>
+              Leave meeting<small>The meeting continues for others</small>
+            </span>
+          </button>
+          <button
+            aria-haspopup="dialog"
+            onClick={() => {
+              dismiss();
+              end();
+            }}
+          >
+            <Icon name="close" />
+            <span>End meeting for everyone</span>
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
 function Control({ icon, label, pressed, disabled, busy, count, kind, onClick, dialog }: Action) {
   return (
     <button
@@ -47,6 +130,9 @@ function Control({ icon, label, pressed, disabled, busy, count, kind, onClick, d
       onClick={onClick}
     >
       <Icon name={busy ? 'clock' : icon} />
+      <span aria-hidden="true" className="control-caption">
+        {controlNames[icon] ?? label}
+      </span>
       {!!count && <span className="room-count">{count}</span>}
       <span className="room-hint" aria-hidden="true">
         {label}
@@ -58,13 +144,16 @@ type ToolbarProps = {
   microphone: boolean;
   camera: boolean;
   sharing: boolean;
+  react: (emoji: ReactionInput['emoji']) => void;
   hand: boolean;
   canMic: boolean;
   canCamera: boolean;
   canShare: boolean;
   ready: boolean;
   guest: boolean;
+  polls: boolean;
   host: boolean;
+  end: () => void;
   operation: string;
   pending: boolean;
   panel: RoomPanel | null;
@@ -75,13 +164,15 @@ type ToolbarProps = {
   raise: () => void;
   leave: () => void;
   select: (item: RoomPanel) => void;
+  aiTools: () => void;
   devices: () => void;
   captions: boolean;
   toggleCaptions: () => void;
   workspaceWork: boolean;
-  returnPath?: string;
+  details?: () => void;
 };
 export function MeetingToolbar(p: ToolbarProps) {
+  const [sounds, setSounds] = useState(false);
   const [more, setMore] = useState(false);
 
   const secondary: Action[] = [
@@ -95,6 +186,7 @@ export function MeetingToolbar(p: ToolbarProps) {
     {
       icon: 'members',
       label: 'Participants',
+      count: p.waiting,
       pressed: p.panel === 'participants',
       onClick: () => p.select('participants'),
     },
@@ -106,23 +198,24 @@ export function MeetingToolbar(p: ToolbarProps) {
       onClick: () => p.select('chat'),
     },
   ];
+  const tools: Action[] = [];
+  if (p.polls)
+    tools.push({
+      icon: 'activity',
+      label: 'Polls',
+      pressed: p.panel === 'polls',
+      onClick: () => p.select('polls'),
+    });
+
   if (p.workspaceWork)
-    secondary.push({
+    tools.push({
       icon: 'work',
       label: 'Meeting work',
       pressed: p.panel === 'work',
       onClick: () => p.select('work'),
     });
-  if (p.host)
-    secondary.push({
-      icon: 'clock',
-      label: 'Waiting room',
-      count: p.waiting,
-      pressed: p.panel === 'waiting',
-      onClick: () => p.select('waiting'),
-    });
   if (!p.guest)
-    secondary.push(
+    tools.push(
       {
         icon: 'captions',
         label: p.captions ? 'Hide captions' : 'Show captions',
@@ -137,10 +230,12 @@ export function MeetingToolbar(p: ToolbarProps) {
       },
     );
   const extra: Action[] = [
+    { icon: 'bell', label: 'Sound settings', dialog: true, onClick: () => setSounds(true) },
     { icon: 'settings', label: 'Devices & sharing', dialog: true, onClick: p.devices },
   ];
   if (!p.guest)
     extra.push(
+      { icon: 'ai', label: 'AI tools', onClick: p.aiTools, dialog: true },
       {
         icon: 'transcript',
         label: 'Transcript',
@@ -151,6 +246,8 @@ export function MeetingToolbar(p: ToolbarProps) {
       { icon: 'ai', label: 'Meeting AI agents', onClick: () => p.select('agents') },
     );
 
+  if (p.details)
+    extra.push({ icon: 'notes', label: 'Meeting details', dialog: true, onClick: p.details });
   return (
     <div className="room-controls" role="group" aria-label="Meeting controls">
       <Control
@@ -181,9 +278,15 @@ export function MeetingToolbar(p: ToolbarProps) {
         disabled={!p.canShare || !!p.operation || !p.ready}
         onClick={p.share}
       />
+      <ReactionPicker disabled={!p.ready} send={p.react} />
       <div className="call-secondary">
         {secondary.map((item) => (
           <Control key={item.icon} {...item} kind="secondary" />
+        ))}
+      </div>
+      <div className="call-tools">
+        {tools.map((item) => (
+          <Control key={item.label} {...item} kind="secondary" />
         ))}
       </div>
       <Control
@@ -194,14 +297,27 @@ export function MeetingToolbar(p: ToolbarProps) {
         dialog
         onClick={() => setMore(true)}
       />
-      <Control icon="leave" label="Leave meeting" kind="leave" onClick={p.leave} />
+      <Departure host={p.host} leave={p.leave} end={p.end} />
+      {sounds && (
+        <SurfaceDialog label="Sound settings" onDismiss={() => setSounds(false)}>
+          <h2>Sound settings</h2>
+          <SoundSettings />
+        </SurfaceDialog>
+      )}
       {more && (
         <SurfaceDialog label="More actions" onDismiss={() => setMore(false)}>
           <h2>More actions</h2>
           <div className="room-options">
-            {[...secondary, ...extra].map((item) => (
+            {[...tools, ...extra, ...secondary].map((item) => (
               <button
                 className="secondary-button"
+                data-overflow={
+                  tools.includes(item)
+                    ? 'tools'
+                    : secondary.includes(item)
+                      ? 'secondary'
+                      : undefined
+                }
                 key={item.label}
                 disabled={item.disabled}
                 aria-pressed={item.pressed}
@@ -215,17 +331,6 @@ export function MeetingToolbar(p: ToolbarProps) {
                 {item.count ? ' (' + item.count + ')' : ''}
               </button>
             ))}
-            {p.returnPath && (
-              <a
-                className="secondary-button"
-                target="_blank"
-                rel="noopener noreferrer"
-                href={p.returnPath}
-              >
-                <Icon name="external" />
-                Meeting details
-              </a>
-            )}
           </div>
         </SurfaceDialog>
       )}

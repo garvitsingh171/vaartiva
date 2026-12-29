@@ -45,7 +45,7 @@ export async function assertMeetingBrowser({
     stream.on('data', (chunk) => {
       output += chunk.toString();
     });
-  let browser;
+  let browser, endedSession;
   const network = [];
   try {
     const deadline = Date.now() + 60000;
@@ -113,11 +113,13 @@ export async function assertMeetingBrowser({
     await viewer.goto(`${origin}/join?meetingId=${meetingId}&admissionId=${admissionId}`);
     await viewer.getByRole('button', { name: 'Meeting work', exact: true }).click();
     await Promise.all([first.goto(url), second.goto(url)]);
-    for (const page of [first, second, viewer]) {
+    const choose = async (page, tool) => {
       const work = page.getByRole('group', { name: 'Meeting work', exact: true });
-      await work.getByRole('button', { name: 'Decisions', exact: true }).click();
+      await work.getByRole('button', { name: tool, exact: true }).click();
+    };
+    for (const page of [first, second, viewer]) {
+      await choose(page, 'Decisions');
       await page.getByRole('region', { name: 'Meeting decision register' }).waitFor();
-      await work.getByRole('button', { name: 'All', exact: true }).click();
     }
     const register = first.getByRole('region', { name: 'Meeting decision register' });
     await register.getByRole('button', { name: 'Propose decision', exact: true }).click();
@@ -152,7 +154,9 @@ export async function assertMeetingBrowser({
     );
     const board = first.getByRole('region', { name: 'Meeting task board' });
     const remoteBoard = second.getByRole('region', { name: 'Meeting task board' });
+    for (const page of [first, second]) await choose(page, 'Tasks');
     await board.getByText('No tasks.', { exact: true }).first().waitFor();
+    await choose(first, 'Decisions');
     await card.getByRole('button', { name: 'Create linked task', exact: true }).click();
     const taskForm = board.getByRole('form', { name: 'Create task' });
     await taskForm.getByLabel('Task title').fill('Browser verified task');
@@ -175,6 +179,7 @@ export async function assertMeetingBrowser({
     await task.waitFor({ state: 'hidden' });
     await board.getByLabel('Search tasks').fill('');
     await task.waitFor();
+    for (const page of [first, second]) await choose(page, 'Files');
     const files = first.getByRole('region', { name: 'Meeting files' });
     const remoteFiles = second.getByRole('region', { name: 'Meeting files' });
     await files.getByLabel('Choose file', { exact: true }).setInputFiles({
@@ -226,6 +231,7 @@ export async function assertMeetingBrowser({
     await remoteFiles
       .getByRole('article', { name: 'File: Renamed browser resource.txt' })
       .waitFor();
+    for (const page of [first, second, viewer]) await choose(page, 'Whiteboard');
     const whiteboard = first.getByRole('region', { name: 'Meeting whiteboard' });
     const remoteWhiteboard = second.getByRole('region', { name: 'Meeting whiteboard' });
     const viewerWhiteboard = viewer.getByRole('region', { name: 'Meeting whiteboard' });
@@ -268,6 +274,7 @@ export async function assertMeetingBrowser({
     await surface.click({ position: { x: 180, y: 140 } });
     await remoteWhiteboard.locator('svg text').filter({ hasText: 'Canvas browser text' }).waitFor();
     await whiteboard.getByText('Saved to server', { exact: true }).waitFor();
+    for (const page of [first, second]) await choose(page, 'Polls');
     const polls = first.getByRole('region', { name: 'Meeting polls' });
     await polls.getByRole('button', { name: 'Create poll', exact: true }).click();
     const pollForm = polls.getByRole('form', { name: 'Create poll' });
@@ -292,9 +299,10 @@ export async function assertMeetingBrowser({
     await remotePoll.getByLabel('Poll results', { exact: true }).waitFor();
     assert.ok(
       (await remotePoll.getByLabel('Poll results', { exact: true }).textContent()).includes(
-        '1 ballots',
+        '1 ballot',
       ),
     );
+    await choose(first, 'Decisions');
     const fixtures = [];
     for (let index = 0; index < 22; index++) {
       // Authorized service fixtures keep this pagination test independent of the
@@ -372,6 +380,7 @@ export async function assertMeetingBrowser({
     await register.getByLabel('Search decisions').fill('');
     await register.getByRole('button', { name: 'Search', exact: true }).click();
     // Real text editing and history UI, with both editors connected to the actual daemon.
+    for (const page of [first, second]) await choose(page, 'Notes');
     const notes = first.getByRole('textbox', { name: 'Shared meeting notes' });
     await notes.fill('Browser historical notes');
     await second.waitForFunction(
@@ -441,24 +450,22 @@ export async function assertMeetingBrowser({
         .getByRole('button', { name: 'Dismiss' })
         .click();
       const launch = first.getByRole('button', { name: 'Join meeting', exact: true });
-      const popup = first.waitForEvent('popup');
+      const before = first.context().pages().length;
       await launch.click();
-      const lobby = await popup;
+      const lobby = first;
       lobby.setDefaultTimeout(18000);
-      lobby.on('pageerror', (error) => errors.push(error.message));
       await lobby.waitForURL(origin + '/meet/' + meetingId);
-      assert.equal(await lobby.evaluate(() => window.opener === null), true);
-      assert.equal(new URL(first.url()).pathname, new URL(url).pathname);
-      assert.equal(await first.locator('.room-shell').count(), 0);
+      assert.equal(first.context().pages().length, before);
       assert.equal(await lobby.locator('.meeting-work').count(), 0);
-      await assertMediaBrowser({
+      endedSession = await assertMediaBrowser({
         first: lobby,
+        workspaceId,
         secondHost: second,
         viewer,
         image: process.env.LIVEKIT_TEST_IMAGE,
       });
-      await lobby.getByRole('link', { name: 'Return to meeting details' }).waitFor();
-      await lobby.close();
+      await lobby.getByRole('link', { name: 'Meeting outcomes' }).click();
+      await lobby.waitForURL(url);
       await launch.waitFor();
     }
     assert.deepEqual(errors, [], 'browser must not raise React or application errors');
@@ -473,6 +480,7 @@ export async function assertMeetingBrowser({
         mobileWidth: 390,
       }),
     );
+    return endedSession;
   } catch (error) {
     if (browser)
       for (const [index, page] of browser

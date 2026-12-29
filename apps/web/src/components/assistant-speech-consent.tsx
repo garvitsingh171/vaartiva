@@ -105,17 +105,21 @@ export function AssistantSpeechConsent({
       className="mt-3"
       aria-label={purpose === 'context' ? 'AI transcript context consent' : 'AI voice consent'}
     >
-      <p>
-        {purpose === 'context' ? (
-          'Allow finalized indexed contributions made after everyone consents to be used for public meeting AI answers. The approved processor and all authorized meeting readers may receive this context. This does not enable capture, indexing, training or private memory. Withdrawal stops new use and hides derived answers; it cannot retract content already received.'
-        ) : (
-          <>
-            AI speech is audible to everyone in this meeting. It requires each participant’s
-            separate consent and an explicit spoken-response request. This does not enable AI
-            listening or transcription.
-          </>
-        )}
-      </p>
+      <details className="purpose-disclosure">
+        <summary>Processing and consent details</summary>
+        <p>
+          {purpose === 'context' ? (
+            'Allow finalized indexed contributions made after everyone consents to be used for public meeting AI answers. The approved processor and all authorized meeting readers may receive this context. This does not enable capture, indexing, training or private memory. Withdrawal stops new use and hides derived answers; it cannot retract content already received.'
+          ) : (
+            <>
+              AI speech is audible to everyone in this meeting. It requires each participant’s
+              separate consent and an explicit spoken-response request. This does not enable AI
+              listening or transcription.
+            </>
+          )}
+        </p>
+        {state && <p>{state.notice}</p>}
+      </details>
       {error && (
         <p role="alert">
           {error}{' '}
@@ -134,8 +138,13 @@ export function AssistantSpeechConsent({
       {state && (
         <>
           <p>
-            {state.notice} Your {purpose} consent: {state.decision.toLowerCase()}. Meeting {purpose}
-            : {state.enabled ? 'enabled' : 'disabled'}.
+            Your {purpose} consent: {state.decision.toLowerCase()}. Meeting {purpose}:{' '}
+            {state.enabled ? 'enabled' : 'disabled'}.
+          </p>
+          <p className="muted">
+            {state.allowed
+              ? 'Policy permits consent.'
+              : 'Unavailable under current policy or provider configuration.'}
           </p>
           <ConsentChoiceButtons
             decision={state.decision}

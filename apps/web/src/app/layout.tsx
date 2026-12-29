@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
 
 import './globals.css';
+import './surfaces.css';
+import { SoundController } from '../components/sound-settings';
 import { ThemeController } from '../components/theme-controller';
 
 export const metadata: Metadata = {
@@ -24,6 +26,7 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
     <html lang="en" data-theme="light">
       <body className="min-h-screen bg-canvas font-sans text-foreground antialiased">
         <ThemeController />
+        <SoundController />
         {children}
       </body>
     </html>

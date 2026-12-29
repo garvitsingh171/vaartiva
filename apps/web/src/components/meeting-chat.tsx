@@ -1,3 +1,4 @@
+import { playCue } from '../lib/sounds';
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { Icon } from './icon';
 import { MeetingAvatar, RoomEmpty } from './room-elements';
@@ -62,6 +63,7 @@ export function MeetingChat({
     if (initialized.current && batch.length) {
       const incoming = batch.filter((m) => m.authorIdentity !== local).length;
       if (incoming && (!open || !follow.current)) {
+        void playCue('chat', batch[batch.length - 1].id);
         unread.current += incoming;
         onUnread(unread.current);
         setJump(true);

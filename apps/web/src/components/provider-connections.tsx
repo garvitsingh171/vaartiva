@@ -207,7 +207,7 @@ export function ProviderConnections({
           const state = stateOf(d);
           const canStart = d.enabled && state !== 'Connected' && state !== 'Simulated account';
           return (
-            <article key={d.id} className="provider-card">
+            <article key={d.id} className="provider-card" aria-label={d.name}>
               <div className="provider-head">
                 <ProviderMark id={d.id} />
                 <span className="connection-state" data-enabled={d.enabled}>
@@ -233,7 +233,7 @@ export function ProviderConnections({
       </div>
       {detail && (
         <SurfaceDialog
-          variant="drawer"
+          variant="dialog"
           label={detail.name + ' permissions'}
           busy={busy}
           onDismiss={() => {

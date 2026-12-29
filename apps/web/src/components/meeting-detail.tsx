@@ -1,8 +1,14 @@
 'use client';
 
 import Link from 'next/link';
+import { accountRequest, type Profile } from '../lib/account-api';
 import { WorkspaceMeetingWork } from './workspace-meeting-work';
-import { MeetingLaunch } from './meeting-launch';
+import { MeetingGuestsExperience } from './meeting-guests';
+import { SurfaceDialog } from './surface-dialog';
+import { EndSessionDialog } from './meeting-session';
+import { durationLabel } from './meeting-engagement';
+import { Icon } from './icon';
+import { MeetingLaunch, useMeetingRefresh } from './meeting-launch';
 import { MeetingMetadataEditor } from './meeting-metadata-editor';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -34,6 +40,18 @@ export function MeetingDetail({
   returnQuery: string;
   transcriptTarget?: { sessionId: string; segmentId: string; revision: number };
 }) {
+  const [name, setName] = useState('');
+  useEffect(() => {
+    let active = true;
+    void accountRequest<Profile>('')
+      .then((p) => {
+        if (active) setName(p.displayName);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
   const [workspaceName, setWorkspaceName] = useState('Workspace');
   const [meeting, setMeeting] = useState<MeetingDetails | null>(null);
   const [occurrence, setOccurrence] = useState<Occurrence | null>(null);
@@ -42,6 +60,16 @@ export function MeetingDetail({
   const [actionStatus, setActionStatus] = useState('');
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [ending, setEnding] = useState('');
+  const session = occurrence ? occurrence.session : meeting?.session;
+  const startedAt =
+    session?.callStartedAt ?? session?.startedAt ?? (!occurrence ? meeting?.startedAt : null);
+  const endedAt = session?.endedAt ?? (!occurrence ? meeting?.endedAt : null);
+  const [attendees, setAttendees] = useState(false);
+  const [sync, refresh] = useState(0);
+  useMeetingRefresh(() => {
+    if (!busy && !editing && !attendees && !ending) refresh((n) => n + 1);
+  });
   const [revision, reload] = useState(0);
   const manage = useRef<HTMLButtonElement>(null);
   const listUrl = `/workspaces/${workspaceId}/meetings${returnQuery}`;
@@ -59,11 +87,12 @@ export function MeetingDetail({
         setWorkspaceName(workspace.name);
         setMeeting(details);
         setOccurrence(selected);
-        if (revision) setActionStatus('Schedule updated.');
+        setError('');
       })
       .catch((cause: unknown) => {
         if (!active) return;
-        if (revision) setActionStatus('Schedule updated. Reload to see current details.');
+        setMeeting(null);
+        setAttendees(false);
         setError(cause instanceof Error ? cause.message : 'Could not load meeting.');
       })
       .finally(() => {
@@ -72,14 +101,15 @@ export function MeetingDetail({
     return () => {
       active = false;
     };
-  }, [workspaceId, meetingId, occurrenceId, revision]);
+  }, [workspaceId, meetingId, occurrenceId, revision, sync]);
 
   async function start() {
     if (busy) return;
     setBusy(true);
     setActionStatus('');
     try {
-      await startMeetingSession(meetingId);
+      await startMeetingSession(meetingId, occurrenceId);
+      refresh((v) => v + 1);
       setMeeting(await getMeetingDetails(meetingId));
       setActionStatus('Meeting started. Choose Join meeting to check your devices.');
     } catch (cause) {
@@ -99,7 +129,15 @@ export function MeetingDetail({
           <Link href={'/workspaces/' + workspaceId}>{workspaceName}</Link>
           <span aria-hidden="true">/</span>
           <Link href={listUrl}>Meetings</Link>
+          <span aria-hidden="true">/</span>
+          <strong>Meeting hub</strong>
         </nav>
+        {name && (
+          <span className="hub-account" title={name}>
+            <Icon name="user" />
+            {name}
+          </span>
+        )}
       </div>
       {loading && (
         <p className="mt-8" role="status">
@@ -115,8 +153,20 @@ export function MeetingDetail({
         <>
           <div className="meeting-heading">
             <header>
-              <p className="text-sm text-muted-foreground">{meetingSummary(meeting)}</p>
+              <p className="text-sm text-muted-foreground">
+                {occurrence && !session
+                  ? 'Occurrence · ' + occurrence.status.toLowerCase()
+                  : occurrence && session?.endedAt
+                    ? 'Occurrence · completed'
+                    : meetingSummary(meeting)}
+              </p>
               <h1>{meeting.title}</h1>
+              <div className="hub-attribution">
+                <Icon name="user" />
+                <span>Organizer · {meeting.organizerName || 'Unavailable'}</span>
+                <span aria-hidden="true">/</span>
+                <span>Your role · {meeting.myRole.toLowerCase().replace('_', ' ')}</span>
+              </div>
               {meeting.description && (
                 <p className="mt-4 whitespace-pre-wrap">{meeting.description}</p>
               )}
@@ -128,8 +178,24 @@ export function MeetingDetail({
             >
               {(meeting.myRole === 'HOST' || meeting.myRole === 'CO_HOST') &&
                 meeting.status === 'IN_PROGRESS' &&
-                (!occurrence || occurrence.status === 'SCHEDULED') && (
-                  <MeetingLaunch meetingId={meetingId} occurrenceId={occurrenceId} />
+                (!occurrence ||
+                  (occurrence.status === 'SCHEDULED' &&
+                    meeting.session?.occurrenceId === occurrenceId)) && (
+                  <>
+                    <MeetingLaunch
+                      meetingId={meetingId}
+                      occurrenceId={occurrenceId ?? meeting.session?.occurrenceId ?? undefined}
+                    />
+                    {meeting.myRole === 'HOST' && session && !session.endedAt && (
+                      <button
+                        type="button"
+                        className="text-button end-media"
+                        onClick={() => setEnding(session.id)}
+                      >
+                        End meeting for everyone
+                      </button>
+                    )}
+                  </>
                 )}
               {(meeting.myRole === 'HOST' || meeting.myRole === 'CO_HOST') &&
                 meeting.status === 'SCHEDULED' && (
@@ -148,7 +214,8 @@ export function MeetingDetail({
                   />
                 )}
               {(meeting.myRole === 'HOST' || meeting.myRole === 'CO_HOST') &&
-                meeting.status === 'SCHEDULED' && (
+                meeting.status === 'SCHEDULED' &&
+                (!occurrence || occurrence.status === 'SCHEDULED') && (
                   <button
                     type="button"
                     className="primary-button"
@@ -174,9 +241,15 @@ export function MeetingDetail({
                 )}
               {(meeting.myRole === 'HOST' || meeting.myRole === 'CO_HOST') &&
                 (meeting.status === 'SCHEDULED' || meeting.status === 'IN_PROGRESS') && (
-                  <Link className="text-button" href={'/meetings/' + meetingId + '/guests'}>
-                    Guests &amp; waiting room
-                  </Link>
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    aria-haspopup="dialog"
+                    onClick={() => setAttendees(true)}
+                  >
+                    <Icon name="members" />
+                    Attendees & invitations
+                  </button>
                 )}
             </section>
           </div>
@@ -192,7 +265,7 @@ export function MeetingDetail({
               onUpdated={() => {
                 setEditing(false);
                 setError('');
-                setActionStatus('Schedule updated. Refreshing meeting details…');
+                setActionStatus('Schedule updated.');
                 reload((v) => v + 1);
               }}
             />
@@ -203,26 +276,36 @@ export function MeetingDetail({
             </p>
           )}
 
-          <details
-            className="meeting-info settings-card"
-            open={Boolean(meeting.schedule && !occurrenceId)}
-          >
-            <summary>Meeting details &amp; schedule</summary>
+          {ending && (
+            <EndSessionDialog
+              meetingId={meetingId}
+              sessionId={ending}
+              close={() => setEnding('')}
+              ended={(message) => {
+                setEnding('');
+                setActionStatus(message);
+                refresh((n) => n + 1);
+              }}
+            />
+          )}
+          {attendees && (
+            <SurfaceDialog
+              variant="wide"
+              label="Attendees & invitations"
+              onDismiss={() => setAttendees(false)}
+            >
+              <h2>Attendees &amp; invitations</h2>
+              <MeetingGuestsExperience meetingId={meetingId} embedded />
+            </SurfaceDialog>
+          )}
+          <div className="meeting-info" id="overview">
             <div className="meeting-data">
-              <section className="settings-card mt-7" aria-label="Meeting overview">
-                <dl className="mt-4 grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
-                  <div>
-                    <dt className="text-sm text-muted-foreground">Workspace</dt>
-                    <dd>{workspaceName}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-sm text-muted-foreground">Your role</dt>
-                    <dd>{meeting.myRole.toLowerCase().replace('_', ' ')}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-sm text-muted-foreground">Organizer</dt>
-                    <dd>{meeting.organizerName ?? 'Unavailable'}</dd>
-                  </div>
+              <section aria-label="Meeting overview">
+                <h2>
+                  <Icon name="members" />
+                  Overview
+                </h2>
+                <dl className="hub-facts">
                   <div>
                     <dt className="text-sm text-muted-foreground">Meeting ID</dt>
                     <dd>
@@ -237,11 +320,53 @@ export function MeetingDetail({
                       {meeting.requiresPasscode ? 'Required with invitation' : 'Not required'}
                     </dd>
                   </div>
+                  {session?.connectionCount != null && (
+                    <div>
+                      <dt>Participant connections</dt>
+                      <dd title="Distinct identities issued media access during this session">
+                        {session.connectionCount}
+                      </dd>
+                    </div>
+                  )}
                 </dl>
               </section>
 
-              <section className="settings-card mt-5" aria-label="Meeting schedule">
-                <h2 className="text-xl font-semibold">Schedule</h2>
+              <section aria-label="Meeting schedule">
+                <h2>
+                  <Icon name="calendar" />
+                  Schedule
+                </h2>
+                {!occurrence && endedAt && meeting.schedule?.recurrence && (
+                  <h3 className="mt-3">Latest session</h3>
+                )}
+                {startedAt && (
+                  <p>
+                    {session?.callStartedAt ? 'Call started' : 'Session opened'}{' '}
+                    <time dateTime={startedAt}>
+                      {new Date(startedAt).toLocaleString(undefined, {
+                        dateStyle: 'medium',
+                        timeStyle: 'long',
+                      })}
+                    </time>
+                  </p>
+                )}
+                {endedAt && (
+                  <p>
+                    Ended{' '}
+                    <time dateTime={endedAt}>
+                      {new Date(endedAt).toLocaleString(undefined, {
+                        dateStyle: 'medium',
+                        timeStyle: 'long',
+                      })}
+                    </time>
+                  </p>
+                )}
+                {startedAt && endedAt && (
+                  <p>
+                    {session?.callStartedAt ? 'Duration' : 'Session duration'}{' '}
+                    {durationLabel((Date.parse(endedAt) - Date.parse(startedAt)) / 1000)}
+                  </p>
+                )}
                 {meeting.schedule ? (
                   <>
                     <p className="mt-3">Organizer timezone: {meeting.schedule.timezone}</p>
@@ -253,14 +378,19 @@ export function MeetingDetail({
                     </p>
                   </>
                 ) : (
-                  <p className="mt-3 text-muted-foreground">
-                    Instant meeting or legacy scheduled time.
-                  </p>
+                  !startedAt &&
+                  !meeting.scheduledAt && (
+                    <p className="mt-3 text-muted-foreground">
+                      {meeting.meetingType === 'INSTANT'
+                        ? 'No fixed duration'
+                        : 'Schedule unavailable'}
+                    </p>
+                  )
                 )}
                 {meeting.scheduledAt && (
                   <p className="mt-3">
-                    Next scheduled: {new Date(meeting.scheduledAt).toLocaleString()} in your
-                    timezone
+                    {meeting.status === 'SCHEDULED' ? 'Next scheduled' : 'Scheduled for'}{' '}
+                    {new Date(meeting.scheduledAt).toLocaleString()} in your timezone
                   </p>
                 )}
                 {occurrence && (
@@ -271,35 +401,48 @@ export function MeetingDetail({
                       {new Date(occurrence.endsAt).toLocaleString()}
                     </p>
                     <p className="text-sm text-muted-foreground">
-                      {occurrence.status.toLowerCase()} · Original local date{' '}
-                      {occurrence.recurrenceKey}
+                      {session?.endedAt
+                        ? 'completed'
+                        : session
+                          ? 'in progress'
+                          : occurrence.status.toLowerCase()}{' '}
+                      · Original local date {occurrence.recurrenceKey}
                     </p>
                   </div>
                 )}
                 {meeting.occurrences && meeting.occurrences.length > 0 && (
-                  <ul className="mt-5 space-y-2" aria-label="Meeting occurrences">
-                    {meeting.occurrences
-                      .filter((item) => item.status === 'SCHEDULED')
-                      .slice(0, 8)
-                      .map((item) => (
-                        <li key={item.id}>
-                          <Link
-                            className="underline-offset-4 hover:underline"
-                            href={`/workspaces/${workspaceId}/meetings/${meetingId}?occurrence=${item.id}${returnQuery ? `&${returnQuery.slice(1)}` : ''}`}
-                          >
-                            {new Date(item.startsAt).toLocaleString()} · {item.status.toLowerCase()}
-                          </Link>
-                        </li>
-                      ))}
-                  </ul>
+                  <details className="purpose-disclosure" open={!occurrence}>
+                    <summary>Scheduled occurrences</summary>
+                    <ul className="mt-5 space-y-2" aria-label="Meeting occurrences">
+                      {meeting.occurrences
+                        .filter((item) => item.status !== 'CANCELLED')
+                        .slice(0, 8)
+                        .map((item) => (
+                          <li key={item.id}>
+                            <Link
+                              className="underline-offset-4 hover:underline"
+                              href={`/workspaces/${workspaceId}/meetings/${meetingId}?occurrence=${item.id}${returnQuery ? `&${returnQuery.slice(1)}` : ''}`}
+                            >
+                              {new Date(item.startsAt).toLocaleString()} ·{' '}
+                              {meeting.session?.occurrenceId === item.id
+                                ? meeting.session.endedAt
+                                  ? 'completed'
+                                  : 'in progress'
+                                : item.status.toLowerCase()}
+                            </Link>
+                          </li>
+                        ))}
+                    </ul>
+                  </details>
                 )}
               </section>
             </div>
-            <p className="mt-4 text-sm muted">
-              Use the original invitation to join or share. Secret links and passcodes are only
-              shown at creation.
-            </p>
-          </details>
+            {meeting.requiresPasscode && (
+              <p className="mt-4 text-sm muted">
+                Passcodes are only shown when the invitation is created.
+              </p>
+            )}
+          </div>
           {meeting.schedule && !occurrenceId ? (
             <p className="settings-card mt-5">
               Choose a scheduled occurrence above to view its agenda, notes, and decisions.

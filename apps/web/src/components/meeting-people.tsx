@@ -22,8 +22,7 @@ type Props = {
   lower: (id: string) => void;
   remove: (item: AdmittedParticipant, retry?: boolean) => void;
   retries: AdmittedParticipant[];
-  waiting: number;
-  review: () => void;
+  queue?: React.ReactNode;
 };
 function PersonActions({
   name,
@@ -230,12 +229,11 @@ export function MeetingPeople(p: Props) {
         </div>
       )}
       <div className="people-scroll">
-        {p.host && p.waiting > 0 && (
-          <button type="button" className="queue-link" onClick={p.review}>
-            <Icon name="clock" />
-            {p.waiting} waiting to join
-            <Icon name="arrow" />
-          </button>
+        {p.host && p.queue && (
+          <>
+            <h4>Waiting to join</h4>
+            {p.queue}
+          </>
         )}
         {raised.length > 0 && (
           <>

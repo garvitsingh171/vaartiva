@@ -2,7 +2,13 @@
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { useEffect, useState } from 'react';
-import { getMeetingDetails, getMeetingOccurrence, type MeetingDetails } from '../lib/meeting-api';
+import {
+  formatMeetingId,
+  getMeetingDetails,
+  getMeetingOccurrence,
+  type MeetingDetails,
+} from '../lib/meeting-api';
+import { accountRequest, type Profile } from '../lib/account-api';
 import { getWorkspace } from '../lib/workspace-api';
 import MeetingMediaConnection from './meeting-media-connection';
 import { Icon } from './icon';
@@ -18,7 +24,11 @@ export function MeetingLobby({
   meetingId: string;
   occurrenceId?: string;
 }) {
-  const [info, setInfo] = useState<{ meeting: MeetingDetails; workspace: string } | null>(null);
+  const [info, setInfo] = useState<{
+    meeting: MeetingDetails;
+    workspace: string;
+    name: string;
+  } | null>(null);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -31,13 +41,18 @@ export function MeetingLobby({
         throw new Error(
           'Open your invitation to request admission or resume your existing admission.',
         );
-      const [space, occurrence] = await Promise.all([
+      const [space, occurrence, profile] = await Promise.all([
         getWorkspace(meeting.workspaceId),
         occurrenceId ? getMeetingOccurrence(meetingId, occurrenceId) : null,
+        accountRequest<Profile>(''),
       ]);
-      if (occurrence && occurrence.status !== 'SCHEDULED')
+      if (
+        occurrence &&
+        (occurrence.status !== 'SCHEDULED' ||
+          (meeting.session && meeting.session.occurrenceId !== occurrenceId))
+      )
         throw new Error('This occurrence is not in progress.');
-      if (current) setInfo({ meeting, workspace: space.name });
+      if (current) setInfo({ meeting, workspace: space.name, name: profile.displayName });
     }
     void load().catch((cause) => {
       if (current) setError(cause instanceof Error ? cause.message : 'Meeting unavailable.');
@@ -47,6 +62,7 @@ export function MeetingLobby({
     };
   }, [attempt, meetingId, occurrenceId]);
   const root = info ? '/workspaces/' + encodeURIComponent(info.meeting.workspaceId) : '/workspaces';
+  const activeOccurrence = occurrenceId ?? info?.meeting.session?.occurrenceId ?? undefined;
   const back = info
     ? root +
       '/meetings/' +
@@ -60,6 +76,18 @@ export function MeetingLobby({
         <Link className="brand" href={root} aria-label="Vaartiva">
           vaarti<span>va</span>
         </Link>
+        {info && (
+          <div className="lobby-context">
+            <Link href={back}>{info.meeting.title}</Link>
+            <span>Device check</span>
+          </div>
+        )}
+        {info && (
+          <span className="hub-account">
+            <Icon name="user" />
+            {info.name}
+          </span>
+        )}
         <Link className="secondary-button" href={back}>
           <Icon name="close" />
           Cancel
@@ -86,13 +114,25 @@ export function MeetingLobby({
           active
           meetingId={meetingId}
           title={info.meeting.title}
+          previewName={info.name}
           workspaceName={info.workspace}
+          meetingInfo={
+            <div className="mt-4 space-y-2">
+              {info.meeting.organizerName && <p>Organized by {info.meeting.organizerName}</p>}
+              {info.meeting.meetingId && (
+                <p>Meeting ID · {formatMeetingId(info.meeting.meetingId)}</p>
+              )}
+              {info.meeting.description && (
+                <p className="whitespace-pre-wrap">{info.meeting.description}</p>
+              )}
+            </div>
+          }
           workspaceWork={
-            !info.meeting.schedule || occurrenceId ? (
-              <WorkspaceMeetingWork meeting={info.meeting} occurrenceId={occurrenceId} />
+            !info.meeting.schedule || activeOccurrence ? (
+              <WorkspaceMeetingWork live meeting={info.meeting} occurrenceId={activeOccurrence} />
             ) : undefined
           }
-          occurrenceId={occurrenceId}
+          occurrenceId={activeOccurrence}
           returnPath={back}
           credentialPath={
             '/api/business/meetings/' + encodeURIComponent(meetingId) + '/media-token'

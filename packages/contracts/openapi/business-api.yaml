@@ -5681,6 +5681,27 @@ paths:
               application/json: { schema: { $ref: '#/components/schemas/EngagementParticipants' } },
             }
         '404': { $ref: '#/components/responses/AccountNotFound' }
+  /meetings/{meetingId}/reactions:
+    parameters:
+      - { name: meetingId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: sendMeetingReaction
+      tags: [Meeting]
+      summary: Send a transient reaction through the caller's active media connection
+      parameters:
+        - { $ref: '#/components/parameters/MeetingConnectionHeader' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MeetingReactionInput' }
+      responses:
+        '204': { description: Accepted by the media server }
+        '400': { description: Invalid reaction }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
+        '409': { description: Connection no longer owned }
+        '429': { description: Reaction rate exceeded }
+        '503': { description: Media unavailable }
   /meetings/{meetingId}/hands:
     parameters:
       - { name: meetingId, in: path, required: true, schema: { type: string, format: uuid } }
@@ -5777,7 +5798,16 @@ paths:
       operationId: startMeetingMediaSession
       tags: [Meeting]
       summary: Start a host-authorized meeting media session
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                expectedOccurrenceId: { type: string, format: uuid }
       responses:
+        '409': { description: Selected occurrence is no longer joinable. }
         '200':
           description: Started session metadata without provider credentials.
           content:
@@ -5791,6 +5821,14 @@ paths:
       operationId: endMeetingMediaSession
       tags: [Meeting]
       summary: End a host-authorized meeting media session
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                expectedSessionId: { type: string, format: uuid }
       responses:
         '200':
           description: Ended durable session. Provider disconnect may require reconciliation.
@@ -5834,6 +5872,23 @@ paths:
                 application/json: { schema: { $ref: '#/components/schemas/NewMeetingConnection' } },
               },
           }
+  /meetings/{meetingId}/media-session/current:
+    parameters: *meetingConnectionPath
+    get:
+      operationId: getRegisteredActiveMediaSession
+      summary: Check current media eligibility without issuing credentials
+      tags: [Meeting]
+      responses:
+        '200':
+          description: Currently accessible session
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sessionId]
+                properties:
+                  sessionId: { type: string, format: uuid }
+        '404': { $ref: '#/components/responses/NotFound' }
   /meetings/{meetingId}/media-connection/heartbeat:
     parameters: *meetingConnectionPath
     post:
@@ -5842,8 +5897,13 @@ paths:
       tags: [Meeting]
       parameters:
         - { $ref: '#/components/parameters/MeetingConnectionHeader' }
+        - { in: query, name: clock, schema: { type: string, enum: ['1'] } }
       responses:
-        '200': { description: Lease renewed for current connection. }
+        '200':
+          description: Lease renewed with synchronized timing when available
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MediaHeartbeat' }
         '409': { $ref: '#/components/responses/Conflict' }
   /meetings/{meetingId}/media-connection/release:
     parameters: *meetingConnectionPath
@@ -5914,6 +5974,24 @@ paths:
                 application/json: { schema: { $ref: '#/components/schemas/NewMeetingConnection' } },
               },
           }
+  /guest/meetings/{meetingId}/media-session/current:
+    parameters: *meetingConnectionPath
+    get:
+      operationId: getGuestActiveMediaSession
+      summary: Check current media eligibility without issuing credentials
+      tags: [Guest]
+      security: [{ guestCookie: [] }]
+      responses:
+        '200':
+          description: Currently accessible session
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sessionId]
+                properties:
+                  sessionId: { type: string, format: uuid }
+        '404': { $ref: '#/components/responses/NotFound' }
   /guest/meetings/{meetingId}/media-connection/heartbeat:
     parameters: *meetingConnectionPath
     post:
@@ -5923,8 +6001,13 @@ paths:
       tags: [Guest]
       parameters:
         - { $ref: '#/components/parameters/MeetingConnectionHeader' }
+        - { in: query, name: clock, schema: { type: string, enum: ['1'] } }
       responses:
-        '200': { description: Lease renewed. }
+        '200':
+          description: Lease renewed with synchronized timing when available
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MediaHeartbeat' }
         '409': { $ref: '#/components/responses/Conflict' }
   /guest/meetings/{meetingId}/media-connection/release:
     parameters: *meetingConnectionPath
@@ -5972,6 +6055,28 @@ paths:
               },
           }
         '404': { $ref: '#/components/responses/AccountNotFound' }
+  /guest/meetings/{meetingId}/reactions:
+    parameters:
+      - { name: meetingId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: sendGuestMeetingReaction
+      tags: [Guest]
+      summary: Send a transient reaction through the caller's active media connection
+      security: [{ guestCookie: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/MeetingConnectionHeader' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MeetingReactionInput' }
+      responses:
+        '204': { description: Accepted by the media server }
+        '400': { description: Invalid reaction }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
+        '409': { description: Connection no longer owned }
+        '429': { description: Reaction rate exceeded }
+        '503': { description: Media unavailable }
   /guest/meetings/{meetingId}/hands:
     parameters: *meetingConnectionPath
     get:
@@ -16704,6 +16809,13 @@ components:
       properties:
         requestId: { type: string, format: uuid }
         body: { type: string, minLength: 1, maxLength: 2000 }
+    MeetingReactionInput:
+      type: object
+      additionalProperties: false
+      required: [id, emoji]
+      properties:
+        id: { type: string, format: uuid }
+        emoji: { type: string, enum: ['👍', '❤️', '🎉', '👏', '😂', '😮', '👎'] }
     MediaSessionState:
       type: object
       required: [sessionId, meetingId, status]
@@ -16711,11 +16823,44 @@ components:
         sessionId: { type: string, format: uuid }
         meetingId: { type: string, format: uuid }
         status: { type: string, enum: [IN_PROGRESS, ENDED] }
+        alreadyEnded: { type: boolean }
         notesCheckpoint: { type: string, enum: [NONE, FLUSHED, DURABLE_ONLY] }
+    MediaHeartbeat:
+      type: object
+      additionalProperties: false
+      required: [owned]
+      properties:
+        owned: { type: boolean }
+        startedAt: { type: string, format: date-time }
+        serverTime: { type: string, format: date-time }
+    SessionOverview:
+      type: object
+      additionalProperties: false
+      required: [id, occurrenceId, startedAt, endedAt, serverTime, connectionCount, rosterWorkspace]
+      properties:
+        id: { type: string, format: uuid }
+        occurrenceId: { type: [string, 'null'], format: uuid }
+        startedAt: { type: string, format: date-time }
+        callStartedAt: { type: [string, 'null'], format: date-time }
+        endedAt: { type: [string, 'null'], format: date-time }
+        serverTime: { type: string, format: date-time }
+        connectionCount:
+          {
+            type: [integer, 'null'],
+            minimum: 0,
+            description: Distinct media connection identities for managers only,
+          }
+        rosterWorkspace:
+          {
+            type: [string, 'null'],
+            format: uuid,
+            description: Workspace for authorized registered roster members only,
+          }
     MediaCredentialResponse:
       type: object
-      required: [media, participant]
+      required: [media, participant, session]
       properties:
+        session: { $ref: '#/components/schemas/SessionOverview' }
         media:
           type: object
           required: [serverUrl, token, expiresAt]
@@ -16862,6 +17007,9 @@ components:
       type: object
       required: [id, recurrenceKey, startsAt, endsAt, status, version, overriddenAt]
       properties:
+        meetingId: { type: string, format: uuid }
+        session:
+          oneOf: [{ $ref: '#/components/schemas/SessionOverview' }, { type: 'null' }]
         id: { type: string, format: uuid }
         recurrenceKey: { type: string }
         startsAt: { type: string, format: date-time }
@@ -16941,6 +17089,9 @@ components:
           organizerName,
         ]
       properties:
+        hasConnections: { type: boolean, readOnly: true }
+        session:
+          oneOf: [{ $ref: '#/components/schemas/SessionOverview' }, { type: 'null' }]
         id: { type: string, format: uuid, readOnly: true }
         meetingId:
           {

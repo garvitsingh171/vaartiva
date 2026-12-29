@@ -6,11 +6,17 @@ Local synthetic self-service requires the explicit authorization marker in infra
 API and worker configuration, an operator-selected synthetic retention limit, and authenticated
 worker availability. Defaults remain disabled; Google credentials remain optional.
 
-| Setting                              | Owned files                                              | Default and scope                                                                                                           |
-| ------------------------------------ | -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `AI_LOCAL_SYNTHETIC_AUTHORIZATION`   | `infra/.env`, `apps/api/.env`, `services/ai-worker/.env` | `disabled`; explicit `local-synthetic-only` permits eligible synthetic self-service only in development with mock selected. |
-| `AI_LOCAL_SYNTHETIC_MAX_AGE_SECONDS` | `infra/.env`                                             | Unset; explicit 60–86400 second synthetic ceiling required when authorizing local deployment eligibility.                   |
-| `ASSISTANT_PROVIDER`                 | The same three files                                     | `disabled`; local db-init also checks `mock` before provisioning synthetic eligibility. This never activates Google.        |
+| Setting                              | Owned files                                              | Default and scope                                                                                                                      |
+| ------------------------------------ | -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `AI_LOCAL_SYNTHETIC_AUTHORIZATION`   | `infra/.env`, `apps/api/.env`, `services/ai-worker/.env` | `disabled`; explicit `local-synthetic-only` permits eligible synthetic self-service only in development with mock selected.            |
+| `AI_LOCAL_SYNTHETIC_MAX_AGE_SECONDS` | `infra/.env`                                             | Unset; explicit 60–86400 second synthetic ceiling required when authorizing local deployment eligibility.                              |
+| `ASSISTANT_PROVIDER`                 | The same three files                                     | `disabled`; the explicit local authorization CLI checks `mock` before provisioning synthetic eligibility. This never activates Google. |
+
+`db-init` applies schema migrations only. Setting these flags does not create or
+revoke the deployment grant on startup. Run the existing
+`bun run --cwd apps/api ai:authorize-local` operator command only after explicit
+authorization and target/configuration review; revocation and tighter ceilings can
+also restrict existing synthetic workspace policies.
 
 This file and [the local guide](README.md) describe the same canonical stack. Templates below are safe examples, **not existing secrets**. Run `bun run infra:setup` to generate ignored files without copying placeholders over credentials. Existing secret files are backed up privately before updates. No external credential is necessary for the default stack. All optional processing/connector flags remain disabled on new setup.
 

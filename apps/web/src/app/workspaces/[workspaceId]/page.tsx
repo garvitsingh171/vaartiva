@@ -1,3 +1,4 @@
+import { redirect } from 'next/navigation';
 import { WorkspaceExperience } from '../../../components/workspace-experience';
 
 export default async function WorkspacePage({
@@ -9,6 +10,8 @@ export default async function WorkspacePage({
 }) {
   const { workspaceId } = await params;
   const { view } = await searchParams;
+  if (view === 'integrations')
+    redirect('/workspaces/' + encodeURIComponent(workspaceId) + '/settings?view=integrations');
   const section = view === 'collaboration' || view === 'knowledge' ? view : 'home';
   return (
     <WorkspaceExperience

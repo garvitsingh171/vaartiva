@@ -36,16 +36,15 @@ function Fixture() {
       <div className="room-feedback" />
       <div className="room-live">
         <div className="room-stage">
+          <button onClick={() => select('participants')}>Participants</button>
+          <button onClick={() => select('chat')}>Chat</button>
+          <button onClick={() => select('transcript')}>Transcript</button>
           <div className="live-captions" ref={target} />
         </div>
         <MeetingPanel
           current={current}
-          select={select}
           close={() => select(null)}
           closeRef={close}
-          guest={false}
-          host={false}
-          work={false}
           count={admitted.length}
         >
           <div className="room-engagement">

@@ -50,10 +50,9 @@ services:
     environment:
       MIGRATION_DATABASE_URL: postgresql://vaartiva_local:${POSTGRES_PASSWORD}@postgres:5432/vaartiva
       NODE_ENV: development
-      ASSISTANT_PROVIDER: ${ASSISTANT_PROVIDER:-disabled}
-      AI_LOCAL_SYNTHETIC_AUTHORIZATION: ${AI_LOCAL_SYNTHETIC_AUTHORIZATION:-disabled}
-      AI_LOCAL_SYNTHETIC_MAX_AGE_SECONDS: ${AI_LOCAL_SYNTHETIC_MAX_AGE_SECONDS:-}
-    command: ['bun', 'run', 'migrate:local']
+    # Startup applies schema changes only. Deployment eligibility is a separate,
+    # explicit operator action; a restart must not change workspace preferences.
+    command: ['bun', 'run', 'migrate:deploy']
     depends_on:
       postgres: { condition: service_healthy }
 
@@ -150,6 +149,7 @@ services:
     command: ['bun', 'run', 'dev']
     ports: ['127.0.0.1:5000:5000']
     volumes:
+      - ../packages/contracts/package.json:/workspace/packages/contracts/package.json:ro
       - ../packages/contracts/src:/workspace/packages/contracts/src:ro
       - ../apps/api/src:/workspace/apps/api/src:ro
       - api_generated:/workspace/apps/api/src/database/generated
@@ -245,6 +245,7 @@ services:
     command: ['bun', 'run', 'dev', '--hostname', '0.0.0.0', '--port', '3000']
     ports: ['127.0.0.1:3000:3000']
     volumes:
+      - ../packages/contracts/package.json:/workspace/packages/contracts/package.json:ro
       - ../packages/contracts/src:/workspace/packages/contracts/src:ro
       - ../packages/design-tokens/tokens.json:/workspace/packages/design-tokens/tokens.json:ro
       - ../packages/design-tokens/tokens.css:/workspace/packages/design-tokens/tokens.css:ro

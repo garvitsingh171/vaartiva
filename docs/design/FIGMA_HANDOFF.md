@@ -17,10 +17,10 @@
 
 | Figma variable | Light | Dark | Meaning |
 |---|---|---|---|
-| `color/action/primary` | `#832C40` | `#F1ACB4` | Primary action |
+| `color/action/primary` | `#942E48` | `#FFADA4` | Primary action |
 | `color/ai/accent` | `#854020` | `#E8BB93` | AI identity |
-| `color/background/canvas` | `#FCFBF8` | `#191819` | Page canvas |
-| `color/background/surface` | `#FFFFFF` | `#211F21` | Forms and dialogs |
+| `color/background/canvas` | `#F6F5F1` | `#131316` | Page canvas |
+| `color/background/surface` | `#FFFFFF` | `#201F24` | Forms and dialogs |
 | `color/status/success` | `#345670` | `#ACCEE2` | Completed |
 | `color/status/warning` | `#76470F` | `#F1CC81` | Caution |
 | `color/status/danger` | `#A72723` | `#FFABA5` | Destructive action |

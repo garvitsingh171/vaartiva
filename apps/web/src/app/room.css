@@ -268,10 +268,6 @@
 .room-devices select {
   min-width: 0;
 }
-.room-tile-speaking {
-  outline: 3px solid var(--v-media-foreground);
-  outline-offset: -4px;
-}
 .ai-state {
   color: var(--v-ai-accent);
   font-weight: 650;
@@ -342,14 +338,6 @@
   font-size: 15px;
   color: var(--v-stage-muted);
   background: var(--v-tile);
-}
-.preview-off svg {
-  width: 72px;
-  height: 72px;
-  padding: 21px;
-  border-radius: 50%;
-  background: var(--v-stage-control);
-  color: var(--v-stage-text);
 }
 .preview-controls {
   padding: 15px;
@@ -435,41 +423,45 @@
 .meeting-heading section {
   margin: 0;
 }
-.meeting-info[open] .meeting-data {
+.meeting-data {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px 32px;
-  padding-bottom: 20px;
+  grid-template-columns: minmax(0, 2fr) minmax(240px, 1fr);
+  gap: 24px;
+  padding: 20px 0 4px;
+  overflow-wrap: anywhere;
+  font-size: var(--v-font-sm);
 }
-.meeting-info[open] summary,
-.meeting-info[open] > p {
-  grid-column: 1/-1;
+.meeting-data h2 {
+  font-size: 1.125rem;
+  font-weight: 600;
 }
-.meeting-info[open] .settings-card {
-  margin: 0;
-  padding: 1rem 0 0;
-  font-size: 14px;
+.meeting-data section + section {
+  padding-left: 24px;
+  border-left: 1px solid var(--v-border-subtle);
 }
-.meeting-info[open] dl {
-  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
-  margin: 0;
-  gap: 18px;
+.hub-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+  gap: 16px;
+  margin-top: 14px;
 }
-.meeting-info[open] dd {
+.hub-facts dt {
+  color: var(--v-text-secondary);
+  font-size: 13px;
+}
+.hub-facts dd {
   font-weight: 550;
-  margin-top: 3px;
-}
-.meeting-info[open] ol,
-.meeting-info[open] ul {
-  border-left: 2px solid var(--v-action-primary);
-  padding-left: 12px;
+  margin-top: 4px;
 }
 @media (max-width: 720px) {
-  .meeting-info[open] .meeting-data {
-    display: block;
+  .meeting-data {
+    grid-template-columns: 1fr;
+    gap: 18px;
   }
-  .meeting-info[open] .settings-card {
-    margin-top: 12px;
+  .meeting-data section + section {
+    border-left: 0;
+    padding: 16px 0 0;
+    border-top: 1px solid var(--v-border-subtle);
   }
   .meeting-path {
     justify-content: start;
@@ -527,9 +519,6 @@
     font-size: 12px;
     color: var(--v-stage-muted);
   }
-}
-.room-tile-speaking {
-  outline-color: var(--v-stage-active);
 }
 .assistant-panel {
   padding: 20px 0 0;
@@ -888,8 +877,7 @@
   color: var(--v-stage-active);
 }
 dialog.sheet:has(.tool-tabs) {
-  width: min(660px, 100%);
-  margin: 0 0 0 auto;
+  width: min(var(--v-layout-peek), calc(100% - 24px));
 }
 .tool-tabs {
   display: flex;

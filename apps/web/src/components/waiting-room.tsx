@@ -1,4 +1,5 @@
 'use client';
+import { playCue } from '../lib/sounds';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { actOnGuest, listMeetingGuests, type Guest } from '../lib/access-api';
 import {
@@ -81,7 +82,11 @@ export function useWaitingRoom(meetingId: string, enabled: boolean) {
               requested: a.requestedAt,
             })),
         ].sort((a, b) => a.requested.localeCompare(b.requested));
-        if (requests.some((r) => !previous.current?.has(r.key))) setArrival(true);
+        const arrival = requests.find((r) => !previous.current?.has(r.key));
+        if (arrival) {
+          setArrival(true);
+          if (previous.current) void playCue('request', arrival.id);
+        }
         if (!requests.length) setArrival(false);
         previous.current = new Set(requests.map((r) => r.key));
         const next = { requests, guests };

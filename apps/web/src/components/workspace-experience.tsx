@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
+import { Icon } from './icon';
 import { WorkspaceShell, WorkspaceLoading } from './workspace-shell';
 
 import { useRouter } from 'next/navigation';
@@ -266,19 +267,19 @@ export function WorkspaceExperience({
                 href={`/workspaces/${current.id}/settings`}
                 aria-current={section === 'home' ? 'page' : undefined}
               >
-                General
+                <Icon name="settings" /> General
               </Link>
               <Link
                 href={`/workspaces/${current.id}/settings?view=ai`}
                 aria-current={section === 'ai' ? 'page' : undefined}
               >
-                AI &amp; Intelligence
+                <Icon name="ai" /> AI &amp; Intelligence
               </Link>
               <Link
                 href={`/workspaces/${current.id}/settings?view=integrations`}
                 aria-current={section === 'integrations' ? 'page' : undefined}
               >
-                Integrations
+                <Icon name="integrations" /> Integrations
               </Link>
             </nav>
           )}

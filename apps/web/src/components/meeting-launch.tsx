@@ -1,5 +1,7 @@
 'use client';
-import { useRef, useState } from 'react';
+import { useRef, useState, useEffect, useEffectEvent } from 'react';
+import { useRouter } from 'next/navigation';
+import type { MouseEvent } from 'react';
 import { Icon } from './icon';
 
 // Keep only the handle to the window opened by this control. The server owns participation.
@@ -60,24 +62,91 @@ export function MeetingLaunch({
     '/meet/' +
     encodeURIComponent(meetingId) +
     (occurrenceId ? '?occurrence=' + encodeURIComponent(occurrenceId) : '');
-  const { blocked, launch } = useMeetingWindow();
+  const router = useRouter();
   return (
     <div className="meeting-launch">
       <button
         type="button"
         className="primary-button"
-        title="Open meeting in a new tab"
-        onClick={() => launch(path)}
+        title="Check your devices before joining"
+        onClick={() => router.push(path)}
       >
-        <Icon name="meetings" />
-        Join meeting
-        <Icon name="external" />
+        <Icon name="meetings" /> Join meeting <Icon name="arrow" />
       </button>
-      {blocked && (
-        <p role="alert">
-          The meeting tab was blocked. <a href={path}>Open meeting in this tab</a>
-        </p>
-      )}
     </div>
   );
+}
+
+// Remember only windows created by this workspace document. No invitations,
+// tokens or messages cross the boundary. Native modified clicks stay native.
+const opened = new Map<string, Window>();
+export function openWorkspaceMeeting(event: MouseEvent<HTMLElement>) {
+  if (
+    event.button !== 0 ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.altKey ||
+    event.shiftKey ||
+    event.defaultPrevented
+  )
+    return;
+  const link =
+    event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href]') : null;
+  if (!link || link.origin !== window.location.origin || link.hasAttribute('download')) return;
+  const id = link.pathname.match(/^\/workspaces\/[^/]+\/meetings\/([^/]+)$/)?.[1];
+  if (!id) return;
+  event.preventDefault();
+  for (const [key, tab] of opened) if (tab.closed) opened.delete(key);
+  const existing = opened.get(id);
+  if (existing) {
+    try {
+      const url = new URL(existing.location.href);
+      if (
+        url.href === 'about:blank' ||
+        url.pathname === '/meet/' + id ||
+        (url.pathname === link.pathname &&
+          url.searchParams.get('occurrence') === new URL(link.href).searchParams.get('occurrence'))
+      ) {
+        if (url.pathname === link.pathname && link.hash && link.search === url.search)
+          existing.location.hash = link.hash;
+        existing.focus();
+        return;
+      }
+    } catch {
+      /* A tab navigated away. Never redirect a different origin. */
+    }
+  }
+  let tab: Window | null = null;
+  try {
+    tab = window.open('about:blank', '_blank');
+    if (tab) {
+      tab.opener = null;
+      tab.location.replace(link.href);
+      opened.set(id, tab);
+      return;
+    }
+  } catch {
+    tab?.close();
+  }
+  window.location.assign(link.href);
+}
+
+// The server remains authoritative even when another tab or moderator made the change.
+export function useMeetingRefresh(refresh: () => void) {
+  const sync = useEffectEvent(refresh);
+  useEffect(() => {
+    const check = () => {
+      if (!document.hidden) sync();
+    };
+    const timer = setInterval(check, 30000);
+    window.addEventListener('focus', check);
+    window.addEventListener('online', check);
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', check);
+      window.removeEventListener('online', check);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, []);
 }

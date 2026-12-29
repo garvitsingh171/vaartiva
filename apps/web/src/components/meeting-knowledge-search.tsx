@@ -7,7 +7,22 @@ import type {
 } from '@vaartiva/contracts/knowledge';
 import { businessRequest } from '../lib/account-api';
 import { listMeetingPage, type Meeting } from '../lib/meeting-api';
-export function MeetingKnowledgeSearch({ workspaceId }: { workspaceId: string }) {
+export function MeetingKnowledgeSearch({
+  workspaceId,
+  meetingId,
+  openTool,
+}: {
+  workspaceId: string;
+  meetingId?: string;
+  openTool?: (key: string) => void;
+}) {
+  const resources: Record<string, string> = {
+    AGENDA: 'Agenda',
+    DECISION: 'Decisions',
+    TASK: 'Tasks',
+    NOTE_REVISION: 'Notes',
+    TRANSCRIPT: 'Transcript',
+  };
   const base = `/api/business/workspaces/${workspaceId}/knowledge`;
   const [query, setQuery] = useState(''),
     [meetingIds, setMeetingIds] = useState<string[]>([]),
@@ -24,22 +39,23 @@ export function MeetingKnowledgeSearch({ workspaceId }: { workspaceId: string })
     evidenceController = useRef<AbortController | null>(null);
   useEffect(() => {
     let active = true;
-    listMeetingPage(workspaceId, { limit: 20 })
-      .then((p) => {
-        if (active) {
-          setMeetings(p.meetings);
-          setCursor(p.nextCursor);
-        }
-      })
-      .catch(() => {
-        if (active) setError('Could not load meeting filters. Refresh to retry.');
-      });
+    if (!meetingId)
+      listMeetingPage(workspaceId, { limit: 20 })
+        .then((p) => {
+          if (active) {
+            setMeetings(p.meetings);
+            setCursor(p.nextCursor);
+          }
+        })
+        .catch(() => {
+          if (active) setError('Could not load meeting filters. Refresh to retry.');
+        });
     return () => {
       active = false;
       controller.current?.abort();
       evidenceController.current?.abort();
     };
-  }, [workspaceId]);
+  }, [workspaceId, meetingId]);
   function invalidate() {
     controller.current?.abort();
     evidenceController.current?.abort();
@@ -62,7 +78,7 @@ export function MeetingKnowledgeSearch({ workspaceId }: { workspaceId: string })
         body: JSON.stringify({
           query,
           offset,
-          ...(meetingIds.length ? { meetingIds } : {}),
+          ...(meetingId ? { meetingIds: [meetingId] } : meetingIds.length ? { meetingIds } : {}),
           ...(from ? { dateFrom: new Date(`${from}T00:00:00.000Z`).toISOString() } : {}),
           ...(to
             ? {
@@ -108,8 +124,13 @@ export function MeetingKnowledgeSearch({ workspaceId }: { workspaceId: string })
     }
   }
   return (
-    <section className="mt-5" aria-label="Cross-meeting knowledge search">
-      <h3 className="text-lg font-semibold">Search across your meetings</h3>
+    <section
+      className="mt-5"
+      aria-label={meetingId ? 'Meeting knowledge search' : 'Cross-meeting knowledge search'}
+    >
+      <h3 className="text-lg font-semibold">
+        {meetingId ? 'Search this meeting' : 'Search across your meetings'}
+      </h3>
       <p className="mt-2 text-sm">
         Search authorized documents, meeting details, agendas, decisions, tasks and saved notes.
         Finalized transcript text is searchable after consent checks and processing.
@@ -133,26 +154,30 @@ export function MeetingKnowledgeSearch({ workspaceId }: { workspaceId: string })
             }}
           />
         </label>
-        <label>
-          Meetings (up to ten)
-          <select
-            multiple
-            value={meetingIds}
-            onChange={(e) => {
-              invalidate();
-              const ids = Array.from(e.target.selectedOptions).map((o) => o.value);
-              if (ids.length <= 10) setMeetingIds(ids);
-              else setError('Choose at most ten meetings.');
-            }}
-          >
-            {meetings.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.title}
-              </option>
-            ))}
-          </select>
-        </label>
-        <p className="text-sm">Leave unselected to search all currently authorized meetings.</p>
+        {!meetingId && (
+          <>
+            <label>
+              Meetings (up to ten)
+              <select
+                multiple
+                value={meetingIds}
+                onChange={(e) => {
+                  invalidate();
+                  const ids = Array.from(e.target.selectedOptions).map((o) => o.value);
+                  if (ids.length <= 10) setMeetingIds(ids);
+                  else setError('Choose at most ten meetings.');
+                }}
+              >
+                {meetings.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.title}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <p className="text-sm">Leave unselected to search all currently authorized meetings.</p>
+          </>
+        )}
         {cursor && (
           <button
             type="button"
@@ -252,9 +277,25 @@ export function MeetingKnowledgeSearch({ workspaceId }: { workspaceId: string })
                     View exact evidence
                   </button>
                 )}
-                <a className="text-button ml-4" href={r.navigation}>
-                  Open source
-                </a>
+                {meetingId && openTool && resources[r.resourceType] && (
+                  <button
+                    type="button"
+                    className="text-button"
+                    onClick={() => openTool(resources[r.resourceType]!)}
+                  >
+                    Open {resources[r.resourceType]}
+                  </button>
+                )}
+                {!meetingId && (
+                  <a
+                    className="text-button ml-4"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    href={r.navigation}
+                  >
+                    Open source
+                  </a>
+                )}
               </li>
             ))}
           </ul>

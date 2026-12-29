@@ -4,6 +4,7 @@ import {
   validFacilitatorSnapshot,
   type FacilitatorSnapshot,
 } from '@vaartiva/contracts/facilitator';
+import { playCue } from '../lib/sounds';
 import { businessRequest } from '../lib/account-api';
 import { subscribeArtifactEvents } from '../lib/artifact-events';
 import { meetingAgendaEventsUrl } from '../lib/meeting-api';
@@ -21,6 +22,7 @@ export function MeetingSuggestions({
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
   const [retry, setRetry] = useState(0);
+  const previous = useRef<Set<string> | null>(null);
   const recipient = useRef<string | null>(null);
   useEffect(() => {
     const abort = new AbortController();
@@ -50,13 +52,15 @@ export function MeetingSuggestions({
           throw new Error('Invalid reminder snapshot');
         if (!abort.signal.aborted && admittedEpoch === epoch) {
           if (recipient.current !== result.recipientId) {
+            previous.current = null;
             recipient.current = result.recipientId;
           }
           const now = Date.now();
-          setSnapshot({
-            ...result,
-            suggestions: result.suggestions.filter((s) => Date.parse(s.expiresAt) > now),
-          });
+          const suggestions = result.suggestions.filter((s) => Date.parse(s.expiresAt) > now);
+          const arrival = suggestions.find((s) => !previous.current?.has(s.id));
+          if (result.enabled && previous.current && arrival) void playCue('reminder', arrival.id);
+          previous.current = new Set(suggestions.map((s) => s.id));
+          setSnapshot({ ...result, suggestions });
           setError('');
         }
       } catch {

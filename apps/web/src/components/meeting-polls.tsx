@@ -1,4 +1,5 @@
 'use client';
+import { playCue } from '../lib/sounds';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   pollTransitions,
@@ -8,6 +9,7 @@ import {
   type NamedBallotPage,
 } from '@vaartiva/contracts/polls';
 import { subscribeArtifactEvents, artifactEventsUrl } from '../lib/artifact-events';
+import { SurfaceDialog } from './surface-dialog';
 import { businessRequest } from '../lib/account-api';
 
 function NamedBallots({
@@ -155,47 +157,49 @@ export function PollCard({
           technically correlate stored ballots.
         </p>
       )}
-      <form
-        className="mt-3"
-        onSubmit={(event) => {
-          event.preventDefault();
-          onVote?.(poll, selected);
-        }}
-      >
-        <fieldset disabled={busy || !poll.capabilities.vote || Boolean(poll.myVote)}>
-          <legend>Options</legend>
-          {poll.options.map((option) => (
-            <label key={option.id} className="flex gap-2 items-center mt-2">
-              <input
-                type={poll.selectionMode === 'SINGLE' ? 'radio' : 'checkbox'}
-                name={`poll-${poll.id}`}
-                value={option.id}
-                checked={(poll.myVote?.optionIds ?? selected).includes(option.id)}
-                onChange={(event) =>
-                  setSelected((old) =>
-                    poll.selectionMode === 'SINGLE'
-                      ? [option.id]
-                      : event.target.checked
-                        ? [...old, option.id]
-                        : old.filter((id) => id !== option.id),
-                  )
-                }
-              />
-              {option.label}
-            </label>
-          ))}
-        </fieldset>
-        {poll.capabilities.vote && !poll.myVote && (
-          <button
-            className="text-button mt-3"
-            disabled={
-              busy || selected.length < poll.minSelections || selected.length > poll.maxSelections
-            }
-          >
-            Submit final vote
-          </button>
-        )}
-      </form>
+      {!poll.results && (
+        <form
+          className="mt-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            onVote?.(poll, selected);
+          }}
+        >
+          <fieldset disabled={busy || !poll.capabilities.vote || Boolean(poll.myVote)}>
+            <legend>Options</legend>
+            {poll.options.map((option) => (
+              <label key={option.id} className="flex gap-2 items-center mt-2">
+                <input
+                  type={poll.selectionMode === 'SINGLE' ? 'radio' : 'checkbox'}
+                  name={`poll-${poll.id}`}
+                  value={option.id}
+                  checked={(poll.myVote?.optionIds ?? selected).includes(option.id)}
+                  onChange={(event) =>
+                    setSelected((old) =>
+                      poll.selectionMode === 'SINGLE'
+                        ? [option.id]
+                        : event.target.checked
+                          ? [...old, option.id]
+                          : old.filter((id) => id !== option.id),
+                    )
+                  }
+                />
+                {option.label}
+              </label>
+            ))}
+          </fieldset>
+          {poll.capabilities.vote && !poll.myVote && (
+            <button
+              className="text-button mt-3"
+              disabled={
+                busy || selected.length < poll.minSelections || selected.length > poll.maxSelections
+              }
+            >
+              Submit final vote
+            </button>
+          )}
+        </form>
+      )}
       {poll.myVote && (
         <p role="status" className="mt-2">
           Your final vote was submitted. It cannot be changed.
@@ -211,8 +215,11 @@ export function PollCard({
       {poll.results && (
         <div aria-label="Poll results" className="mt-3">
           <p>
-            {poll.results.ballotCount} ballots · {poll.results.selectionCount} selections
+            {poll.results.ballotCount} {poll.results.ballotCount === 1 ? 'ballot' : 'ballots'} ·{' '}
+            {poll.results.selectionCount}{' '}
+            {poll.results.selectionCount === 1 ? 'selection' : 'selections'}
           </p>
+          {!poll.results.ballotCount && <p>No votes received.</p>}
           <ul>
             {poll.options.map((option) => {
               const count =
@@ -224,6 +231,12 @@ export function PollCard({
                     ? Math.round((count / poll.results!.ballotCount) * 100)
                     : 0}
                   % of voters)
+                  <progress
+                    className="poll-result"
+                    aria-label={option.label}
+                    value={count}
+                    max={poll.results!.ballotCount || 1}
+                  />
                 </li>
               );
             })}
@@ -254,7 +267,13 @@ export function PollCard({
               type="button"
               className="text-button"
               disabled={busy}
-              onClick={() => onStatus?.(poll, status)}
+              onClick={() => {
+                if (
+                  status !== 'CANCELED' ||
+                  window.confirm('Cancel this poll? Voting cannot be reopened.')
+                )
+                  onStatus?.(poll, status);
+              }}
             >
               {status === 'OPEN' ? 'Open poll' : status === 'CLOSED' ? 'Close poll' : 'Cancel poll'}
             </button>
@@ -268,11 +287,14 @@ export function MeetingPolls({
   meetingId,
   occurrenceId,
   workspaceId,
+  onNotice,
 }: {
+  onNotice?: (message: string) => void;
   workspaceId: string;
   meetingId: string;
   occurrenceId?: string;
 }) {
+  const previous = useRef<Map<string, string> | null>(null);
   const [page, setPage] = useState<PollPage | null>(null),
     [error, setError] = useState(''),
     [loadError, setLoadError] = useState(''),
@@ -316,6 +338,23 @@ export function MeetingPolls({
           pages++;
         } while (offset !== null && pages < limit);
         if (active && !again) {
+          if (onNotice) {
+            const before = previous.current;
+            const opened = polls.find((p) => p.status === 'OPEN' && before?.get(p.id) !== 'OPEN');
+            const closed = polls.find((p) => p.results && before?.get(p.id) === 'OPEN');
+            if (opened) {
+              onNotice('Poll open · ' + opened.question);
+              if (before) void playCue('poll', opened.id);
+            } else if (closed) {
+              onNotice('Results ready · ' + closed.question);
+              void playCue('results', closed.id);
+            } else if (
+              before &&
+              polls.some((p) => before.get(p.id) === 'OPEN' && p.status !== 'OPEN')
+            )
+              onNotice('');
+            previous.current = new Map(polls.map((p) => [p.id, p.status]));
+          }
           setPage({ ...result, polls });
           setLoadError('');
           setFresh(true);
@@ -355,7 +394,7 @@ export function MeetingPolls({
       window.removeEventListener('vaartiva:meeting-reconcile', update);
       document.removeEventListener('visibilitychange', visible);
     };
-  }, [path, query, refresh, limit, workspaceId, meetingId, occurrenceId]);
+  }, [path, query, refresh, limit, workspaceId, meetingId, occurrenceId, onNotice]);
   useEffect(() => () => mutation.current?.abort(), []);
   async function mutate(operation: (signal: AbortSignal) => Promise<void>) {
     if (pending.current || !fresh) return;
@@ -458,10 +497,9 @@ export function MeetingPolls({
   }
   return (
     <section className="settings-card mt-5" aria-label="Meeting polls">
-      <h2 className="text-xl font-semibold">Polls</h2>
+      {!onNotice && <h2 className="text-xl font-semibold">Polls</h2>}
       <p className="text-sm">
-        Current registered members of this meeting’s durable roster may vote while the meeting is
-        active. Ballots are final.
+        Registered meeting members can vote during the call. Votes are final.
       </p>
       {(error || loadError) && (
         <p role="alert" className="form-error mt-2">
@@ -494,110 +532,150 @@ export function MeetingPolls({
         </button>
       )}
       {formOpen && page?.capabilities.create && (
-        <form
-          className="form-stack mt-3 grid gap-3"
-          aria-label={editing ? 'Edit poll' : 'Create poll'}
-          onSubmit={(event) => void submit(event)}
+        <SurfaceDialog
+          label={editing ? 'Edit poll' : 'Create poll'}
+          busy={busy}
+          onDismiss={() => setFormOpen(false)}
         >
-          <label>
-            Question
-            <input
-              required
-              maxLength={200}
-              value={draft.question}
-              onChange={(event) => setDraft({ ...draft, question: event.target.value })}
-            />
-          </label>
-          <label>
-            Description
-            <textarea
-              maxLength={2000}
-              value={draft.description}
-              onChange={(event) => setDraft({ ...draft, description: event.target.value })}
-            />
-          </label>
-          <label>
-            Options (one per line, 2–10)
-            <textarea
-              required
-              value={draft.options}
-              maxLength={2010}
-              onChange={(event) => setDraft({ ...draft, options: event.target.value })}
-            />
-          </label>
-          <label>
-            Selection mode
-            <select
-              aria-label="Selection mode"
-              value={draft.selectionMode}
-              onChange={(event) =>
-                setDraft({ ...draft, selectionMode: event.target.value as Draft['selectionMode'] })
-              }
-            >
-              <option value="SINGLE">Single choice</option>
-              <option value="MULTIPLE">Multiple choice</option>
-            </select>
-          </label>
-          {draft.selectionMode === 'MULTIPLE' && (
+          <h2>{editing ? 'Edit poll' : 'Create poll'}</h2>
+          {error && (
+            <p role="alert" className="form-error">
+              {error}
+            </p>
+          )}
+          <form
+            className="form-stack mt-3 grid gap-3"
+            aria-label={editing ? 'Edit poll' : 'Create poll'}
+            onSubmit={(event) => void submit(event)}
+          >
             <label>
-              Maximum selections
+              Question
               <input
-                type="number"
-                min={1}
-                max={10}
-                value={draft.maxSelections}
-                onChange={(event) =>
-                  setDraft({ ...draft, maxSelections: Number(event.target.value) })
-                }
+                required
+                maxLength={200}
+                value={draft.question}
+                onChange={(event) => setDraft({ ...draft, question: event.target.value })}
               />
             </label>
-          )}
-          <label>
-            <input
-              type="checkbox"
-              checked={draft.anonymous}
-              onChange={(event) => setDraft({ ...draft, anonymous: event.target.checked })}
-            />{' '}
-            Participant-anonymous
-          </label>
-          <label>
-            Result visibility
-            <select
-              aria-label="Result visibility"
-              value={draft.resultVisibility}
-              onChange={(event) =>
-                setDraft({
-                  ...draft,
-                  resultVisibility: event.target.value as Draft['resultVisibility'],
-                })
-              }
-            >
-              <option value="AFTER_CLOSE">Meeting roster after closing</option>
-              <option value="HOST_ONLY">Hosts only after closing</option>
-            </select>
-          </label>
-          <label>
-            Voting deadline (your local timezone, optional)
-            <input
-              type="datetime-local"
-              value={draft.closesAt}
-              onChange={(event) => setDraft({ ...draft, closesAt: event.target.value })}
-            />
-          </label>
-          <div className="flex gap-3">
-            <button className="text-button" disabled={busy || !fresh}>
-              Save draft poll
-            </button>
-            <button
-              type="button"
-              className="text-button"
-              disabled={busy}
-              onClick={() => setFormOpen(false)}
-            >
-              Discard poll draft
-            </button>
-          </div>
-        </form>
+            <label>
+              Description
+              <textarea
+                maxLength={2000}
+                value={draft.description}
+                onChange={(event) => setDraft({ ...draft, description: event.target.value })}
+              />
+            </label>
+            <label>
+              Options (one per line, 2–10)
+              <textarea
+                required
+                value={draft.options}
+                maxLength={2010}
+                onChange={(event) => setDraft({ ...draft, options: event.target.value })}
+              />
+            </label>
+            <label>
+              Selection mode
+              <select
+                aria-label="Selection mode"
+                value={draft.selectionMode}
+                onChange={(event) =>
+                  setDraft({
+                    ...draft,
+                    selectionMode: event.target.value as Draft['selectionMode'],
+                  })
+                }
+              >
+                <option value="SINGLE">Single choice</option>
+                <option value="MULTIPLE">Multiple choice</option>
+              </select>
+            </label>
+            {draft.selectionMode === 'MULTIPLE' && (
+              <label>
+                Maximum selections
+                <input
+                  type="number"
+                  min={1}
+                  max={10}
+                  value={draft.maxSelections}
+                  onChange={(event) =>
+                    setDraft({ ...draft, maxSelections: Number(event.target.value) })
+                  }
+                />
+              </label>
+            )}
+            <label>
+              <input
+                type="checkbox"
+                checked={draft.anonymous}
+                onChange={(event) => setDraft({ ...draft, anonymous: event.target.checked })}
+              />{' '}
+              Participant-anonymous
+            </label>
+            <label>
+              Result visibility
+              <select
+                aria-label="Result visibility"
+                value={draft.resultVisibility}
+                onChange={(event) =>
+                  setDraft({
+                    ...draft,
+                    resultVisibility: event.target.value as Draft['resultVisibility'],
+                  })
+                }
+              >
+                <option value="AFTER_CLOSE">Meeting roster after closing</option>
+                <option value="HOST_ONLY">Hosts only after closing</option>
+              </select>
+            </label>
+            <label>
+              Voting deadline (your local timezone, optional)
+              <input
+                type="datetime-local"
+                value={draft.closesAt}
+                onChange={(event) => setDraft({ ...draft, closesAt: event.target.value })}
+              />
+            </label>
+            <details className="purpose-disclosure">
+              <summary>Preview ballot</summary>
+              <strong>{draft.question.trim() || 'Add a question'}</strong>
+              <p>{draft.description}</p>
+              {draft.options
+                .split('\n')
+                .filter((o) => o.trim())
+                .map((o, i) => (
+                  <label key={i}>
+                    <input
+                      type={draft.selectionMode === 'SINGLE' ? 'radio' : 'checkbox'}
+                      disabled
+                    />{' '}
+                    {o}
+                  </label>
+                ))}
+              <p>
+                Ballots are final.{' '}
+                {draft.anonymous
+                  ? 'Administrators can correlate stored ballots.'
+                  : 'Names and choices will be visible to the results audience.'}{' '}
+                Results appear after closing for{' '}
+                {draft.resultVisibility === 'HOST_ONLY' ? 'hosts only' : 'the meeting roster'}.
+              </p>
+            </details>
+            <div className="flex gap-3">
+              <button className="primary-button" disabled={busy || !fresh}>
+                Save draft poll
+              </button>
+              <button
+                type="button"
+                className="text-button"
+                disabled={busy}
+                onClick={() => setFormOpen(false)}
+              >
+                Discard poll draft
+              </button>
+            </div>
+          </form>
+        </SurfaceDialog>
       )}
       {page && !page.polls.length && <p className="mt-3">No polls yet.</p>}
       {page?.polls.map((poll) => (

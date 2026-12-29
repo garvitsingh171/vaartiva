@@ -1,5 +1,6 @@
 'use client';
 
+import { playCue } from '../lib/sounds';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
@@ -10,6 +11,8 @@ import {
   type CreatedMeeting,
   type Meeting,
 } from '../lib/meeting-api';
+import { LiveMeetings, OpenTasks } from './workspace-follow-up';
+import { useMeetingRefresh } from './meeting-launch';
 import { InvitationEntry } from './invitation-entry';
 import { Icon } from './icon';
 import { ActivityFeed } from './notification-center';
@@ -38,6 +41,7 @@ export function MeetingExperience({
   const open = panel === 'create';
   const [scheduleVersion, refreshSchedule] = useState(0);
   const [reload, retry] = useState(0);
+  useMeetingRefresh(() => retry((n) => n + 1));
   const [title, setTitle] = useState('');
   const [requirePasscode, setRequirePasscode] = useState(true);
   const [created, setCreated] = useState<CreatedMeeting | null>(null);
@@ -65,11 +69,10 @@ export function MeetingExperience({
     let active = true;
     listMeetingPage(workspaceId, { sort: 'newest', limit: 5 })
       .then(({ meetings: items }) => {
-        if (active)
-          setMeetings((existing) => [
-            ...existing.filter((item) => !items.some((row) => row.id === item.id)),
-            ...items,
-          ]);
+        if (active) {
+          setMeetings(items);
+          setListError('');
+        }
       })
       .catch((cause: unknown) => {
         if (active)
@@ -131,9 +134,11 @@ export function MeetingExperience({
     setError('');
     try {
       const result = await createMeeting(workspaceId, cleaned, requirePasscode);
+      void playCue('success');
       setCreated(result);
       setMeetings((items) => [result, ...items]);
     } catch (cause) {
+      void playCue('attention');
       setError(cause instanceof Error ? cause.message : 'Could not create the meeting. Try again.');
     } finally {
       submitting.current = false;
@@ -144,18 +149,20 @@ export function MeetingExperience({
   return (
     <div id="meetings" className="home-meetings">
       <header className="welcome">
-        <time dateTime={now.toISOString()}>
-          {now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}
-        </time>
-        <h1>
-          <span className="sr-only">{workspaceName} · </span>
-          {greeting}
-          {firstName && (
-            <>
-              , <em>{firstName}</em>
-            </>
-          )}
-        </h1>
+        <div className="welcome-copy">
+          <time dateTime={now.toISOString()}>
+            {now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}
+          </time>
+          <h1>
+            <span className="sr-only">{workspaceName} · </span>
+            {greeting}
+            {firstName && (
+              <>
+                , <em>{firstName}</em>
+              </>
+            )}
+          </h1>
+        </div>
         <div className="quick-actions">
           {canCreate && (
             <button
@@ -198,7 +205,7 @@ export function MeetingExperience({
           )}
         </div>
       </header>
-      <div className="home-print" aria-hidden="true" />
+
       {panel === 'join' && (
         <section className="join-invite">
           <h2>Join with an invitation</h2>
@@ -338,6 +345,9 @@ export function MeetingExperience({
                 />
               )}
               <Link
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Open meeting details in a new tab"
                 href={'/workspaces/' + workspaceId + '/meetings/' + created.id}
                 className="primary-button"
               >
@@ -368,13 +378,26 @@ export function MeetingExperience({
         />
       )}
 
-      <aside className="day-plan" aria-label="Schedule and activity">
-        <UpcomingMeetings key={scheduleVersion} workspaceId={workspaceId} hidden={false} />
+      <div className="day-overview">
+        <LiveMeetings workspaceId={workspaceId} refresh={reload} recent={meetings} />
+        <UpcomingMeetings
+          key={scheduleVersion}
+          refresh={reload}
+          workspaceId={workspaceId}
+          hidden={false}
+        />
+      </div>
+      <aside className="day-plan" aria-label="Tasks and activity">
+        <OpenTasks workspaceId={workspaceId} refresh={reload} />
         <ActivityFeed workspaceId={workspaceId} />
       </aside>
       <section className="recent-list">
         <div className="flex items-center flex-wrap gap-2 justify-between">
-          <h2>Recent meetings</h2>
+          <h2>
+            {meetings.length && meetings.every((m) => m.status === 'IN_PROGRESS')
+              ? 'Meeting history'
+              : 'Recent meetings'}
+          </h2>
           <Link className="text-button" href={'/workspaces/' + workspaceId + '/meetings'}>
             Browse meetings
             <Icon name="arrow" />
@@ -405,42 +428,54 @@ export function MeetingExperience({
         )}
         {!loading &&
           !listError &&
-          (meetings.length ? (
+          (meetings.length && meetings.every((m) => m.status === 'IN_PROGRESS') ? (
+            <p className="muted mt-4">Completed meetings will appear here.</p>
+          ) : meetings.length ? (
             <ul className="meeting-list">
-              {meetings.slice(0, 5).map((meeting) => (
-                <li key={meeting.id} data-state={meeting.status}>
-                  <Link href={'/workspaces/' + workspaceId + '/meetings/' + meeting.id}>
-                    <span className="meeting-symbol">
-                      <Icon
-                        name={
-                          meeting.status === 'ENDED'
-                            ? 'notes'
-                            : meeting.status === 'SCHEDULED'
-                              ? 'calendar'
-                              : 'meetings'
-                        }
-                      />
-                    </span>
-                    <span className="grow">
-                      <strong>{meeting.title}</strong>
-                      <small>
-                        {meeting.organizerName && meeting.organizerName + ' · '}
-                        <time dateTime={meeting.createdAt}>
-                          {new Date(meeting.createdAt).toLocaleDateString(undefined, {
-                            day: 'numeric',
-                            month: 'short',
-                            year: 'numeric',
-                          })}
-                        </time>
-                      </small>
-                    </span>
-                    <span className={meeting.status === 'IN_PROGRESS' ? 'live-state' : 'muted'}>
-                      {meeting.status.toLowerCase().replaceAll('_', ' ')}
-                    </span>
-                    <Icon name="arrow" />
-                  </Link>
-                </li>
-              ))}
+              {meetings
+                .filter((m) => m.status !== 'IN_PROGRESS')
+                .slice(0, 5)
+                .map((meeting) => (
+                  <li key={meeting.id} data-state={meeting.status}>
+                    <Link
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title="Open meeting details in a new tab"
+                      href={'/workspaces/' + workspaceId + '/meetings/' + meeting.id}
+                    >
+                      <span className="meeting-symbol">
+                        <Icon
+                          name={
+                            meeting.status === 'ENDED'
+                              ? 'notes'
+                              : meeting.status === 'SCHEDULED'
+                                ? 'calendar'
+                                : 'meetings'
+                          }
+                        />
+                      </span>
+                      <span className="grow">
+                        <strong>{meeting.title}</strong>
+                        <small>
+                          {meeting.organizerName && meeting.organizerName + ' · '}
+                          <time dateTime={meeting.createdAt}>
+                            {new Date(meeting.createdAt).toLocaleDateString(undefined, {
+                              day: 'numeric',
+                              month: 'short',
+                              year: 'numeric',
+                            })}
+                          </time>
+                        </small>
+                      </span>
+                      <span className="muted">
+                        {meeting.status === 'SCHEDULED' && meeting.meetingType === 'INSTANT'
+                          ? 'Not started'
+                          : meeting.status.toLowerCase().replaceAll('_', ' ')}
+                      </span>
+                      <Icon name="external" />
+                    </Link>
+                  </li>
+                ))}
             </ul>
           ) : (
             <div className="empty-copy">

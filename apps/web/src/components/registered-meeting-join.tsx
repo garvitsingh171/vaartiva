@@ -1,6 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { accountRequest, type Profile } from '../lib/account-api';
+import { playCue } from '../lib/sounds';
 import LocalDevicePreview from './local-device-preview';
 import MeetingMediaConnection from './meeting-media-connection';
 import { MeetingWork } from './meeting-work';
@@ -30,6 +32,19 @@ export default function RegisteredMeetingJoin({
   const [passcode, setPasscode] = useState('');
   const [meetingId, setMeetingId] = useState(recoverMeetingId ?? '');
   const [title, setTitle] = useState('');
+  const [name, setName] = useState('');
+  useEffect(() => {
+    let current = true;
+    if (meetingId)
+      void accountRequest<Profile>('')
+        .then((profile) => {
+          if (current) setName(profile.displayName);
+        })
+        .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [meetingId]);
   const [nextOccurrence, setNextOccurrence] = useState<{
     startsAt: string;
     endsAt: string;
@@ -38,6 +53,7 @@ export default function RegisteredMeetingJoin({
   const [admission, setAdmission] = useState<Admission | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [speaker, setSpeaker] = useState('');
   const [initialMedia, setInitialMedia] = useState({
     camera: false,
     microphone: false,
@@ -93,6 +109,7 @@ export default function RegisteredMeetingJoin({
       void getRegisteredAdmission(meetingId, admissionId)
         .then((row) => {
           if (active) {
+            if (status === 'PENDING' && row.status === 'ADMITTED') void playCue('admitted', row.id);
             setAdmission((old) => (old && old.version > row.version ? old : row));
             setError('');
           }
@@ -209,6 +226,9 @@ export default function RegisteredMeetingJoin({
       )}
       {((meetingId && token && !admission) || status === 'PENDING') && (
         <LocalDevicePreview
+          previewName={name}
+          speaker={speaker}
+          onSpeaker={setSpeaker}
           onPreferenceChange={preference}
           heading={status === 'PENDING' ? 'Waiting to join' : 'Check your devices'}
           status={
@@ -252,6 +272,8 @@ export default function RegisteredMeetingJoin({
           meetingId={admission.meetingId}
           title={title || 'Meeting'}
           occurrenceId={admission.occurrenceId ?? undefined}
+          previewName={name}
+          initialSpeaker={speaker}
           initialMedia={initialMedia}
           active={status === 'ADMITTED'}
         >

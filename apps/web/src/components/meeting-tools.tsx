@@ -7,15 +7,17 @@ import { MeetingAssistant } from './meeting-assistant';
 import { SurfaceDialog } from './surface-dialog';
 import { Icon } from './icon';
 
-const sections = [
-  ['transcription', 'Transcription', 'mic'],
-  ['speech', 'AI speech', 'activity'],
-  ['facilitation', 'Facilitation & keywords', 'settings'],
-  ['captions', 'Captions & transcript', 'captions'],
-  ['assistant', 'Assistant', 'ai'],
-] as const;
-export type MeetingTool = (typeof sections)[number][0];
-
+import { createPortal } from 'react-dom';
+import type { components } from '@vaartiva/contracts/business-api';
+import { FacilitationControls } from './facilitation-controls';
+export type MeetingTool =
+  | 'transcription'
+  | 'speech'
+  | 'context'
+  | 'facilitation'
+  | 'captions'
+  | 'assistant'
+  | 'tools';
 // Keep consent and caption subscriptions mounted while room tools switch.
 export function MeetingTools({
   meetingId,
@@ -28,10 +30,12 @@ export function MeetingTools({
   onSelect,
   captionTarget,
   panel,
+  openPanel,
   displayCaptions,
   onCaptions,
 }: {
   panel?: RoomPanel | null;
+  openPanel?: (view: RoomPanel) => void;
   displayCaptions?: boolean;
   onCaptions?: (value: boolean) => void;
   meetingId: string;
@@ -44,93 +48,188 @@ export function MeetingTools({
   onSelect: (tool: MeetingTool | null) => void;
   captionTarget: HTMLDivElement | null;
 }) {
-  const [last, setLast] = useState<MeetingTool>('transcription');
-  const [privacy, setPrivacy] = useState<MeetingTool>('transcription');
+  const [assistant, setAssistant] = useState<components['schemas']['AssistantStatus'] | null>(null);
+  const [capture, setCapture] = useState<components['schemas']['CaptureStatus'] | null>(null);
   const docked = panel !== undefined;
-  const current = docked
-    ? panel === 'assistant'
-      ? 'assistant'
-      : panel === 'transcript'
-        ? 'captions'
-        : privacy
-    : (tool ?? last);
-  const body = (
-    <div className="meeting-tool-content" data-view={current}>
-      <div hidden={docked && panel !== 'privacy'}>
+  const dismiss = () => onSelect(null);
+  const privacy =
+    tool === 'transcription' || tool === 'speech' || tool === 'context' || tool === 'facilitation';
+  const session = assistant?.session;
+  const show = (target: 'assistant' | 'captions') => {
+    if (!openPanel) {
+      onSelect(target);
+      return;
+    }
+    dismiss();
+    const next = target === 'assistant' ? 'assistant' : 'transcript';
+    if (panel !== next) openPanel(next);
+  };
+  const modals = (
+    <>
+      <SurfaceDialog label="Meeting privacy" open={privacy} onDismiss={dismiss}>
+        <h2>Meeting privacy</h2>
         <p className="muted text-sm mt-2">
-          Joining grants no processing permissions. You can review or change each choice separately.
+          Joining grants no processing permissions. Review each choice separately.
         </p>
-        <div className="tool-tabs" role="group" aria-label="Meeting controls and consent">
-          {sections
-            .filter(
-              ([id]) =>
-                (!docked || (id !== 'assistant' && id !== 'captions')) &&
-                (!guest || id === 'transcription' || id === 'speech'),
-            )
-            .map(([id, label, icon]) => (
+        <div className="tool-tabs" role="group" aria-label="Privacy purposes">
+          <button
+            type="button"
+            aria-pressed={tool === 'transcription'}
+            onClick={() => onSelect('transcription')}
+          >
+            <Icon name="mic" />
+            Transcription
+          </button>
+          <button type="button" aria-pressed={tool === 'speech'} onClick={() => onSelect('speech')}>
+            <Icon name="activity" />
+            AI speech
+          </button>
+          {!guest && (
+            <>
               <button
-                key={id}
                 type="button"
-                aria-pressed={current === id}
-                onClick={() => (docked ? setPrivacy(id) : onSelect(id))}
+                aria-pressed={tool === 'context'}
+                onClick={() => onSelect('context')}
               >
-                <Icon name={icon} />
-                {label}
+                <Icon name="knowledge" />
+                AI context
               </button>
-            ))}
+              <button
+                type="button"
+                aria-pressed={tool === 'facilitation'}
+                onClick={() => onSelect('facilitation')}
+              >
+                <Icon name="bell" />
+                Facilitation &amp; keywords
+              </button>
+            </>
+          )}
         </div>
-      </div>
-      <div className="tool-body">
-        <div hidden={current !== 'transcription'}>
-          <TranscriptionConsent
-            indicator={indicator}
-            meetingId={meetingId}
-            guest={guest}
-            synchronizationKey={connection}
-          />
-        </div>
-        <div hidden={current !== 'speech'}>
-          <h3>Public AI speech</h3>
-          <AssistantSpeechConsent meetingId={meetingId} guest={guest} />
-        </div>
-        {!guest && (
-          <div hidden={current === 'speech' || current === 'transcription'}>
-            <MeetingAssistant
+        <div className="tool-body">
+          <div hidden={tool !== 'transcription'}>
+            <TranscriptionConsent
               meetingId={meetingId}
-              names={names}
-              onIdentity={onIdentity}
-              section={current}
-              captionTarget={captionTarget}
-              displayCaptions={displayCaptions}
-              onCaptions={onCaptions}
-              docked={docked}
+              guest={guest}
+              indicator={indicator}
+              synchronizationKey={connection}
+              onStatus={setCapture}
             />
           </div>
-        )}
-      </div>
-    </div>
+          <div hidden={tool !== 'speech'}>
+            <h3>Public AI speech</h3>
+            <AssistantSpeechConsent meetingId={meetingId} guest={guest} />
+          </div>
+          {!guest && (
+            <div hidden={tool !== 'context'}>
+              <h3>Public transcript context</h3>
+              <AssistantSpeechConsent meetingId={meetingId} purpose="context" />
+            </div>
+          )}
+          {!guest && (
+            <div hidden={tool !== 'facilitation'}>
+              {session ? (
+                <FacilitationControls
+                  key={session.sessionId}
+                  meetingId={meetingId}
+                  sessionId={session.sessionId}
+                />
+              ) : (
+                <p>Facilitation requires an authorized meeting session.</p>
+              )}
+            </div>
+          )}
+        </div>
+      </SurfaceDialog>
+      {!guest && (
+        <SurfaceDialog label="AI tools" open={tool === 'tools'} onDismiss={dismiss}>
+          <h2>AI tools</h2>
+          <div className="tool-catalog">
+            <button onClick={() => show('assistant')}>
+              <Icon name="ai" />
+              <span>
+                <strong>Ask Vaartiva</strong>Choose a private or public conversation.
+                <small>
+                  Meeting assistant ·{' '}
+                  {!assistant
+                    ? 'Status unverified'
+                    : !assistant.available
+                      ? 'Unavailable'
+                      : !session || session.ended
+                        ? 'No active session'
+                        : session.state.toLowerCase().replaceAll('_', ' ')}
+                </small>
+              </span>
+              <Icon name="arrow" />
+            </button>
+            <button onClick={() => show('captions')}>
+              <Icon name="captions" />
+              <span>
+                <strong>Captions &amp; transcript</strong>Follow speech and review available text.
+                <small>
+                  {!capture
+                    ? 'Status unverified'
+                    : !capture.providerAvailable
+                      ? 'Speech provider unavailable'
+                      : capture.state.toLowerCase().replaceAll('_', ' ')}
+                </small>
+              </span>
+              <Icon name="arrow" />
+            </button>
+            <button onClick={() => onSelect('facilitation')}>
+              <Icon name="bell" />
+              <span>
+                <strong>Facilitator suggestions</strong>Review proactive reminders and keyword
+                triggers.<small>Separate permissions in Meeting privacy</small>
+              </span>
+              <Icon name="shield" />
+            </button>
+          </div>
+          <button className="text-button" onClick={() => onSelect('transcription')}>
+            <Icon name="shield" />
+            Review meeting privacy
+          </button>
+        </SurfaceDialog>
+      )}
+    </>
+  );
+  const conversation = !guest && (
+    <MeetingAssistant
+      meetingId={meetingId}
+      names={names}
+      onIdentity={onIdentity}
+      onStatus={setAssistant}
+      reviewPrivacy={() => onSelect('context')}
+      section={(docked ? panel === 'transcript' : tool === 'captions') ? 'captions' : 'assistant'}
+      captionTarget={captionTarget}
+      displayCaptions={displayCaptions}
+      onCaptions={onCaptions}
+      docked={docked}
+    />
   );
   if (docked)
     return (
-      <div
-        className="room-tool-dock"
-        hidden={panel !== 'privacy' && panel !== 'assistant' && panel !== 'transcript'}
-      >
-        {body}
-      </div>
+      <>
+        {createPortal(modals, document.body)}
+        <div className="room-tool-dock" hidden={panel !== 'assistant' && panel !== 'transcript'}>
+          {conversation}
+        </div>
+      </>
     );
   return (
-    <SurfaceDialog
-      label="Meeting privacy and tools"
-      variant="drawer"
-      open={tool !== null}
-      onDismiss={() => {
-        setLast(current);
-        onSelect(null);
-      }}
-    >
-      <h2>Meeting privacy and tools</h2>
-      {body}
-    </SurfaceDialog>
+    <>
+      {modals}
+      {!guest && (
+        <SurfaceDialog
+          label={tool === 'captions' ? 'Captions & transcript' : 'Meeting assistant'}
+          open={tool === 'captions' || tool === 'assistant'}
+          onDismiss={dismiss}
+        >
+          <button className="text-button" onClick={() => onSelect('tools')}>
+            Back to AI tools
+          </button>
+          {conversation}
+        </SurfaceDialog>
+      )}
+    </>
   );
 }

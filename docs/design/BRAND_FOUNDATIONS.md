@@ -21,9 +21,9 @@ An AI-native collaboration platform where groups talk, evaluate evidence, preser
 
 ## 3. Web visual direction
 
-The voice mark and a print of two people in a sunlit arcade connect the entry and workspace views. Simple planes of color keep the illustration legible at a small scale. Keep it out of the call and document editors.
+The voice mark connects public entry, workspace navigation and the live room. The arcade illustration is confined to public entry and authentication. Workspace home prioritizes real meetings, tasks and activity.
 
-- Use oxblood `#832C40` for commitments against porcelain `#FCFBF8`. On charcoal `#191819`, use rose `#F1ACB4` with a dark label.
+- Use oxblood `#942E48` for commitments against porcelain `#F6F5F1`. On charcoal `#131316`, use rose `#FFADA4` with a dark label.
 - Use copper `#854020` or sand `#E8BB93` for explicitly labeled AI activity. Always show audience, availability and review requirements in text.
 - Use slate, amber and red with words for success, caution and destructive actions. Keep the video stage dark in both themes.
 - Pair Newsreader display headings with Instrument Sans for everyday reading. Use rules, space and alignment to group work. Reserve floating surfaces for menus, dialogs and temporary panels.

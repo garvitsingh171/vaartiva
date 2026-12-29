@@ -292,6 +292,25 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/guest/meetings/{meetingId}/media-session/current': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    /** Check current media eligibility without issuing credentials */
+    get: operations['getGuestActiveMediaSession'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/guest/meetings/{meetingId}/media-token': {
     parameters: {
       query?: never;
@@ -305,6 +324,25 @@ export interface paths {
     put?: never;
     /** Issue a short-lived room-scoped token after current guest admission checks */
     post: operations['issueGuestMediaToken'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/guest/meetings/{meetingId}/reactions': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Send a transient reaction through the caller's active media connection */
+    post: operations['sendGuestMeetingReaction'];
     delete?: never;
     options?: never;
     head?: never;
@@ -1916,6 +1954,25 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/meetings/{meetingId}/media-session/current': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    /** Check current media eligibility without issuing credentials */
+    get: operations['getRegisteredActiveMediaSession'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/meetings/{meetingId}/media-session/end': {
     parameters: {
       query?: never;
@@ -2168,6 +2225,25 @@ export interface paths {
     get: operations['streamPollEvents'];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/meetings/{meetingId}/reactions': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Send a transient reaction through the caller's active media connection */
+    post: operations['sendMeetingReaction'];
     delete?: never;
     options?: never;
     head?: never;
@@ -6193,8 +6269,17 @@ export interface components {
         /** @enum {string} */
         role: 'HOST' | 'CO_HOST' | 'PARTICIPANT';
       };
+      session: components['schemas']['SessionOverview'];
+    };
+    MediaHeartbeat: {
+      owned: boolean;
+      /** Format: date-time */
+      serverTime?: string;
+      /** Format: date-time */
+      startedAt?: string;
     };
     MediaSessionState: {
+      alreadyEnded?: boolean;
       /** Format: uuid */
       meetingId: string;
       /** @enum {string} */
@@ -6210,6 +6295,7 @@ export interface components {
       description: string | null;
       /** Format: date-time */
       readonly endedAt: string | null;
+      readonly hasConnections?: boolean;
       /** Format: uuid */
       readonly id: string;
       /** @description Null for historical rooms without issued credentials. */
@@ -6224,6 +6310,7 @@ export interface components {
       schedule?: components['schemas']['MeetingScheduleDetails'];
       /** Format: date-time */
       scheduledAt: string | null;
+      session?: components['schemas']['SessionOverview'] | null;
       /** Format: date-time */
       readonly startedAt: string | null;
       status: components['schemas']['MeetingStatus'];
@@ -6377,9 +6464,12 @@ export interface components {
       endsAt: string;
       /** Format: uuid */
       id: string;
+      /** Format: uuid */
+      meetingId?: string;
       /** Format: date-time */
       overriddenAt: string | null;
       recurrenceKey: string;
+      session?: components['schemas']['SessionOverview'] | null;
       /** Format: date-time */
       startsAt: string;
       /** @enum {string} */
@@ -6432,6 +6522,12 @@ export interface components {
       /** @enum {string} */
       selectionMode: 'SINGLE' | 'MULTIPLE';
       status: components['schemas']['PollStatus'];
+    };
+    MeetingReactionInput: {
+      /** @enum {string} */
+      emoji: '👍' | '❤️' | '🎉' | '👏' | '😂' | '😮' | '👎';
+      /** Format: uuid */
+      id: string;
     };
     MeetingRecurrence: {
       daysOfWeek?: ('MO' | 'TU' | 'WE' | 'TH' | 'FR' | 'SA' | 'SU')[];
@@ -6940,6 +7036,27 @@ export interface components {
       body: string;
       /** Format: uuid */
       requestId: string;
+    };
+    SessionOverview: {
+      /** Format: date-time */
+      callStartedAt?: string | null;
+      /** @description Distinct media connection identities for managers only */
+      connectionCount: number | null;
+      /** Format: date-time */
+      endedAt: string | null;
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      occurrenceId: string | null;
+      /**
+       * Format: uuid
+       * @description Workspace for authorized registered roster members only
+       */
+      rosterWorkspace: string | null;
+      /** Format: date-time */
+      serverTime: string;
+      /** Format: date-time */
+      startedAt: string;
     };
     SetMeetingHand: {
       raised: boolean;
@@ -8218,7 +8335,9 @@ export interface operations {
   };
   heartbeatGuestMediaConnection: {
     parameters: {
-      query?: never;
+      query?: {
+        clock?: '1';
+      };
       header: {
         /** @description Opaque client connection attempt ID; server verifies current ownership for writes. */
         'X-Meeting-Connection': components['parameters']['MeetingConnectionHeader'];
@@ -8230,12 +8349,14 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Lease renewed. */
+      /** @description Lease renewed with synchronized timing when available */
       200: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['MediaHeartbeat'];
+        };
       };
       409: components['responses']['Conflict'];
     };
@@ -8320,6 +8441,32 @@ export interface operations {
       };
     };
   };
+  getGuestActiveMediaSession: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Currently accessible session */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            sessionId: string;
+          };
+        };
+      };
+      404: components['responses']['NotFound'];
+    };
+  };
   issueGuestMediaToken: {
     parameters: {
       query?: never;
@@ -8353,6 +8500,62 @@ export interface operations {
         content: {
           'application/json': components['schemas']['HandoffRequired'];
         };
+      };
+    };
+  };
+  sendGuestMeetingReaction: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Opaque client connection attempt ID; server verifies current ownership for writes. */
+        'X-Meeting-Connection': components['parameters']['MeetingConnectionHeader'];
+      };
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MeetingReactionInput'];
+      };
+    };
+    responses: {
+      /** @description Accepted by the media server */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Invalid reaction */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      404: components['responses']['AccountNotFound'];
+      /** @description Connection no longer owned */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Reaction rate exceeded */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Media unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
     };
   };
@@ -11685,7 +11888,9 @@ export interface operations {
   };
   heartbeatRegisteredMediaConnection: {
     parameters: {
-      query?: never;
+      query?: {
+        clock?: '1';
+      };
       header: {
         /** @description Opaque client connection attempt ID; server verifies current ownership for writes. */
         'X-Meeting-Connection': components['parameters']['MeetingConnectionHeader'];
@@ -11697,12 +11902,14 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Lease renewed for current connection. */
+      /** @description Lease renewed with synchronized timing when available */
       200: {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['MediaHeartbeat'];
+        };
       };
       409: components['responses']['Conflict'];
     };
@@ -11787,7 +11994,7 @@ export interface operations {
       };
     };
   };
-  endMeetingMediaSession: {
+  getRegisteredActiveMediaSession: {
     parameters: {
       query?: never;
       header?: never;
@@ -11797,6 +12004,39 @@ export interface operations {
       cookie?: never;
     };
     requestBody?: never;
+    responses: {
+      /** @description Currently accessible session */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: uuid */
+            sessionId: string;
+          };
+        };
+      };
+      404: components['responses']['NotFound'];
+    };
+  };
+  endMeetingMediaSession: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': {
+          /** Format: uuid */
+          expectedSessionId?: string;
+        };
+      };
+    };
     responses: {
       /** @description Ended durable session. Provider disconnect may require reconciliation. */
       200: {
@@ -11819,7 +12059,14 @@ export interface operations {
       };
       cookie?: never;
     };
-    requestBody?: never;
+    requestBody?: {
+      content: {
+        'application/json': {
+          /** Format: uuid */
+          expectedOccurrenceId?: string;
+        };
+      };
+    };
     responses: {
       /** @description Started session metadata without provider credentials. */
       200: {
@@ -11831,6 +12078,13 @@ export interface operations {
         };
       };
       404: components['responses']['AccountNotFound'];
+      /** @description Selected occurrence is no longer joinable. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
     };
   };
   issueRegisteredMediaToken: {
@@ -12797,6 +13051,62 @@ export interface operations {
         content: {
           'application/json': components['schemas']['ErrorEnvelope'];
         };
+      };
+    };
+  };
+  sendMeetingReaction: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Opaque client connection attempt ID; server verifies current ownership for writes. */
+        'X-Meeting-Connection': components['parameters']['MeetingConnectionHeader'];
+      };
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MeetingReactionInput'];
+      };
+    };
+    responses: {
+      /** @description Accepted by the media server */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Invalid reaction */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      404: components['responses']['AccountNotFound'];
+      /** @description Connection no longer owned */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Reaction rate exceeded */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Media unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
     };
   };

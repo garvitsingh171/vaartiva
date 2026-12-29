@@ -33,3 +33,12 @@ export function initials(name: string) {
       .join('') || '•'
   );
 }
+
+export function durationLabel(seconds: number) {
+  const elapsed = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0;
+  const hours = Math.floor(elapsed / 3600);
+  const minutes = Math.floor(elapsed / 60) % 60;
+  return [...(hours ? [hours] : []), minutes, elapsed % 60]
+    .map((n) => String(n).padStart(2, '0'))
+    .join(':');
+}

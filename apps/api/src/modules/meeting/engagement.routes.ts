@@ -1,3 +1,4 @@
+import { isReactionInput } from '@vaartiva/contracts/reactions';
 import { Router } from 'express';
 import type { AuthInstance } from '../../auth/auth.js';
 import { requireAuth, requireSameOrigin } from '../../auth/require-auth.js';
@@ -10,6 +11,7 @@ import {
   listEngagementParticipants,
   listHands,
   removeEngagementParticipant,
+  sendReaction,
   sendChat,
   setHand,
 } from './engagement.service.js';
@@ -80,6 +82,25 @@ export function createEngagementRouters(dependencies: {
         ),
       });
     });
+    router.post(
+      `${path}/reactions`,
+      requireSameOrigin(dependencies.publicOrigin),
+      async (request, response) => {
+        const id = meetingId(request.params.meetingId);
+        const connection = connectionId(request.header('X-Meeting-Connection'));
+        const principal = guestRoute ? request.guestPrincipal! : request.principal!;
+        const input: unknown = request.body;
+        if (!isReactionInput(input)) throw new AppError(400, 'BAD_REQUEST', 'Invalid reaction.');
+        await enforceRateLimit(
+          dependencies.database,
+          `meeting-reaction:${id.toLowerCase()}:${principal.kind === 'guest' ? principal.guestId : principal.userId}`,
+          5000,
+          5,
+        );
+        await sendReaction(dependencies.database, principal, id, connection, input);
+        response.status(204).end();
+      },
+    );
     router.get(`${path}/hands`, async (request, response) => {
       response.json({
         hands: await listHands(

@@ -52,7 +52,8 @@ test('workspace links reflect personal scope and use distinct workspace and acco
   expect(personal).not.toContain('/mine/members');
   expect(personal).toContain('aria-current="page"');
   expect(personal).toContain('/workspaces/mine?view=knowledge');
-  expect(personal).toContain('/workspaces/mine/settings?view=integrations');
+  expect(personal).toContain('/workspaces/mine/settings');
+  expect(personal).not.toContain('/workspaces/mine/settings?view=integrations');
   expect(personal).toContain('href="/settings"');
   expect(render({ ...current, type: 'ORGANIZATION' })).toContain('/mine/members');
 });

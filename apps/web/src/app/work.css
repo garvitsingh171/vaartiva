@@ -900,3 +900,54 @@ li.document-row:is(:hover, :focus-within, [data-active='true']) {
     min-height: 44px;
   }
 }
+
+.sound-settings {
+  display: grid;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--v-border-subtle);
+}
+.sound-settings legend {
+  font-size: 1.1rem;
+  font-weight: 600;
+  padding-right: 12px;
+}
+.sound-settings label {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 36px;
+}
+.sound-settings input[type='range'] {
+  flex: 1;
+  width: 110px;
+  accent-color: var(--v-action-primary);
+}
+.sound-settings input[type='checkbox'] {
+  width: 20px;
+  height: 20px;
+  min-height: 0;
+  accent-color: var(--v-action-primary);
+}
+
+.ai-settings-section h2,
+.meeting-data h2 {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.ai-settings-section h2 svg,
+.meeting-data h2 svg {
+  width: 20px;
+  height: 20px;
+  color: var(--v-emphasis);
+}
+.ai-settings-section .purpose-disclosure {
+  margin: 6px 0 0;
+}
+.ai-setting-row .purpose-disclosure summary {
+  font-size: 13px;
+}
+.provider-card:focus-within {
+  border-color: var(--v-focus-ring);
+}

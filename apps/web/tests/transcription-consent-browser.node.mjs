@@ -128,6 +128,8 @@ test(
       assert.equal(await page.locator('input:checked').count(), 0);
       await page.getByRole('button', { name: 'I agree to transcription', exact: true }).focus();
       await page.keyboard.press('Enter');
+      assert.equal(requests.length, 0);
+      await page.getByRole('button', { name: 'Confirm consent' }).click();
       await grantReceived;
       await page.getByText('Saving. Confirmation pending.', { exact: false }).waitFor();
       assert.equal(

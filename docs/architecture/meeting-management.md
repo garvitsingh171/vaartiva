@@ -1,5 +1,70 @@
 # Meeting management (VRT-037–VRT-048)
 
+## Current web entry, session state and live interaction
+
+See the [product transformation report](../ux/PRODUCT_TRANSFORMATION.md) for routes,
+screenshots and validation. The [earlier workflow report](../ux/MEETING_WORKFLOWS.md)
+records the previous design. Earlier milestone descriptions below record their original scope.
+
+A workspace link opens the preparation route in a new browsing context. The workspace
+remembers handles to windows it created, clears the opener and focuses a matching hub
+or live room on repeat selection. A blocked window falls back to normal navigation.
+The hub navigates to `/meet/[meetingId]` for device check within that same context.
+Admission links remain on `/join`. Meeting work and room panels share the existing
+room owner. The live toolbar and hub show the end action to the host. Existing
+server-side management authority, including the co-host policy, still applies.
+
+Migration `20270312000000_meeting_session_overview` restricts historical reads to
+meeting readers. An admission can resolve only its own authorized media session.
+Managers receive a count of logical connections. This count can include departed
+participants. Workspace listings expose a separate `hasConnections` boolean based
+on recent observation and an active, unexpired lease. It is a presence hint.
+
+### Business session and live call timing
+
+A business session may remain open beyond a provider room's lifetime. Migration
+`20270313000000_live_call_clock` adds nullable `call_started_at`, `room_created_at`
+and `call_seen_at` to that session. It preserves `started_at`, `ended_at`, existing
+audit events and historical rows. The first connected heartbeat and reconciliation
+use `?clock=1`. After checking credential eligibility and connection ownership the API
+reads only the matching room from the configured LiveKit service outside the database
+transaction. Clients supply no timestamps. A missing room or provider error leaves the
+lease valid and prompts another sync on a subsequent heartbeat.
+
+The database rechecks ownership and open session scope before recording an observation.
+An unchanged room retains its origin regardless of duration. A newer room created within
+90 seconds of the last observation bridges an interruption of up to three lease periods.
+A later room starts a fresh clock. This is a timing rule only. Regular 10-second renewals
+return the origin and server time for local monotonic progression. The web client retries
+synchronization if a renewal cannot confirm the clock. On termination the recorded
+origin and end remain available. Older sessions without a call observation show their
+business session timing.
+
+After leaving, the registered and guest `GET /meetings/{meetingId}/media-session/current`
+routes (guest prefix `/guest`) recheck credential eligibility without minting tokens or
+claiming a connection. The browser checks for the exact departed session before showing
+Rejoin and again before going to preview. Terminated calls omit Rejoin. A wall-clock
+deadline controls the 60-second redirect, including after the page becomes visible again.
+
+Start can supply `expectedOccurrenceId`. A mismatch aborts the transaction. Web termination supplies
+`expectedSessionId` to prevent a stale view from ending another call. The API rechecks management
+authority and serializes termination per meeting. A retry for an already ended session returns
+`alreadyEnded` without repeating the terminal write. The notes daemon checks the document and
+active occurrence under its write fence. Failure uses the durable checkpoint path and reports
+possible unsynced edits. The existing ledger and cleanup jobs remain authoritative. Leaving
+releases one connection. There is no new timeout for an empty room. A suspended tab or temporary
+SFU outage is insufficient evidence to close an active session.
+
+The registered and guest engagement routers accept a same-origin `POST` to their respective
+`/meetings/{meetingId}/reactions` paths with `X-Meeting-Connection`, an event UUID and one permitted
+emoji. The API resolves the active identity, checks connection ownership and applies the database
+limiter per meeting and principal (five requests in five seconds). It sends a lossy LiveKit
+`vaartiva.reaction.v1` packet to the resolved room. Clients reject participant-published packets,
+unknown senders, wrong sessions, malformed and expired events. The reaction lifetime is 3.5 seconds.
+There is no reaction history or change to client publishing grants. Hands and chat retain their
+existing durable semantics. The poll dock reuses [VRT-082](./collaborative-workspace.md) and
+the existing ballot and post-close results policies.
+
 ## Web room layout and media controls (VRT-054/VRT-056/VRT-058)
 
 VRT-061's active-speaker adapter now applies LiveKit speaker identity changes to the normalized

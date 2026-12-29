@@ -1,4 +1,15 @@
 'use client';
+import { playCue } from '../lib/sounds';
+import {
+  DepartureSummary,
+  CallTime,
+  EndSessionDialog,
+  type MediaHeartbeat,
+  type SessionOverview,
+} from './meeting-session';
+import { MeetingPolls } from './meeting-polls';
+import { useReactions } from './meeting-reactions';
+import { reactions, type MeetingReaction } from '@vaartiva/contracts/reactions';
 import { MeetingChat } from './meeting-chat';
 import { MeetingPanel } from './meeting-panel';
 import { MeetingPeople } from './meeting-people';
@@ -8,7 +19,7 @@ import { MeetingToolbar, type RoomPanel } from './meeting-toolbar';
 import { WaitingNotification, WaitingRoom, useWaitingRoom } from './waiting-room';
 import { Icon } from './icon';
 import { MeetingAgentRosterPanel } from './meeting-agent-roster';
-import LocalDevicePreview from './local-device-preview';
+import LocalDevicePreview, { SpeakerSelector } from './local-device-preview';
 import { SurfaceDialog } from './surface-dialog';
 import { MeetingTools, type MeetingTool } from './meeting-tools';
 import { MeetingSuggestions } from './meeting-suggestions';
@@ -41,6 +52,7 @@ import { recoverMeetingAccess } from '../lib/meeting-recovery';
 import { applyMeetingDeviceSelection } from './meeting-device';
 
 type Credential = {
+  session: SessionOverview;
   media: { serverUrl: string; token: string };
   participant: {
     identity: string;
@@ -124,6 +136,7 @@ function RemoteTrackView({
 
 const ParticipantTile = memo(function ParticipantTile({
   p,
+  reaction,
   ai,
   currentRoom,
   remote,
@@ -137,6 +150,7 @@ const ParticipantTile = memo(function ParticipantTile({
   pin,
   mic,
 }: {
+  reaction?: MeetingReaction;
   p: RoomParticipant;
   ai: boolean;
   currentRoom: Room | null;
@@ -163,6 +177,11 @@ const ParticipantTile = memo(function ParticipantTile({
       className={p.speaking ? 'room-tile room-tile-speaking' : 'room-tile'}
       aria-label={p.local ? 'Your participant tile' : name + ' participant tile'}
     >
+      {reaction && (
+        <span key={reaction.id} aria-hidden="true" className="tile-reaction">
+          {reaction.emoji}
+        </span>
+      )}
       {hand && (
         <div className="tile-hand">
           <RoomStatus icon="hand" label="Hand raised" />
@@ -218,29 +237,6 @@ const ParticipantTile = memo(function ParticipantTile({
   );
 });
 
-function CallTime() {
-  const [started] = useState(() => Date.now());
-  const [elapsed, setElapsed] = useState(0);
-  useEffect(() => {
-    const id = setInterval(
-      () => setElapsed(Math.max(0, Math.floor((Date.now() - started) / 1000))),
-      1000,
-    );
-    return () => clearInterval(id);
-  }, [started]);
-  const duration =
-    Math.floor(elapsed / 60)
-      .toString()
-      .padStart(2, '0') +
-    ':' +
-    (elapsed % 60).toString().padStart(2, '0');
-  return (
-    <time className="call-time" dateTime={'PT' + elapsed + 'S'} title="Time in this call">
-      <span className="sr-only">Time in this call </span>
-      {duration}
-    </time>
-  );
-}
 function CameraPlaceholder({ name, status }: { name: string; status: string }) {
   return (
     <div className="room-camera-placeholder">
@@ -290,10 +286,13 @@ export default function MeetingMediaConnection({
   meetingId,
   title = 'Meeting',
   workspaceName,
+  meetingInfo,
   returnPath,
   workspaceWork,
   children,
   initialMedia = disabledMedia,
+  previewName,
+  initialSpeaker = '',
   occurrenceId,
 }: {
   credentialPath: string;
@@ -301,12 +300,22 @@ export default function MeetingMediaConnection({
   meetingId: string;
   title?: string;
   workspaceName?: string;
+  meetingInfo?: ReactNode;
   returnPath?: string;
   children?: ReactNode;
   workspaceWork?: ReactNode;
   initialMedia?: InitialMedia;
+  previewName?: string;
+  initialSpeaker?: string;
   occurrenceId?: string;
 }) {
+  const [speaker, setSpeaker] = useState(initialSpeaker);
+  const [session, setSession] = useState<(SessionOverview & { offset: number }) | null>(null);
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [ending, setEnding] = useState(false);
+  const [pollNotice, setPollNotice] = useState('');
+  const [finished, setFinished] = useState(false);
+  const [origin, setOrigin] = useState<number | null>(null);
   const [left, setLeft] = useState(false);
   const [visitedWork, setVisitedWork] = useState(false);
   const [workOpen, setWorkOpen] = useState(false);
@@ -321,7 +330,7 @@ export default function MeetingMediaConnection({
   const [view, setView] = useState(() => initialRoomState(meetingId));
   const [aiIdentity, setAiIdentity] = useState<string | null>(null);
   useEffect(() => {
-    if (!active || left || !credentialPath.includes('/guest/')) return;
+    if (!active || left || finished || !credentialPath.includes('/guest/')) return;
     const abort = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
     async function sync() {
@@ -345,7 +354,7 @@ export default function MeetingMediaConnection({
       abort.abort();
       clearTimeout(timer);
     };
-  }, [credentialPath, meetingId, active, left]);
+  }, [credentialPath, meetingId, active, left, finished]);
   const [media, setMedia] = useState<Record<string, Media>>({});
   const [error, setError] = useState('');
   const speakerNames = useMemo(
@@ -401,6 +410,7 @@ export default function MeetingMediaConnection({
   const joinMedia = preferences ?? initialMedia;
   const guest = credentialPath.includes('/guest/');
   const [panelTab, setPanelTab] = useState<RoomPanel | null>(null);
+  if (panelTab === 'polls' && pollNotice) setPollNotice('');
   const [unreadChat, setUnreadChat] = useState(0);
   const panelOpener = useRef<HTMLElement | null>(null);
   const panelClose = useRef<HTMLButtonElement>(null);
@@ -412,7 +422,7 @@ export default function MeetingMediaConnection({
   const count = queue.snapshot?.requests.length;
 
   function closePanel() {
-    if (panelTab === 'waiting') queue.dismiss();
+    if (panelTab === 'participants') queue.dismiss();
     setPanelTab(null);
     const target = panelOpener.current;
     if (target?.isConnected && target.getClientRects().length) target.focus();
@@ -427,9 +437,10 @@ export default function MeetingMediaConnection({
       closePanel();
       return;
     }
+    if (panel === 'polls') setPollNotice('');
     if (panel === 'work') setVisitedWork(true);
 
-    if (panel === 'waiting') queue.dismiss();
+    if (panel === 'participants') queue.dismiss();
     if (!panelClose.current?.closest('aside')?.contains(document.activeElement))
       panelOpener.current =
         document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -467,17 +478,20 @@ export default function MeetingMediaConnection({
       void room.disconnect();
     }
     setCurrentRoom(null);
+    setOrigin(null);
     setMedia({});
     setMicrophone(false);
     setCamera(false);
     setSharing(false);
     setOperation('');
     setView(initialRoomState(meetingId));
+    setPollNotice('');
     setHands([]);
     setAdmittedParticipants([]);
     setRemovalRetries([]);
     setPanelTab(null);
     setDeviceDialog(false);
+    setDetailsOpen(false);
     setTool(null);
     setWorkOpen(false);
     setPin(null);
@@ -562,7 +576,10 @@ export default function MeetingMediaConnection({
           currentRoom.localParticipant.identity,
         );
         previous = handData.hands;
-        if (arrivals.length) setHandNotice(arrivals);
+        if (arrivals.length) {
+          setHandNotice(arrivals);
+          void playCue('hand', meetingId + arrivals[0].order);
+        }
         setHands((old) =>
           JSON.stringify(old) === JSON.stringify(handData.hands) ? old : handData.hands,
         );
@@ -585,27 +602,48 @@ export default function MeetingMediaConnection({
       controller.abort();
       clearInterval(timer);
     };
-  }, [currentRoom, view.connection, engagementPath]);
+  }, [currentRoom, view.connection, engagementPath, meetingId]);
   useEffect(() => {
     if (!currentRoom) return;
     const controller = new AbortController();
     let working = false;
     let exhausted = false;
+    let syncClock = true;
     const heartbeat = async () => {
       if (working || exhausted || !connectionId.current) return;
       working = true;
       const result = await recoverMeetingAccess(async () => {
-        const response = await fetch(`${engagementPath}/media-connection/heartbeat`, {
-          method: 'POST',
-          credentials: 'same-origin',
-          cache: 'no-store',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Meeting-Connection': connectionId.current ?? '',
+        const response = await fetch(
+          `${engagementPath}/media-connection/heartbeat` + (syncClock ? '?clock=1' : ''),
+          {
+            method: 'POST',
+            credentials: 'same-origin',
+            cache: 'no-store',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Meeting-Connection': connectionId.current ?? '',
+            },
+            body: '{}',
+            signal: controller.signal,
           },
-          body: '{}',
-          signal: controller.signal,
-        });
+        );
+        if (response.ok && currentRoom.state === 'connected') {
+          const clock: MediaHeartbeat = await response.json();
+          if (!controller.signal.aborted && owner.current === currentRoom) {
+            if (clock.startedAt && clock.serverTime) {
+              const elapsed = Date.parse(clock.serverTime) - Date.parse(clock.startedAt);
+              if (Number.isFinite(elapsed)) {
+                setOrigin(performance.now() - Math.max(0, elapsed));
+                setSession((prev) =>
+                  prev && prev.callStartedAt !== clock.startedAt
+                    ? { ...prev, callStartedAt: clock.startedAt }
+                    : prev,
+                );
+                syncClock = false;
+              }
+            } else syncClock = true;
+          }
+        }
         return response.status;
       }, controller.signal);
       working = false;
@@ -629,6 +667,7 @@ export default function MeetingMediaConnection({
       }
     };
     const reconcile = () => {
+      syncClock = true;
       setBusinessRecovery('Restoring meeting state…');
       void heartbeat();
     };
@@ -785,9 +824,19 @@ export default function MeetingMediaConnection({
       if (!valid()) return;
       if (!credential.media?.serverUrl || !credential.media?.token)
         throw new Error('Invalid credential response');
+      if (occurrenceId && credential.session.occurrenceId !== occurrenceId) {
+        release();
+        dispatch({ type: 'meeting.ended' });
+        setError('This occurrence ended. Open the current meeting from your workspace.');
+        return;
+      }
       room = new Room({ adaptiveStream: true, dynacast: true });
       const next = room;
       owner.current = next;
+      setSession({
+        ...credential.session,
+        offset: Date.parse(credential.session.serverTime) - Date.now(),
+      });
       setPermissions(credential.participant.permissions);
       setRole(credential.participant.role);
       const participant = (p: Participant): RoomParticipant => ({
@@ -873,8 +922,35 @@ export default function MeetingMediaConnection({
         }
       };
       const update = () => sync();
-      next.on(RoomEvent.ParticipantConnected, update);
-      next.on(RoomEvent.ParticipantDisconnected, update);
+      let announceAfter = Infinity;
+      // During SFU recovery a peer can return much later with a new SID.
+      // Compare logical identities in this room only, including the initial roster.
+      const present = new Set<string>();
+      const returning = new Map<string, number>();
+      const rememberRoster = () => {
+        for (const id of next.remoteParticipants.keys()) present.add(id);
+      };
+      const rememberDeparture = (id: string) => {
+        present.delete(id);
+        returning.set(id, performance.now() + 60000);
+        if (returning.size > 512) returning.delete(returning.keys().next().value!);
+      };
+      next.on(RoomEvent.ParticipantConnected, (participant) => {
+        update();
+        const id = participant.identity;
+        const known = present.has(id) || (returning.get(id) ?? 0) > performance.now();
+        present.add(id);
+        returning.delete(id);
+        if (!known && valid() && next.state === 'connected' && performance.now() > announceAfter)
+          void playCue('arrived', participant.sid);
+      });
+      next.on(RoomEvent.ParticipantDisconnected, (participant) => {
+        update();
+        const known = present.has(participant.identity);
+        rememberDeparture(participant.identity);
+        if (known && valid() && next.state === 'connected' && performance.now() > announceAfter)
+          void playCue('departed', participant.sid);
+      });
       next.on(RoomEvent.TrackPublished, update);
       next.on(RoomEvent.TrackUnpublished, update);
       next.on(RoomEvent.TrackSubscribed, update);
@@ -898,10 +974,18 @@ export default function MeetingMediaConnection({
         }
       });
       next.on(RoomEvent.Reconnecting, () => {
-        if (valid()) dispatch({ type: 'connection', state: 'reconnecting' });
+        if (valid()) {
+          announceAfter = Infinity;
+          for (const id of present) rememberDeparture(id);
+          void playCue('interrupted');
+          dispatch({ type: 'connection', state: 'reconnecting' });
+        }
       });
       next.on(RoomEvent.Reconnected, () => {
         if (valid()) {
+          rememberRoster();
+          announceAfter = performance.now() + 2500;
+          void playCue('restored');
           sync();
           dispatch({ type: 'connection', state: 'recovering' });
         }
@@ -916,7 +1000,12 @@ export default function MeetingMediaConnection({
           setCamera(false);
           setSharing(false);
           dispatch({ type: 'connection', state: 'disconnected' });
-          if (reason === DisconnectReason.ROOM_DELETED) dispatch({ type: 'meeting.ended' });
+          if (reason === DisconnectReason.ROOM_DELETED) {
+            setFinished(true);
+            setEnding(false);
+            void playCue('ended', credential.session.id);
+            dispatch({ type: 'meeting.ended' });
+          }
           if (
             reason === DisconnectReason.PARTICIPANT_REMOVED ||
             reason === DisconnectReason.DUPLICATE_IDENTITY
@@ -931,10 +1020,10 @@ export default function MeetingMediaConnection({
               : reason === DisconnectReason.DUPLICATE_IDENTITY
                 ? 'Your meeting is open on another device.'
                 : reason === DisconnectReason.PARTICIPANT_REMOVED
-                  ? 'Your access to this meeting has changed.'
+                  ? 'You were removed from this meeting.'
                   : 'Meeting media disconnected. Connect again to retry.',
           );
-          if (connectionId.current) {
+          if (connectionId.current && reason !== DisconnectReason.ROOM_DELETED) {
             void fetch(`${engagementPath}/media-connection/heartbeat`, {
               method: 'POST',
               credentials: 'same-origin',
@@ -969,6 +1058,21 @@ export default function MeetingMediaConnection({
         await next.disconnect();
         return;
       }
+      if (speaker) {
+        try {
+          if (!(await next.switchActiveDevice('audiooutput', speaker))) throw new Error();
+        } catch {
+          setSpeaker('');
+          setError('Selected speaker unavailable. Using system audio.');
+        }
+        if (!valid() || owner.current !== next) {
+          await next.disconnect();
+          return;
+        }
+      }
+      rememberRoster();
+      announceAfter = performance.now() + 1000;
+      void playCue('joined');
       setCurrentRoom(next);
       sync();
       void refreshDevices();
@@ -1173,6 +1277,7 @@ export default function MeetingMediaConnection({
     [view.participants],
   );
   const raised = new Set(hands.map((item) => item.identity));
+  const { shown, send } = useReactions(currentRoom, session, engagementPost, setEngagementError);
   const local = currentRoom?.localParticipant.identity ?? '';
   if (handIntent !== null) {
     if (handIntent) raised.add(local);
@@ -1204,32 +1309,24 @@ export default function MeetingMediaConnection({
     () => visibleParticipants.map((_, index) => position(index)),
     [visibleParticipants, position],
   );
-  if (!active) return null;
-  if (left)
+  if (left || finished)
     return (
-      <section className="leave-summary">
-        <Icon name="leave" />
-        <h2>You left the meeting</h2>
-        <p>Camera and microphone released.</p>
-        <div className="flex flex-wrap justify-center gap-3">
-          {returnPath && (
-            <a className="primary-button" href={returnPath}>
-              Return to meeting details
-            </a>
-          )}
-          <button
-            className="secondary-button"
-            onClick={() => {
-              setLeft(false);
-              setError('');
-              setBusinessRecovery('');
-            }}
-          >
-            Rejoin meeting
-          </button>
-        </div>
-      </section>
+      <DepartureSummary
+        ended={finished}
+        message={error}
+        title={title}
+        guest={guest}
+        session={session}
+        base={engagementPath}
+        returnPath={returnPath}
+        rejoin={() => {
+          setLeft(false);
+          setError('');
+          setBusinessRecovery('');
+        }}
+      />
     );
+  if (!active) return null;
   const inCall = ['connected', 'reconnecting', 'recovering'].includes(view.connection);
   const preparing = view.connection === 'preparing' || view.connection === 'connecting';
   const ready =
@@ -1238,11 +1335,10 @@ export default function MeetingMediaConnection({
     <button
       type="button"
       className="text-button"
-      aria-haspopup={inCall ? undefined : 'dialog'}
-      aria-pressed={inCall ? panelTab === 'privacy' : undefined}
+      aria-haspopup="dialog"
       aria-label="Meeting privacy"
       title="Meeting privacy"
-      onClick={() => (inCall ? selectPanel('privacy') : setTool('transcription'))}
+      onClick={() => setTool('transcription')}
     >
       <Icon name="shield" />
       Meeting privacy
@@ -1258,7 +1354,17 @@ export default function MeetingMediaConnection({
         <header className="room-header">
           <span className="room-mark" aria-hidden="true" />
           <h2 className="text-lg font-semibold truncate" title={title}>
-            {title}
+            {inCall ? (
+              <button
+                className="room-title"
+                title="Meeting details"
+                onClick={() => setDetailsOpen(true)}
+              >
+                {title} <Icon name="down" />
+              </button>
+            ) : (
+              title
+            )}
           </h2>
           <p role="status" aria-live="polite">
             {view.connection === 'preparing'
@@ -1282,12 +1388,73 @@ export default function MeetingMediaConnection({
                             : 'Ready to connect'}
           </p>
 
-          {inCall && <CallTime />}
+          {inCall &&
+            (origin !== null ? (
+              <CallTime origin={origin} />
+            ) : (
+              <span title="Synchronizing call time">–:–</span>
+            ))}
           <div ref={setIndicator} />
           {!view.terminal && !view.ended && privacy}
         </header>
       )}
+      {detailsOpen && (
+        <SurfaceDialog label="Meeting details" onDismiss={() => setDetailsOpen(false)}>
+          <span className="eyebrow">{workspaceName || 'Meeting details'}</span>
+          <h2>{title}</h2>
+          {meetingInfo}
+          <p className="mt-3">
+            Joined as {previewName || 'Participant'} · {role?.toLowerCase().replace('_', ' ')}
+          </p>
+          {session?.callStartedAt && (
+            <p>Call started at {new Date(session.callStartedAt).toLocaleTimeString()}</p>
+          )}
+          {(workspaceWork || children) && (
+            <button
+              className="secondary-button mt-4"
+              onClick={() => {
+                setDetailsOpen(false);
+                if (panelTab !== 'work') selectPanel('work');
+              }}
+            >
+              <Icon name="work" />
+              Meeting work
+            </button>
+          )}
+        </SurfaceDialog>
+      )}
+      {ending && session && (
+        <EndSessionDialog
+          meetingId={meetingId}
+          sessionId={session.id}
+          close={() => setEnding(false)}
+          ended={(message) => {
+            setFinished(true);
+            void playCue('ended', session.id);
+            setEnding(false);
+            release();
+            dispatch({ type: 'meeting.ended' });
+            setError(message);
+          }}
+        />
+      )}
       <div className="room-feedback">
+        {inCall && pollNotice && panelTab !== 'polls' && (
+          <div className="poll-notice" role="status">
+            {pollNotice}
+            <button type="button" className="text-button" onClick={() => selectPanel('polls')}>
+              View polls
+            </button>
+            <button
+              type="button"
+              className="text-button"
+              aria-label="Dismiss poll notification"
+              onClick={() => setPollNotice('')}
+            >
+              <Icon name="close" />
+            </button>
+          </div>
+        )}
         {inCall && !!activeNotice.length && (
           <div role="status" className="hand-notice">
             <Icon name="hand" />
@@ -1299,8 +1466,8 @@ export default function MeetingMediaConnection({
           </div>
         )}
         {inCall && syncError && <p role="status">{syncError}</p>}
-        {inCall && isHost && panelTab !== 'waiting' && (
-          <WaitingNotification queue={queue} open={() => selectPanel('waiting')} />
+        {inCall && isHost && panelTab !== 'participants' && (
+          <WaitingNotification queue={queue} open={() => selectPanel('participants')} />
         )}
         {inCall && engagementError && (
           <p role="alert" className="form-error">
@@ -1363,6 +1530,9 @@ export default function MeetingMediaConnection({
       {ready && (
         <LocalDevicePreview
           heading={title}
+          previewName={previewName}
+          speaker={speaker}
+          onSpeaker={setSpeaker}
           workspaceName={workspaceName}
           entryDevices={joinedBefore ? undefined : joinMedia}
           initialDevices={{ camera: joinMedia.cameraId, microphone: joinMedia.microphoneId }}
@@ -1416,7 +1586,7 @@ export default function MeetingMediaConnection({
                   className="text-button"
                   type="button"
                   aria-haspopup="dialog"
-                  onClick={() => setTool('assistant')}
+                  onClick={() => setTool('tools')}
                 >
                   <Icon name="ai" />
                   AI tools
@@ -1501,6 +1671,7 @@ export default function MeetingMediaConnection({
                   <ParticipantTile
                     key={p.identity}
                     p={p}
+                    reaction={shown.find((r) => r.sender === p.identity)}
                     ai={p.identity === aiIdentity}
                     currentRoom={p.local ? currentRoom : null}
                     localCamera={p.local && camera}
@@ -1562,7 +1733,15 @@ export default function MeetingMediaConnection({
                 />
               ))}
           </div>
+          <div className="sr-only" aria-live="polite" aria-relevant="additions">
+            {shown.map((r) => (
+              <span key={r.id}>
+                {names[r.sender] ?? 'Participant'} reacted with {reactions[r.emoji]}
+              </span>
+            ))}
+          </div>
           <MeetingToolbar
+            react={send}
             microphone={microphone}
             camera={camera}
             sharing={sharing}
@@ -1572,7 +1751,9 @@ export default function MeetingMediaConnection({
             canShare={permissions.canShareScreen}
             hand={raised.has(currentRoom?.localParticipant.identity ?? '')}
             guest={guest}
-            host={isHost}
+            host={!guest && role === 'HOST'}
+            end={() => setEnding(true)}
+            polls={!!session?.rosterWorkspace}
             operation={operation}
             pending={engagementBusy}
             panel={panelTab}
@@ -1588,15 +1769,17 @@ export default function MeetingMediaConnection({
                 );
             }}
             leave={() => {
+              void playCue('left');
               release();
               setLeft(true);
             }}
             select={selectPanel}
+            aiTools={() => setTool('tools')}
             devices={() => setDeviceDialog(true)}
             captions={captions}
             toggleCaptions={() => setCaptions((old) => !old)}
             workspaceWork={!!(workspaceWork || children)}
-            returnPath={returnPath}
+            details={() => setDetailsOpen(true)}
           />
           <SurfaceDialog
             label="Devices and sharing"
@@ -1605,6 +1788,24 @@ export default function MeetingMediaConnection({
           >
             <h2>Devices and sharing</h2>
             <div className="room-devices">
+              <SpeakerSelector
+                value={speaker}
+                disabled={!!operation}
+                onChange={async (id) => {
+                  if (!currentRoom || operation) return;
+                  setOperation('speaker');
+                  try {
+                    if (!(await currentRoom.switchActiveDevice('audiooutput', id || 'default')))
+                      throw new Error();
+                    if (owner.current === currentRoom) setSpeaker(id);
+                  } catch {
+                    if (owner.current === currentRoom)
+                      setError('Could not change the speaker. Check your output device.');
+                  } finally {
+                    if (owner.current === currentRoom) setOperation('');
+                  }
+                }}
+              />
               <label>
                 <input
                   type="checkbox"
@@ -1636,12 +1837,8 @@ export default function MeetingMediaConnection({
           </SurfaceDialog>
           <MeetingPanel
             current={panelTab}
-            select={selectPanel}
             close={closePanel}
             closeRef={panelClose}
-            guest={guest}
-            host={isHost}
-            work={!!(workspaceWork || children)}
             count={
               admittedParticipants.length +
               Number(
@@ -1658,13 +1855,25 @@ export default function MeetingMediaConnection({
               connection={view.connection}
               names={speakerNames}
               onIdentity={setAiIdentity}
-              tool={null}
+              tool={tool}
+              openPanel={selectPanel}
               onSelect={setTool}
               captionTarget={captionTarget}
               panel={panelTab}
               displayCaptions={captions}
               onCaptions={setCaptions}
             />
+            {session?.rosterWorkspace && !guest && (
+              <div className="work-dock" hidden={panelTab !== 'polls'}>
+                <MeetingPolls
+                  key={session.id}
+                  workspaceId={session.rosterWorkspace}
+                  meetingId={meetingId}
+                  occurrenceId={session.occurrenceId ?? undefined}
+                  onNotice={setPollNotice}
+                />
+              </div>
+            )}
             {visitedWork && (workspaceWork || children) && (
               <div className="work-dock" hidden={panelTab !== 'work'}>
                 {workspaceWork ?? children}
@@ -1673,15 +1882,9 @@ export default function MeetingMediaConnection({
             <div
               className="room-engagement"
               hidden={
-                !panelTab ||
-                !['chat', 'participants', 'waiting', 'agents', 'suggestions'].includes(panelTab)
+                !panelTab || !['chat', 'participants', 'agents', 'suggestions'].includes(panelTab)
               }
             >
-              {isHost && (
-                <div hidden={panelTab !== 'waiting'}>
-                  <WaitingRoom queue={queue} disabled={view.connection !== 'connected'} />
-                </div>
-              )}
               {!guest && (
                 <div hidden={panelTab !== 'agents'}>
                   <MeetingAgentRosterPanel
@@ -1709,8 +1912,11 @@ export default function MeetingMediaConnection({
                   lower={(id) => void toggleHand(id, false, id !== local)}
                   remove={removeParticipant}
                   retries={removalRetries}
-                  waiting={count ?? 0}
-                  review={() => selectPanel('waiting')}
+                  queue={
+                    isHost ? (
+                      <WaitingRoom queue={queue} disabled={view.connection !== 'connected'} />
+                    ) : undefined
+                  }
                 />
               </div>
               <MeetingChat

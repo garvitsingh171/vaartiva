@@ -5,7 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 const execute = promisify(execFile);
 
 /** Explicit supplemental test: owns only this labeled, loopback-bound local SFU container. */
-export async function assertMediaBrowser({ first, secondHost, viewer, image }) {
+export async function assertMediaBrowser({ workspaceId, first, secondHost, viewer, image }) {
   const name = `vaartiva-media-test-${process.pid}`;
   const run = async () => {
     await execute('docker', [
@@ -51,6 +51,15 @@ export async function assertMediaBrowser({ first, secondHost, viewer, image }) {
     running = true;
     const hostRoom = first.getByRole('region', { name: 'Meeting room', exact: true });
     const attendeeRoom = viewer.getByRole('region', { name: 'Meeting room', exact: true });
+    // Observe actual Web Audio scheduling without changing the graph or capturing media.
+    await first.evaluate(() => {
+      window.testFrequencies = [];
+      const setValue = AudioParam.prototype.setValueAtTime;
+      AudioParam.prototype.setValueAtTime = function (value, time) {
+        if (value > 1) window.testFrequencies.push(value);
+        return setValue.call(this, value, time);
+      };
+    });
     for (const device of ['camera', 'microphone']) {
       const preview = hostRoom.getByRole('region', { name: 'Local device preview' });
       await preview.getByRole('button', { name: 'Turn ' + device + ' on', exact: true }).click();
@@ -65,12 +74,27 @@ export async function assertMediaBrowser({ first, secondHost, viewer, image }) {
       if (process.env.VAARTIVA_TEST_SCREENSHOTS)
         await page.screenshot({
           style:
-            '#devtools-indicator{visibility:hidden!important} .room-hint{display:none!important} *{animation:none!important}',
+            '#devtools-indicator{visibility:hidden!important} .room-hint{display:none!important} *{animation:none!important;transition:none!important}',
           path: process.env.VAARTIVA_TEST_SCREENSHOTS + '/call-' + name + '.png',
         });
     };
+    // Advance wall time only. Simulate a throttled tab waking up after its deadline.
+    const wakeAfter = (page, seconds) =>
+      page.evaluate((seconds) => {
+        const original = Date.now;
+        Date.now = () => original() + seconds * 1000;
+        document.dispatchEvent(new Event('visibilitychange'));
+      }, seconds);
     const button = (root, name) => root.getByRole('button', { name, exact: true });
+    await hostRoom.locator('.call-time').waitFor();
+    assert.match(await hostRoom.locator('.call-time').getAttribute('datetime'), /^PT[0-9]S$/);
     await capture(first, 'solo');
+    const firstTile = await hostRoom.locator('.room-tile').first().elementHandle();
+    await first.locator('.room-title').click();
+    await first.getByRole('dialog', { name: 'Meeting details' }).waitFor();
+    await capture(first, 'details');
+    await first.keyboard.press('Escape');
+    assert.ok(await firstTile.evaluate((tile) => tile.isConnected));
     // Use the host's other signed-in device. A third tab would share the HTTP/1
     // connection pool with the details page and the live room's event streams.
     await secondHost.goto(first.url());
@@ -165,6 +189,47 @@ export async function assertMediaBrowser({ first, secondHost, viewer, image }) {
       }
       if (page === first) {
         await page.emulateMedia({ reducedMotion: 'reduce' });
+        const more = async (name) => {
+          await button(room, 'More actions').click();
+          await button(room, name).click();
+        };
+        await button(room, 'Reactions').click();
+        await capture(first, 'picker');
+        await button(room, 'Applause').click();
+        await attendeeRoom.locator('.tile-reaction').waitFor({ timeout: 3500 });
+        await capture(viewer, 'reaction');
+        assert.equal(await button(attendeeRoom, 'Departure options').count(), 0);
+        await button(room, 'Departure options').click();
+        await capture(first, 'departure');
+        await first.keyboard.press('Escape');
+        assert.ok(
+          await button(room, 'Departure options').evaluate((el) => document.activeElement === el),
+        );
+        await button(room, 'Departure options').click();
+        await button(room, 'End meeting for everyone').click();
+        const confirmation = first.getByRole('dialog', { name: 'End meeting for everyone' });
+        await confirmation.waitFor();
+        await capture(first, 'end');
+        await button(confirmation, 'Cancel').click();
+        await button(room, 'Polls').click();
+        await button(room, 'Create poll').click();
+        const form = room.getByRole('form', { name: 'Create poll' });
+        await form
+          .getByLabel('Question', { exact: true })
+          .fill('When should we review the prototype?');
+        await form.getByLabel(/Options \(one per line/).fill('Tuesday\nThursday');
+        await capture(first, 'create');
+        await button(form, 'Save draft poll').click();
+        const poll = room.getByRole('article', { name: /Poll: When should/ });
+        await button(poll, 'Open poll').click();
+        await poll.getByLabel('Tuesday', { exact: true }).check();
+        await capture(first, 'voting');
+        await button(poll, 'Submit final vote').click();
+        await poll.getByText(/Your final vote was submitted/).waitFor();
+        await button(poll, 'Close poll').click();
+        await poll.getByLabel('Poll results', { exact: true }).waitFor();
+        await capture(first, 'result');
+        await button(room, 'Hide panel').click();
         await button(room, 'Raise hand').click();
         await button(room, 'Lower hand').waitFor();
         await attendeeRoom.locator('.tile-hand').waitFor();
@@ -220,10 +285,12 @@ export async function assertMediaBrowser({ first, secondHost, viewer, image }) {
         await capture(first, 'private');
         await button(room, 'Meeting privacy').click();
         await capture(first, 'Meeting');
-        assert.equal(await room.getByRole('dialog').count(), 0);
+        await first.getByRole('dialog', { name: 'Meeting privacy' }).waitFor();
+        await first.keyboard.press('Escape');
+        await room.locator('.room-tool-dock').waitFor();
         await button(room, 'Show captions').click();
-        await button(room, 'Hide captions').waitFor();
-        await panels.selectOption('transcript');
+        assert.equal(await panels.count(), 0);
+        await more('Transcript');
         await capture(first, 'Captions');
         await button(room, 'Hide captions').click();
         await button(room, 'Hide panel').click();
@@ -232,13 +299,25 @@ export async function assertMediaBrowser({ first, secondHost, viewer, image }) {
         await room.locator('[data-pinned=true]').waitFor();
         await capture(first, 'pinned');
         await room.getByRole('button', { name: /^Unpin / }).click();
-        await room.getByRole('button', { name: 'Meeting work', exact: true }).click();
+        await button(room, 'Meeting work').click();
         await room.getByRole('region', { name: 'Agenda', exact: true }).waitFor();
         const switcher = room.getByLabel('Room panel', { exact: true });
+        await room
+          .locator('.meeting-work')
+          .getByText('Loading agenda…')
+          .waitFor({ state: 'hidden' });
         await capture(first, 'work');
-        await switcher.selectOption('chat');
+        assert.equal(await switcher.count(), 0);
+        for (const tool of ['Notes', 'Tasks', 'Agenda']) {
+          await button(
+            room.getByRole('group', { name: 'Meeting work', exact: true }),
+            tool,
+          ).click();
+          assert.equal(await room.locator('.meeting-work').getAttribute('data-tool'), tool);
+        }
+        await button(room, 'Chat').click();
         await room.getByRole('textbox', { name: 'Message', exact: true }).waitFor();
-        await switcher.selectOption('work');
+        await button(room, 'Meeting work').click();
         await room.getByRole('region', { name: 'Agenda', exact: true }).waitFor();
         await room.getByRole('button', { name: 'Hide panel' }).click();
         assert.ok(await sample.evaluate((element) => element.isConnected));
@@ -280,11 +359,10 @@ export async function assertMediaBrowser({ first, secondHost, viewer, image }) {
       }
       const privacy = button(room, 'Meeting privacy');
       await privacy.click();
-      assert.equal(await room.getByRole('dialog').count(), 0);
-      await room.locator('.room-tool-dock').waitFor();
+      await page.getByRole('dialog', { name: 'Meeting privacy' }).waitFor();
       await page.keyboard.press('Escape');
       assert.ok(await privacy.evaluate((el) => el === document.activeElement));
-      await button(room, 'Chat').click();
+      await room.getByRole('textbox', { name: 'Message', exact: true }).waitFor();
       const original = page.viewportSize();
       for (const [width, height] of [
         [360, 800],
@@ -343,7 +421,7 @@ export async function assertMediaBrowser({ first, secondHost, viewer, image }) {
         );
       }
       await page.setViewportSize(original);
-      await room.getByRole('button', { name: 'Participants', exact: true }).click();
+      await button(room, 'Hide panel').click();
       if (page === first) {
         const { origin, pathname } = new URL(first.url());
         const base = origin + '/api/business/meetings/' + pathname.split('/').at(-1);
@@ -357,7 +435,19 @@ export async function assertMediaBrowser({ first, secondHost, viewer, image }) {
           visitor.setDefaultTimeout(15000);
           const invite = new URL((await issued.json()).url);
           await visitor.goto(origin + invite.pathname + invite.hash);
-          await visitor.locator('#guest-name').fill('Casey');
+          const input = visitor.locator('#guest-name');
+          await input.waitFor();
+          await visitor.evaluate(() => document.fonts.ready);
+          const bounds = await input.boundingBox();
+          const submit = button(visitor, 'Request admission');
+          assert.ok(await submit.isDisabled());
+          await capture(visitor, 'anonymous');
+          await input.fill('   ');
+          assert.ok(await submit.isDisabled());
+          await input.fill('Casey');
+          await visitor.getByText('C', { exact: true }).first().waitFor();
+          assert.deepEqual(await input.boundingBox(), bounds);
+          await capture(visitor, 'named');
           await button(visitor, 'Turn camera on').click();
           await button(visitor, 'Turn camera off').waitFor();
           const preview = await visitor.locator('video').elementHandle();
@@ -403,7 +493,6 @@ export async function assertMediaBrowser({ first, secondHost, viewer, image }) {
           await button(guestRoom, 'Raise hand').click();
           assert.equal(await guestRoom.getByRole('button', { name: 'Waiting room' }).count(), 0);
           await room.locator('.tile-hand').waitFor();
-          await button(room, 'Participants').click();
           await room.getByRole('searchbox').fill('Casey');
           await button(room, 'Actions for Casey').click();
           await room.locator('.person-actions').getByRole('button', { name: 'Lower hand' }).click();
@@ -416,7 +505,13 @@ export async function assertMediaBrowser({ first, secondHost, viewer, image }) {
           await room.locator('[data-action=chat] .room-count').waitFor();
           await button(room, 'Chat').click();
           await room.locator('.chat-thread').getByText('Thank you for inviting me.').waitFor();
+          assert.equal(await button(guestRoom, 'Departure options').count(), 0);
           await button(guestRoom, 'Leave meeting').click();
+          await button(visitor, 'Rejoin meeting').waitFor();
+          await visitor.getByRole('link', { name: 'Create account' }).waitFor();
+          await capture(visitor, 'guest-left');
+          await wakeAfter(visitor, 61);
+          await visitor.waitForURL(origin + '/');
           assert.equal((await send('/guests/' + guestId + '/revoke')).status(), 200);
         } finally {
           await guest.close();
@@ -479,8 +574,19 @@ export async function assertMediaBrowser({ first, secondHost, viewer, image }) {
         { once: true },
       );
     });
+    await button(hostRoom, 'More actions').click();
+    await button(first, 'Sound settings').click();
+    const sounds = first.getByRole('dialog', { name: 'Sound settings' });
+    await sounds.getByLabel('Enable sounds').uncheck();
+    assert.ok(await button(sounds, 'Preview sound').isDisabled());
+    await capture(first, 'sounds');
+    await first.keyboard.press('Escape');
     await button(hostRoom, 'Turn microphone on').click();
     await attendeeRoom.locator('.room-tile-speaking .tile-hand').waitFor();
+    assert.ok(
+      await button(hostRoom, 'Turn microphone off').isVisible(),
+      'Muted application sounds leave outgoing audio intact',
+    );
     assert.ok(
       await attendeeRoom
         .locator('.room-track-media video')
@@ -490,12 +596,41 @@ export async function assertMediaBrowser({ first, secondHost, viewer, image }) {
         ),
       'Remote camera fills its media area',
     );
+    const ring = await attendeeRoom
+      .locator('.room-tile-speaking')
+      .first()
+      .evaluate((tile) => {
+        const style = getComputedStyle(tile, '::after');
+        return ['Top', 'Right', 'Bottom', 'Left'].map((edge) => [
+          style['border' + edge + 'Width'],
+          style['border' + edge + 'Color'],
+          style.pointerEvents,
+        ]);
+      });
+    for (const [width, color, events] of ring) {
+      assert.equal(width, '3px');
+      assert.notEqual(color, 'rgba(0, 0, 0, 0)');
+      assert.equal(events, 'none');
+    }
     await capture(viewer, 'speaker');
     await button(hostRoom, 'Turn microphone off').click();
     await first.evaluate(() => window.dispatchEvent(new Event('stop-test-signal')));
     await button(hostRoom, 'Lower hand').click();
     await button(hostRoom, 'Turn camera off').click();
+    await button(hostRoom, 'More actions').click();
+    await button(first, 'Sound settings').click();
+    await sounds.getByLabel('Enable sounds').check();
+    await first.keyboard.press('Escape');
     await button(hostRoom, 'Participants').click();
+    const socialCues = () =>
+      first.evaluate(() =>
+        window.testFrequencies.filter((value) => [330, 445, 415].includes(value)),
+      );
+    const elapsed = async () =>
+      Number((await hostRoom.locator('.call-time').getAttribute('datetime')).slice(2, -1));
+    const beforeClock = await elapsed();
+    const beforeRestart = await socialCues();
+    assert.ok(beforeRestart.includes(330), 'A successful join made a local cue');
     await execute('docker', ['kill', name]);
     running = false;
     await hostRoom
@@ -532,7 +667,13 @@ export async function assertMediaBrowser({ first, secondHost, viewer, image }) {
       () => document.querySelectorAll('.room-gallery .room-tile').length === 2,
     );
     await hostRoom.getByRole('region', { name: 'Participants and raised hands' }).waitFor();
+    assert.ok((await elapsed()) >= beforeClock);
     const recoveryMs = Math.round(performance.now() - started);
+    assert.deepEqual(
+      await socialCues(),
+      beforeRestart,
+      'Recovery does not replay join or departure cues',
+    );
     for (const [page, room] of [
       [first, hostRoom],
       [viewer, attendeeRoom],
@@ -543,6 +684,110 @@ export async function assertMediaBrowser({ first, secondHost, viewer, image }) {
       await room.getByRole('button', { name: 'Leave meeting', exact: true }).click();
       assert.equal((await released).status(), 200);
       await page.getByRole('heading', { name: 'You left the meeting' }).waitFor();
+      await page.getByRole('timer').waitFor();
+      await button(page, 'Rejoin meeting').waitFor();
+      if (page === first) await capture(page, 'left');
+      if (page === viewer) {
+        await button(viewer, 'Rejoin meeting').click();
+        await button(viewer, 'Join meeting').waitFor();
+        await wakeAfter(viewer, 61);
+        await delay(650);
+        assert.ok(await button(viewer, 'Join meeting').isVisible());
+      }
+    }
+    // Leave the collaboration fixture active. End a fresh call with two independent clients.
+    const origin = new URL(first.url()).origin;
+    const post = async (path, data = {}) => {
+      const response = await first
+        .context()
+        .request.post(origin + '/api/business' + path, { headers: { Origin: origin }, data });
+      assert.ok(response.ok(), path + ' returned ' + response.status());
+      return response.json();
+    };
+    const created = await post('/workspaces/' + workspaceId + '/meetings', {
+      title: 'Prototype review',
+      requirePasscode: false,
+    });
+    const base = '/meetings/' + created.id;
+    const finalSession = await post(base + '/media-session/start');
+    const invite = new URL((await post(base + '/guest-invitations')).url);
+    const host = await first.context().newPage();
+    const remote = await first.context().browser().newContext();
+    try {
+      const visitor = await remote.newPage();
+      host.setDefaultTimeout(18000);
+      visitor.setDefaultTimeout(18000);
+      await host.goto(origin + '/meet/' + created.id);
+      await button(host, 'Join meeting').click();
+      await host.locator('.room-header').getByText('Connected', { exact: true }).waitFor();
+      const getSession = async () => {
+        const response = await host.context().request.get(origin + '/api/business' + base);
+        assert.ok(response.ok());
+        return (await response.json()).session;
+      };
+      await host.locator('.call-time').waitFor();
+      const initialClock = await getSession();
+      assert.equal(initialClock.id, finalSession.sessionId);
+      assert.ok(initialClock.callStartedAt);
+      // Refresh the host's tab while the actual room still exists.
+      await host.reload();
+      await button(host, 'Join meeting').click();
+      await host.locator('.call-time').waitFor();
+      assert.equal((await getSession()).callStartedAt, initialClock.callStartedAt);
+      await host.evaluate(async () => {
+        const original = Date.now;
+        try {
+          Date.now = () => original() + 48 * 3600000;
+          document.dispatchEvent(new Event('visibilitychange'));
+          await new Promise((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(resolve)),
+          );
+          const duration = document.querySelector('.call-time').dateTime;
+          if (parseInt(duration.slice(2), 10) > 120)
+            throw Error('Client clock skew changed call duration');
+        } finally {
+          Date.now = original;
+        }
+      });
+      await visitor.goto(origin + invite.pathname + invite.hash);
+      await visitor.locator('#guest-name').fill('Lee');
+      await button(visitor, 'Request admission').click();
+      await button(host.locator('.queue-toast'), 'Admit').click();
+      await button(visitor, 'Join meeting').click();
+      await host.locator('.room-tile').nth(1).waitFor();
+      await button(host, 'Departure options').click();
+      await button(host, 'End meeting for everyone').click();
+      const dialog = host.getByRole('dialog', { name: 'End meeting for everyone' });
+      await button(dialog, 'End meeting for everyone').click();
+      await host.getByRole('heading', { name: 'The host has ended this meeting.' }).waitFor();
+      assert.equal(await button(host, 'Rejoin meeting').count(), 0);
+      await capture(host, 'ended');
+      await visitor.locator('.room-shell-connected').waitFor({ state: 'hidden' });
+      await visitor.getByRole('heading', { name: 'The host has ended this meeting.' }).waitFor();
+      assert.equal(await button(visitor, 'Rejoin meeting').count(), 0);
+      await capture(visitor, 'guest-ended');
+      await wakeAfter(host, 61);
+      await host.waitForURL(origin + '/workspaces/' + workspaceId);
+      await host.goto(origin + '/workspaces/' + workspaceId + base);
+      await host.getByText(/^Duration [0-9]/).waitFor();
+      assert.equal(await button(host, 'Join meeting').count(), 0);
+      assert.equal(await button(host, 'Start meeting').count(), 0);
+      await host.getByText('No agenda items yet.').waitFor();
+      const archived = await getSession();
+      assert.equal(archived.callStartedAt, initialClock.callStartedAt);
+      assert.ok(Date.parse(archived.endedAt) >= Date.parse(archived.callStartedAt));
+      await capture(host, 'completed');
+      for (const suffix of ['', '/meetings']) {
+        await host.goto(origin + '/workspaces/' + workspaceId + suffix);
+        await host
+          .locator('li[data-state="ENDED"] a[href*="' + base + '"]')
+          .first()
+          .waitFor();
+        assert.equal(await host.locator('.live-now a[href*="' + created.id + '"]').count(), 0);
+      }
+    } finally {
+      await remote.close();
+      await host.close();
     }
     console.info(
       JSON.stringify({
@@ -555,6 +800,7 @@ export async function assertMediaBrowser({ first, secondHost, viewer, image }) {
         participants: 2,
       }),
     );
+    return finalSession.sessionId;
   } finally {
     if (running) await execute('docker', ['stop', '--timeout', '1', name]);
   }

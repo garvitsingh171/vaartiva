@@ -44,20 +44,23 @@ Web layout dimensions come from `--v-layout-rail` (226px), `--v-layout-content` 
 
 | Role | Light | Dark | Usage |
 |---|---|---|---|
-| `bg-canvas` | `#FCFBF8` | `#191819` | Page background |
-| `bg-surface` | `#FFFFFF` | `#211F21` | Dialogs and forms |
-| `bg-raised` | `#F2EFEA` | `#2C292B` | Secondary panel |
-| `text-primary` | `#252225` | `#F8F4EE` | Essential copy |
-| `text-secondary` | `#645E5D` | `#C3BCBA` | Supporting copy |
-| `action-primary` | `#832C40` | `#F1ACB4` | Main action |
+| `bg-canvas` | `#F6F5F1` | `#131316` | Page background |
+| `bg-surface` | `#FFFFFF` | `#201F24` | Dialogs and forms |
+| `bg-raised` | `#EFEEE9` | `#2C2A32` | Secondary panel |
+| `text-primary` | `#241D22` | `#FAF6F2` | Essential copy |
+| `text-secondary` | `#605860` | `#C9C2C5` | Supporting copy |
+| `action-primary` | `#942E48` | `#FFADA4` | Main action |
 | `action-on-primary` | `#FFFFFF` | `#35151E` | Main action label |
 | `ai-accent` | `#854020` | `#E8BB93` | AI identity |
 | `status-success` | `#345670` | `#ACCEE2` | Completed |
 | `status-warning` | `#76470F` | `#F1CC81` | Needs attention |
 | `status-danger` | `#A72723` | `#FFABA5` | Destructive action |
 | `status-information` | `#3A527B` | `#B7CEEB` | Information |
-| `rail` | `#F1EEE8` | `#211F20` | Workspace navigation |
-| `stage` | `#151416` | `#151416` | Connected call |
+| `rail` | `#301E29` | `#201922` | Workspace navigation |
+| `spotlight` | `#7C243E` | `#562A3D` | Connected meeting strip |
+| `on-spotlight` | `#FFF8F1` | `#FFF4EC` | Strip text |
+| `signal` | `#FFBCA6` | `#FFB69E` | Activity indicator |
+| `stage` | `#101014` | `#101014` | Connected call |
 | `focus-ring` | `#832C40` | `#F7BBC2` | Keyboard focus |
 
 Check [foreground and background pairs](CONTRAST_REPORT.md) when combining tokens.

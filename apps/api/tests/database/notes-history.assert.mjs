@@ -394,7 +394,7 @@ export async function assertNotesHistory({
     );
     assert.equal(recoveredCanvas.document.getMap('deleted').get(shapeId), true);
     const { assertMeetingBrowser } = await import('../../../web/tests/meeting-browser.assert.mjs');
-    await assertMeetingBrowser({
+    const browserCompletion = await assertMeetingBrowser({
       releaseWebPort,
       apiUrl: `http://127.0.0.1:${api.address().port}`,
       collaborationUrl: process.env.COLLABORATION_CONTROL_URL,
@@ -419,6 +419,18 @@ export async function assertNotesHistory({
         );
       },
     });
+    if (process.env.LIVEKIT_TEST_IMAGE) {
+      // The browser ended an independent room. Finish its job before claiming the next fixture.
+      const {
+        rows: [cleanup],
+      } = await worker.query('SELECT * FROM vaartiva_claim_media_cleanup()');
+      assert.equal(cleanup.session_id, browserCompletion);
+      const closed = await worker.query(
+        'SELECT vaartiva_finish_media_cleanup($1::uuid,$2::uuid) AS done',
+        [browserCompletion, cleanup.lease_token],
+      );
+      assert.equal(closed.rows[0].done, true);
+    }
     const concurrentAccess = (await host.get(notesPath)).body;
     const recover = () =>
       fetch(`${process.env.COLLABORATION_CONTROL_URL}/internal/notes-command`, {

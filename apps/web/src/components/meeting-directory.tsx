@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { listMeetingPage, meetingSummary, type Meeting } from '../lib/meeting-api';
 import { Icon } from './icon';
+import { useMeetingRefresh } from './meeting-launch';
 import { WorkspaceShell } from './workspace-shell';
 import { getWorkspace, type Workspace } from '../lib/workspace-api';
 
@@ -29,6 +30,7 @@ export function MeetingDirectory({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
+  useMeetingRefresh(() => setRetry((n) => n + 1));
   const requestSequence = useRef(0);
 
   useEffect(() => {
@@ -204,7 +206,12 @@ export function MeetingDirectory({
                   />
                 </span>
                 <div>
-                  <Link href={`/workspaces/${workspaceId}/meetings/${meeting.id}${returnQuery}`}>
+                  <Link
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title="Open meeting details in a new tab"
+                    href={`/workspaces/${workspaceId}/meetings/${meeting.id}${returnQuery}`}
+                  >
                     {meeting.title}
                   </Link>
                   <small>
@@ -216,7 +223,13 @@ export function MeetingDirectory({
                   )}
                 </div>
                 <div>
-                  <small>{meeting.scheduledAt ? 'Next scheduled' : 'Created'}</small>
+                  <small>
+                    {meeting.scheduledAt
+                      ? meeting.status === 'SCHEDULED'
+                        ? 'Next scheduled'
+                        : 'Scheduled for'
+                      : 'Created'}
+                  </small>
                   <time dateTime={meeting.scheduledAt ?? meeting.createdAt}>
                     {new Date(meeting.scheduledAt ?? meeting.createdAt).toLocaleString(undefined, {
                       month: 'short',
@@ -228,7 +241,11 @@ export function MeetingDirectory({
                     })}
                   </time>
                 </div>
-                <span className="meeting-status">{meetingSummary(meeting)}</span>
+                <span className="meeting-status">
+                  {meeting.status === 'IN_PROGRESS' && meeting.hasConnections === false
+                    ? 'Open · No active connections'
+                    : meetingSummary(meeting)}
+                </span>
                 <Icon name="arrow" />
               </li>
             ))}

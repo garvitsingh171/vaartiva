@@ -11,10 +11,12 @@ import { MeetingWhiteboard } from './meeting-whiteboard';
 import { MeetingNotes } from './meeting-notes';
 export function WorkspaceMeetingWork({
   meeting,
+  live = false,
   occurrence,
   occurrenceId,
   transcriptTarget,
 }: {
+  live?: boolean;
   meeting: MeetingDetails;
   occurrenceId?: string;
   occurrence?: Occurrence;
@@ -22,7 +24,11 @@ export function WorkspaceMeetingWork({
 }) {
   const workspaceId = meeting.workspaceId;
   return (
-    <MeetingWork workspaceId={workspaceId} transcriptTarget={transcriptTarget?.segmentId}>
+    <MeetingWork
+      meetingId={meeting.id}
+      workspaceId={workspaceId}
+      transcriptTarget={transcriptTarget?.segmentId}
+    >
       {{
         Agenda: (
           <MeetingAgenda
@@ -59,7 +65,7 @@ export function WorkspaceMeetingWork({
             occurrenceId={occurrenceId}
           />
         ),
-        Polls: (
+        Polls: !live && (
           <MeetingPolls
             workspaceId={workspaceId}
             key={`polls:${meeting.id}:${occurrenceId ?? 'meeting'}`}
