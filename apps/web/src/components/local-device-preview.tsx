@@ -31,6 +31,7 @@ export default function LocalDevicePreview({
   heading = 'Check your devices',
   workspaceName,
   previewName,
+  showJoiningAs = true,
   avatar,
   speaker = '',
   onSpeaker,
@@ -44,6 +45,7 @@ export default function LocalDevicePreview({
   heading?: string;
   workspaceName?: string;
   previewName?: string;
+  showJoiningAs?: boolean;
   avatar?: string | null;
   speaker?: string;
   onSpeaker?: (value: string) => void;
@@ -319,7 +321,7 @@ export default function LocalDevicePreview({
       <div className="preview-setup">
         {workspaceName && <p className="preview-workspace">{workspaceName}</p>}
         <h2>{heading}</h2>
-        {previewName && (
+        {showJoiningAs && previewName && (
           <p className="join-as">
             {avatar && (
               <span

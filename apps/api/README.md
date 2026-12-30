@@ -156,10 +156,10 @@ and [implementation report](../../docs/architecture/resilience-implementation-re
 
 For the supplemental real-SFU recovery check, set
 `LIVEKIT_TEST_IMAGE=livekit/livekit-server:v1.13.10` when running `bun run db:test` with the isolated
-`TEST_DATABASE_URL`. This requires Docker and free loopback ports 7880–7882. The fixture uses only
-synthetic devices, owns a labeled disposable SFU, restarts it, and verifies SDK recovery, muted/off
-preferences and two participant identities. CI enables this check. The normal application stack is
-not started or stopped by this fixture.
+`TEST_DATABASE_URL`. This requires Docker and free loopback ports 57880–57881 TCP and 57882 UDP.
+The fixture uses synthetic devices and a labeled disposable SFU. It verifies SDK recovery,
+muted/off preferences, participant identities, and guest admission. The guest preview checks that
+typing updates the avatar without moving the name field. CI enables this check.
 
 Notes sync messages now pass through the service-only `/internal/collaboration/documents/:id/access`
 check before application; live connections also revalidate every five seconds. Read revocation is

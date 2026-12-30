@@ -306,6 +306,7 @@ export default function GuestJoinPage() {
           onSpeaker={setSpeaker}
           onPreferenceChange={preference}
           previewName={session?.displayName ?? name.trim()}
+          showJoiningAs={waiting}
           heading={waiting ? 'Waiting to join' : meetingTitle || 'Join as a guest'}
           workspaceName={waiting ? meetingTitle || session?.room?.title : 'Guest access'}
           status={

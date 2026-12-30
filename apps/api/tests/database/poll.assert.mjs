@@ -73,7 +73,32 @@ export async function assertPolls({
   const unsubscribe = subscribeAgenda(agendaEventKey(meeting.id), (event) => events.push(event));
   try {
     const input = { fields, requestId: randomUUID() };
-    const created = await post(input);
+    let creating;
+    try {
+      await ownerDb.$transaction(async (tx) => {
+        const [{ pid }] = await tx.$queryRaw`SELECT pg_backend_pid() AS pid`;
+        await tx.$queryRaw`SELECT id FROM workspaces WHERE id=${workspace.id}::uuid FOR UPDATE`;
+        creating = post(input).then((response) => response);
+        // Wait for the request to queue on the workspace, as it would during admission.
+        const deadline = Date.now() + 3000;
+        for (;;) {
+          const [{ waiting }] = await ownerDb.$queryRaw`
+            SELECT EXISTS (
+              SELECT 1 FROM pg_stat_activity
+              WHERE datname=current_database() AND ${pid}::int=ANY(pg_blocking_pids(pid))
+            ) AS waiting
+          `;
+          if (waiting) break;
+          assert.ok(Date.now() < deadline, 'Poll creation should wait for the workspace lock');
+          await delay(20);
+        }
+        // The admission transaction must still be able to acquire the meeting row.
+        await tx.$queryRaw`SELECT id FROM meetings WHERE id=${meeting.id}::uuid FOR UPDATE NOWAIT`;
+      });
+    } finally {
+      if (creating) await creating;
+    }
+    const created = await creating;
     assert.equal(created.status, 201, JSON.stringify(created.body));
     assert.equal((await post(input)).body.id, created.body.id);
     assert.equal((await stranger.get(path)).status, 404);

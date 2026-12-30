@@ -445,8 +445,15 @@ export async function assertMediaBrowser({ workspaceId, first, secondHost, viewe
           await input.fill('   ');
           assert.ok(await submit.isDisabled());
           await input.fill('Casey');
-          await visitor.getByText('C', { exact: true }).first().waitFor();
-          assert.deepEqual(await input.boundingBox(), bounds);
+          await visitor
+            .getByRole('region', { name: 'Local device preview' })
+            .getByText('C', { exact: true })
+            .waitFor();
+          assert.deepEqual(
+            await input.boundingBox(),
+            bounds,
+            'Typing keeps the name field in place',
+          );
           await capture(visitor, 'named');
           await button(visitor, 'Turn camera on').click();
           await button(visitor, 'Turn camera off').waitFor();
@@ -485,7 +492,7 @@ export async function assertMediaBrowser({ workspaceId, first, secondHost, viewe
           await waiting.getByText('Casey').waitFor();
           await capture(first, 'waiting');
           await waiting.getByRole('button', { name: 'Admit', exact: true }).click();
-          await visitor.getByText(/Admitted as a guest/).waitFor();
+          await visitor.getByRole('heading', { name: 'Ready to join', exact: true }).waitFor();
           assert.equal(await visitor.locator('.room-shell-connected').count(), 0);
           await button(visitor, 'Join meeting').click();
           const guestRoom = visitor.getByRole('region', { name: 'Meeting room', exact: true });
@@ -689,10 +696,12 @@ export async function assertMediaBrowser({ workspaceId, first, secondHost, viewe
       if (page === first) await capture(page, 'left');
       if (page === viewer) {
         await button(viewer, 'Rejoin meeting').click();
-        await button(viewer, 'Join meeting').waitFor();
+        const preview = viewer.getByRole('region', { name: 'Local device preview' });
+        const rejoin = button(preview, 'Rejoin meeting');
+        await rejoin.waitFor();
         await wakeAfter(viewer, 61);
         await delay(650);
-        assert.ok(await button(viewer, 'Join meeting').isVisible());
+        assert.ok(await rejoin.isVisible());
       }
     }
     // Leave the collaboration fixture active. End a fresh call with two independent clients.
