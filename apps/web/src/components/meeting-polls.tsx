@@ -1,4 +1,5 @@
 'use client';
+import { displayLabel } from '../lib/presentation';
 import { playCue } from '../lib/sounds';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
@@ -132,7 +133,7 @@ export function PollCard({
     >
       <h3 className="font-semibold break-words">{poll.question}</h3>
       <p className="text-sm">
-        {poll.status.toLowerCase()} · {poll.anonymous ? 'Participant-anonymous' : 'Named'} ·{' '}
+        {displayLabel(poll.status)} · {poll.anonymous ? 'Participant-anonymous' : 'Named'} ·{' '}
         {poll.selectionMode === 'SINGLE'
           ? 'Choose one'
           : `Choose ${poll.minSelections}–${poll.maxSelections}`}

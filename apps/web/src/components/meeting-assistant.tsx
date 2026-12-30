@@ -3,7 +3,7 @@ import type { MeetingTool } from './meeting-tools';
 import { Icon } from './icon';
 import { useEffect, useRef, useState } from 'react';
 import type { components } from '@vaartiva/contracts/business-api';
-import { businessRequest } from '../lib/account-api';
+import { businessRequest, BusinessRequestError } from '../lib/account-api';
 import { MeetingCaptions } from './meeting-captions';
 import { AskVaartiva } from './ask-vaartiva';
 import { PrivateAssistant } from './private-assistant';
@@ -21,12 +21,14 @@ export function MeetingAssistant({
   captionTarget,
   displayCaptions,
   onCaptions,
+  captureSessionId,
   docked = false,
 }: {
   onStatus?: (s: Status | null) => void;
   reviewPrivacy?: () => void;
   displayCaptions?: boolean;
   onCaptions?: (value: boolean) => void;
+  captureSessionId?: string;
   docked?: boolean;
   section?: MeetingTool;
   captionTarget?: HTMLDivElement | null;
@@ -51,8 +53,11 @@ export function MeetingAssistant({
     const abort = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
     async function sync() {
+      let restricted = false;
       try {
-        const result = await businessRequest<Status>(base, { signal: abort.signal });
+        const result = await businessRequest<Status>(base, {
+          signal: AbortSignal.any([abort.signal, AbortSignal.timeout(6000)]),
+        });
         if (!abort.signal.aborted) {
           setStatus(result);
           setError('');
@@ -62,14 +67,15 @@ export function MeetingAssistant({
               : null,
           );
         }
-      } catch {
+      } catch (cause) {
+        restricted = cause instanceof BusinessRequestError && [403, 404].includes(cause.status);
         if (!abort.signal.aborted) {
           setStatus(null);
           onIdentity(null);
           setError('Meeting assistant state unavailable. Retry to verify access.');
         }
       } finally {
-        if (!abort.signal.aborted) timer = setTimeout(() => void sync(), 2000);
+        if (!abort.signal.aborted && !restricted) timer = setTimeout(() => void sync(), 2000);
       }
     }
     void sync();
@@ -101,6 +107,7 @@ export function MeetingAssistant({
     try {
       await businessRequest(base, {
         method: 'PUT',
+        signal: AbortSignal.timeout(10000),
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ sessionId: s.sessionId, requestId: command.id, enabled }),
       });
@@ -114,6 +121,7 @@ export function MeetingAssistant({
     }
   }
   const s = status?.session;
+  const captionSessionId = captureSessionId ?? s?.sessionId;
   return (
     <section className="assistant-panel" aria-label="Meeting AI and captions">
       {(!section || section === 'assistant') && (
@@ -121,7 +129,7 @@ export function MeetingAssistant({
           <Icon name="ai" /> Meeting assistant
         </h3>
       )}
-      {error && (
+      {error && section !== 'captions' && (
         <p role="alert">
           {error}{' '}
           <button className="text-button" onClick={() => setRetry((v) => v + 1)}>
@@ -129,8 +137,26 @@ export function MeetingAssistant({
           </button>
         </p>
       )}
-      {!status && !error && <p role="status">Loading meeting assistant state…</p>}
-      {status && !s && <p>No media session is available.</p>}
+      {!status && !error && section !== 'captions' && (
+        <p role="status">Loading meeting assistant state…</p>
+      )}
+      {status && !s && !captionSessionId && <p>No media session is available.</p>}
+      {captionSessionId && (
+        <div hidden={!!section && section !== 'captions'}>
+          <MeetingCaptions
+            captionTarget={captionTarget}
+            displayCaptions={displayCaptions}
+            onCaptions={onCaptions}
+            docked={docked}
+            key={captionSessionId}
+            meetingId={meetingId}
+            sessionId={captionSessionId}
+            names={names}
+            ended={s?.sessionId === captionSessionId && s.ended}
+            startedAt={s?.sessionId === captionSessionId ? s.startedAt : null}
+          />
+        </div>
+      )}
       {s && (
         <>
           <div hidden={!!section && section !== 'assistant'}>
@@ -187,20 +213,6 @@ export function MeetingAssistant({
                 </button>
               </div>
             )}
-          </div>
-          <div hidden={!!section && section !== 'captions'}>
-            <MeetingCaptions
-              captionTarget={captionTarget}
-              displayCaptions={displayCaptions}
-              onCaptions={onCaptions}
-              docked={docked}
-              key={s.sessionId}
-              meetingId={meetingId}
-              sessionId={s.sessionId}
-              names={names}
-              ended={s.ended}
-              startedAt={s.startedAt}
-            />
           </div>
           {!reviewPrivacy && (
             <div hidden={!!section && section !== 'facilitation'}>

@@ -53,3 +53,21 @@ test('development access requires both the configured token and a bounded develo
   assert.throws(() => authorizeDevelopmentSession(config, developmentToken, 'meeting-secret'));
   assert.throws(() => authorizeDevelopmentSession(config, developmentToken, 'dev-../secret'));
 });
+
+test('a misspelled environment cannot enable development authorization', () => {
+  assert.throws(
+    () => parseConfig({ NODE_ENV: 'prod', COLLABORATION_DEV_TOKEN: 'synthetic-development-token' }),
+    /NODE_ENV/,
+  );
+});
+
+test('invalid API origins do not expose their input in startup errors', () => {
+  assert.throws(
+    () => parseConfig({ COLLABORATION_API_URL: 'malformed-private-value' }),
+    (error: unknown) =>
+      error instanceof Error &&
+      error.message.includes('COLLABORATION_API_URL') &&
+      !('input' in error) &&
+      !error.message.includes('malformed-private-value'),
+  );
+});

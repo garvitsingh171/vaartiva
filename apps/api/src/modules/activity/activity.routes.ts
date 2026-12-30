@@ -148,6 +148,7 @@ export function createActivityRouter(deps: {
   // Reconciliation stream carries no private payload. Durable inbox remains authority.
   router.get('/me/notifications/events', async (req, res) => {
     object(req.query, []);
+    if (res.destroyed || res.writableEnded || res.socket?.destroyed) return;
     res
       .status(200)
       .set({
@@ -169,6 +170,7 @@ export function createActivityRouter(deps: {
               { active: boolean }[]
             >`SELECT vaartiva_registered_user_id() IS NOT NULL AS active`,
         );
+        if (res.destroyed || res.writableEnded) return;
         if (!active[0]?.active) {
           res.end();
           return;
@@ -181,7 +183,8 @@ export function createActivityRouter(deps: {
       }
     };
     const timer = setInterval(() => void tick(), 15000);
-    req.on('close', () => clearInterval(timer));
+    timer.unref();
+    res.once('close', () => clearInterval(timer));
     await tick();
   });
   return router;

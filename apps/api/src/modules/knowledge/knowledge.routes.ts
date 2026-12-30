@@ -562,7 +562,15 @@ export function createKnowledgeRouter(deps: {
     );
   });
   router.post(`${base}/scopes`, async (req, res) => {
-    const data = object(req.body, ['visibility', 'meetingId']);
+    const data = object(req.body, ['visibility', 'meetingId', 'name']);
+    if (
+      data.name !== undefined &&
+      (typeof data.name !== 'string' ||
+        !data.name.trim() ||
+        Array.from(data.name.trim()).length > 100 ||
+        /[\p{Cc}]/u.test(data.name))
+    )
+      throw new AppError(400, 'BAD_REQUEST', 'Enter a destination name of 1 to 100 characters.');
     if (!['PRIVATE', 'ORGANIZATION', 'MEETING'].includes(String(data.visibility)))
       throw new AppError(400, 'BAD_REQUEST', 'Choose a supported knowledge visibility.');
     const visibility = data.visibility as 'PRIVATE' | 'ORGANIZATION' | 'MEETING';
@@ -581,6 +589,7 @@ export function createKnowledgeRouter(deps: {
           id(req.params.workspaceId, 'workspace ID'),
           visibility,
           meetingId,
+          typeof data.name === 'string' ? data.name.trim() : null,
         ),
       );
   });
@@ -690,6 +699,29 @@ export function createKnowledgeRouter(deps: {
           scopeFields(req.params.workspaceId, data),
           id(typeof data.fileId === 'string' ? data.fileId : undefined, 'file ID'),
           id(typeof data.requestId === 'string' ? data.requestId : undefined, 'request ID'),
+          deps.storage(),
+        ),
+      );
+  });
+  router.post(`${base}/scopes/:scopeId/uploads`, async (req, res) => {
+    await enforceRateLimit(db, `knowledge-upload:${req.principal!.userId}`, 60000, 20);
+    const { title: documentTitle, ...input } = object(req.body, [
+      'title',
+      'displayName',
+      'contentType',
+      'sizeBytes',
+      'sha256',
+      'requestId',
+    ]);
+    res
+      .status(201)
+      .json(
+        await initiateKnowledgeUpload(
+          db,
+          req.principal!,
+          id(req.params.workspaceId, 'workspace ID'),
+          { scopeId: id(req.params.scopeId, 'scope ID'), title: fileName(documentTitle) },
+          knowledgeUploadFields(input),
           deps.storage(),
         ),
       );

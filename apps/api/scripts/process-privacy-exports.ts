@@ -1,5 +1,5 @@
 import pg from 'pg';
-import { parseEnvironment } from '../src/config/env.js';
+import { parseMaintenanceEnvironment } from '../src/config/env.js';
 import { createObjectStorageClient } from '../src/integrations/object-storage/client.js';
 import {
   cleanOneExpiredExport,
@@ -42,7 +42,7 @@ async function main(): Promise<void> {
     !parsed.pathname.slice(1)
   )
     throw new Error('PRIVACY_DATABASE_URL must identify PostgreSQL.');
-  const config = parseEnvironment().objectStorage;
+  const config = parseMaintenanceEnvironment().objectStorage;
   if (!config) throw new Error('Private object storage is required for export processing.');
   const ttl = availabilitySeconds(process.env);
   const pool = new pg.Pool({

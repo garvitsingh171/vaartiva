@@ -34,6 +34,12 @@ const choices: { key: BooleanPreference; label: string; description: string }[] 
       'Allow a host to request transcription. Each participant decides whether their speech may be processed.',
   },
   {
+    key: 'savedTranscriptionAllowed',
+    label: 'Save meeting transcripts',
+    description:
+      'Keep finalized text for authorized meeting roles for the approved retention period. Participants must review the updated notice and consent again.',
+  },
+  {
     key: 'publicAiVoiceAllowed',
     label: 'AI voice responses',
     description:

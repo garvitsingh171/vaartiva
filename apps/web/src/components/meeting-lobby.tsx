@@ -28,19 +28,34 @@ export function MeetingLobby({
     meeting: MeetingDetails;
     workspace: string;
     name: string;
+    avatar: string | null;
   } | null>(null);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let current = true;
+    let timer: ReturnType<typeof setTimeout>;
     async function load() {
       const meeting = await getMeetingDetails(meetingId);
       if (meeting.id !== meetingId) throw new Error('Meeting unavailable.');
-      if (meeting.status !== 'IN_PROGRESS') throw new Error('This meeting is not in progress.');
-      if (!['HOST', 'CO_HOST'].includes(meeting.myRole))
+      if (meeting.status !== 'IN_PROGRESS')
         throw new Error(
-          'Open your invitation to request admission or resume your existing admission.',
+          meeting.status === 'SCHEDULED'
+            ? 'Waiting for host. The meeting has not started.'
+            : meeting.status === 'ENDED'
+              ? 'This meeting has ended.'
+              : 'This meeting was cancelled.',
         );
+      if (!['HOST', 'CO_HOST'].includes(meeting.myRole)) {
+        const access = await fetch(
+          '/api/business/meetings/' + encodeURIComponent(meetingId) + '/media-session/current',
+          { cache: 'no-store' },
+        );
+        if (!access.ok)
+          throw new Error(
+            'Open your invitation to request admission or resume your existing admission.',
+          );
+      }
       const [space, occurrence, profile] = await Promise.all([
         getWorkspace(meeting.workspaceId),
         occurrenceId ? getMeetingOccurrence(meetingId, occurrenceId) : null,
@@ -52,13 +67,25 @@ export function MeetingLobby({
           (meeting.session && meeting.session.occurrenceId !== occurrenceId))
       )
         throw new Error('This occurrence is not in progress.');
-      if (current) setInfo({ meeting, workspace: space.name, name: profile.displayName });
+      if (current) {
+        setError('');
+        setInfo({
+          meeting,
+          workspace: space.name,
+          name: profile.displayName,
+          avatar: profile.avatarUrl,
+        });
+      }
     }
     void load().catch((cause) => {
-      if (current) setError(cause instanceof Error ? cause.message : 'Meeting unavailable.');
+      if (!current) return;
+      setError(cause instanceof Error ? cause.message : 'Meeting unavailable.');
+      if (cause instanceof Error && cause.message.startsWith('Waiting for host'))
+        timer = setTimeout(() => setAttempt((n) => n + 1), 5000);
     });
     return () => {
       current = false;
+      clearTimeout(timer);
     };
   }, [attempt, meetingId, occurrenceId]);
   const root = info ? '/workspaces/' + encodeURIComponent(info.meeting.workspaceId) : '/workspaces';
@@ -96,7 +123,11 @@ export function MeetingLobby({
       {!info && !error && <p role="status">Checking meeting access…</p>}
       {error && (
         <div className="empty-copy">
-          <h1>Unable to join</h1>
+          <h1>
+            {error.startsWith('Waiting for host')
+              ? 'Waiting for the meeting to start'
+              : 'Unable to join'}
+          </h1>
           <p role="alert">{error}</p>
           <button
             className="secondary-button"
@@ -115,6 +146,7 @@ export function MeetingLobby({
           meetingId={meetingId}
           title={info.meeting.title}
           previewName={info.name}
+          avatar={info.avatar}
           workspaceName={info.workspace}
           meetingInfo={
             <div className="mt-4 space-y-2">

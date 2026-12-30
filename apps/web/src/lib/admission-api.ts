@@ -1,6 +1,14 @@
 import { businessRequest } from './account-api';
 
+export type WaitingState = { title: string; status: string; moderatorActive: boolean };
+export function waitingMessage(room?: WaitingState | null) {
+  if (room?.status === 'SCHEDULED') return 'Waiting for host. This meeting has not started yet.';
+  if (room?.moderatorActive === false)
+    return 'Waiting for host. No host or co-host has an active room connection. Your request is still pending.';
+  return 'Waiting for a meeting host to admit you.';
+}
 export type Admission = {
+  room?: WaitingState | null;
   id: string;
   meetingId: string;
   occurrenceId: string | null;
@@ -43,6 +51,9 @@ export const resolveMeetingInvitation = (token: string, passcode: string | null)
   invitationRequest<{
     meetingId: string;
     title: string;
+    status: string;
+    direct: boolean;
+    admissionId: string | null;
     publicMeetingId: string | null;
     requiresPasscode: boolean;
     nextOccurrence: { id: string; startsAt: string; endsAt: string; timezone: string } | null;

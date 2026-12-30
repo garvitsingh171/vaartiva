@@ -59,7 +59,7 @@ function configuration(provider: 'github' | 'slack') {
   if (
     live &&
     (process.env.CONNECTOR_REAL_WEBHOOKS_ENABLED !== 'true' ||
-      !process.env.CONNECTOR_OPERATOR_APPROVAL)
+      !process.env.CONNECTOR_OPERATOR_APPROVAL?.trim())
   )
     throw new AppError(
       503,

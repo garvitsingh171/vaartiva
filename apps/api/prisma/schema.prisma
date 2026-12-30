@@ -229,6 +229,7 @@ model Workspace {
 }
 
 model WorkspaceMember {
+  meetingLinks                 MeetingAccessLink[]
   transcriptSegments           TranscriptSegment[]
   knowledgeDeletionRequests    KnowledgeDeletionOperation[]
   memoryPreference             AgentMemoryPreference?
@@ -439,7 +440,26 @@ model RetentionRun {
   @@map("retention_runs")
 }
 
+model MeetingAccessLink {
+  id          String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workspaceId String          @map("workspace_id") @db.Uuid
+  meetingId   String          @map("meeting_id") @db.Uuid
+  issuerId    String          @map("issuer_id") @db.Uuid
+  recipient   String?         @db.VarChar(254)
+  digest      String          @unique @db.VarChar(64)
+  delivery    String          @default("PENDING")
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  expiresAt   DateTime        @map("expires_at") @db.Timestamptz(6)
+  revokedAt   DateTime?       @map("revoked_at") @db.Timestamptz(6)
+  meeting     Meeting         @relation(fields: [workspaceId, meetingId], references: [workspaceId, id], onDelete: Restrict, onUpdate: NoAction, map: "meeting_access_links_meeting_fk")
+  issuer      WorkspaceMember @relation(fields: [workspaceId, issuerId], references: [workspaceId, id], onDelete: Restrict, onUpdate: NoAction, map: "meeting_access_links_issuer_fk")
+
+  @@index([meetingId, createdAt(sort: Desc)], map: "meeting_access_links_list")
+  @@map("meeting_access_links")
+}
+
 model Meeting {
+  accessLinks            MeetingAccessLink[]
   meetingAgentInstances  MeetingAgentInstance[]
   agentDelegations       AgentDelegation[]
   privateConversations   PrivateAssistantConversation[]
@@ -1117,6 +1137,7 @@ model CommentMention {
 }
 
 model KnowledgeScope {
+  name               String?                    @db.VarChar(100)
   connectorImports   ConnectorDocumentImport[]
   transcriptIndexing MeetingKnowledgeIndexing[]
   memories           AgentMemory[]
@@ -1214,6 +1235,7 @@ model KnowledgeDocumentVersion {
   @@unique([documentId, id], map: "knowledge_versions_document_uq")
   @@unique([documentId, number], map: "knowledge_versions_number_uq")
   @@unique([documentId, requestId], map: "knowledge_versions_request_uq")
+  @@index([uploaderUserId, requestId], map: "knowledge_upload_recovery_idx")
   @@index([status, expiresAt], map: "knowledge_versions_cleanup_idx")
   @@map("knowledge_document_versions")
 }
@@ -1497,6 +1519,7 @@ model KnowledgeGovernancePolicy {
   publicAiProviderId            String?   @map("public_ai_provider_id") @db.VarChar(100)
   publicAiMaxAgeSeconds         Int?      @map("public_ai_max_age_seconds")
   liveTranscriptionAllowed      Boolean   @default(false) @map("live_transcription_allowed")
+  savedTranscriptionAllowed     Boolean   @default(false) @map("saved_transcription_allowed")
   selectiveTranscriptionAllowed Boolean   @default(false) @map("selective_transcription_allowed")
   transcriptionProviderId       String?   @map("transcription_provider_id") @db.VarChar(100)
   transcriptionMaxAgeSeconds    Int?      @map("transcription_max_age_seconds")
@@ -1705,27 +1728,67 @@ model MeetingAudioTrack {
 }
 
 model MeetingTranscriptionStream {
+  reservation      TranscriptionReservation?
+  captionFinals    MeetingCaptionFinal[]
   captionPartials  MeetingCaptionPartial[]
-  requestRevision  Int                      @map("request_revision")
-  retentionSeconds Int                      @map("retention_seconds")
-  id               String                   @id @db.Uuid
-  trackId          String                   @map("track_id") @db.Uuid
-  ownerId          String                   @map("owner_id") @db.Uuid
-  leaseToken       String                   @default(dbgenerated("gen_random_uuid()")) @map("lease_token") @db.Uuid
-  consentSequence  BigInt                   @map("consent_sequence")
-  policyVersion    String                   @map("policy_version") @db.VarChar(100)
-  providerId       String                   @map("provider_id") @db.VarChar(100)
-  startedAt        DateTime                 @default(dbgenerated("clock_timestamp()")) @map("started_at") @db.Timestamptz(6)
-  leaseUntil       DateTime                 @map("lease_until") @db.Timestamptz(6)
-  audioStartedAt   DateTime?                @map("audio_started_at") @db.Timestamptz(6)
-  audioThrough     DateTime?                @map("audio_through") @db.Timestamptz(6)
-  providerActive   Boolean                  @default(false) @map("provider_active")
-  stoppedAt        DateTime?                @map("stopped_at") @db.Timestamptz(6)
-  track            MeetingAudioTrack        @relation(fields: [trackId], references: [id], onDelete: Restrict, onUpdate: NoAction)
-  consent          MeetingProcessingConsent @relation(fields: [consentSequence], references: [sequence], onDelete: Restrict, onUpdate: NoAction)
+  requestRevision  Int                       @map("request_revision")
+  retentionSeconds Int                       @map("retention_seconds")
+  id               String                    @id @db.Uuid
+  trackId          String                    @map("track_id") @db.Uuid
+  ownerId          String                    @map("owner_id") @db.Uuid
+  leaseToken       String                    @default(dbgenerated("gen_random_uuid()")) @map("lease_token") @db.Uuid
+  consentSequence  BigInt                    @map("consent_sequence")
+  policyVersion    String                    @map("policy_version") @db.VarChar(100)
+  providerId       String                    @map("provider_id") @db.VarChar(100)
+  startedAt        DateTime                  @default(dbgenerated("clock_timestamp()")) @map("started_at") @db.Timestamptz(6)
+  leaseUntil       DateTime                  @map("lease_until") @db.Timestamptz(6)
+  audioStartedAt   DateTime?                 @map("audio_started_at") @db.Timestamptz(6)
+  audioThrough     DateTime?                 @map("audio_through") @db.Timestamptz(6)
+  providerActive   Boolean                   @default(false) @map("provider_active")
+  stoppedAt        DateTime?                 @map("stopped_at") @db.Timestamptz(6)
+  track            MeetingAudioTrack         @relation(fields: [trackId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  consent          MeetingProcessingConsent  @relation(fields: [consentSequence], references: [sequence], onDelete: Restrict, onUpdate: NoAction)
   events           MeetingTranscriptEvent[]
 
   @@map("meeting_transcription_streams")
+}
+
+model TranscriptionDeployment {
+  id                     String                     @id @db.Uuid
+  mode                   String                     @db.VarChar(12)
+  approvalReference      String                     @unique @map("approval_reference") @db.VarChar(120)
+  expiresAt              DateTime                   @map("expires_at") @db.Timestamptz(6)
+  revokedAt              DateTime?                  @map("revoked_at") @db.Timestamptz(6)
+  retentionSeconds       Int                        @map("retention_seconds")
+  reservationSeconds     Int                        @map("reservation_seconds")
+  rateMicroUsd           Int                        @map("rate_micro_usd")
+  dailyMicroUsd          Int                        @map("daily_micro_usd")
+  workspaceDailyMicroUsd Int                        @map("workspace_daily_micro_usd")
+  maxMeetings            Int                        @map("max_meetings")
+  maxStreams             Int                        @map("max_streams")
+  maxWorkspaceStreams    Int                        @map("max_workspace_streams")
+  maxMeetingStreams      Int                        @map("max_meeting_streams")
+  maxMeetingAudioSeconds Int                        @map("max_meeting_audio_seconds")
+  syntheticAudioSeconds  Int?                       @map("synthetic_audio_seconds")
+  reservations           TranscriptionReservation[]
+
+  @@map("transcription_deployments")
+}
+
+model TranscriptionReservation {
+  streamId     String                     @id @map("stream_id") @db.Uuid
+  deploymentId String                     @map("deployment_id") @db.Uuid
+  workspaceId  String                     @map("workspace_id") @db.Uuid
+  sessionId    String                     @map("session_id") @db.Uuid
+  reservedOn   DateTime                   @map("reserved_on") @db.Date
+  audioMs      Int                        @map("audio_ms")
+  costMicroUsd Int                        @map("cost_micro_usd")
+  stream       MeetingTranscriptionStream @relation(fields: [streamId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  deployment   TranscriptionDeployment    @relation(fields: [deploymentId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@index([reservedOn, workspaceId], map: "transcription_reservations_budget_idx")
+  @@index([deploymentId, sessionId], map: "transcription_reservations_scope_idx")
+  @@map("transcription_reservations")
 }
 
 model MeetingTranscriptEvent {
@@ -1764,6 +1827,22 @@ model MeetingCaptionPartial {
   @@id([streamId, id])
   @@index([expiresAt], map: "meeting_caption_expiry_idx")
   @@map("meeting_caption_partials")
+}
+
+model MeetingCaptionFinal {
+  id            String                     @id @db.Uuid
+  streamId      String                     @map("stream_id") @db.Uuid
+  body          String
+  startedAt     DateTime                   @map("started_at") @db.Timestamptz(6)
+  endedAt       DateTime                   @map("ended_at") @db.Timestamptz(6)
+  language      String?                    @db.VarChar(35)
+  requestDigest String                     @map("request_digest") @db.VarChar(64)
+  expiresAt     DateTime                   @map("expires_at") @db.Timestamptz(6)
+  stream        MeetingTranscriptionStream @relation(fields: [streamId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([expiresAt], map: "meeting_caption_finals_expiry_idx")
+  @@index([streamId], map: "meeting_caption_finals_stream_idx")
+  @@map("meeting_caption_finals")
 }
 
 model MeetingAiSession {

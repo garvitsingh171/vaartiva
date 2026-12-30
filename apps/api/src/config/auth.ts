@@ -1,7 +1,9 @@
+import { isIP, SocketAddress } from 'node:net';
 import type { NodeEnvironment } from './env.js';
 
 export interface AuthConfig {
   publicOrigin: string;
+  trustedProxyIp?: string;
   secret: string;
   smtp: {
     host: string;
@@ -15,6 +17,25 @@ export interface AuthConfig {
   production: boolean;
 }
 
+function canonicalIp(address: string | undefined) {
+  if (!address || address.includes('%') || !isIP(address)) return undefined;
+  const normalized =
+    isIP(address) === 6 ? new SocketAddress({ family: 'ipv6', address }).address : address;
+  return normalized.startsWith('::ffff:') ? normalized.slice(7) : normalized;
+}
+
+/** Only a dedicated, explicitly configured ingress may supply the client address. */
+export function authClientAddress(
+  trustedProxyIp: string | undefined,
+  remoteAddress: string | undefined,
+  header: string | string[] | undefined,
+): string | undefined {
+  const peer = canonicalIp(remoteAddress);
+  if (!trustedProxyIp) return peer;
+  if (peer !== trustedProxyIp || typeof header !== 'string') return undefined;
+  return canonicalIp(header);
+}
+
 function required(env: NodeJS.ProcessEnv, name: string): string {
   const value = env[name]?.trim();
   if (!value) throw new Error(`${name} is required for authentication.`);
@@ -22,6 +43,12 @@ function required(env: NodeJS.ProcessEnv, name: string): string {
 }
 
 export function parseAuthConfig(env: NodeJS.ProcessEnv, nodeEnv: NodeEnvironment): AuthConfig {
+  const trustedProxyIp = canonicalIp(env.AUTH_TRUSTED_PROXY_IP);
+  if (
+    env.AUTH_TRUSTED_PROXY_IP !== undefined &&
+    (!trustedProxyIp || trustedProxyIp === '0.0.0.0' || trustedProxyIp === '::')
+  )
+    throw new Error('AUTH_TRUSTED_PROXY_IP requires one specific ingress IP address.');
   const secret = required(env, 'BETTER_AUTH_SECRET');
   if (
     secret.length < 32 ||
@@ -80,6 +107,7 @@ export function parseAuthConfig(env: NodeJS.ProcessEnv, nodeEnv: NodeEnvironment
   }
   return {
     publicOrigin: rawOrigin,
+    ...(trustedProxyIp ? { trustedProxyIp } : {}),
     secret,
     smtp: {
       host: smtpHost,

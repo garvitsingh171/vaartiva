@@ -18,6 +18,9 @@ def test_python_wire_models_round_trip_the_shared_lease_without_bigint_loss():
     model = Lease.model_validate(value)
     assert model.model_dump(mode="json", by_alias=True) == value
     assert model.consent_revision == "9007199254740993"
+    managed = value | {"audioBudgetMs": 45000}
+    validator.validate(managed)
+    assert Lease.model_validate(managed).model_dump(mode="json", by_alias=True) == managed
     authority = {
         k: v for k, v in value.items() if k in SCHEMA["$defs"]["TrackAuthority"]["properties"]
     }
@@ -29,6 +32,8 @@ def test_python_wire_models_round_trip_the_shared_lease_without_bigint_loss():
         {"consentRevision": "01"},
         {"eligible": False},
         {"validForMs": 1001},
+        {"audioBudgetMs": 999},
+        {"audioBudgetMs": None},
         {"consentState": "JOINED"},
         {"leaseToken": "forged"},
     ]:

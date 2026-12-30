@@ -24,11 +24,28 @@ export function ProviderMark({ id }: { id: string }) {
     </span>
   );
 }
+function setupMessage(d: ConnectorDefinition) {
+  switch (d.setupIssue) {
+    case 'CREDENTIALS_REQUIRED':
+      return 'Provider credentials are missing. Contact your administrator.';
+    case 'KEY_STORE_REQUIRED':
+      return 'Secure credential storage is unavailable.';
+    case 'OPERATOR_APPROVAL_REQUIRED':
+      return 'The deployment needs operator approval to connect real accounts.';
+    default:
+      return 'Disabled by operator configuration.';
+  }
+}
 function availability(d: ConnectorDefinition, accounts: ConnectionView[]) {
+  if (d.setupIssue) return 'Setup required';
   if (!d.enabled) return 'Disabled';
-  if (accounts.some((a) => a.status === 'CONNECTED' && (a.simulation || d.simulation)))
-    return 'Simulated account';
-  if (accounts.some((a) => a.status === 'CONNECTED')) return 'Connected';
+  accounts = accounts.filter((a) => a.simulation === d.simulation);
+  const current = accounts.filter(
+    (a) => a.status === 'CONNECTED' && (!a.expiresAt || Date.parse(a.expiresAt) > Date.now()),
+  );
+  if (current.length && d.simulation) return 'Simulated account';
+  if (current.length) return 'Connected';
+  if (accounts.some((a) => a.status === 'CONNECTED')) return 'Refresh required';
   if (accounts.some((a) => a.status === 'REAUTHORIZATION_REQUIRED')) return 'Renew access';
   return d.simulation ? 'Simulation' : 'Available';
 }
@@ -216,7 +233,7 @@ export function ProviderConnections({
               </div>
               <h4>{d.name}</h4>
               <p>{d.description}</p>
-              {!d.enabled && <p>Disabled by configuration.</p>}
+              {!d.enabled && <p>{setupMessage(d)}</p>}
               {state === 'Renew access' && d.simulation && <p>Simulation only</p>}
               <button
                 type="button"
@@ -249,7 +266,7 @@ export function ProviderConnections({
             </p>
             <p>
               {!detail.enabled
-                ? 'Disabled by operator configuration.'
+                ? setupMessage(detail)
                 : detail.id === 'vaartiva-tasks'
                   ? 'Creates real internal tasks after exact human approval.'
                   : detail.simulation

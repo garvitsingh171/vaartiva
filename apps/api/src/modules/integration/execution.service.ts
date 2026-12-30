@@ -347,7 +347,7 @@ export async function processExecution(
             ? 'AUTHORIZATION'
             : 'TRANSIENT';
     const retryDelay = Math.max(
-      1000 * 2 ** row.attempts,
+      1000 * 2 ** row.attempts + Math.floor(Math.random() * 1000),
       error instanceof ActionFailure ? error.retryAfterSeconds * 1000 : 0,
     );
     const classified = failureState(kind, dispatched, row.attempts, row.deadline);

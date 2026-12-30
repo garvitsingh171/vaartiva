@@ -10,7 +10,16 @@ export function engagementParticipantRows(
   query: string,
 ) {
   const search = query.trim().toLocaleLowerCase();
-  return admitted
+  const byIdentity = new Map(admitted.map((item) => [item.identity, item]));
+  for (const person of Object.values(connected)) {
+    if (!byIdentity.has(person.identity) && /^(r|a|g)_/.test(person.identity))
+      byIdentity.set(person.identity, {
+        identity: person.identity,
+        name: person.name,
+        role: person.identity.startsWith('g_') ? 'GUEST' : 'PARTICIPANT',
+      });
+  }
+  return Array.from(byIdentity.values())
     .filter((item) => item.name.toLocaleLowerCase().includes(search))
     .map((item) => ({
       ...item,

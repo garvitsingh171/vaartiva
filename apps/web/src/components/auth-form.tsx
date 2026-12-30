@@ -128,12 +128,12 @@ export function AuthForm({ mode, token }: { mode: Mode; token?: string }) {
         });
         if (result.error)
           throw new Error('Could not create your account. Check your details or try signing in.');
-        router.push(`/verify-email?email=${encodeURIComponent(email.trim())}`);
+        router.push('/verify-email');
       } else if (mode === 'sign-in') {
         const result = await authClient.signIn.email({ email: email.trim(), password });
         if (result.error) {
           if (result.error.code === 'EMAIL_NOT_VERIFIED') {
-            router.push('/verify-email?email=' + encodeURIComponent(email.trim()));
+            router.push('/verify-email');
             return;
           }
           throw new Error(

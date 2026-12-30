@@ -1,4 +1,5 @@
 'use client';
+import { captureStatusText } from '../lib/caption-state';
 import { useState } from 'react';
 import type { RoomPanel } from './meeting-toolbar';
 import { TranscriptionConsent } from './transcription-consent';
@@ -165,13 +166,7 @@ export function MeetingTools({
               <Icon name="captions" />
               <span>
                 <strong>Captions &amp; transcript</strong>Follow speech and review available text.
-                <small>
-                  {!capture
-                    ? 'Status unverified'
-                    : !capture.providerAvailable
-                      ? 'Speech provider unavailable'
-                      : capture.state.toLowerCase().replaceAll('_', ' ')}
-                </small>
+                <small>{capture ? captureStatusText(capture) : 'Status unverified'}</small>
               </span>
               <Icon name="arrow" />
             </button>
@@ -201,6 +196,7 @@ export function MeetingTools({
       reviewPrivacy={() => onSelect('context')}
       section={(docked ? panel === 'transcript' : tool === 'captions') ? 'captions' : 'assistant'}
       captionTarget={captionTarget}
+      captureSessionId={capture?.sessionId}
       displayCaptions={displayCaptions}
       onCaptions={onCaptions}
       docked={docked}
@@ -210,6 +206,16 @@ export function MeetingTools({
     return (
       <>
         {createPortal(modals, document.body)}
+        {guest &&
+          displayCaptions &&
+          captionTarget &&
+          createPortal(
+            <div className="caption-unavailable" aria-label="Live captions" role="status">
+              Live captions unavailable. The current policy pauses transcription while guests are
+              admitted.
+            </div>,
+            captionTarget,
+          )}
         <div className="room-tool-dock" hidden={panel !== 'assistant' && panel !== 'transcript'}>
           {conversation}
         </div>

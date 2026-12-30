@@ -3,8 +3,9 @@ import { MeetingAvatar } from './room-elements';
 import { createPortal } from 'react-dom';
 import { memo, useEffect, useRef, useState } from 'react';
 import type { components } from '@vaartiva/contracts/business-api';
-import { businessRequest } from '../lib/account-api';
+import { businessRequest, BusinessRequestError } from '../lib/account-api';
 import {
+  captureStatusText,
   orderedTranscript,
   reconcileCaptions,
   transcriptTime,
@@ -34,7 +35,18 @@ export const TranscriptPane = memo(function TranscriptPane({
     following = useRef(true),
     last = useRef('');
   const [newer, setNewer] = useState(false);
-  const newest = events.at(-1)?.id ?? '';
+  const [search, setSearch] = useState('');
+  const query = search.trim().normalize().toLowerCase();
+  const matches = query
+    ? events.filter(
+        (event) =>
+          event.kind === 'FINAL' &&
+          [event.text, names[event.identity]].some((text) =>
+            text?.normalize().toLowerCase().includes(query),
+          ),
+      )
+    : events;
+  const newest = matches.at(-1)?.id ?? '';
   useEffect(() => {
     if (last.current !== newest) {
       if (following.current && list.current) list.current.scrollTop = list.current.scrollHeight;
@@ -49,6 +61,22 @@ export const TranscriptPane = memo(function TranscriptPane({
         Times use worker audio delivery relative to meeting start; original microphone timing is
         unverified.
       </p>
+      <label className="mt-2 block text-sm">
+        Search loaded transcript
+        <input
+          type="search"
+          value={search}
+          maxLength={160}
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder="Speaker or phrase"
+          className="mt-1 w-full rounded-lg border border-border bg-surface p-2"
+        />
+      </label>
+      {query && (
+        <p role="status" className="text-sm">
+          {matches.length} matching segments in the loaded transcript.
+        </p>
+      )}
       {more && (
         <button className="text-button" disabled={loading} onClick={onMore}>
           Load earlier transcript
@@ -64,7 +92,7 @@ export const TranscriptPane = memo(function TranscriptPane({
           if (el) following.current = el.scrollHeight - el.scrollTop - el.clientHeight < 32;
         }}
       >
-        {events.map((e) => (
+        {matches.map((e) => (
           <li key={e.id} className="transcript-segment break-words">
             {e.kind === 'FINAL' && <MeetingAvatar name={names[e.identity] ?? '?'} />}
             <time className="text-sm" dateTime={e.startedAt ?? undefined}>
@@ -121,8 +149,9 @@ export function MeetingCaptions({
   sessionId: string;
   names: SpeakerNames;
   ended: boolean;
-  startedAt: string;
+  startedAt: string | null;
 }) {
+  const [size, setSize] = useState('1.05rem');
   const [localVisible, setVisible] = useState(false);
   const visible = displayCaptions ?? localVisible;
   const [pane, setPane] = useState(docked),
@@ -133,105 +162,166 @@ export function MeetingCaptions({
     [before, setBefore] = useState(''),
     [nextCursor, setNextCursor] = useState(''),
     [liveFinals, setLiveFinals] = useState<FinalCaption[]>([]),
+    [historyAvailable, setHistoryAvailable] = useState(ended),
     [loading, setLoading] = useState(true),
+    [historyError, setHistoryError] = useState(''),
+    [legacy, setLegacy] = useState(false),
+    [legacyFinals, setLegacyFinals] = useState<FinalCaption[]>([]),
     [error, setError] = useState(''),
     [retry, setRetry] = useState(0),
     [capture, setCapture] = useState<components['schemas']['CaptureStatus'] | null>(null);
 
+  const base = `/api/business/meetings/${meetingId}/transcription`;
   useEffect(() => {
+    const refresh = () => setRetry((v) => v + 1);
+    window.addEventListener('online', refresh);
+    window.addEventListener('focus', refresh);
+    return () => {
+      window.removeEventListener('online', refresh);
+      window.removeEventListener('focus', refresh);
+    };
+  }, []);
+
+  // A slow or denied history page must not freeze the independently authorized live window.
+  useEffect(() => {
+    if (ended) return;
     const abort = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
     async function sync() {
+      let restricted = false;
       try {
-        const base = `/api/business/meetings/${meetingId}/transcription`,
-          collected: FinalCaption[] = [];
-        let cursor = before,
-          liveEvents: FinalCaption[] = [];
-        for (let i = 0; i < pages; i++) {
-          const page = await businessRequest<{ events: FinalCaption[] }>(
-            `${base}/events?sessionId=${sessionId}${cursor}`,
-            { signal: abort.signal },
-          );
-          collected.push(...page.events);
-          if (i === 0 && !before) liveEvents = page.events;
-          const last = page.events.at(-1);
-          if (!abort.signal.aborted) setMore(page.events.length === 50);
-          if (!last || page.events.length < 50) break;
-          cursor = `&beforeTime=${encodeURIComponent(last.createdAt)}&beforeId=${last.id}`;
-        }
+        const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(5000)]);
+        const [live, status] = await Promise.all([
+          businessRequest<{
+            partials: PartialCaption[];
+            finals?: FinalCaption[];
+            historyAvailable: boolean;
+          }>(`${base}/captions?sessionId=${sessionId}`, { signal }),
+          businessRequest<components['schemas']['CaptureStatus']>(base, { signal }),
+        ]);
         if (abort.signal.aborted) return;
-        if (before)
-          liveEvents = (
-            await businessRequest<{ events: FinalCaption[] }>(
-              `${base}/events?sessionId=${sessionId}`,
-              { signal: abort.signal },
-            )
-          ).events;
-        if (abort.signal.aborted) return;
-        const last = collected.at(-1);
-        setNextCursor(
-          last ? `&beforeTime=${encodeURIComponent(last.createdAt)}&beforeId=${last.id}` : '',
-        );
-        setLiveFinals((old) =>
-          JSON.stringify(old) === JSON.stringify(liveEvents) ? old : liveEvents,
-        );
-        const ordered = orderedTranscript(collected);
-        // Replace the bounded authoritative window, including deletions and expiry.
-        setEvents((old) => (JSON.stringify(old) === JSON.stringify(ordered) ? old : ordered));
-        if (!ended) {
-          const [live, status] = await Promise.all([
-            businessRequest<{ partials: PartialCaption[] }>(
-              `${base}/captions?sessionId=${sessionId}`,
-              { signal: abort.signal },
-            ),
-            businessRequest<components['schemas']['CaptureStatus']>(base, { signal: abort.signal }),
-          ]);
-          if (abort.signal.aborted) return;
-          setPartials((previous) =>
-            reconcileCaptions(previous, live.partials, liveEvents, Date.now()),
-          );
-          setCapture(status);
-        } else setPartials([]);
-        setError('');
-      } catch {
-        if (!abort.signal.aborted) {
-          setError('Transcript connection unavailable. Reconnecting to verify access.');
+        if (status.sessionId && status.sessionId !== sessionId)
+          throw new BusinessRequestError('Session changed.', 404);
+        setHistoryAvailable(live.historyAvailable ?? true);
+        if (live.historyAvailable === false) {
           setEvents([]);
-          setLiveFinals([]);
-          setPartials([]);
+          setLegacyFinals([]);
+          setMore(false);
+          setHistoryError('');
         }
+        setLegacy(!live.finals && live.historyAvailable !== false);
+        setCapture(status);
+        const finals = live.finals ?? [];
+        setLiveFinals(finals);
+        setPartials((previous) => reconcileCaptions(previous, live.partials, finals, Date.now()));
+        setError('');
+      } catch (cause) {
+        if (abort.signal.aborted) return;
+        restricted =
+          cause instanceof BusinessRequestError && [401, 403, 404].includes(cause.status);
+        setError(
+          restricted
+            ? 'Live captions are unavailable for this account in this meeting. A host must have authorization and whole-room consent to start transcription.'
+            : 'Caption connection unavailable. Reconnecting to verify access.',
+        );
+        setCapture(null);
+        setHistoryAvailable(false);
+        setEvents([]);
+        setLegacyFinals([]);
+        setMore(false);
+        setHistoryError('');
+        setLegacy(false);
+        setLiveFinals([]);
+        setPartials([]);
       } finally {
         if (!abort.signal.aborted) {
           setLoading(false);
-          timer = setTimeout(() => void sync(), before ? 3000 : 2000);
+          timer = setTimeout(() => void sync(), restricted ? 15000 : 2000);
         }
       }
     }
     void sync();
-    const refresh = () => {
-      clearTimeout(timer);
-      abort.abort();
-      setRetry((v) => v + 1);
-    };
-    window.addEventListener('online', refresh);
-    window.addEventListener('focus', refresh);
     return () => {
       abort.abort();
       clearTimeout(timer);
-      window.removeEventListener('online', refresh);
-      window.removeEventListener('focus', refresh);
     };
-  }, [meetingId, sessionId, pages, ended, retry, before]);
-  const final = orderedTranscript(liveFinals)
+  }, [base, sessionId, ended, retry]);
+
+  const canReadHistory = ended || historyAvailable;
+  useEffect(() => {
+    if (!canReadHistory || (!pane && !legacy)) return;
+    const abort = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    async function sync() {
+      let restricted = false;
+      try {
+        const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(8000)]);
+        const load = (cursor: string) =>
+          businessRequest<{ events: FinalCaption[] }>(
+            `${base}/events?sessionId=${sessionId}${cursor}`,
+            { signal },
+          );
+        const collected: FinalCaption[] = [];
+        let cursor = pane ? before : '',
+          hasMore = false;
+        for (let i = 0; i < (pane ? pages : 1); i++) {
+          const page = await load(cursor);
+          collected.push(...page.events);
+          const last = page.events.at(-1);
+          hasMore = page.events.length === 50;
+          if (!last || !hasMore) break;
+          cursor = `&beforeTime=${encodeURIComponent(last.createdAt)}&beforeId=${last.id}`;
+        }
+        const latest = legacy && before && pane ? (await load('')).events : collected.slice(0, 50);
+        if (abort.signal.aborted) return;
+        setMore(hasMore);
+        setNextCursor(hasMore ? cursor : '');
+        setLegacyFinals(legacy ? latest : []);
+        const ordered = orderedTranscript(collected);
+        setEvents((old) => (JSON.stringify(old) === JSON.stringify(ordered) ? old : ordered));
+        setHistoryError('');
+      } catch (cause) {
+        if (abort.signal.aborted) return;
+        restricted =
+          cause instanceof BusinessRequestError && [401, 403, 404].includes(cause.status);
+        setHistoryError(
+          restricted
+            ? 'Saved transcript access is unavailable.'
+            : 'Transcript connection unavailable. Reconnecting to verify access.',
+        );
+        setEvents([]);
+        setLegacyFinals([]);
+        setMore(false);
+      } finally {
+        if (!abort.signal.aborted) {
+          setLoading(false);
+          timer = setTimeout(() => void sync(), restricted ? 15000 : legacy ? 2500 : 5000);
+        }
+      }
+    }
+    void sync();
+    return () => {
+      abort.abort();
+      clearTimeout(timer);
+    };
+  }, [base, sessionId, canReadHistory, legacy, pane, pages, before, retry]);
+  const currentFinals = ended || error ? [] : legacy ? legacyFinals : liveFinals;
+  const final = orderedTranscript(currentFinals)
     .filter((e) => e.kind === 'FINAL')
     .slice(-2);
   const announcement = final.at(-1);
-  const activePartials = partials.filter((p) => !liveFinals.some((e) => e.id === p.id));
+  const activePartials =
+    ended || error ? [] : partials.filter((p) => !currentFinals.some((e) => e.id === p.id));
+  const description = capture ? captureStatusText(capture) : 'No captions yet.';
   const lines = (
     <>
       {' '}
       {visible && (
-        <div className="mt-3 space-y-2 rounded-lg bg-surface p-3" aria-label="Live captions">
+        <div
+          className="mt-3 space-y-2 rounded-lg bg-surface p-3"
+          aria-label="Live captions"
+          style={{ fontSize: size }}
+        >
           {final.map((e) => (
             <p key={e.id} className="break-words">
               <strong>{speaker(e.identity, names)}: </strong>
@@ -247,15 +337,7 @@ export function MeetingCaptions({
           ))}
           {!final.length && !activePartials.length && (
             <p>
-              {error
-                ? 'Caption connection unavailable'
-                : loading
-                  ? 'Checking captions…'
-                  : capture && !capture.requested
-                    ? 'Live transcription is disabled.'
-                    : capture && !capture.providerAvailable
-                      ? 'Transcription provider is unavailable.'
-                      : 'No captions yet.'}
+              {ended ? 'Meeting ended.' : error || (loading ? 'Checking captions…' : description)}
             </p>
           )}
         </div>
@@ -286,7 +368,15 @@ export function MeetingCaptions({
               ? 'Hide captions'
               : 'Show captions'}
         </button>
-        {!docked && (
+        <label>
+          Caption size{' '}
+          <select value={size} onChange={(e) => setSize(e.target.value)}>
+            <option value="1.05rem">Standard</option>
+            <option value="1.35rem">Large</option>
+            <option value="1.7rem">Extra large</option>
+          </select>
+        </label>
+        {!docked && canReadHistory && (
           <button className="text-button" aria-expanded={pane} onClick={() => setPane((v) => !v)}>
             {pane ? 'Close transcript' : 'Open transcript'}
           </button>
@@ -297,9 +387,9 @@ export function MeetingCaptions({
         consent.
       </p>
       {loading && <p role="status">Loading authorized transcript…</p>}
-      {error && (
+      {(error || (canReadHistory && historyError)) && (
         <p role="alert">
-          {error}{' '}
+          {error || historyError}{' '}
           <button className="text-button" onClick={() => setRetry((v) => v + 1)}>
             Retry transcript
           </button>
@@ -307,20 +397,14 @@ export function MeetingCaptions({
       )}
       {!ended && capture && (
         <p className="text-sm" role="status">
-          {!capture.requested
-            ? 'Live transcription is disabled.'
-            : !capture.providerAvailable
-              ? 'Transcription provider is unavailable.'
-              : capture.state === 'ACTIVE'
-                ? 'Live transcription is active.'
-                : 'Waiting for eligible audio.'}
+          {description}
         </p>
       )}
       {ended && (
         <p role="status">Meeting ended. Retained transcript remains subject to current access.</p>
       )}
       {captionTarget ? createPortal(lines, captionTarget) : lines}
-      {pane && (
+      {pane && canReadHistory && (
         <TranscriptPane
           events={events}
           names={names}
@@ -336,7 +420,7 @@ export function MeetingCaptions({
           }}
         />
       )}
-      {pane && (before || pages > 1) && (
+      {pane && canReadHistory && (before || pages > 1) && (
         <button
           className="text-button mt-2"
           onClick={() => {

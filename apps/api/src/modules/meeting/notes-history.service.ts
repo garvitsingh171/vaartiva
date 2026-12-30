@@ -265,6 +265,7 @@ export async function notesCommand(
         grant: access.grant,
         command,
       }),
+      redirect: 'error',
       signal: AbortSignal.timeout(20_000),
     });
     if (!response.ok) {

@@ -8,6 +8,7 @@ import { SurfaceDialog } from './surface-dialog';
 
 export const panelLabels = {
   participants: 'Participants',
+  invitations: 'Invite and share',
   chat: 'Chat',
   assistant: 'Assistant',
   transcript: 'Transcript',
@@ -150,8 +151,11 @@ type ToolbarProps = {
   canCamera: boolean;
   canShare: boolean;
   ready: boolean;
+  manageLinks?: boolean;
+  openHub?: () => void;
   guest: boolean;
   polls: boolean;
+  agents?: boolean;
   host: boolean;
   end: () => void;
   operation: string;
@@ -214,21 +218,19 @@ export function MeetingToolbar(p: ToolbarProps) {
       pressed: p.panel === 'work',
       onClick: () => p.select('work'),
     });
+  tools.push({
+    icon: 'captions',
+    label: p.captions ? 'Hide captions' : 'Show captions',
+    pressed: p.captions,
+    onClick: p.toggleCaptions,
+  });
   if (!p.guest)
-    tools.push(
-      {
-        icon: 'captions',
-        label: p.captions ? 'Hide captions' : 'Show captions',
-        pressed: p.captions,
-        onClick: p.toggleCaptions,
-      },
-      {
-        icon: 'ai',
-        label: 'Assistant',
-        pressed: p.panel === 'assistant',
-        onClick: () => p.select('assistant'),
-      },
-    );
+    tools.push({
+      icon: 'ai',
+      label: 'Assistant',
+      pressed: p.panel === 'assistant',
+      onClick: () => p.select('assistant'),
+    });
   const extra: Action[] = [
     { icon: 'bell', label: 'Sound settings', dialog: true, onClick: () => setSounds(true) },
     { icon: 'settings', label: 'Devices & sharing', dialog: true, onClick: p.devices },
@@ -243,9 +245,13 @@ export function MeetingToolbar(p: ToolbarProps) {
         onClick: () => p.select('transcript'),
       },
       { icon: 'bell', label: 'Reminders', onClick: () => p.select('suggestions') },
-      { icon: 'ai', label: 'Meeting AI agents', onClick: () => p.select('agents') },
     );
+  if (!p.guest && p.agents)
+    extra.push({ icon: 'ai', label: 'Meeting AI agents', onClick: () => p.select('agents') });
 
+  if (p.manageLinks)
+    extra.push({ icon: 'link', label: 'Invite and share', onClick: () => p.select('invitations') });
+  if (p.openHub) extra.push({ icon: 'external', label: 'Open meeting hub', onClick: p.openHub });
   if (p.details)
     extra.push({ icon: 'notes', label: 'Meeting details', dialog: true, onClick: p.details });
   return (

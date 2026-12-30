@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { accountRequest, type Profile } from '../lib/account-api';
+import { clearGuestInvitationToken } from '../lib/guest-invitation-token';
+import { Icon } from './icon';
 import { playCue } from '../lib/sounds';
 import LocalDevicePreview from './local-device-preview';
 import MeetingMediaConnection from './meeting-media-connection';
@@ -11,6 +13,7 @@ import { MeetingDecisions } from './meeting-decisions';
 import { MeetingWhiteboard } from './meeting-whiteboard';
 import { MeetingNotes } from './meeting-notes';
 import {
+  waitingMessage,
   admissionNeedsRefresh,
   cancelRegisteredAdmission,
   getRegisteredAdmission,
@@ -29,30 +32,60 @@ export default function RegisteredMeetingJoin({
 }) {
   const recoverMeetingId = recovery?.meetingId;
   const recoverAdmissionId = recovery?.admissionId;
+  const [error, setError] = useState('');
   const [passcode, setPasscode] = useState('');
   const [meetingId, setMeetingId] = useState(recoverMeetingId ?? '');
   const [title, setTitle] = useState('');
   const [name, setName] = useState('');
+  const [avatar, setAvatar] = useState<string | null>(null);
+  const [scheduled, setScheduled] = useState(false);
   useEffect(() => {
     let current = true;
     if (meetingId)
       void accountRequest<Profile>('')
         .then((profile) => {
-          if (current) setName(profile.displayName);
+          if (current) {
+            setName(profile.displayName);
+            setAvatar(profile.avatarUrl);
+          }
         })
-        .catch(() => {});
+        .catch(() => {
+          if (current) setError('Could not load your account. Refresh to check your identity.');
+        });
     return () => {
       current = false;
     };
   }, [meetingId]);
   const [nextOccurrence, setNextOccurrence] = useState<{
+    id: string;
     startsAt: string;
     endsAt: string;
     timezone: string;
   } | null>(null);
+  const showInvitation = useCallback(
+    (result: Awaited<ReturnType<typeof resolveMeetingInvitation>>) => {
+      if (result.direct) {
+        // Use the normal lobby for hosts and the reload-safe admission URL for a returning attendee.
+        if (token.startsWith('gi_')) clearGuestInvitationToken(sessionStorage);
+        window.location.replace(
+          result.admissionId
+            ? '/join?meetingId=' +
+                encodeURIComponent(result.meetingId) +
+                '&admissionId=' +
+                encodeURIComponent(result.admissionId)
+            : '/meet/' + encodeURIComponent(result.meetingId),
+        );
+        return;
+      }
+      setMeetingId(result.meetingId);
+      setScheduled(result.status === 'SCHEDULED');
+      setTitle(result.title);
+      setNextOccurrence(result.nextOccurrence);
+    },
+    [token],
+  );
   const [admission, setAdmission] = useState<Admission | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
   const [speaker, setSpeaker] = useState('');
   const [initialMedia, setInitialMedia] = useState({
     camera: false,
@@ -86,9 +119,7 @@ export default function RegisteredMeetingJoin({
       void resolveMeetingInvitation(token, null)
         .then((result) => {
           if (active) {
-            setMeetingId(result.meetingId);
-            setTitle(result.title);
-            setNextOccurrence(result.nextOccurrence);
+            showInvitation(result);
           }
         })
         .catch((cause: unknown) => {
@@ -99,14 +130,20 @@ export default function RegisteredMeetingJoin({
     return () => {
       active = false;
     };
-  }, [token, recoverMeetingId, recoverAdmissionId]);
+  }, [token, recoverMeetingId, recoverAdmissionId, showInvitation]);
   const admissionId = admission?.id;
   const status = admission?.status;
   useEffect(() => {
     if (!admissionId || !meetingId || !admissionNeedsRefresh(status)) return;
     let active = true;
+    let checking = false;
     const refresh = () => {
+      if (checking) return;
+      checking = true;
       void getRegisteredAdmission(meetingId, admissionId)
+        .finally(() => {
+          checking = false;
+        })
         .then((row) => {
           if (active) {
             if (status === 'PENDING' && row.status === 'ADMITTED') void playCue('admitted', row.id);
@@ -151,9 +188,7 @@ export default function RegisteredMeetingJoin({
     setError('');
     try {
       const result = await resolveMeetingInvitation(token, passcode || null);
-      setMeetingId(result.meetingId);
-      setTitle(result.title);
-      setNextOccurrence(result.nextOccurrence);
+      showInvitation(result);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Meeting invitation unavailable.');
     } finally {
@@ -167,6 +202,7 @@ export default function RegisteredMeetingJoin({
       const row = await requestRegisteredAdmission(token, passcode || null);
       setAdmission(row);
       setMeetingId(row.meetingId);
+      if (token.startsWith('gi_')) clearGuestInvitationToken(sessionStorage);
       setPasscode('');
       window.history.replaceState(
         null,
@@ -197,7 +233,9 @@ export default function RegisteredMeetingJoin({
   }
   return (
     <>
-      {title && !admission && <p className="join-title">{title}</p>}
+      {(title || admission?.room?.title) && (
+        <p className="join-title">{title || admission?.room?.title}</p>
+      )}
       {nextOccurrence && (
         <p className="mt-2 text-sm text-muted-foreground">
           Next occurrence: {new Date(nextOccurrence.startsAt).toLocaleString()} in your timezone.
@@ -210,6 +248,9 @@ export default function RegisteredMeetingJoin({
             Sign in to your Vaartiva account to request admission. Enter a passcode if the meeting
             requires one.
           </p>
+          <a href="/sign-in" className="text-button">
+            Sign in and reopen the link
+          </a>
           <label htmlFor="meeting-passcode">Meeting passcode</label>
           <input
             id="meeting-passcode"
@@ -227,6 +268,7 @@ export default function RegisteredMeetingJoin({
       {((meetingId && token && !admission) || status === 'PENDING') && (
         <LocalDevicePreview
           previewName={name}
+          avatar={avatar}
           speaker={speaker}
           onSpeaker={setSpeaker}
           onPreferenceChange={preference}
@@ -234,9 +276,12 @@ export default function RegisteredMeetingJoin({
           status={
             status === 'PENDING' ? (
               <div className="waiting-status" role="status">
-                Waiting for a meeting host to admit you.
+                <Icon name="clock" />
+                {waitingMessage(admission?.room)}
                 {connection !== 'connected' && ' Reconnecting to check admission…'}
               </div>
+            ) : scheduled ? (
+              <p>This meeting has not started. You can request admission now.</p>
             ) : undefined
           }
         >
@@ -258,7 +303,12 @@ export default function RegisteredMeetingJoin({
       {admission && status !== 'PENDING' && (
         <div className="guest-outcome" role="status">
           {status === 'ADMITTED' && (
-            <p>Admitted. Use the room controls to connect when the host starts.</p>
+            <p>
+              Admission granted.{' '}
+              {admission.room?.status === 'SCHEDULED'
+                ? 'Waiting for the host to start the meeting.'
+                : 'Join when you’re ready.'}
+            </p>
           )}
           {status === 'DENIED' && <p>The host declined your request.</p>}
           {status === 'REVOKED' && <p>Your access was revoked.</p>}
@@ -266,47 +316,22 @@ export default function RegisteredMeetingJoin({
           {status === 'EXPIRED' && <p>Your request expired or the meeting ended.</p>}
         </div>
       )}
-      {admission && (
+      {admission && admission.room?.status !== 'SCHEDULED' && (
         <MeetingMediaConnection
           credentialPath={`/api/business/meetings/${encodeURIComponent(admission.meetingId)}/media-token`}
           meetingId={admission.meetingId}
-          title={title || 'Meeting'}
+          title={title || admission.room?.title || 'Meeting'}
           occurrenceId={admission.occurrenceId ?? undefined}
           previewName={name}
+          avatar={avatar}
           initialSpeaker={speaker}
           initialMedia={initialMedia}
           active={status === 'ADMITTED'}
         >
-          <MeetingWork>
-            {{
-              Agenda: (
-                <MeetingAgenda
-                  meetingId={admission.meetingId}
-                  occurrenceId={admission.occurrenceId ?? undefined}
-                  canManage={false}
-                />
-              ),
-              Notes: (
-                <MeetingNotes
-                  meetingId={admission.meetingId}
-                  occurrenceId={admission.occurrenceId ?? undefined}
-                />
-              ),
-              Decisions: (
-                <MeetingDecisions
-                  key={`${admission.meetingId}:${admission.occurrenceId ?? 'meeting'}`}
-                  meetingId={admission.meetingId}
-                  occurrenceId={admission.occurrenceId ?? undefined}
-                />
-              ),
-              Whiteboard: (
-                <MeetingWhiteboard
-                  meetingId={admission.meetingId}
-                  occurrenceId={admission.occurrenceId ?? undefined}
-                />
-              ),
-            }}
-          </MeetingWork>
+          <RegisteredWork
+            meetingId={admission.meetingId}
+            occurrenceId={admission.occurrenceId ?? undefined}
+          />
         </MeetingMediaConnection>
       )}
 
@@ -316,5 +341,32 @@ export default function RegisteredMeetingJoin({
         </p>
       )}
     </>
+  );
+}
+
+function RegisteredWork({ meetingId, occurrenceId }: { meetingId: string; occurrenceId?: string }) {
+  return (
+    <MeetingWork>
+      {{
+        Agenda: (
+          <MeetingAgenda
+            meetingId={meetingId}
+            occurrenceId={occurrenceId ?? undefined}
+            canManage={false}
+          />
+        ),
+        Notes: <MeetingNotes meetingId={meetingId} occurrenceId={occurrenceId ?? undefined} />,
+        Decisions: (
+          <MeetingDecisions
+            key={`${meetingId}:${occurrenceId ?? 'meeting'}`}
+            meetingId={meetingId}
+            occurrenceId={occurrenceId ?? undefined}
+          />
+        ),
+        Whiteboard: (
+          <MeetingWhiteboard meetingId={meetingId} occurrenceId={occurrenceId ?? undefined} />
+        ),
+      }}
+    </MeetingWork>
   );
 }

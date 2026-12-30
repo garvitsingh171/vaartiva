@@ -4261,8 +4261,10 @@ paths:
                 additionalProperties: false
                 required:
                   - scopes
+                  - maxBytes
                   - nextOffset
                 properties:
+                  maxBytes: { type: integer, minimum: 1 }
                   scopes:
                     type: array
                     items:
@@ -4677,6 +4679,7 @@ paths:
                   - versions
                   - nextOffset
                 properties:
+                  destination: { type: [string, 'null'], maxLength: 100 }
                   permissions:
                     $ref: '#/components/schemas/KnowledgePermissions'
                   visibility:
@@ -4765,6 +4768,54 @@ paths:
           $ref: '#/components/responses/KnowledgeError'
         '503':
           $ref: '#/components/responses/KnowledgeError'
+  /workspaces/{workspaceId}/knowledge/scopes/{scopeId}/uploads:
+    post:
+      operationId: reserveFirstKnowledgeUpload
+      summary: Reserve a new document and first version atomically, with retry by request ID
+      tags:
+        - Knowledge
+      parameters:
+        - in: path
+          name: workspaceId
+          required: true
+          schema: *a1
+        - in: path
+          name: scopeId
+          required: true
+          schema: *a1
+      responses:
+        '201':
+          description: Authorized result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KnowledgeUpload'
+        '400':
+          $ref: '#/components/responses/KnowledgeError'
+        '401':
+          $ref: '#/components/responses/KnowledgeError'
+        '403':
+          $ref: '#/components/responses/KnowledgeError'
+        '404':
+          $ref: '#/components/responses/KnowledgeError'
+        '409':
+          $ref: '#/components/responses/KnowledgeError'
+        '413':
+          $ref: '#/components/responses/KnowledgeError'
+        '422':
+          $ref: '#/components/responses/KnowledgeError'
+        '429':
+          $ref: '#/components/responses/KnowledgeError'
+        '500':
+          $ref: '#/components/responses/KnowledgeError'
+        '503':
+          $ref: '#/components/responses/KnowledgeError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FirstKnowledgeUploadInput'
   /workspaces/{workspaceId}/knowledge/documents/{documentId}/versions/uploads:
     post:
       operationId: initiateKnowledgeUpload
@@ -6188,6 +6239,88 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/AccountNotFound' }
         '429': { $ref: '#/components/responses/RateLimited' }
+  /meetings/{meetingId}/access-links:
+    parameters:
+      - { name: meetingId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listMeetingAccessLinks
+      tags: [Meeting]
+      summary: List the latest 100 links as host or co-host
+      responses:
+        '200':
+          description: Private delivery and invitation status without bearer links.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [links]
+                properties:
+                  links:
+                    type: array
+                    maxItems: 100
+                    items: { $ref: '#/components/schemas/MeetingAccessLink' }
+        '400': { $ref: '#/components/responses/AccountBadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
+    post:
+      operationId: issueMeetingAccessLink
+      tags: [Meeting]
+      summary: Create a registered meeting link or email a recipient-bound invitation
+      description: Host or co-host only. Replacement revokes an active link for the same address. Passcode and admission policy still apply.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              dependentRequired: { replaceId: [email] }
+              properties:
+                email: { type: string, format: email, maxLength: 254 }
+                replaceId: { type: string, format: uuid }
+      responses:
+        '201':
+          description: Only untargeted links return a URL. SMTP acceptance does not guarantee delivery.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                oneOf:
+                  - required: [url]
+                  - required: [delivery]
+                properties:
+                  id: { type: string, format: uuid }
+                  url: { type: string, format: uri }
+                  delivery: { type: string, enum: [ACCEPTED, FAILED] }
+        '400': { $ref: '#/components/responses/AccountBadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { description: Invitation sending is unavailable. }
+  /meetings/{meetingId}/access-links/{linkId}:
+    parameters:
+      - { name: meetingId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: linkId, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      operationId: revokeMeetingAccessLink
+      tags: [Meeting]
+      summary: Revoke a meeting link as host or co-host without removing admitted users
+      responses:
+        '200':
+          description: The link is inactive in this meeting.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [revoked]
+                properties: { revoked: { type: boolean, const: true } }
+        '400': { $ref: '#/components/responses/AccountBadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/AccountNotFound' }
   /meetings/{meetingId}/admissions:
     parameters:
       - { name: meetingId, in: path, required: true, schema: { type: string, format: uuid } }
@@ -7369,6 +7502,33 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/AccountConflict' }
+  /ready:
+    get:
+      operationId: getBusinessApiReadiness
+      security: []
+      summary: Check the business and authentication database connections
+      tags: [Health]
+      responses:
+        '200':
+          description: Both pools answered within the readiness deadline.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [status]
+                properties:
+                  status: { type: string, const: ready }
+        '503':
+          description: Database readiness could not be confirmed.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [status]
+                properties:
+                  status: { type: string, const: unavailable }
   /health:
     get:
       operationId: getBusinessApiHealth
@@ -12214,7 +12374,7 @@ paths:
             format: uuid
       responses:
         '200':
-          description: Transient captions; finals use existing capture history.
+          description: Authorized live caption window for the current meeting session.
           content:
             application/json:
               schema:
@@ -12226,8 +12386,16 @@ paths:
                     maxItems: 96
                     items:
                       $ref: '#/components/schemas/CaptionPartial'
+                  finals:
+                    type: array
+                    maxItems: 50
+                    items:
+                      $ref: '#/components/schemas/CaptureStoredEvent'
+                  historyAvailable:
+                    type: boolean
                 required:
                   - partials
+                  - historyAvailable
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -13433,6 +13601,7 @@ components:
             'publicAiAllowed': { 'type': 'boolean' },
             'publicAiVoiceAllowed': { 'type': 'boolean' },
             'liveTranscriptionAllowed': { 'type': 'boolean' },
+            'savedTranscriptionAllowed': { 'type': 'boolean' },
             'selectiveTranscriptionAllowed': { 'type': 'boolean' },
             'transcriptAiContextAllowed': { 'type': 'boolean' },
             'transcriptIndexingAllowed': { 'type': 'boolean' },
@@ -13454,6 +13623,7 @@ components:
             'publicAiAllowed',
             'publicAiVoiceAllowed',
             'liveTranscriptionAllowed',
+            'savedTranscriptionAllowed',
             'selectiveTranscriptionAllowed',
             'transcriptAiContextAllowed',
             'transcriptIndexingAllowed',
@@ -13481,6 +13651,7 @@ components:
                     'publicAiAllowed',
                     'publicAiVoiceAllowed',
                     'liveTranscriptionAllowed',
+                    'savedTranscriptionAllowed',
                     'selectiveTranscriptionAllowed',
                     'transcriptAiContextAllowed',
                     'transcriptIndexingAllowed',
@@ -13570,6 +13741,7 @@ components:
                     'publicAiAllowed': { 'type': 'boolean' },
                     'publicAiVoiceAllowed': { 'type': 'boolean' },
                     'liveTranscriptionAllowed': { 'type': 'boolean' },
+                    'savedTranscriptionAllowed': { 'type': 'boolean' },
                     'selectiveTranscriptionAllowed': { 'type': 'boolean' },
                     'transcriptAiContextAllowed': { 'type': 'boolean' },
                     'transcriptIndexingAllowed': { 'type': 'boolean' },
@@ -13613,7 +13785,7 @@ components:
               {
                 'type': 'array',
                 'items': { '$ref': '#/components/schemas/WorkspaceAiCapability' },
-                'maxItems': 11,
+                'maxItems': 12,
               },
             'providers':
               {
@@ -14171,6 +14343,11 @@ components:
             'ownership':
               { 'type': 'array', 'items': { 'const': 'user' }, 'minItems': 1, 'maxItems': 1 },
             'enabled': { 'type': 'boolean' },
+            'setupIssue':
+              {
+                'enum':
+                  ['OPERATOR_APPROVAL_REQUIRED', 'CREDENTIALS_REQUIRED', 'KEY_STORE_REQUIRED'],
+              },
             'simulation': { 'type': 'boolean' },
             'capabilities':
               { 'type': 'array', 'items': { '$ref': '#/components/schemas/ConnectorCapability' } },
@@ -15520,6 +15697,29 @@ components:
       type: object
       additionalProperties: false
       properties:
+        captureActivity:
+          type: string
+          description: Session and request scoped worker diagnostics when no stream is confirmed active.
+          enum:
+            [
+              CONNECTING,
+              WAITING_FOR_AUDIO,
+              RECONNECTING,
+              PROVIDER_BILLING,
+              PROVIDER_AUTHORIZATION,
+              PROVIDER_RATE_LIMIT,
+              PROVIDER_FAILURE,
+              USAGE_LIMIT,
+              CAPACITY_LIMIT,
+              RETRY_REQUIRED,
+              UNCONFIRMED,
+            ]
+        roomConsentReady:
+          type: boolean
+          description: Whether all participants in the managed capture audience have current consent.
+        interruption:
+          type: ['string', 'null']
+          enum: ['CAPACITY_LIMIT', 'TEMPORARILY_INTERRUPTED', null]
         unavailableReasons:
           type: array
           maxItems: 12
@@ -15782,6 +15982,11 @@ components:
           type: integer
           minimum: 0
           maximum: 1000
+        audioBudgetMs:
+          type: integer
+          minimum: 1000
+          maximum: 600000
+          description: Aggregate PCM frame duration authorized for the managed stream.
       required:
         - eligible
         - consentRevision
@@ -16065,6 +16270,7 @@ components:
         - meetingId
         - sensitivity
       properties:
+        name: { type: [string, 'null'], maxLength: 100 }
         permissions:
           $ref: '#/components/schemas/KnowledgePermissions'
         id: &a1
@@ -16089,6 +16295,7 @@ components:
       required:
         - visibility
       properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
         visibility:
           type: string
           enum:
@@ -16151,6 +16358,14 @@ components:
         - createdAt
         - expiresAt
       properties:
+        uploadedByYou: { type: boolean }
+        processing:
+          type: [object, 'null']
+          required: [status, attempts, failureCode]
+          properties:
+            status: { type: string }
+            attempts: { type: integer, minimum: 0 }
+            failureCode: { type: [string, 'null'] }
         id: *a1
         number:
           type: integer
@@ -16183,6 +16398,37 @@ components:
             - type: 'null'
         createdAt: *a2
         expiresAt: *a2
+    FirstKnowledgeUploadInput:
+      type: object
+      additionalProperties: false
+      required:
+        - title
+        - displayName
+        - contentType
+        - sizeBytes
+        - sha256
+        - requestId
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 200
+        contentType:
+          type: string
+          enum:
+            - text/plain
+            - text/markdown
+            - application/pdf
+            - application/vnd.openxmlformats-officedocument.wordprocessingml.document
+        sizeBytes:
+          type: integer
+          minimum: 1
+          maximum: 20971520
+        sha256:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+        requestId: *a1
     KnowledgeUploadInput:
       type: object
       additionalProperties: false
@@ -16216,9 +16462,11 @@ components:
       type: object
       additionalProperties: false
       required:
+        - documentId
         - version
         - upload
       properties:
+        documentId: *a1
         version:
           $ref: '#/components/schemas/KnowledgeVersion'
         upload:
@@ -16882,19 +17130,53 @@ components:
                 canPublishMicrophone: { type: boolean }
                 canPublishCamera: { type: boolean }
                 canShareScreen: { type: boolean }
+    MeetingAccessLink:
+      type: object
+      additionalProperties: false
+      required: [id, recipient, delivery, expiresAt, revokedAt, awaitingRequest]
+      properties:
+        id: { type: string, format: uuid }
+        recipient: { type: [string, 'null'], format: email }
+        delivery: { type: string, enum: [PENDING, ACCEPTED, FAILED] }
+        expiresAt: { type: string, format: date-time }
+        revokedAt: { type: [string, 'null'], format: date-time }
+        awaitingRequest:
+          type: boolean
+          description: Active accepted email invitation without a moderator role or a registered admission request in the joinable occurrence. Never a media presence signal.
+    WaitingRoomState:
+      type: [object, 'null']
+      additionalProperties: false
+      required: [title, status, moderatorActive]
+      properties:
+        title: { type: string }
+        status: { $ref: '#/components/schemas/MeetingStatus' }
+        moderatorActive: { type: boolean }
     MeetingInvitationCredentials:
       type: object
       additionalProperties: false
       required: [token]
       properties:
-        token: { type: string, pattern: '^mi_[A-Za-z0-9_-]{43}$' }
-        passcode: { type: string, pattern: '^\\d{6}$' }
+        token: { type: string, pattern: '^(?:mi|gi)_[A-Za-z0-9_-]{43}$' }
+        passcode: { type: string, pattern: '^[0-9]{6}$' }
     ResolvedMeetingInvitation:
       type: object
       additionalProperties: false
-      required: [meetingId, title, publicMeetingId, requiresPasscode, nextOccurrence]
+      required:
+        [
+          meetingId,
+          title,
+          publicMeetingId,
+          requiresPasscode,
+          nextOccurrence,
+          direct,
+          admissionId,
+          status,
+        ]
       properties:
         meetingId: { type: string, format: uuid }
+        direct: { type: boolean }
+        admissionId: { type: [string, 'null'], format: uuid }
+        status: { $ref: '#/components/schemas/MeetingStatus' }
         title: { type: string }
         publicMeetingId: { type: [string, 'null'] }
         requiresPasscode: { type: boolean }
@@ -16916,6 +17198,7 @@ components:
       additionalProperties: false
       required: [id, meetingId, occurrenceId, status, version, requestedAt, expiresAt, decidedAt]
       properties:
+        room: { $ref: '#/components/schemas/WaitingRoomState' }
         id: { type: string, format: uuid }
         meetingId: { type: string, format: uuid }
         occurrenceId: { type: [string, 'null'], format: uuid }
@@ -17366,6 +17649,7 @@ components:
       type: object
       required: [guestId, meetingId, displayName, status]
       properties:
+        room: { $ref: '#/components/schemas/WaitingRoomState' }
         guestId: { type: string, format: uuid }
         meetingId: { type: string, format: uuid }
         displayName: { type: string }

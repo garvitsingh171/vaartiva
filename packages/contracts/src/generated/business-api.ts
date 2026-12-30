@@ -1081,6 +1081,49 @@ export interface paths {
     patch: operations['updateMeeting'];
     trace?: never;
   };
+  '/meetings/{meetingId}/access-links': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    /** List the latest 100 links as host or co-host */
+    get: operations['listMeetingAccessLinks'];
+    put?: never;
+    /**
+     * Create a registered meeting link or email a recipient-bound invitation
+     * @description Host or co-host only. Replacement revokes an active link for the same address. Passcode and admission policy still apply.
+     */
+    post: operations['issueMeetingAccessLink'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/meetings/{meetingId}/access-links/{linkId}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        linkId: string;
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Revoke a meeting link as host or co-host without removing admitted users */
+    delete: operations['revokeMeetingAccessLink'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/meetings/{meetingId}/admissions': {
     parameters: {
       query?: never;
@@ -2402,6 +2445,23 @@ export interface paths {
     put?: never;
     /** Read minimal deletion status using the opaque receipt */
     post: operations['getDeletionReceiptStatus'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/ready': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Check the business and authentication database connections */
+    get: operations['getBusinessApiReadiness'];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -4172,6 +4232,23 @@ export interface paths {
     patch: operations['updateAgentMemory'];
     trace?: never;
   };
+  '/workspaces/{workspaceId}/knowledge/scopes/{scopeId}/uploads': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Reserve a new document and first version atomically, with retry by request ID */
+    post: operations['reserveFirstKnowledgeUpload'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/workspaces/{workspaceId}/knowledge/search': {
     parameters: {
       query?: never;
@@ -4512,6 +4589,7 @@ export interface components {
       occurrenceId: string | null;
       /** Format: date-time */
       requestedAt: string;
+      room?: components['schemas']['WaitingRoomState'];
       /** @enum {string} */
       status: 'PENDING' | 'ADMITTED' | 'DENIED' | 'REVOKED' | 'CANCELLED' | 'EXPIRED';
       version: number;
@@ -4841,6 +4919,8 @@ export interface components {
       | 'CAPACITY_LIMIT'
       | 'MEETING_ENDED';
     CaptureLease: {
+      /** @description Aggregate PCM frame duration authorized for the managed stream. */
+      audioBudgetMs?: number;
       consentRevision: string;
       /** @enum {string} */
       consentState: 'UNKNOWN' | 'GRANTED' | 'DENIED' | 'WITHDRAWN';
@@ -4893,7 +4973,25 @@ export interface components {
     CaptureStatus: {
       activeStreams: number;
       canManage: boolean;
+      /**
+       * @description Session and request scoped worker diagnostics when no stream is confirmed active.
+       * @enum {string}
+       */
+      captureActivity?:
+        | 'CONNECTING'
+        | 'WAITING_FOR_AUDIO'
+        | 'RECONNECTING'
+        | 'PROVIDER_BILLING'
+        | 'PROVIDER_AUTHORIZATION'
+        | 'PROVIDER_RATE_LIMIT'
+        | 'PROVIDER_FAILURE'
+        | 'USAGE_LIMIT'
+        | 'CAPACITY_LIMIT'
+        | 'RETRY_REQUIRED'
+        | 'UNCONFIRMED';
       consentRevision: string;
+      /** @enum {string|null} */
+      interruption?: 'CAPACITY_LIMIT' | 'TEMPORARILY_INTERRUPTED' | null;
       /** @enum {string} */
       myDecision: 'UNKNOWN' | 'GRANTED' | 'DENIED' | 'WITHDRAWN';
       occurrenceId: string | null;
@@ -4908,6 +5006,8 @@ export interface components {
       providerAvailable: boolean;
       requested: boolean;
       revision: number;
+      /** @description Whether all participants in the managed capture audience have current consent. */
+      roomConsentReady?: boolean;
       /** Format: uuid */
       sessionId: string;
       /** @enum {string} */
@@ -5117,6 +5217,8 @@ export interface components {
       id: string;
       name: string;
       ownership: 'user'[];
+      /** @enum {unknown} */
+      setupIssue?: 'OPERATOR_APPROVAL_REQUIRED' | 'CREDENTIALS_REQUIRED' | 'KEY_STORE_REQUIRED';
       simulation: boolean;
       /** @constant */
       version: '1.0.0';
@@ -5789,6 +5891,20 @@ export interface components {
       startedAt: string;
       text: string;
     };
+    FirstKnowledgeUploadInput: {
+      /** @enum {string} */
+      contentType:
+        | 'text/plain'
+        | 'text/markdown'
+        | 'application/pdf'
+        | 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+      displayName: string;
+      /** Format: uuid */
+      requestId: string;
+      sha256: string;
+      sizeBytes: number;
+      title: string;
+    };
     GuestIdentity: {
       /** Format: date-time */
       admittedAt: string | null;
@@ -5844,6 +5960,7 @@ export interface components {
       guestId: string;
       /** Format: uuid */
       meetingId: string;
+      room?: components['schemas']['WaitingRoomState'];
       /** @enum {string} */
       status: 'PENDING' | 'ADMITTED' | 'DENIED' | 'REVOKED' | 'EXPIRED';
     };
@@ -6147,6 +6264,7 @@ export interface components {
       /** Format: uuid */
       id: string;
       meetingId: string | null;
+      name?: string | null;
       permissions?: components['schemas']['KnowledgePermissions'];
       /** @constant */
       sensitivity: 'CONFIDENTIAL';
@@ -6156,6 +6274,7 @@ export interface components {
     KnowledgeScopeInput: {
       /** Format: uuid */
       meetingId?: string;
+      name?: string;
       /** @enum {string} */
       visibility: 'PRIVATE' | 'ORGANIZATION' | 'MEETING';
     };
@@ -6206,6 +6325,8 @@ export interface components {
       text: string;
     };
     KnowledgeUpload: {
+      /** Format: uuid */
+      documentId: string;
       upload: {
         /** Format: date-time */
         expiresAt: string;
@@ -6243,12 +6364,18 @@ export interface components {
       /** Format: uuid */
       id: string;
       number: number;
+      processing?: {
+        attempts: number;
+        failureCode: string | null;
+        status: string;
+      } | null;
       publishedRunId: string | null;
       /** @enum {string} */
       scanStatus: 'PENDING' | 'CLEAN' | 'INFECTED';
       sizeBytes: number;
       /** @enum {string} */
       status: 'UPLOAD_PENDING' | 'QUARANTINED' | 'READY' | 'FAILED' | 'REJECTED' | 'EXPIRED';
+      uploadedByYou?: boolean;
     };
     MediaCredentialResponse: {
       media: {
@@ -6320,6 +6447,20 @@ export interface components {
       readonly version: number;
       /** Format: uuid */
       readonly workspaceId: string;
+    };
+    MeetingAccessLink: {
+      /** @description Active accepted email invitation without a moderator role or a registered admission request in the joinable occurrence. Never a media presence signal. */
+      awaitingRequest: boolean;
+      /** @enum {string} */
+      delivery: 'PENDING' | 'ACCEPTED' | 'FAILED';
+      /** Format: date-time */
+      expiresAt: string;
+      /** Format: uuid */
+      id: string;
+      /** Format: email */
+      recipient: string | null;
+      /** Format: date-time */
+      revokedAt: string | null;
     };
     MeetingAgenda: {
       /** Format: uuid */
@@ -6996,10 +7137,14 @@ export interface components {
     };
     ResolvedMeetingInvitation: {
       /** Format: uuid */
+      admissionId: string | null;
+      direct: boolean;
+      /** Format: uuid */
       meetingId: string;
       nextOccurrence: components['schemas']['NextOccurrencePreview'] | null;
       publicMeetingId: string | null;
       requiresPasscode: boolean;
+      status: components['schemas']['MeetingStatus'];
       title: string;
     };
     RestoreNotesVersion: {
@@ -7340,6 +7485,11 @@ export interface components {
       id: string;
       readAt: string | null;
     };
+    WaitingRoomState: {
+      moderatorActive: boolean;
+      status: components['schemas']['MeetingStatus'];
+      title: string;
+    } | null;
     WhiteboardAccess: {
       capabilities: {
         createVersion: boolean;
@@ -7377,6 +7527,7 @@ export interface components {
         | 'publicAiAllowed'
         | 'publicAiVoiceAllowed'
         | 'liveTranscriptionAllowed'
+        | 'savedTranscriptionAllowed'
         | 'selectiveTranscriptionAllowed'
         | 'transcriptAiContextAllowed'
         | 'transcriptIndexingAllowed'
@@ -7430,6 +7581,7 @@ export interface components {
         publicAiAllowed?: boolean;
         publicAiMaxAgeSeconds?: number | null;
         publicAiVoiceAllowed?: boolean;
+        savedTranscriptionAllowed?: boolean;
         selectiveTranscriptionAllowed?: boolean;
         transcriptAiContextAllowed?: boolean;
         transcriptIndexingAllowed?: boolean;
@@ -7450,6 +7602,7 @@ export interface components {
       publicAiAllowed: boolean;
       publicAiMaxAgeSeconds: number | null;
       publicAiVoiceAllowed: boolean;
+      savedTranscriptionAllowed: boolean;
       selectiveTranscriptionAllowed: boolean;
       transcriptAiContextAllowed: boolean;
       transcriptIndexingAllowed: boolean;
@@ -9985,6 +10138,114 @@ export interface operations {
       403: components['responses']['Forbidden'];
       404: components['responses']['AccountNotFound'];
       409: components['responses']['Conflict'];
+    };
+  };
+  listMeetingAccessLinks: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Private delivery and invitation status without bearer links. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            links: components['schemas']['MeetingAccessLink'][];
+          };
+        };
+      };
+      400: components['responses']['AccountBadRequest'];
+      401: components['responses']['Unauthenticated'];
+      404: components['responses']['AccountNotFound'];
+    };
+  };
+  issueMeetingAccessLink: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          /** Format: email */
+          email?: string;
+          /** Format: uuid */
+          replaceId?: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Only untargeted links return a URL. SMTP acceptance does not guarantee delivery. */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @enum {string} */
+            delivery?: 'ACCEPTED' | 'FAILED';
+            /** Format: uuid */
+            id: string;
+            /** Format: uri */
+            url?: string;
+          } & (unknown | unknown);
+        };
+      };
+      400: components['responses']['AccountBadRequest'];
+      401: components['responses']['Unauthenticated'];
+      403: components['responses']['Forbidden'];
+      404: components['responses']['AccountNotFound'];
+      409: components['responses']['Conflict'];
+      429: components['responses']['RateLimited'];
+      /** @description Invitation sending is unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  revokeMeetingAccessLink: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        linkId: string;
+        meetingId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The link is inactive in this meeting. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @constant */
+            revoked: true;
+          };
+        };
+      };
+      400: components['responses']['AccountBadRequest'];
+      401: components['responses']['Unauthenticated'];
+      403: components['responses']['Forbidden'];
+      404: components['responses']['AccountNotFound'];
     };
   };
   listPendingMeetingAdmissions: {
@@ -13241,13 +13502,15 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Transient captions; finals use existing capture history. */
+      /** @description Authorized live caption window for the current meeting session. */
       200: {
         headers: {
           [name: string]: unknown;
         };
         content: {
           'application/json': {
+            finals?: components['schemas']['CaptureStoredEvent'][];
+            historyAvailable: boolean;
             partials: components['schemas']['CaptionPartial'][];
           };
         };
@@ -13451,6 +13714,41 @@ export interface operations {
         };
       };
       404: components['responses']['AccountNotFound'];
+    };
+  };
+  getBusinessApiReadiness: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Both pools answered within the readiness deadline. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @constant */
+            status: 'ready';
+          };
+        };
+      };
+      /** @description Database readiness could not be confirmed. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @constant */
+            status: 'unavailable';
+          };
+        };
+      };
     };
   };
   acceptWorkspaceInvitation: {
@@ -17302,6 +17600,7 @@ export interface operations {
             activeVersionId: string | null;
             /** Format: date-time */
             createdAt: string;
+            destination?: string | null;
             /** Format: uuid */
             id: string;
             nextOffset: number | null;
@@ -18394,6 +18693,7 @@ export interface operations {
         };
         content: {
           'application/json': {
+            maxBytes: number;
             nextOffset: number | null;
             scopes: components['schemas']['KnowledgeScope'][];
           };
@@ -18736,6 +19036,43 @@ export interface operations {
       401: components['responses']['Unauthenticated'];
       404: components['responses']['AccountNotFound'];
       409: components['responses']['Conflict'];
+    };
+  };
+  reserveFirstKnowledgeUpload: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        scopeId: string;
+        workspaceId: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['FirstKnowledgeUploadInput'];
+      };
+    };
+    responses: {
+      /** @description Authorized result. */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['KnowledgeUpload'];
+        };
+      };
+      400: components['responses']['KnowledgeError'];
+      401: components['responses']['KnowledgeError'];
+      403: components['responses']['KnowledgeError'];
+      404: components['responses']['KnowledgeError'];
+      409: components['responses']['KnowledgeError'];
+      413: components['responses']['KnowledgeError'];
+      422: components['responses']['KnowledgeError'];
+      429: components['responses']['KnowledgeError'];
+      500: components['responses']['KnowledgeError'];
+      503: components['responses']['KnowledgeError'];
     };
   };
   searchKnowledge: {

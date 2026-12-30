@@ -51,6 +51,14 @@ def create_app(
             endpoint=application_settings.transcription_deepgram_endpoint,
             timeout=application_settings.transcription_provider_timeout_seconds,
         )
+    if (
+        application_settings.ai_worker_env == "production"
+        and application_settings.transcription_enabled
+        and not application_settings.transcription_managed_enabled
+        and speech_provider is not None
+        and speech_provider.provider_id == DeepgramProvider.provider_id
+    ):
+        raise ValueError("Deepgram capture is approved for local development only")
     runtime = TranscriptionRuntime(
         application_settings, speech_provider, media_factory or LiveKitMedia()
     )

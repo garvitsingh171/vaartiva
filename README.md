@@ -17,6 +17,11 @@ The AI participant can understand authorized meeting context, respond to questio
 **Project Status:** Web-first MVP foundation with the Express API and independent FastAPI AI worker
 initialized. VRT-053 proposes an opt-in native meeting client; web remains the default development path.
 
+For current engineering evidence see the [release assessment](docs/release/production-readiness-report.md)
+and [audit tracker](docs/audits/production-readiness-audit.md). Use the
+[external setup guide](docs/setup/external-services-setup.md) and
+[deployment runbook](docs/deployment/production-runbook.md) before supervised acceptance.
+
 ## Delivery strategy
 
 Development proceeds in stages. Stage 1 is the web MVP and shared backend, with acceptance targeted

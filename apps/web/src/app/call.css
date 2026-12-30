@@ -1162,12 +1162,36 @@
   align-self: flex-start;
 }
 .join-page:has(.device-preview) > .device-preview {
-  margin-block: clamp(18px, 8vh, 88px) 0;
+  margin-block: clamp(16px, 3vh, 36px) 0;
   padding-block: 20px;
 }
-.join-page .preview-setup h2 {
-  font: 500 clamp(2rem, 3.4vw, 3rem) / 1.08 var(--v-font-display);
-  letter-spacing: -0.03em;
+.join-page .preview-setup h2,
+.lobby-page .preview-setup h2,
+.meeting-page.join-page > h1 {
+  font: 650 clamp(var(--v-font-xl), 2.2vw, var(--v-font-2xl)) / 1.22 var(--v-font-sans);
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.join-page .join-title,
+.preview-setup .preview-workspace {
+  max-width: 68ch;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+.join-page .join-title {
+  color: var(--v-text-secondary);
+}
+.join-page .waiting-status {
+  padding: 14px;
+  background: var(--v-status-information-surface);
+  color: var(--v-status-information);
+  border-radius: var(--v-radius-md);
+}
+.join-page .guest-outcome {
+  background: var(--v-bg-raised);
+  border: 0;
+  border-radius: var(--v-radius-md);
+  padding-inline: 16px;
 }
 .preview-off .meeting-avatar {
   width: clamp(60px, 9vw, 112px);

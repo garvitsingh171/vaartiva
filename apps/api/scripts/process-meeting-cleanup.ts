@@ -1,6 +1,6 @@
 import pg from 'pg';
 import { RoomServiceClient } from 'livekit-server-sdk';
-import { parseEnvironment } from '../src/config/env.js';
+import { parseMaintenanceEnvironment } from '../src/config/env.js';
 
 type Job = {
   session_id: string;
@@ -22,7 +22,7 @@ async function main() {
     throw new Error('Cleanup batch must be between 1 and 100.');
   const url = process.env.MEETING_WORKER_DATABASE_URL;
   if (!url) throw new Error('MEETING_WORKER_DATABASE_URL is required.');
-  const livekit = parseEnvironment().livekit;
+  const livekit = parseMaintenanceEnvironment().livekit;
   if (!livekit) throw new Error('LiveKit configuration is required for cleanup.');
   const database = new pg.Pool({
     connectionString: url,
@@ -31,7 +31,7 @@ async function main() {
     statement_timeout: 10_000,
   });
   const provider = new RoomServiceClient(
-    livekit.url.replace(/^ws/, 'http'),
+    (livekit.internalUrl ?? livekit.url).replace(/^ws/, 'http'),
     livekit.apiKey,
     livekit.apiSecret,
   );
@@ -98,7 +98,7 @@ async function main() {
   }
 }
 
-void main().catch((error: unknown) => {
-  console.error(error instanceof Error ? error.message : 'Meeting cleanup failed.');
+void main().catch(() => {
+  console.error(JSON.stringify({ event: 'meeting.cleanup.unavailable' }));
   process.exitCode = 1;
 });

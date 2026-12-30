@@ -41,6 +41,7 @@ def test_health_response_matches_exported_openapi_schema() -> None:
     assert set(document["paths"]) == {
         "/health",
         "/internal/connectivity",
+        "/internal/knowledge/readiness",
         "/internal/knowledge/process",
         "/internal/knowledge/embed",
         "/internal/transcription/capabilities",

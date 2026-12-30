@@ -65,3 +65,10 @@ docs
 # Historical local data must never enter a build context.
 infra/backups
 infra/secrets/
+
+# Regenerate the client for the image platform. Do not copy host caches or IDE state.
+apps/api/src/database/generated
+**/*.tsbuildinfo
+.agents
+.aws
+.codex

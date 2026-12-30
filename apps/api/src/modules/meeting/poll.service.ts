@@ -31,8 +31,13 @@ const include = { options: { orderBy: { position: 'asc' as const } } };
 type Row = Prisma.MeetingPollGetPayload<{ include: typeof include }>;
 const unavailable = () => new AppError(404, 'NOT_FOUND', 'Poll unavailable.');
 const conflict = () => new AppError(409, 'CONFLICT', 'This poll changed. Refresh before retrying.');
-async function lockMeeting(tx: Prisma.TransactionClient, meetingId: string) {
-  await tx.$queryRaw`SELECT id FROM meetings WHERE id=${meetingId}::uuid FOR SHARE`;
+async function lockPollScope(tx: Prisma.TransactionClient, meetingId: string) {
+  // Admission and meeting management lock the workspace before the meeting.
+  // Take shared locks in the same order before any poll row is locked.
+  const [scope] = await tx.$queryRaw<{ locked: boolean }[]>`
+    SELECT vaartiva_lock_poll_scope(${meetingId}::uuid) AS locked
+  `;
+  if (!scope?.locked) throw unavailable();
 }
 async function lockPoll(tx: Prisma.TransactionClient, pollId: string) {
   await tx.$queryRaw`SELECT id FROM meeting_polls WHERE id=${pollId}::uuid FOR UPDATE`;
@@ -139,7 +144,7 @@ export function listPolls(
     database,
     { kind: 'registered', principal, ...scope },
     async (tx) => {
-      await lockMeeting(tx, scope.meetingId);
+      await lockPollScope(tx, scope.meetingId);
       const facts = await contextFor(
         tx,
         principal,
@@ -196,7 +201,7 @@ export async function createPoll(
     database,
     { kind: 'registered', principal, ...scope },
     async (tx) => {
-      await lockMeeting(tx, scope.meetingId);
+      await lockPollScope(tx, scope.meetingId);
       const key = `polls:${scope.meetingId}:${scope.occurrenceId ?? 'meeting'}`;
       await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key},0)) IS NULL AS locked`;
       const facts = await contextFor(
@@ -273,7 +278,7 @@ export async function updatePoll(
     database,
     { kind: 'registered', principal, ...scope },
     async (tx) => {
-      await lockMeeting(tx, scope.meetingId);
+      await lockPollScope(tx, scope.meetingId);
       await lockPoll(tx, pollId);
       const facts = await contextFor(
         tx,
@@ -360,7 +365,7 @@ export async function votePoll(
     database,
     { kind: 'registered', principal, ...scope },
     async (tx) => {
-      await lockMeeting(tx, scope.meetingId);
+      await lockPollScope(tx, scope.meetingId);
       await lockPoll(tx, pollId);
       const facts = await contextFor(
         tx,

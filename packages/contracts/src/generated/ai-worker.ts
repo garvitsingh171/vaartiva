@@ -172,6 +172,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/internal/knowledge/readiness': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Knowledge Readiness */
+    get: operations['knowledgeReadiness'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/internal/transcription/capabilities': {
     parameters: {
       query?: never;
@@ -345,6 +362,15 @@ export interface components {
        */
       status: 'ok';
     };
+    /** KnowledgeReadiness */
+    KnowledgeReadiness: {
+      /** Enabled */
+      enabled: boolean;
+      /** Maxbytes */
+      maxBytes: number;
+      /** Scannerready */
+      scannerReady: boolean;
+    };
     /** ProcessResponse */
     ProcessResponse: {
       /**
@@ -402,20 +428,50 @@ export interface components {
     };
     /** TranscriptionCapabilities */
     TranscriptionCapabilities: {
+      /** Activemeetings */
+      activeMeetings: number;
       /** Activestreams */
       activeStreams: number;
       /** Available */
       available: boolean;
+      /** Captureactivity */
+      captureActivity?:
+        | (
+            | 'CONNECTING'
+            | 'WAITING_FOR_AUDIO'
+            | 'RECONNECTING'
+            | 'PROVIDER_BILLING'
+            | 'PROVIDER_AUTHORIZATION'
+            | 'PROVIDER_RATE_LIMIT'
+            | 'PROVIDER_FAILURE'
+            | 'USAGE_LIMIT'
+            | 'CAPACITY_LIMIT'
+            | 'RETRY_REQUIRED'
+            | 'UNCONFIRMED'
+          )
+        | null;
       /** Configured */
       configured: boolean;
       /** Confirmedaudioms */
       confirmedAudioMs: number;
       /** Estimatedcostmicrousd */
       estimatedCostMicroUsd: number | null;
+      /** Firstcaptionlatencysamples */
+      firstCaptionLatencySamples: number;
+      /** Firstcaptionlatencytotalms */
+      firstCaptionLatencyTotalMs: number;
+      /** Managedruntimeenabled */
+      managedRuntimeEnabled: boolean;
       /** Modelimprovementoptout */
       modelImprovementOptOut: boolean;
+      /** Providerbillingerrors */
+      providerBillingErrors: number;
+      /** Providerfailures */
+      providerFailures: number;
       /** Providerid */
       providerId: string | null;
+      /** Providerratelimits */
+      providerRateLimits: number;
       /** Regionalvalidation */
       regionalValidation: boolean;
       /** Runtimeenabled */
@@ -424,6 +480,8 @@ export interface components {
       submittedAudioMs: number;
       /** Transportavailable */
       transportAvailable: boolean;
+      /** Usagebudgetexhaustions */
+      usageBudgetExhaustions: number;
     };
   };
   responses: never;
@@ -900,6 +958,26 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ProcessResponse'];
+        };
+      };
+    };
+  };
+  knowledgeReadiness: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['KnowledgeReadiness'];
         };
       };
     };

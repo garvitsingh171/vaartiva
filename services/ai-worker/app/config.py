@@ -12,6 +12,7 @@ class Settings(BaseSettings):
         env_file=".env",
         env_file_encoding="utf-8",
         extra="ignore",
+        hide_input_in_errors=True,
     )
 
     ai_worker_env: Literal["development", "test", "production"] = "development"
@@ -114,6 +115,7 @@ class Settings(BaseSettings):
         return self
 
     transcription_enabled: bool = False
+    transcription_managed_enabled: bool = False
     transcription_deepgram_api_key: SecretStr = SecretStr("")
     transcription_deepgram_endpoint: Literal["wss://api.in.deepgram.com/v1/listen"] = (
         "wss://api.in.deepgram.com/v1/listen"

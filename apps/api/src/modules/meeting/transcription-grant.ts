@@ -20,6 +20,15 @@ export interface CaptureContext {
   requested: boolean;
   revision: number;
 }
+export function deepgramScopeEnabled(managed: boolean, mode: string | null) {
+  const production = process.env.NODE_ENV === 'production';
+  if (!managed) return !production;
+  return (
+    process.env.TRANSCRIPTION_MANAGED_ENABLED === 'true' &&
+    mode === (production ? 'production' : 'synthetic')
+  );
+}
+
 export async function captureContext(
   db: PrismaClient,
   grant: CaptureGrant,
@@ -36,6 +45,21 @@ export async function captureContext(
       (requireCurrent && (!context.requested || context.revision !== grant.revision))
     )
       throw new AppError(409, 'TRANSCRIPTION_CHANGED', 'Transcription authority changed.');
+    const [policy] = await tx.$queryRaw<{ managed: boolean; provider: string | null }[]>`
+      SELECT approval_scope ? 'managedDeepgram' AS managed, transcription_provider_id AS provider
+      FROM knowledge_governance_policies WHERE workspace_id=${grant.workspaceId}::uuid`;
+    if (policy?.provider === 'deepgram') {
+      const [scope] = policy.managed
+        ? await tx.$queryRaw<{ mode: string | null }[]>`
+            SELECT vaartiva_managed_transcription_mode(${grant.workspaceId}::uuid) AS mode`
+        : [];
+      if (!deepgramScopeEnabled(policy.managed, scope?.mode ?? null))
+        throw new AppError(
+          409,
+          'TRANSCRIPTION_CHANGED',
+          'Deepgram has no active approval for this environment.',
+        );
+    }
     return context;
   });
 }

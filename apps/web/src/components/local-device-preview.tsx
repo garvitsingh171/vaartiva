@@ -31,6 +31,8 @@ export default function LocalDevicePreview({
   heading = 'Check your devices',
   workspaceName,
   previewName,
+  showJoiningAs = true,
+  avatar,
   speaker = '',
   onSpeaker,
   status,
@@ -43,6 +45,8 @@ export default function LocalDevicePreview({
   heading?: string;
   workspaceName?: string;
   previewName?: string;
+  showJoiningAs?: boolean;
+  avatar?: string | null;
   speaker?: string;
   onSpeaker?: (value: string) => void;
   status?: React.ReactNode;
@@ -317,8 +321,15 @@ export default function LocalDevicePreview({
       <div className="preview-setup">
         {workspaceName && <p className="preview-workspace">{workspaceName}</p>}
         <h2>{heading}</h2>
-        {previewName && entryDevices && (
+        {showJoiningAs && previewName && (
           <p className="join-as">
+            {avatar && (
+              <span
+                aria-hidden="true"
+                className="joining-avatar"
+                style={{ backgroundImage: "url('/me/avatar')" }}
+              />
+            )}{' '}
             Joining as <strong>{previewName}</strong>
           </p>
         )}

@@ -15,6 +15,7 @@ import { id, object } from './agenda.routes.js';
 import { audioTrackGate, reconcileAudioTracks } from './transcription.service.js';
 import {
   captureContext,
+  deepgramScopeEnabled,
   issueCaptureGrant,
   verifyCaptureGrant,
   type CaptureGrant,
@@ -42,6 +43,8 @@ function translate(error: unknown): never {
   const code = knowledgeDatabaseCode(error);
   if (code === '54000')
     throw new AppError(429, 'CAPACITY_LIMIT', 'Transcription capacity reached.');
+  if (code === 'VTD01')
+    throw new AppError(429, 'TRANSCRIPTION_BUDGET_EXHAUSTED', 'Transcription usage limit reached.');
   if (code === '42501') throw new AppError(404, 'NOT_FOUND', 'Transcription unavailable.');
   if (['55000', '23505', '40001', '40P01'].includes(code ?? ''))
     throw new AppError(409, 'CONFLICT', 'Transcription or consent changed. Refresh and retry.');
@@ -70,7 +73,7 @@ async function status(db: PrismaClient, p: AuthPrincipal | GuestPrincipal, mid: 
     60000,
     120,
   );
-  const data = await asParticipant(db, p, mid, async (tx) => {
+  const { managed, managedMode, ...data } = await asParticipant(db, p, mid, async (tx) => {
     const [row] = await tx.$queryRaw<
       {
         status: {
@@ -82,6 +85,8 @@ async function status(db: PrismaClient, p: AuthPrincipal | GuestPrincipal, mid: 
           myDecision: string;
           consentRevision: string;
           activeStreams: number;
+          managed?: boolean;
+          managedMode?: string | null;
           policy: {
             allowed: boolean;
             providerId: string | null;
@@ -95,11 +100,30 @@ async function status(db: PrismaClient, p: AuthPrincipal | GuestPrincipal, mid: 
     >`SELECT vaartiva_transcription_status(${mid}::uuid) AS status`;
     return row!.status;
   });
-  const capability = await transcriptionCapabilities();
+  const capability = await transcriptionCapabilities(
+    data.requested && p.kind !== 'guest'
+      ? { sessionId: data.sessionId, revision: data.revision }
+      : undefined,
+  );
+  const regionalApproval =
+    data.policy?.providerId !== 'deepgram' ||
+    (capability.regionalValidation === true && capability.modelImprovementOptOut === true);
+  const approvalActive =
+    data.policy?.providerId !== 'deepgram' ||
+    deepgramScopeEnabled(managed === true, managedMode ?? null);
   const providerAvailable =
-    capability.available && capability.providerId === data.policy?.providerId;
+    approvalActive &&
+    regionalApproval &&
+    capability.available &&
+    capability.providerId === data.policy?.providerId &&
+    (managed !== true || capability.managedRuntimeEnabled === true);
   const unavailableReasons: components['schemas']['WorkspaceAiReason'][] = [];
-  if (!data.policy?.allowed)
+  if (!approvalActive) unavailableReasons.push('OPERATOR_APPROVAL_REQUIRED');
+  if (managed === true && capability.managedRuntimeEnabled === false)
+    unavailableReasons.push('RUNTIME_DISABLED');
+  if (!regionalApproval && capability.providerId === 'deepgram')
+    unavailableReasons.push('REGIONAL_VALIDATION_REQUIRED');
+  if (approvalActive && !data.policy?.allowed)
     unavailableReasons.push(data.policy ? 'WORKSPACE_DISABLED' : 'OPERATOR_APPROVAL_REQUIRED');
   if (!capability.available)
     unavailableReasons.push(
@@ -109,13 +133,20 @@ async function status(db: PrismaClient, p: AuthPrincipal | GuestPrincipal, mid: 
           ? 'RUNTIME_DISABLED'
           : 'WORKER_UNAVAILABLE',
     );
-  if (data.policy?.providerId && capability.providerId !== data.policy.providerId)
+  if (
+    data.policy?.providerId &&
+    capability.providerId &&
+    capability.providerId !== data.policy.providerId
+  )
     unavailableReasons.push('PROVIDER_MISMATCH');
   if (!data.requested) unavailableReasons.push('MEETING_HOST_REQUEST_REQUIRED');
   if (data.myDecision !== 'GRANTED') unavailableReasons.push('PARTICIPANT_CONSENT_REQUIRED');
   return {
     ...data,
-    unavailableReasons,
+    ...(providerAvailable && capability.captureActivity && data.activeStreams === 0
+      ? { captureActivity: capability.captureActivity }
+      : {}),
+    unavailableReasons: [...new Set(unavailableReasons)],
     providerAvailable,
     state: !data.requested
       ? 'DISABLED'
@@ -251,18 +282,14 @@ export function createTranscriptionRouters(deps: {
     const mid = id(req.params.meetingId, 'meeting ID'),
       sid = inputId(req.query.sessionId, 'session ID');
     await enforceRateLimit(db, `captions-read:${sid}:${req.principal!.userId}`, 60000, 120);
-    const partials = await asParticipant(db, req.principal!, mid, async (tx) => {
-      const [match] = await tx.$queryRaw<
-        { allowed: boolean }[]
-      >`SELECT vaartiva_transcript_session_matches(${sid}::uuid,${mid}::uuid) AS allowed`;
-      if (!match?.allowed) throw new AppError(404, 'NOT_FOUND', 'Captions unavailable.');
+    const captions = await asParticipant(db, req.principal!, mid, async (tx) => {
       return (
         await tx.$queryRaw<
-          { partials: unknown[] }[]
-        >`SELECT vaartiva_read_captions(${sid}::uuid) AS partials`
-      )[0]!.partials;
+          { captions: unknown }[]
+        >`SELECT vaartiva_read_live_captions(${sid}::uuid,${mid}::uuid) AS captions`
+      )[0]!.captions;
     });
-    res.set('Cache-Control', 'private, no-store').json({ partials });
+    res.set('Cache-Control', 'private, no-store').json(captions);
   });
   meeting.delete('/:meetingId/transcription/events', async (req, res) => {
     const mid = id(req.params.meetingId, 'meeting ID'),

@@ -1,3 +1,4 @@
+import { meetingLinks } from './meeting-links.js';
 import { Router } from 'express';
 import type { Response } from 'express';
 import type { AuthInstance } from '../../auth/auth.js';
@@ -17,7 +18,7 @@ import {
 import type { AuthPrincipal } from '../../auth/require-auth.js';
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const tokenPattern = /^mi_[A-Za-z0-9_-]{43}$/;
+const tokenPattern = /^(?:mi|gi)_[A-Za-z0-9_-]{43}$/;
 function id(value: string): string {
   if (!uuid.test(value)) throw new AppError(400, 'BAD_REQUEST', 'Invalid identifier.');
   return value;
@@ -52,6 +53,8 @@ export function streamAdmissionEvents(
   key: string,
   verify: () => Promise<unknown>,
 ) {
+  // Authorization may outlive the client. A past close event will never fire again.
+  if (response.destroyed || response.writableEnded || response.socket?.destroyed) return;
   response.set({
     'Content-Type': 'text/event-stream',
     'Cache-Control': 'private, no-store',
@@ -64,7 +67,8 @@ export function streamAdmissionEvents(
   const send = (event: AdmissionEvent) => {
     void verify()
       .then(() => {
-        if (active) response.write(`id: ${event.id}\ndata: ${JSON.stringify(event)}\n\n`);
+        if (active && !response.write(`id: ${event.id}\ndata: ${JSON.stringify(event)}\n\n`))
+          response.end();
       })
       .catch(() => response.end());
   };
@@ -72,12 +76,14 @@ export function streamAdmissionEvents(
   const heartbeat = setInterval(() => {
     void verify()
       .then(() => {
-        if (active) response.write(': heartbeat\n\n');
+        if (active && !response.write(': heartbeat\n\n')) response.end();
       })
       .catch(() => response.end());
   }, 15_000);
   const renew = setTimeout(() => response.end(), 60_000);
-  response.on('close', () => {
+  heartbeat.unref();
+  renew.unref();
+  response.once('close', () => {
     active = false;
     unsubscribe();
     clearInterval(heartbeat);
@@ -89,6 +95,7 @@ export function createAdmissionRouters(dependencies: {
   auth: AuthInstance;
   database: PrismaClient;
   publicOrigin: string;
+  sendMeetingInvitation?: (to: string, url: string) => Promise<void>;
 }) {
   const invitation = Router();
   const meeting = Router();
@@ -102,6 +109,67 @@ export function createAdmissionRouters(dependencies: {
   }
   const limit = (userId: string) =>
     enforceRateLimit(dependencies.database, `meeting-admission:${userId}`, 60_000, 10);
+  const linksPath = '/:meetingId/access-links';
+  meeting.get(linksPath, async (req, res) => {
+    res.json({
+      links: await meetingLinks(
+        dependencies.database,
+        req.principal!,
+        id(req.params.meetingId),
+      ).list(),
+    });
+  });
+  meeting.post(linksPath, async (req, res) => {
+    const input: unknown = req.body;
+    if (
+      !input ||
+      typeof input !== 'object' ||
+      Array.isArray(input) ||
+      Object.keys(input).some((k) => !['email', 'replaceId'].includes(k))
+    )
+      throw new AppError(400, 'BAD_REQUEST', 'Invalid meeting invitation.');
+    const recipient =
+      'email' in input
+        ? typeof input.email === 'string'
+          ? input.email.toLowerCase().trim()
+          : ''
+        : null;
+    if (
+      recipient !== null &&
+      (recipient.length > 254 ||
+        !/^[^\s@,;<>:"\\]+@[^\s@,;<>:"\\]+\.[^\s@,;<>:"\\]+$/.test(recipient) ||
+        /[\p{Cc}]/u.test(recipient))
+    )
+      throw new AppError(400, 'BAD_REQUEST', 'Enter a single email address.');
+    const replaceId =
+      'replaceId' in input
+        ? id(typeof input.replaceId === 'string' && recipient ? input.replaceId : '')
+        : undefined;
+    const send = dependencies.sendMeetingInvitation;
+    if (!send) throw new AppError(503, 'UNAVAILABLE', 'Meeting invitations are unavailable.');
+    await enforceRateLimit(
+      dependencies.database,
+      'meeting-link:' + req.principal!.userId,
+      3600000,
+      40,
+    );
+    res
+      .status(201)
+      .json(
+        await meetingLinks(dependencies.database, req.principal!, id(req.params.meetingId)).issue(
+          recipient,
+          dependencies.publicOrigin,
+          send,
+          replaceId,
+        ),
+      );
+  });
+  meeting.delete('/:meetingId/access-links/:linkId', async (req, res) => {
+    await meetingLinks(dependencies.database, req.principal!, id(req.params.meetingId)).revoke(
+      id(req.params.linkId),
+    );
+    res.json({ revoked: true });
+  });
   invitation.post('/resolve', async (request, response) => {
     const input = credentials(request.body);
     await limit(request.principal!.userId);

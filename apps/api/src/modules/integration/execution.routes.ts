@@ -51,7 +51,7 @@ export function createExecutionRouter(d: {
   };
   r.use(requireAuth(d.auth, d.database), requireSameOrigin(d.publicOrigin));
   r.use((_req, res, next) => {
-    res.set('Cache-Control', 'private, no-store');
+    res.set('Cache-Control', 'private, no-store').set('Referrer-Policy', 'no-referrer');
     next();
   });
   r.get('/:workspaceId/integrations/source-options', async (req, res) => {
@@ -168,7 +168,8 @@ export function createExecutionRouter(d: {
       typeof b.state !== 'string' ||
       !/^[A-Za-z0-9_-]{43}$/.test(b.state) ||
       (b.denied !== undefined && b.denied !== true) ||
-      (b.denied !== true && (typeof b.code !== 'string' || b.code.length > 2000))
+      (b.denied === true && b.code !== undefined) ||
+      (b.denied !== true && (typeof b.code !== 'string' || !b.code || b.code.length > 2000))
     )
       throw new AppError(400, 'BAD_REQUEST', 'Invalid callback.');
     res.json(
@@ -198,7 +199,9 @@ export function createExecutionRouter(d: {
     if (
       typeof b.state !== 'string' ||
       !/^[A-Za-z0-9_-]{43}$/.test(b.state) ||
-      (b.error === undefined && (typeof b.code !== 'string' || b.code.length > 2000))
+      (b.error !== undefined &&
+        (typeof b.error !== 'string' || !b.error || b.code !== undefined)) ||
+      (b.error === undefined && (typeof b.code !== 'string' || !b.code || b.code.length > 2000))
     )
       throw new AppError(400, 'BAD_REQUEST', 'Invalid callback.');
     await completeProvider(
@@ -211,7 +214,7 @@ export function createExecutionRouter(d: {
       await runtime(w),
       b.error !== undefined,
     );
-    res.redirect(303, `${d.publicOrigin}/workspaces/${w}/settings`);
+    res.redirect(303, `${d.publicOrigin}/workspaces/${w}/settings?view=integrations`);
   });
   r.get('/:workspaceId/integrations/:connectionId/resources', async (req, res) => {
     const w = id(req.params.workspaceId, 'workspace ID'),

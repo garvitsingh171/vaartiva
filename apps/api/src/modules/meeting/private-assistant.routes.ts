@@ -68,6 +68,7 @@ export function createPrivateAssistantRouter(d: {
       p = req.principal!;
     await enforceRateLimit(d.database, `private-stream:${p.userId}:${w}`, 60000, 10);
     let snapshot = await privateConversationSnapshot(d.database, p, w, c);
+    if (res.destroyed || res.writableEnded || res.socket?.destroyed) return;
     res.set({
       'Content-Type': 'text/event-stream',
       'Cache-Control': 'private, no-store, no-transform',
@@ -81,6 +82,11 @@ export function createPrivateAssistantRouter(d: {
     const deadline = Date.now() + 55000;
     const send = async () => {
       if (!active) return;
+      if (res.writableNeedDrain) {
+        // A slow reader missed a refresh. Reconnect to a fresh authorized snapshot.
+        res.end();
+        return;
+      }
       try {
         if (version) snapshot = await privateConversationSnapshot(d.database, p, w, c);
         if (!active) return;
@@ -93,6 +99,7 @@ export function createPrivateAssistantRouter(d: {
           () => void send(),
           snapshot.messages.some((m) => ['QUEUED', 'PROCESSING'].includes(m.status)) ? 2000 : 5000,
         );
+        timer.unref();
       } catch {
         if (active) {
           res.write('event: unavailable\ndata: {}\n\n');
@@ -100,7 +107,7 @@ export function createPrivateAssistantRouter(d: {
         }
       }
     };
-    res.on('close', () => {
+    res.once('close', () => {
       active = false;
       clearTimeout(timer);
     });

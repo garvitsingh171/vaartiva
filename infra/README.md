@@ -304,3 +304,190 @@ lowering the retention ceiling or revoking eligibility. API/worker flags, servic
 authentication and owner confirmation remain independent requirements. Preserve
 existing environment files and secrets. Real-provider activation still requires
 its separate review.
+
+### Local Deepgram transcription test
+
+For a workspace that needs ordinary meetings and registered admissions, use the
+[managed Deepgram runbook](../docs/architecture/managed-transcription.md). The
+pilot below applies to one reviewed local meeting.
+
+Provider availability, deployment approval, workspace activation, host intent
+and participant consent are separate. Keep capture off until the project owner
+confirms Deepgram project access, Nova-3 multilingual processing on the India
+endpoint, improvement opt-out, retention and cancellation terms, and the synthetic
+test budget. Record a real approval reference covering one local workspace, one
+nonrecurring test meeting and two verified registered test users.
+
+Use the existing web meeting controls to create the meeting and put both synthetic
+users on its roster, including its host. The operator supplies the internal UUIDs,
+not the meeting's public join code. Apply the reviewed forward migration through
+the normal local [migration workflow](#daily-commands-migrations-and-health) before
+running the new CLI. The host tool reads `MIGRATION_DATABASE_URL` from `infra/.env`
+and requires the canonical loopback Compose database `vaartiva` on port 5433, the
+`vaartiva_local` migration owner and explicit `NODE_ENV=development`. Do not put
+that operator connection into the ordinary API or worker environment.
+
+From the repository root, preview the exact reviewed approval:
+
+```bash
+NODE_ENV=development bun run --cwd apps/api ai:deepgram-local approve \
+  --workspace '<workspace-uuid>' --meeting '<synthetic-meeting-uuid>' \
+  --approval-reference '<recorded-approval-reference>' --retention-seconds 900 \
+  --notice 'Two registered test users only. Synthetic microphone audio is sent to Deepgram Nova-3 multilingual in India with improvement opt-out. Authorized meeting participants may view the transcript. Capture retention is at most 900 seconds. You may decline or withdraw at any time.'
+```
+
+Replace the placeholders and use the actual approved notice. Approval references
+are 3–120 characters using letters, digits and `._:/-`. Notices are 40–4000
+characters. Retention is a positive integer up to 900 seconds, default 900.
+Add `--apply` to the same command after review. Preview is read-only. Apply
+stores the approved scope and version, records an audit request ID and leaves
+effective capture off. An identical command makes no change, including after
+the owner enables capture. A new approval after closeout needs a new review
+reference. An audit fingerprint prevents replay of previously used references.
+Different or broader existing capture approvals are rejected.
+`ai:authorize-local` is the separate mock assistant command.
+
+In the dedicated development worker's `services/ai-worker/.env` use:
+
+```dotenv
+AI_WORKER_ENV=development
+TRANSCRIPTION_ENABLED=true
+TRANSCRIPTION_MAX_MEETINGS=1
+TRANSCRIPTION_MAX_STREAMS=2
+TRANSCRIPTION_RETRY_ATTEMPTS=1
+```
+
+Keep the existing `TRANSCRIPTION_DEEPGRAM_API_KEY` and
+`TRANSCRIPTION_DEEPGRAM_ENDPOINT=wss://api.in.deepgram.com/v1/listen`. The adapter
+enforces Nova-3 multilingual and improvement opt-out. Keep the existing service
+signing key, worker public-key trust, shared `TRANSCRIPT_PRODUCER_KEY`, API-only
+`TRANSCRIPT_GRANT_SECRET` and LiveKit credentials. Compose supplies
+`TRANSCRIPTION_API_URL=http://api:5000` and
+`TRANSCRIPTION_LIVEKIT_URL=ws://livekit:7880`; host-run workers use matching host
+origins. Leave recording, indexing, transcript context and spoken AI off for this
+test. Recreate only the dedicated worker to load edited Compose environment values:
+
+```bash
+docker compose up -d --no-deps --force-recreate ai-worker
+bun run infra:smoke
+docker compose exec -T api node --import tsx scripts/smoke-ai-worker.ts
+```
+
+The workspace owner opens **Workspace settings → AI & Intelligence**, checks
+**Deepgram transcription** and the reviewed notice, enables **Live captions and
+transcription**, and selects **Review and save → Confirm and save**. The save
+generates the current policy version. In **Meeting privacy → Transcription** the
+host selects **Request transcription**. Each test participant independently
+chooses **I agree to transcription → Confirm consent**. With only one grant,
+there must be no eligible audio. Use the roster exactly as approved. **Show
+captions** controls display. It does not change consent.
+
+Read the worker's cumulative counters without reaching Deepgram:
+
+```bash
+docker compose exec -T api node --import tsx --input-type=module <<'JS'
+import { signWorkerToken, workerConfig } from './src/integrations/ai-worker/client.ts';
+const worker = workerConfig();
+const token = await signWorkerToken(worker, undefined, 'transcription:manage');
+const response = await fetch(worker.url + '/internal/transcription/capabilities', {
+  headers: { authorization: 'Bearer ' + token },
+  redirect: 'error',
+  signal: AbortSignal.timeout(2000),
+});
+if (!response.ok) throw new Error('Local capability check failed: HTTP ' + response.status);
+console.log(await response.json());
+JS
+```
+
+Start from zero active streams and record `submittedAudioMs`. Keep both mics
+muted until the test starts. Arm the backstop in a terminal immediately before the
+host request:
+
+```bash
+sleep 90 && docker compose stop --timeout 5 ai-worker
+```
+
+Use only a dedicated test worker for this stop. Read invented English, Hindi and
+Hinglish lines for up to 60 seconds and check interim text, final replacement,
+speaker attribution and the saved transcript. By second 75, revoke one
+participant's consent, confirm that capture stops, and use **Stop transcription
+request**. Both users mute. Verify zero active streams and a stable
+`submittedAudioMs` before cancelling the backstop. End early if the counter
+delta reaches 200,000 ms or the operator loses visibility. Count attempted PCM
+sends across both tracks, including silence. The 300-second aggregate limit is
+an operator-supervised budget; the code does not enforce a provider billing cap.
+With two streams the 90-second window budgets about 180 audio seconds before
+shutdown margin. Preserve the same worker instance for before/after counters.
+Treat a reset or unknown total as a failed run and do not retry in the same budget.
+
+For closeout, preview then repeat with `--apply`:
+
+```bash
+NODE_ENV=development bun run --cwd apps/api ai:deepgram-local revoke \
+  --workspace '<workspace-uuid>' --approval-reference '<recorded-approval-reference>'
+```
+
+Closeout removes effective capture and its approval ceiling and clears host
+capture requests. Repeating closeout with the same reference leaves the audit and
+policy unchanged. Turn `TRANSCRIPTION_ENABLED=false` and restore prior worker limits
+before recreating the worker for everyday use. Retained transcript events follow
+their approved deadline and hold rules. If separately authorized, the host can
+request deletion through `DELETE /api/business/meetings/:meetingId/transcription/events`
+using the authenticated session and `{"sessionId":"<test-media-session-id>"}`.
+Run the existing restricted retention batch on the intended local target to
+process expiry and pending deletion:
+
+```bash
+docker compose exec -T api bun run knowledge:process --batch=10
+```
+
+This maintenance command also processes other authorized Knowledge jobs. Check the
+target first and leave external processing disabled for cleanup. For
+`OPERATOR_APPROVAL_REQUIRED`, verify the local database and applied approval. For
+`RUNTIME_DISABLED`, check the worker's effective settings and recreate if its
+environment is stale. For a saved request with no eligible tracks, check the
+reviewed meeting and two-person roster, current policy version, both grants,
+mic state and LiveKit connectivity. Provider availability at the worker's local
+capability endpoint indicates configuration readiness. Account access and real
+audio quality require the separately approved live acceptance test.
+
+## Local Knowledge ingestion
+
+The optional `knowledge-ingestion` service uses the existing API image and the
+restricted maintenance identity. Start it after migrations, client generation,
+object storage bootstrap and a healthy ClamAV and AI worker. Preserve every
+Compose override used to start the stack, particularly managed transcription.
+From the repository root, with `MANAGED_OVERRIDE` pointing to the existing file.
+
+```bash
+docker compose --project-directory infra -f infra/compose.yaml -f "$MANAGED_OVERRIDE" \
+  --profile knowledge up -d --no-deps knowledge-ingestion
+docker compose --project-directory infra -f infra/compose.yaml -f "$MANAGED_OVERRIDE" \
+  --profile knowledge logs --tail 10 knowledge-ingestion
+```
+
+For a single bounded pass on an already running development API:
+
+```bash
+docker compose --project-directory infra -f infra/compose.yaml -f "$MANAGED_OVERRIDE" \
+  exec -T -e EMBEDDING_ENABLED=false api bun run knowledge:process --batch=10 --ingestion-only
+```
+
+Both modes process eligible queued uploads across the local database. The
+development watcher uses signed requests to the internal AI worker, requires
+embeddings disabled and backs off to 15 seconds when idle. It runs until stopped.
+The batch limit applies to the one-shot form. Neither form performs unrelated
+publication, retention, staged-object cleanup, embedding or deletion work.
+Schedule the restricted maintenance workflow separately when authorized.
+
+Before taking an upload the job checks the signed worker readiness route and scanner protocol.
+If uploads remain quarantined, inspect the last `knowledge.ingestion.readiness` or
+`knowledge.ingestion.paused` event. `NOT_CONFIGURED` indicates missing storage or service
+settings. For `SERVICE_AUTH_FAILED` check the key ID and verification key. For
+`WORKER_UNAVAILABLE` check signing-key readability and worker connectivity.
+`PROCESSING_DISABLED`, `SCANNER_UNAVAILABLE` and `SIZE_LIMIT_MISMATCH` identify the
+other preflight failures. Fix the named dependency before retrying. `READY` describes
+the dispatcher. Each file still needs its own successful scan and publication.
+
+For an unmanaged stack omit the second `-f` argument. Never copy a machine's
+private override or credentials into the repository.

@@ -74,12 +74,28 @@ class Lease(TrackAuthority):
     started_at: str = Field(alias="startedAt")
     lease_until: str = Field(alias="leaseUntil")
     valid_for_ms: int = Field(alias="validForMs", strict=True, ge=0, le=1000)
+    audio_budget_ms: int | None = Field(
+        alias="audioBudgetMs",
+        default=None,
+        strict=True,
+        ge=1000,
+        le=600000,
+        exclude_if=lambda value: value is None,
+    )
+
+    @field_validator("audio_budget_ms", mode="before")
+    @classmethod
+    def present_budget_is_required(cls, value: object) -> object:
+        if value is None:
+            raise ValueError("Managed audio budget cannot be null")
+        return value
 
 
 @dataclass(frozen=True)
 class Permit:
     lease: Lease
     deadline: float  # local monotonic time, measured BEFORE the API request
+    audio_budget_ms: int | None = None
 
 
 @dataclass(frozen=True)
@@ -135,16 +151,20 @@ class ControlPlane(Protocol):
 
 
 class SessionFailure(Exception):
-    def __init__(self, reason: GapReason, *, retryable: bool = False):
+    def __init__(
+        self, reason: GapReason, *, retryable: bool = False, classification: str | None = None
+    ):
         super().__init__(reason.value)
         self.reason = reason
         self.retryable = retryable
+        self.classification = classification
 
 
 @dataclass(frozen=True)
 class Outcome:
     state: State
     reason: GapReason | None
+    classification: str | None = None
 
 
 class TrackSession:
@@ -183,6 +203,8 @@ class TrackSession:
         self._reason: GapReason | None = None
         self._stream: ProviderStream | None = None
         self._finishing = False
+        self._submitted_ms = 0
+        self._first_audio_at: float | None = None
         self._owner_task: asyncio.Task[Outcome] | None = None
 
     def _require_current(self) -> None:
@@ -205,7 +227,8 @@ class TrackSession:
                     previous, self.audio_start, self.audio_end, self.state == State.ACTIVE
                 )
             if (
-                permit.lease.stream_id != previous.stream_id
+                permit.audio_budget_ms != self.permit.audio_budget_ms
+                or permit.lease.stream_id != previous.stream_id
                 or permit.lease.track_id != previous.track_id
                 or permit.lease.consent_revision != previous.consent_revision
                 or permit.lease.policy_version != previous.policy_version
@@ -257,10 +280,16 @@ class TrackSession:
                 self._require_current()
                 if self.audio_end is not None and frame.started_ms != self.audio_end:
                     raise SessionFailure(GapReason.AUDIO_BUFFER_DROPPED)
+                if (
+                    self.permit.audio_budget_ms is not None
+                    and self._submitted_ms + 20 > self.permit.audio_budget_ms
+                ):
+                    raise SessionFailure(GapReason.CAPACITY_LIMIT)
                 try:
                     async with asyncio.timeout(
                         min(self.timeout, self.permit.deadline - self.clock())
                     ):
+                        self._submitted_ms += 20
                         self.metrics["provider_audio_submitted_ms"] += 20
                         if self.cost_per_minute_micro_usd is not None:
                             self.metrics["estimated_cost_micro_usd"] = (
@@ -272,9 +301,9 @@ class TrackSession:
                 except (OSError, TimeoutError):
                     raise SessionFailure(GapReason.STT_PROVIDER_FAILURE) from None
                 self._require_current()
-                self.audio_start = (
-                    frame.started_ms if self.audio_start is None else self.audio_start
-                )
+                if self.audio_start is None:
+                    self.audio_start = frame.started_ms
+                    self._first_audio_at = self.clock()
                 self.audio_end = frame.ended_ms
                 self.metrics["audio_forwarded_frames"] += 1
                 self.metrics["provider_audio_confirmed_ms"] += 20
@@ -318,21 +347,37 @@ class TrackSession:
                 else:
                     await partial(self.permit.lease, result, self.audio_start)
                     self.metrics["partial_results_delivered"] += 1
+                if self._first_audio_at is not None:
+                    self.metrics["first_caption_latency_total_ms"] += round(
+                        (self.clock() - self._first_audio_at) * 1000
+                    )
+                    self.metrics["first_caption_latency_samples"] += 1
+                    self._first_audio_at = None
         if not self._finishing and not self._stop.is_set():
             raise SessionFailure(GapReason.STT_PROVIDER_FAILURE)
 
     async def stop(self, reason: GapReason) -> None:
-        self._reason = reason
-        self._stop.set()
-        self.state = State.STOPPING
-        if self._owner_task is not None and self._owner_task is not asyncio.current_task():
-            self._owner_task.cancel()
-            await asyncio.gather(self._owner_task, return_exceptions=True)
+        if self.state in {State.STOPPED, State.FAILED}:
+            return
+        # Lease renewal and the room coordinator can report the same revocation.
+        # Only the first stop may interrupt I/O. Once cleanup starts, let it close
+        # the stream and persist the original reason under the existing timeout.
+        interrupt = not self._stop.is_set()
+        if interrupt:
+            self._reason = reason
+            self._stop.set()
+            self.state = State.STOPPING
+        owner = self._owner_task
+        if owner is not None and owner is not asyncio.current_task():
+            if interrupt:
+                owner.cancel()
+            await asyncio.gather(asyncio.shield(owner), return_exceptions=True)
 
     async def run(self, audio: AsyncIterator[AudioFrame]) -> Outcome:
         self._owner_task = asyncio.current_task()
         failed = False
         cancelled = False
+        classification = None
         self.metrics["active_sessions"] += 1
         try:
             self._require_current()
@@ -378,10 +423,12 @@ class TrackSession:
                     pending.extend(error.exceptions)
                 elif isinstance(error, SessionFailure):
                     self._reason = error.reason
+                    classification = error.classification
                     break
             self._reason = self._reason or GapReason.WORKER_INTERRUPTED
         except SessionFailure as error:
             failed, self._reason = True, error.reason
+            classification = error.classification
         except asyncio.CancelledError:
             cancelled = True
             self._reason = self._reason or GapReason.WORKER_INTERRUPTED
@@ -426,4 +473,4 @@ class TrackSession:
                 self.state = State.FAILED if failed or not cleanup_succeeded else State.STOPPED
         if cancelled and self._reason == GapReason.WORKER_INTERRUPTED:
             raise asyncio.CancelledError
-        return Outcome(self.state, self._reason)
+        return Outcome(self.state, self._reason, classification)

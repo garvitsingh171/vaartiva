@@ -41,6 +41,7 @@ export async function signWorkerToken(
     | 'knowledge:embed'
     | 'assistant:manage'
     | 'transcription:manage' = 'knowledge:process',
+  capture?: { sessionId: string; revision: number },
 ): Promise<string> {
   const pem = await readFile(config.privateKeyFile, 'utf8');
   const key = await importPKCS8(pem, 'EdDSA');
@@ -50,6 +51,7 @@ export async function signWorkerToken(
     throw new Error('Invalid job digest.');
   return new SignJWT({
     purpose: 'service-auth',
+    ...(capture && capability === 'transcription:manage' && !bodySha256 ? { capture } : {}),
     scope: [
       bodySha256 || capability === 'transcription:manage' || capability === 'assistant:manage'
         ? capability
@@ -99,4 +101,44 @@ export async function checkWorkerConnectivity(
     body.service !== 'vaartiva-ai-worker'
   )
     throw new Error('Invalid AI worker response.');
+}
+
+/** Check the scanner before claiming a version. A PONG never replaces scanning its bytes. */
+export async function knowledgeReadiness(config: WorkerConfig, maxBytes: number) {
+  try {
+    const token = await signWorkerToken(config);
+    const response = await fetch(`${config.url}/internal/knowledge/readiness`, {
+      headers: { authorization: `Bearer ${token}` },
+      redirect: 'error',
+      signal: AbortSignal.timeout(2500),
+    });
+    if (response.status === 401 || response.status === 403) return 'SERVICE_AUTH_FAILED';
+    if (!response.ok || !response.body) return 'WORKER_UNAVAILABLE';
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    for await (const chunk of response.body) {
+      size += chunk.byteLength;
+      if (size > 1024) return 'WORKER_UNAVAILABLE';
+      chunks.push(chunk);
+    }
+    const body: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    if (
+      !body ||
+      typeof body !== 'object' ||
+      !('enabled' in body) ||
+      !('scannerReady' in body) ||
+      !('maxBytes' in body) ||
+      typeof body.enabled !== 'boolean' ||
+      typeof body.scannerReady !== 'boolean' ||
+      typeof body.maxBytes !== 'number' ||
+      !Number.isSafeInteger(body.maxBytes)
+    )
+      return 'WORKER_UNAVAILABLE';
+    if (!body.enabled) return 'PROCESSING_DISABLED';
+    if (!body.scannerReady) return 'SCANNER_UNAVAILABLE';
+    if (body.maxBytes < maxBytes) return 'SIZE_LIMIT_MISMATCH';
+    return 'READY';
+  } catch {
+    return 'WORKER_UNAVAILABLE';
+  }
 }

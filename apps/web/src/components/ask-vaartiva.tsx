@@ -33,6 +33,7 @@ export function AskVaartiva({
     [items, setItems] = useState<Interaction[]>([]),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
+    [historyError, setHistoryError] = useState(''),
     [loading, setLoading] = useState(true),
     [retry, setRetry] = useState(0),
     [pages, setPages] = useState(1),
@@ -40,19 +41,26 @@ export function AskVaartiva({
     [before, setBefore] = useState(''),
     [nextCursor, setNextCursor] = useState(''),
     [evidence, setEvidence] = useState('');
+  const selectedEvidence = useRef<{ key: string; controller: AbortController } | null>(null);
   const lock = useRef(false),
     pending = useRef<{ id: string; question: string; voiceRequested: boolean } | null>(null);
   useEffect(() => {
     const abort = new AbortController();
+    const clearEvidence = () => {
+      selectedEvidence.current?.controller.abort();
+      selectedEvidence.current = null;
+      setEvidence('');
+    };
     let timer: ReturnType<typeof setTimeout>;
     async function sync() {
       try {
+        const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(8000)]);
         const collected: Interaction[] = [];
         let cursor = before;
         for (let i = 0; i < pages; i++) {
           const page = await businessRequest<{ interactions: Interaction[] }>(
             `${base}?sessionId=${sessionId}${cursor}`,
-            { signal: abort.signal },
+            { signal },
           );
           collected.push(...page.interactions);
           const last = page.interactions.at(-1);
@@ -70,12 +78,21 @@ export function AskVaartiva({
           setItems((previous) =>
             reconcileAssistantSnapshot(previous, snapshot, meetingId, sessionId),
           );
-          setError('');
+          const selected = selectedEvidence.current;
+          if (
+            selected &&
+            !snapshot.some((turn) =>
+              turn.sources.some((source) => JSON.stringify([turn.id, source]) === selected.key),
+            )
+          )
+            clearEvidence();
+          setHistoryError('');
         }
       } catch {
         if (!abort.signal.aborted) {
           setItems([]);
-          setError('Ask history unavailable. Retry to verify current access.');
+          clearEvidence();
+          setHistoryError('Ask history unavailable. Retry to verify current access.');
         }
       } finally {
         if (!abort.signal.aborted) {
@@ -87,6 +104,7 @@ export function AskVaartiva({
     void sync();
     return () => {
       abort.abort();
+      clearEvidence();
       clearTimeout(timer);
     };
   }, [base, meetingId, sessionId, retry, pages, before]);
@@ -106,6 +124,7 @@ export function AskVaartiva({
     pending.current = request;
     try {
       await businessRequest(base, {
+        signal: AbortSignal.timeout(10000),
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -122,9 +141,11 @@ export function AskVaartiva({
       setRetry((v) => v + 1);
     } catch (cause) {
       setError(
-        cause instanceof Error
-          ? cause.message
-          : 'Could not submit. Retry uses the same request ID.',
+        cause instanceof DOMException && cause.name === 'TimeoutError'
+          ? 'Submission not confirmed. Check the conversation or retry the same question.'
+          : cause instanceof Error
+            ? cause.message
+            : 'Could not submit. Retry uses the same request ID.',
       );
     } finally {
       lock.current = false;
@@ -139,6 +160,7 @@ export function AskVaartiva({
     setError('');
     try {
       await businessRequest(`${base}/${item.id}/cancel`, {
+        signal: AbortSignal.timeout(5000),
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ sessionId }),
@@ -152,7 +174,10 @@ export function AskVaartiva({
       setBusy(false);
     }
   }
-  async function resolve(reference: EvidenceReference) {
+  async function resolve(turnId: string, reference: EvidenceReference) {
+    selectedEvidence.current?.controller.abort();
+    const controller = new AbortController();
+    selectedEvidence.current = { key: JSON.stringify([turnId, reference]), controller };
     setEvidence('');
     try {
       const result = await businessRequest<{ results: EvidenceResolution[] }>(
@@ -161,12 +186,14 @@ export function AskVaartiva({
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ references: [reference] }),
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]),
         },
       );
+      if (controller.signal.aborted) return;
       const resolved = result.results[0];
       setEvidence(resolved?.available ? resolved.text : 'This evidence is no longer available.');
     } catch {
-      setEvidence('Evidence could not be authorized.');
+      if (!controller.signal.aborted) setEvidence('Evidence could not be authorized.');
     }
   }
   return (
@@ -185,9 +212,10 @@ export function AskVaartiva({
           participant consent. {!voiceAvailable && 'Audio responses are unavailable.'}
         </p>
         {loading && <p role="status">Loading Ask history…</p>}
-        {error && (
+        {error && <p role="alert">{error}</p>}
+        {historyError && (
           <p role="alert">
-            {error}{' '}
+            {historyError}{' '}
             <button className="text-button" onClick={() => setRetry((v) => v + 1)}>
               Retry Ask history
             </button>
@@ -272,7 +300,11 @@ export function AskVaartiva({
                   </button>
                 )}
               {item.sources.map((source, i) => (
-                <button key={i} className="text-button mr-3" onClick={() => void resolve(source)}>
+                <button
+                  key={i}
+                  className="text-button mr-3"
+                  onClick={() => void resolve(item.id, source)}
+                >
                   View evidence {i + 1}
                 </button>
               ))}

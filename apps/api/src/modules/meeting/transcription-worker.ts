@@ -10,7 +10,10 @@ import { transcriptProducerConfigured } from '../knowledge/transcript-ingestion.
 import { captureContext, issueCaptureGrant, type CaptureGrant } from './transcription-grant.js';
 
 type WorkerTranscriptionCapabilities = components['schemas']['TranscriptionCapabilities'];
-export async function transcriptionCapabilities(): Promise<
+export async function transcriptionCapabilities(capture?: {
+  sessionId: string;
+  revision: number;
+}): Promise<
   Pick<WorkerTranscriptionCapabilities, 'available' | 'providerId'> &
     Partial<WorkerTranscriptionCapabilities>
 > {
@@ -23,7 +26,7 @@ export async function transcriptionCapabilities(): Promise<
     return { available: false, providerId: null };
   try {
     const config = workerConfig(),
-      token = await signWorkerToken(config, undefined, 'transcription:manage');
+      token = await signWorkerToken(config, undefined, 'transcription:manage', capture);
     const response = await fetch(`${config.url}/internal/transcription/capabilities`, {
       headers: { authorization: `Bearer ${token}` },
       redirect: 'error',
@@ -45,11 +48,36 @@ export async function transcriptionCapabilities(): Promise<
           !/^[a-z][a-z0-9._-]{0,99}$/.test(result.providerId)))
     )
       return { available: false, providerId: null };
+    const activities = [
+      'CONNECTING',
+      'WAITING_FOR_AUDIO',
+      'RECONNECTING',
+      'PROVIDER_BILLING',
+      'PROVIDER_AUTHORIZATION',
+      'PROVIDER_RATE_LIMIT',
+      'PROVIDER_FAILURE',
+      'USAGE_LIMIT',
+      'CAPACITY_LIMIT',
+      'RETRY_REQUIRED',
+      'UNCONFIRMED',
+    ] as const satisfies readonly NonNullable<WorkerTranscriptionCapabilities['captureActivity']>[];
+    const captureActivity =
+      capture && 'captureActivity' in result
+        ? activities.find((state) => state === result.captureActivity)
+        : undefined;
+    const productionBlocked =
+      process.env.NODE_ENV === 'production' &&
+      result.providerId === 'deepgram' &&
+      process.env.TRANSCRIPTION_MANAGED_ENABLED !== 'true';
     return {
-      available: result.available,
+      ...(captureActivity ? { captureActivity } : {}),
+      available: result.available && !productionBlocked,
       providerId: result.providerId,
       configured: 'configured' in result && result.configured === true,
-      runtimeEnabled: 'runtimeEnabled' in result && result.runtimeEnabled === true,
+      runtimeEnabled:
+        !productionBlocked && 'runtimeEnabled' in result && result.runtimeEnabled === true,
+      managedRuntimeEnabled:
+        'managedRuntimeEnabled' in result && result.managedRuntimeEnabled === true,
       regionalValidation: 'regionalValidation' in result && result.regionalValidation === true,
       modelImprovementOptOut:
         'modelImprovementOptOut' in result && result.modelImprovementOptOut === true,

@@ -182,6 +182,12 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 1000
+        },
+        "audioBudgetMs": {
+          "type": "integer",
+          "minimum": 1000,
+          "maximum": 600000,
+          "description": "Aggregate PCM frame duration authorized for the managed stream."
         }
       },
       "required": [

@@ -173,12 +173,14 @@ export async function providerRuntime(
   publicOrigin: string,
   workspaceId: string,
 ): Promise<ProviderRuntime> {
+  if (!['mock', 'live'].includes(process.env.CONNECTOR_PROVIDER_MODE ?? 'mock'))
+    throw new ActionFailure('AUTHORIZATION');
   const live = process.env.CONNECTOR_PROVIDER_MODE === 'live';
   if (
     live &&
     (process.env.NODE_ENV === 'production' ||
       process.env.CONNECTOR_REAL_READS_ENABLED !== 'true' ||
-      !process.env.CONNECTOR_OPERATOR_APPROVAL)
+      !process.env.CONNECTOR_OPERATOR_APPROVAL?.trim())
   )
     throw new ActionFailure('AUTHORIZATION');
   const origin = new URL(publicOrigin).origin;

@@ -179,3 +179,38 @@ async def process_knowledge(
             await process.wait()
         if acquired:
             capacity.release()
+
+
+class KnowledgeReadiness(BaseModel):
+    enabled: bool
+    scannerReady: bool
+    maxBytes: int
+
+
+async def scanner_ready(host: str, port: int) -> bool:
+    """Check the local ClamAV protocol without reading any user document."""
+    try:
+        async with asyncio.timeout(1):
+            reader, writer = await asyncio.open_connection(host, port)
+            try:
+                writer.write(b"zPING\0")
+                await writer.drain()
+                return await reader.readexactly(5) == b"PONG\0"
+            finally:
+                writer.close()
+    except (OSError, TimeoutError, asyncio.IncompleteReadError):
+        return False
+
+
+@router.get("/internal/knowledge/readiness", operation_id="knowledgeReadiness")
+async def knowledge_readiness(
+    request: Request,
+    _principal: Annotated[ServicePrincipal, Depends(authenticate)],
+) -> KnowledgeReadiness:
+    settings = request.app.state.settings
+    return KnowledgeReadiness(
+        enabled=settings.knowledge_processing_enabled,
+        scannerReady=settings.knowledge_processing_enabled
+        and await scanner_ready(settings.knowledge_scanner_host, settings.knowledge_scanner_port),
+        maxBytes=settings.knowledge_max_bytes,
+    )

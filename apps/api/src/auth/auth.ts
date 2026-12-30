@@ -1,6 +1,6 @@
 import { betterAuth } from 'better-auth';
 import { randomUUID } from 'node:crypto';
-import { APIError, createAuthMiddleware } from 'better-auth/api';
+import { APIError, createAuthEndpoint, createAuthMiddleware } from 'better-auth/api';
 import { prismaAdapter } from 'better-auth/adapters/prisma';
 import { bearer } from 'better-auth/plugins';
 import type { PrismaClient } from '../database/client.js';
@@ -55,12 +55,64 @@ export function createAuth(
   database: PrismaClient,
   sendEmail = createAuthEmailSender(config),
 ) {
+  const cookieName = 'vaartiva.pending-verification';
+  const attributes = {
+    path: '/api/auth',
+    secure: config.production,
+    sameSite: 'lax' as const,
+    httpOnly: true,
+    maxAge: 1800,
+  };
+  function registration(raw: string | false | null | undefined) {
+    if (!raw) return null;
+    try {
+      const data: unknown = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8'));
+      if (
+        !data ||
+        typeof data !== 'object' ||
+        !('expires' in data) ||
+        typeof data.expires !== 'number' ||
+        data.expires <= Date.now()
+      )
+        return null;
+      if ('verified' in data && data.verified === true) return { verified: true };
+      if (
+        'email' in data &&
+        'name' in data &&
+        'retryAt' in data &&
+        typeof data.email === 'string' &&
+        typeof data.name === 'string' &&
+        typeof data.retryAt === 'number'
+      )
+        return { email: data.email, name: data.name, retryAt: data.retryAt, expires: data.expires };
+    } catch {
+      return null;
+    }
+    return null;
+  }
+  const encoded = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
   return betterAuth({
     appName: 'Vaartiva',
     baseURL: config.publicOrigin,
     secret: config.secret,
     trustedOrigins: [config.publicOrigin, 'vaartiva://'],
-    plugins: [bearer()],
+    plugins: [
+      bearer(),
+      {
+        id: 'pending-registration',
+        endpoints: {
+          pendingRegistration: createAuthEndpoint(
+            '/pending-registration',
+            { method: 'GET' },
+            async (ctx) => {
+              const value = registration(await ctx.getSignedCookie(cookieName, config.secret));
+              ctx.setHeader('Cache-Control', 'private, no-store');
+              return ctx.json(value ?? {});
+            },
+          ),
+        },
+      },
+    ],
     database: prismaAdapter(database, { provider: 'postgresql', transaction: true }),
     advanced: {
       database: { generateId: 'uuid' },
@@ -133,11 +185,76 @@ export function createAuth(
     ],
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path === '/send-verification-email') {
+          const pending = registration(await ctx.getSignedCookie(cookieName, config.secret));
+          if (
+            !pending?.email ||
+            ctx.body?.email !== pending.email ||
+            ctx.body?.callbackURL !== '/verify-email?verified=1'
+          )
+            throw new APIError('BAD_REQUEST', {
+              message: 'Restart registration or sign in to request a new link.',
+            });
+          if (pending.retryAt > Date.now())
+            throw new APIError('TOO_MANY_REQUESTS', {
+              message: 'Wait a minute before requesting a new link.',
+            });
+        }
         if (ctx.path === '/sign-up/email') {
           return { context: { ...ctx, body: normalizeSignup(ctx.body) } };
         }
       }),
       after: createAuthMiddleware(async (ctx) => {
+        const result = ctx.context.returned;
+        if (
+          (ctx.path === '/sign-up/email' && !(result instanceof APIError)) ||
+          (ctx.path === '/sign-in/email' &&
+            result instanceof APIError &&
+            result.body?.code === 'EMAIL_NOT_VERIFIED')
+        ) {
+          // Use only values provided by this browser. Duplicate signup responses must never disclose stored names.
+          const email = String(ctx.body.email).trim().toLowerCase();
+          const name = ctx.path === '/sign-up/email' ? String(ctx.body.name).trim() : '';
+          const previous = registration(await ctx.getSignedCookie(cookieName, config.secret));
+          const retryAt = name
+            ? Date.now() + 60000
+            : previous?.email === email
+              ? previous.retryAt
+              : Date.now();
+          await ctx.setSignedCookie(
+            cookieName,
+            encoded({ email, name, expires: Date.now() + 1800000, retryAt }),
+            config.secret,
+            attributes,
+          );
+        }
+        if (ctx.path === '/send-verification-email' && !(result instanceof APIError)) {
+          const pending = registration(await ctx.getSignedCookie(cookieName, config.secret));
+          if (pending?.email)
+            await ctx.setSignedCookie(
+              cookieName,
+              encoded({ ...pending, retryAt: Date.now() + 60000 }),
+              config.secret,
+              attributes,
+            );
+        }
+        if (
+          (ctx.path === '/sign-in/email' || ctx.path === '/sign-out') &&
+          !(result instanceof APIError)
+        ) {
+          ctx.setCookie(cookieName, '', { ...attributes, maxAge: 0 });
+        }
+        if (
+          ctx.path === '/verify-email' &&
+          ctx.context.responseHeaders?.get('location') === '/verify-email?verified=1'
+        ) {
+          await ctx.setSignedCookie(
+            cookieName,
+            encoded({ verified: true, expires: Date.now() + 300000 }),
+            config.secret,
+            { ...attributes, maxAge: 300 },
+          );
+        }
         if (ctx.path === '/sign-in/email' && ctx.context.returned instanceof APIError) {
           const requestId = currentRequestId() ?? randomUUID();
           await database.$executeRaw`

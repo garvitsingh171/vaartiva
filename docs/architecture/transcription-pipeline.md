@@ -51,8 +51,9 @@ approval. The user approved adapter implementation for Deepgram Nova-3,
 `wss://api.in.deepgram.com/v1/listen` (India/Hyderabad, AWS ap-south-2), multilingual
 mode and mandatory `mip_opt_out=true`. This is the approved routing configuration,
 not independent evidence of provider-side residency. The direct Python adapter
-refuses alternate endpoints and redirects; diarization is disabled. No real provider
-key, paid request or workspace operator approval is installed. FastAPI refuses
+refuses alternate endpoints and redirects; diarization is disabled. Managed
+deployment approvals and workspace enrollment follow the
+[managed activation runbook](managed-transcription.md). FastAPI refuses
 enabled startup without credentials and available media transport. The API UI reads the authenticated worker
 capability before reporting provider availability; a saved host request is not
 proof of active speech processing. Native feature UI remains deferred by ADR-0001;
@@ -367,8 +368,12 @@ API-to-worker signing keys and worker verification keys. Worker-only settings ar
 listed in its `.env.example`; production callback origins require HTTPS/WSS. Set
 explicit stream/room/timeout/buffer/retry limits. Never put these credentials in
 public web/native configuration. Host intent and every required participant's
-fresh consent still apply. Schedule the existing bounded `knowledge:process`
-maintenance command; no scheduler or production deployment was installed here.
+fresh consent still apply. The
+[local Deepgram operator runbook](../../infra/README.md#local-deepgram-transcription-test)
+provides a deployment-only command for one reviewed synthetic meeting and its
+two-person roster. Its approval does not cover production, indexing, transcript
+context or spoken AI. Schedule the existing bounded `knowledge:process`
+maintenance command for transcript retention.
 
 In the web, verify admitted pre-connect and in-call grant/decline/revoke, server
 confirmation, failed-revocation retry, reload/tab/reconnect synchronization, and
@@ -393,3 +398,15 @@ Status resolves exactly one canonical media-credential context rather than
 choosing an arbitrary recurring occurrence. Retrieval cursors preserve PostgreSQL
 microseconds as strings; speech intervals remain millisecond UTC. Old media tokens
 without signed connection metadata require refresh/rejoin before attribution.
+
+## Current capture diagnostics
+
+A registered requester with current meeting access can receive a bounded activity
+code for the requested session and revision. Express obtains the code with a
+signed service claim and returns only the allowed state. A guest, another session
+or an older revision cannot inspect worker diagnostics for that capture.
+Missing confirmation, retry exhaustion, absent eligible tracks, quota, provider
+denial, rate limit, billing and connectivity have separate UI states. Live and
+historical reads have independent deadlines. The transcript filter applies to
+authorized loaded pages only. Review the [managed deployment procedure](managed-transcription.md)
+before attributing a disabled capture to a missing provider key.

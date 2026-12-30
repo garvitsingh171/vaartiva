@@ -13,6 +13,21 @@ from app.config import Settings
 from app.main import create_app
 
 
+def test_real_deepgram_cannot_activate_in_production():
+    settings = Settings(
+        _env_file=None,
+        ai_worker_env="production",
+        service_auth_public_keys={"speech-test": "/unused-public-key"},
+        transcription_enabled=True,
+        transcription_api_url="https://api.test",
+        transcription_livekit_url="wss://media.test",
+        transcript_producer_key="synthetic-service-key-at-least-32-characters",
+        transcription_deepgram_api_key="synthetic-unused-key",
+    )
+    with pytest.raises(ValueError, match="Deepgram capture is approved for local development only"):
+        create_app(settings)
+
+
 @pytest.fixture
 def service(tmp_path):
     key = Ed25519PrivateKey.generate()
@@ -30,7 +45,7 @@ def service(tmp_path):
         )
     )
 
-    def token(scope="transcription:manage", digest=None):
+    def token(scope="transcription:manage", digest=None, capture=None):
         now = int(time.time())
         claims = {
             "iss": "vaartiva-api",
@@ -43,6 +58,8 @@ def service(tmp_path):
             "purpose": "service-auth",
             "scope": [scope],
         }
+        if capture is not None:
+            claims["capture"] = capture
         if digest is not None:
             claims["bodySha256"] = digest
         return jwt.encode(
@@ -140,3 +157,39 @@ def test_speech_activation_fails_closed_without_credentials_or_approved_adapter(
             transcription_livekit_url="ws://media.test",
             transcript_producer_key="synthetic-service-key-at-least-32-characters",
         )
+
+
+def test_signed_supervisor_status_is_scoped_to_session_and_revision(service):
+    app, token = service
+    runtime = app.state.transcription
+    sid = uuid4()
+
+    class Running:
+        def done(self):
+            return False
+
+    runtime.jobs[sid] = Running()
+    runtime._job_revisions[sid] = 3
+    runtime._activity[sid] = "PROVIDER_BILLING"
+    with TestClient(app) as client:
+
+        def check(target=None):
+            return client.get(
+                "/internal/transcription/capabilities",
+                headers={"authorization": "Bearer " + token(capture=target)},
+            )
+
+        assert check().json()["captureActivity"] is None
+        assert check({"sessionId": str(sid), "revision": True}).status_code == 401
+        assert (
+            check({"sessionId": str(sid), "revision": 2}).json()["captureActivity"] == "UNCONFIRMED"
+        )
+        assert (
+            check({"sessionId": str(uuid4()), "revision": 3}).json()["captureActivity"]
+            == "UNCONFIRMED"
+        )
+        assert (
+            check({"sessionId": str(sid), "revision": 3}).json()["captureActivity"]
+            == "PROVIDER_BILLING"
+        )
+        runtime.jobs.clear()

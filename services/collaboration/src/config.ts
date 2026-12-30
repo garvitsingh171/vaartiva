@@ -11,12 +11,19 @@ export interface CollaborationConfig {
 }
 
 export function parseConfig(env: NodeJS.ProcessEnv = process.env): CollaborationConfig {
+  if (!['development', 'test', 'production'].includes(env.NODE_ENV ?? 'development'))
+    throw new Error('Invalid NODE_ENV.');
   const production = env.NODE_ENV === 'production';
   const developmentToken = env.COLLABORATION_DEV_TOKEN;
   let apiUrl: string | undefined;
   let grantSecret: string | undefined;
   if (env.COLLABORATION_API_URL) {
-    const parsed = new URL(env.COLLABORATION_API_URL);
+    let parsed: URL;
+    try {
+      parsed = new URL(env.COLLABORATION_API_URL);
+    } catch {
+      throw new Error('COLLABORATION_API_URL must be an HTTP API origin.');
+    }
     if (
       !['https:', 'http:'].includes(parsed.protocol) ||
       parsed.username ||

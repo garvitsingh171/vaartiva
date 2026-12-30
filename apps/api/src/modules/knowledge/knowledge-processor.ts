@@ -160,7 +160,7 @@ export async function processOneKnowledgeIngestion(
     );
     console.warn(
       JSON.stringify({
-        event: 'knowledge.ingestion.retry',
+        event: failure.terminal ? 'knowledge.ingestion.rejected' : 'knowledge.ingestion.failed',
         jobId: job.id,
         versionId: job.version_id,
         code: failure.code,

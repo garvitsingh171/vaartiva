@@ -1,4 +1,5 @@
 'use client';
+import { displayLabel, fileSize } from '../lib/presentation';
 import { Icon } from './icon';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
@@ -33,8 +34,8 @@ export function FileCard({
       <div>
         <h3 className="font-semibold break-words">{file.displayName}</h3>
         <p className="text-sm mt-1">
-          {file.contentType} · {(file.sizeBytes / 1024).toFixed(1)} KiB ·{' '}
-          {file.status.toLowerCase()}
+          {displayLabel(file.contentType)} · {fileSize(file.sizeBytes)} ·{' '}
+          {displayLabel(file.status)}
         </p>
         <p className="text-sm">
           Uploaded by {file.uploader.name}

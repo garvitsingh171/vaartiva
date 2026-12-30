@@ -31,3 +31,44 @@ Guest API: `POST /guest/invitations/{inspect,redeem}`, `GET /guest/{session,admi
 Start PostgreSQL and Mailpit using the commands in [workspaces](./workspaces.md), then apply reviewed migrations and run the API and web. Run `bun run check` and `TEST_DATABASE_URL=<local database ending _test> bun run db:test`. The guest integration suite also exercises a meeting created through the management API. To inspect the UI manually, create a meeting with `POST /workspaces/:workspaceId/meetings` while signed in as an eligible owner or admin, open `/meetings/<meeting-id>/guests`, create a link, and open it in a separate browser profile. Request admission, admit or deny from the host page, and confirm the waiting-room state changes. Guest and registered-account sessions should remain isolated.
 
 LiveKit joining and disconnection, meeting chat, collaboration documents, private knowledge, transcripts, recording, AI actions, and consent decisions need independent capability checks when those features arrive. Admission alone grants none of them. There is no broad guest discovery endpoint or generic workspace access for guests.
+
+## Signed-in visitors and additional meeting links
+
+Migration `20270316000000_meeting_access_links` adds a host-scoped link table.
+The original meeting invitation remains valid under its existing rules. Its
+digest cannot be converted back into a URL. Host and co-host controls in the
+hub and live room use the same routes under `/meetings/:meetingId/access-links`.
+
+- GET returns the most recent 100 invitations and their delivery, expiry and
+  revocation metadata. It never returns a stored digest or a reusable token.
+- POST with an empty object creates a registered-account link and returns the
+  URL once. With `email`, the URL goes only to the recipient via SMTP. With
+  `email` and `replaceId`, replacement revokes the previous active link in the
+  same transaction. SMTP acceptance cannot confirm delivery or attendance.
+- DELETE on `/:linkId` prevents future use. Revoke existing admissions separately.
+  The UI sends up to ten distinct addresses in one submission. The API limits
+  issuance to 40 per user per hour. Existing member-directory visibility applies.
+
+Registered links expire in 24 hours. A named link requires a matching verified
+account. A signed-in visitor opening an unused one-time guest link follows the
+registered passcode and admission path. Redemption and admission are serialized
+and a guest identity is never created for that account. Signing out is required
+to redeem anonymously. Opening a link while already authorized can recover the
+existing admission. A host reopens the normal lobby. Access is always checked
+again before token issuance.
+
+The pending screen gets only the meeting title, status and whether a moderator
+has a current connection lease. A moderator can act outside the media room.
+Live human counts come from the current LiveKit snapshot. Invitation delivery,
+admission, connection leases and a browser's observation of disconnection are
+separate signals. A disconnected tab cannot provide a complete attendance log.
+
+In Participants, hosts and co-hosts can expand **Invited by email**. The API
+evaluates the latest 100 links. It counts active, SMTP-accepted invitations
+from current issuers only when the registered address has no admission request
+for the joinable occurrence and no moderator role. Pending and admitted people
+have separate groups. Earlier attempts for this occurrence, including denied or
+withdrawn requests, stay out of this initial invitation group. It refreshes
+while open, on waiting or participant count changes and every 15 seconds.
+Guests and reusable links have no target email. This view cannot establish
+historical attendance, correlate a changed email or identify a guest by name.

@@ -12,7 +12,7 @@ from typing import Literal, Protocol
 from urllib.parse import urlencode
 from uuid import uuid4, uuid5
 
-from websockets.exceptions import ConnectionClosedOK, WebSocketException
+from websockets.exceptions import ConnectionClosedOK, InvalidStatus, WebSocketException
 
 from app.transcription import GapReason, RecognitionResult, SessionFailure
 
@@ -81,6 +81,7 @@ class DeepgramProvider:
                     "sample_rate": 16000,
                     "channels": 1,
                     "interim_results": "true",
+                    "endpointing": "300",
                     "punctuate": "true",
                     "smart_format": "true",
                     "diarize": "false",
@@ -94,6 +95,20 @@ class DeepgramProvider:
         try:
             async with asyncio.timeout(self.timeout):
                 wire = await self._connect(self.url, self._key, self.timeout)
+        except InvalidStatus as error:
+            status = error.response.status_code
+            classification = {
+                401: "provider_authorization",
+                402: "provider_billing",
+                403: "provider_authorization",
+                429: "provider_rate_limit",
+            }.get(status)
+            raise SessionFailure(
+                GapReason.CAPACITY_LIMIT
+                if status in (402, 429)
+                else GapReason.STT_PROVIDER_FAILURE,
+                classification=classification,
+            ) from None
         except WIRE_ERRORS:
             # Provider responses, URLs with credentials and handshake errors are
             # deliberately excluded from exception messages and operational logs.

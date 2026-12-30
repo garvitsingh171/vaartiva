@@ -121,8 +121,12 @@ polls. Creation is idempotent by actor/request UUID/digest. Lifecycle edits requ
 closing an already closed poll is idempotent. Dates are server-enforced absolute instants. Reads can
 materialize a passed deadline as CLOSED; voting checks the database clock even if nobody read first.
 
-The API and SQL function take meeting-share then poll-update locks. Meeting termination waits for
-accepted in-flight ballot transactions; closing serializes on the same poll row as submission. A
+Poll transactions acquire a workspace key-share lock and then a meeting-share lock before taking
+poll-update locks. This order matches admission and lets eligible voters take the required shared
+locks without meeting update authority. The database helper verifies the current meeting scope and
+registered roster access. Apply the additive poll lock migration before releasing the API.
+Meeting termination waits for accepted in-flight ballots. Closing serializes on the same poll row
+as submission. A
 unique `(pollId,voterUserId)` constraint enforces stable registered-user identity across devices and recreated memberships. Composite
 foreign keys prevent cross-poll selections. A deferred constraint verifies complete selection count.
 The ordinary application role has no direct INSERT/UPDATE/DELETE privilege on ballots/selections;

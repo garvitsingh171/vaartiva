@@ -44,6 +44,8 @@ export function SurfaceDialog({
         if (event.key === 'Escape') event.stopPropagation();
       }}
       onCancel={(event) => {
+        // React bubbles the dialog cancel event through nested modal forms.
+        event.stopPropagation();
         event.preventDefault();
         if (!busy) onDismiss();
       }}
@@ -67,7 +69,11 @@ export function ActionDialog({
   title,
   children,
   busy,
+  primary = false,
+  unmountOnClose = false,
 }: {
+  primary?: boolean;
+  unmountOnClose?: boolean;
   title: string;
   children: ReactNode;
   busy?: boolean;
@@ -76,7 +82,7 @@ export function ActionDialog({
   return (
     <>
       <button
-        className="secondary-button mt-4"
+        className={primary ? 'primary-button mt-4' : 'secondary-button mt-4'}
         type="button"
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
@@ -85,7 +91,7 @@ export function ActionDialog({
       </button>
       <SurfaceDialog label={title} open={open} busy={busy} onDismiss={() => setOpen(false)}>
         <h2>{title}</h2>
-        {children}
+        {(open || !unmountOnClose) && children}
       </SurfaceDialog>
     </>
   );

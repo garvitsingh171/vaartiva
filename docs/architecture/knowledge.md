@@ -145,6 +145,10 @@ sequenceDiagram
   A->>S: Verify staging bytes; create immutable snapshot
   A->>D: Transaction: QUARANTINED plus QUEUED run
   A-->>U: Accepted; content unavailable
+  A->>W: Signed readiness for processing, scanner and byte limit
+  W->>C: PING without document bytes
+  C-->>W: PONG
+  W-->>A: Readiness for dispatch
   A->>D: Maintenance process claims run with lease
   A->>S: Read and verify immutable snapshot
   A->>W: Ed25519-authenticated, body-bound job with bounded bytes
@@ -857,3 +861,31 @@ traffic from any snapshot, reapply post-snapshot tombstones/revocations and veri
 source/derived cleanup. Automated backup journal replay and provider-specific
 input erasure are not implemented; local COMPLETED means verified online cleanup
 of supported representations, not universal erasure of external copies/backups.
+
+## Named destinations and upload recovery
+
+Migration `20270317000000_knowledge_destination_names` adds nullable destination
+names and an index on the version uploader and request ID. Existing destinations
+and versions stay intact. The API lists authorized destinations newest first and
+returns the effective upload limit as `maxBytes`. A newly created destination is
+selected explicitly. A private destination still follows its existing grant
+rules. Creating a workspace or meeting destination still requires the respective
+management authority.
+
+Under the existing workspace Knowledge prefix, POST `/scopes/:scopeId/uploads`
+creates the document and first version reservation in one database transaction.
+The existing version upload and completion routes remain authoritative. A retry
+uses the same request ID and identical metadata. Changed metadata, an expired
+reservation or a conflicting prior request cannot silently reuse a ticket.
+Storage PUT and completion remain separate from the database transaction. Cancel
+aborts in-flight browser transport before finalization. A staged object or pending
+reservation may remain until expiry and restricted cleanup.
+
+The browser uses actual XHR transfer events. Indeterminate progress covers steps
+without a measurable total. Only accepted completion moves to the processing
+queue. The processing display reads the latest run, scan outcome and published
+version. The worker publishes extracted blocks and the local text index together.
+The UI cannot infer intermediate percentages, exact scanner timing or a successful
+external embedding from that transaction. Preview and download stay behind
+authorization and the clean, ready version checks. See the
+[local runner](../../infra/README.md#local-knowledge-ingestion).

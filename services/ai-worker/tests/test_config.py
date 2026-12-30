@@ -36,3 +36,32 @@ def test_environment_variable_takes_precedence_over_dotenv(
 def test_invalid_environment_is_rejected() -> None:
     with pytest.raises(ValidationError):
         Settings(_env_file=None, ai_worker_env="staging")
+
+
+def test_settings_errors_do_not_print_supplied_secrets():
+    with pytest.raises(ValidationError) as error:
+        Settings(
+            _env_file=None,
+            embedding_enabled=True,
+            embedding_openai_api_key="synthetic-sensitive-value",
+        )
+    assert "synthetic-sensitive-value" not in str(error.value)
+
+
+def test_offline_preflight_requires_service_keys_and_redacts_errors(monkeypatch, capsys, tmp_path):
+    from app.check_config import main
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("AI_WORKER_ENV", "development")
+    monkeypatch.setenv("KNOWLEDGE_PROCESSING_ENABLED", "true")
+    monkeypatch.setenv("SERVICE_AUTH_PUBLIC_KEYS", "{}")
+    assert main() == 1
+    assert "SERVICE_AUTH_PUBLIC_KEYS" in capsys.readouterr().out
+    for key in ("AI_WORKER_ENV", "SERVICE_AUTH_PUBLIC_KEYS"):
+        with monkeypatch.context() as invalid:
+            invalid.setenv(key, "synthetic-sensitive-value")
+            assert main() == 1
+            output = capsys.readouterr().out
+            assert key in output and "synthetic-sensitive-value" not in output
+    monkeypatch.setenv("KNOWLEDGE_PROCESSING_ENABLED", "false")
+    assert main() == 0

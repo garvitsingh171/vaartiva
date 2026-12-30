@@ -3,6 +3,7 @@ import { productivityDefinitions } from './productivity-definitions.js';
 import { actionDefinitions } from './action-definitions.js';
 import { createHash } from 'node:crypto';
 import { AppError } from '../../middleware/app-error.js';
+import { credentialStore } from './credentials.js';
 import { ConnectorRegistry } from './registry.js';
 import type { ConnectorDefinition } from '@vaartiva/contracts/connectors';
 const empty = { type: 'object', additionalProperties: false, properties: {} };
@@ -59,6 +60,37 @@ export const referenceDefinition: ConnectorDefinition = {
     },
   ],
 };
+// Presence checks give the directory a useful explanation. They never prove
+// provider access or replace current ownership, OAuth and dispatch checks.
+export function connectorSetupIssue(
+  d: ConnectorDefinition,
+  env: NodeJS.ProcessEnv,
+): ConnectorDefinition['setupIssue'] {
+  if (!d.enabled || d.simulation || d.authentication === 'internal') return;
+  if (
+    env.CONNECTOR_PROVIDER_MODE !== 'live' ||
+    env.CONNECTOR_REAL_READS_ENABLED !== 'true' ||
+    !env.CONNECTOR_OPERATOR_APPROVAL?.trim() ||
+    env.NODE_ENV === 'production'
+  )
+    return 'OPERATOR_APPROVAL_REQUIRED';
+  const prefix = d.id === 'github' ? 'GITHUB_APP' : d.id.replaceAll('-', '_').toUpperCase();
+  if (!env[prefix + '_CLIENT_ID']?.trim() || !env[prefix + '_CLIENT_SECRET']?.trim())
+    return 'CREDENTIALS_REQUIRED';
+  if (
+    d.id === 'github' &&
+    (!env.GITHUB_APP_PRIVATE_KEY_FILE?.trim() ||
+      !Number.isSafeInteger(Number(env.GITHUB_APP_ID)) ||
+      Number(env.GITHUB_APP_ID) <= 0)
+  )
+    return 'CREDENTIALS_REQUIRED';
+  try {
+    credentialStore(env);
+  } catch {
+    return 'KEY_STORE_REQUIRED';
+  }
+}
+
 export function connectorRegistry() {
   const registry = new ConnectorRegistry();
   registry.register(
@@ -72,8 +104,10 @@ export function connectorRegistry() {
     ...actionDefinitions(),
     ...productivityDefinitions(),
     ...externalDefinitions(),
-  ])
-    registry.register(definition);
+  ]) {
+    const setupIssue = connectorSetupIssue(definition, process.env);
+    registry.register(setupIssue ? { ...definition, enabled: false, setupIssue } : definition);
+  }
   return registry;
 }
 

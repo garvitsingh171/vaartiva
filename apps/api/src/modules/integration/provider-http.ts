@@ -23,12 +23,32 @@ export const liveTransport: ProviderTransport = {
     if (
       process.env.NODE_ENV === 'production' ||
       process.env.CONNECTOR_REAL_READS_ENABLED !== 'true' ||
-      !process.env.CONNECTOR_OPERATOR_APPROVAL
+      !process.env.CONNECTOR_OPERATOR_APPROVAL?.trim()
     )
       throw new ActionFailure('AUTHORIZATION');
     return fetch(url, init);
   },
 };
+// Do not keep error bodies or put provider messages in logs. Respect the same
+// throttling hints on document downloads, JSON operations and revocations.
+async function releaseFailure(response: Response) {
+  await response.body?.cancel().catch(() => undefined);
+  const hint = response.headers.get('retry-after');
+  const retry =
+    hint === null
+      ? Math.max(0, Number(response.headers.get('x-ratelimit-reset') ?? 0) - Date.now() / 1000)
+      : /^\d+$/.test(hint)
+        ? Number(hint)
+        : Math.max(0, (Date.parse(hint) - Date.now()) / 1000);
+  if (
+    response.status === 429 ||
+    (response.status === 403 && response.headers.get('x-ratelimit-remaining') === '0')
+  )
+    throw new ActionFailure(
+      'RATE_LIMITED',
+      Number.isFinite(retry) ? Math.max(0, Math.ceil(retry)) : 0,
+    );
+}
 export async function providerJson(
   transport: ProviderTransport,
   url: string,
@@ -42,7 +62,7 @@ export async function providerJson(
     transport.mode === 'live' &&
     mutation &&
     (process.env.CONNECTOR_REAL_ACTIONS_ENABLED !== 'true' ||
-      !process.env.CONNECTOR_OPERATOR_APPROVAL)
+      !process.env.CONNECTOR_OPERATOR_APPROVAL?.trim())
   )
     throw new ActionFailure('AUTHORIZATION');
   if (
@@ -69,21 +89,7 @@ export async function providerJson(
     throw new ActionFailure(mutation ? 'OUTCOME_UNKNOWN' : 'TRANSIENT');
   }
   if (!response.ok) {
-    const hint = response.headers.get('retry-after');
-    const retry =
-      hint === null
-        ? Math.max(0, Number(response.headers.get('x-ratelimit-reset') ?? 0) - Date.now() / 1000)
-        : /^\d+$/.test(hint)
-          ? Number(hint)
-          : Math.max(0, (Date.parse(hint) - Date.now()) / 1000);
-    if (
-      response.status === 429 ||
-      (response.status === 403 && response.headers.get('x-ratelimit-remaining') === '0')
-    )
-      throw new ActionFailure(
-        'RATE_LIMITED',
-        Number.isFinite(retry) ? Math.max(0, Math.ceil(retry)) : 0,
-      );
+    await releaseFailure(response);
     if ([401, 403, 404].includes(response.status)) throw new ActionFailure('AUTHORIZATION');
     if (response.status === 409) throw new ActionFailure('OUTCOME_UNKNOWN');
     if (
@@ -143,7 +149,7 @@ export async function providerVoid(transport: ProviderTransport, url: string, in
   if (
     transport.mode === 'live' &&
     (process.env.CONNECTOR_REAL_ACTIONS_ENABLED !== 'true' ||
-      !process.env.CONNECTOR_OPERATOR_APPROVAL)
+      !process.env.CONNECTOR_OPERATOR_APPROVAL?.trim())
   )
     throw new ActionFailure('AUTHORIZATION');
   const response = await transport.fetch(url, {
@@ -151,7 +157,10 @@ export async function providerVoid(transport: ProviderTransport, url: string, in
     signal: init.signal ?? AbortSignal.timeout(10000),
     redirect: 'error',
   });
-  if (!response.ok) throw new ActionFailure('TRANSIENT');
+  if (!response.ok) {
+    await releaseFailure(response);
+    throw new ActionFailure('TRANSIENT');
+  }
   await response.body?.cancel();
 }
 
@@ -179,17 +188,16 @@ export async function providerBytes(
       redirect: 'error',
       signal: init.signal ?? AbortSignal.timeout(10000),
     });
-  } catch {
+  } catch (error) {
+    if (error instanceof ActionFailure) throw error;
     throw new ActionFailure('TRANSIENT');
   }
-  if (!response.ok)
+  if (!response.ok) {
+    await releaseFailure(response);
     throw new ActionFailure(
-      [401, 403, 404].includes(response.status)
-        ? 'AUTHORIZATION'
-        : response.status === 429
-          ? 'RATE_LIMITED'
-          : 'TRANSIENT',
+      [401, 403, 404].includes(response.status) ? 'AUTHORIZATION' : 'TRANSIENT',
     );
+  }
   const reader = response.body?.getReader();
   if (!reader) throw new ActionFailure('PERMANENT');
   const chunks: Uint8Array[] = [];
