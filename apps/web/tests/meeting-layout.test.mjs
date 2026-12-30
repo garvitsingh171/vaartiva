@@ -65,6 +65,16 @@ test('participant panel keeps admitted but disconnected people, roles, hands, an
   ).toEqual(['Cora']);
 });
 
+test('the media snapshot deduplicates identities and includes connected arrivals before admission refresh', () => {
+  const host = { identity: 'r_host', role: 'HOST', name: 'Asha' };
+  const live = { r_host: person('r_host'), g_guest: person('g_guest'), agent: person('agent') };
+  const rows = engagementParticipantRows([host, host], live, new Set(), 'r_host', '');
+  expect(rows.map((item) => item.identity)).toEqual(['r_host', 'g_guest']);
+  expect(rows[0]).toMatchObject({ name: 'Asha', connected: true, role: 'HOST' });
+  expect(rows[1]).toMatchObject({ connected: true, role: 'GUEST' });
+  expect(engagementParticipantRows([host], {}, new Set(), 'r_host', '')[0].connected).toBe(false);
+});
+
 test('presentation selection stays on the selected share and falls back on removal', () => {
   const tracks = [
     screen('second', 'z'),

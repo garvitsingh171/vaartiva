@@ -21,7 +21,7 @@ test(
         builder = join(temp, 'build.mjs');
       await writeFile(
         entry,
-        `import React from '${resolve('node_modules/react')}';import{createRoot}from '${resolve('node_modules/react-dom/client')}';import{MeetingAssistant}from '${resolve('src/components/meeting-assistant.tsx')}';import{AssistantSpeechConsent}from '${resolve('src/components/assistant-speech-consent.tsx')}';const names={r_speaker:'Speaker'};const identity=()=>{};createRoot(document.getElementById('root')).render(<main><h1>Meeting</h1><h2>Assistant</h2><AssistantSpeechConsent meetingId="meeting"/><MeetingAssistant meetingId="meeting" names={names} onIdentity={identity}/></main>);`,
+        `import React from '${resolve('node_modules/react')}';import{createRoot}from '${resolve('node_modules/react-dom/client')}';import{MeetingAssistant}from '${resolve('src/components/meeting-assistant.tsx')}';import{AssistantSpeechConsent}from '${resolve('src/components/assistant-speech-consent.tsx')}';const names={r_speaker:'Speaker'};const identity=()=>{};const admitted=new URLSearchParams(location.search).has('admitted');createRoot(document.getElementById('root')).render(<main><h1>Meeting</h1><h2>Assistant</h2><AssistantSpeechConsent meetingId="meeting"/><MeetingAssistant meetingId="meeting" names={names} onIdentity={identity} captureSessionId={admitted?'session':undefined} section={admitted?'captions':undefined}/></main>);`,
       );
       await writeFile(
         builder,
@@ -50,6 +50,9 @@ test(
         interactions = [],
         submissions = 0;
       let voiceRequested = false;
+      let admitted = false;
+      let historyRequests = 0;
+      let allowEvidence = false;
       let speech = {
         sessionId: 'session',
         meetingId: 'meeting',
@@ -70,7 +73,7 @@ test(
       let release, entered;
       const received = new Promise((r) => (entered = r));
       server = createServer(async (req, res) => {
-        if (req.url === '/') {
+        if (req.url === '/' || req.url === '/?admitted') {
           res
             .writeHead(200, { 'content-type': 'text/html' })
             .end(
@@ -106,6 +109,9 @@ test(
             };
           } else if (req.method === 'PUT') speech = { ...speech, enabled: body.enabled };
           data = speech;
+        } else if (req.url.endsWith('/assistant') && admitted) {
+          res.writeHead(404).end();
+          return;
         } else if (req.url.endsWith('/assistant'))
           data = {
             session: {
@@ -123,8 +129,13 @@ test(
             available: true,
             voiceAvailable: speech.enabled,
           };
-        else if (req.url.includes('/transcription/events')) data = { events };
-        else if (req.url.includes('/transcription/captions')) data = { partials };
+        else if (req.url.includes('/transcription/events')) {
+          historyRequests += 1;
+          data = { events };
+        } else if (req.url.includes('/transcription/captions'))
+          data = admitted
+            ? { historyAvailable: false, partials: [], finals: [events[0]] }
+            : { historyAvailable: true, partials };
         else if (req.url.endsWith('/transcription'))
           data = { requested: true, providerAvailable: true, state: 'ACTIVE' };
         else if (req.url.includes('/cancel')) {
@@ -149,6 +160,14 @@ test(
           data = { requestId: body.requestId };
         } else if (req.url.includes('/interactions')) data = { interactions };
         else if (req.url.includes('/evidence/resolve')) {
+          if (allowEvidence) {
+            res.writeHead(200, { 'content-type': 'application/json' }).end(
+              JSON.stringify({
+                results: [{ available: true, text: 'Authorized synthetic excerpt' }],
+              }),
+            );
+            return;
+          }
           res
             .writeHead(403, { 'content-type': 'application/json' })
             .end(JSON.stringify({ error: { message: 'Evidence denied' } }));
@@ -283,6 +302,14 @@ test(
       assert.equal(await page.locator('img').count(), 0);
       await page.getByRole('button', { name: 'View evidence 1' }).click();
       await page.getByText('Evidence could not be authorized.', { exact: true }).waitFor();
+      allowEvidence = true;
+      await page.getByRole('button', { name: 'View evidence 1' }).click();
+      const excerpt = page.getByText('Authorized synthetic excerpt', { exact: true });
+      await excerpt.waitFor();
+      const savedInteractions = interactions;
+      interactions = interactions.map((i) => ({ ...i, response: null, sources: [] }));
+      await excerpt.waitFor({ state: 'detached' });
+      interactions = savedInteractions;
       await page.reload();
       await page.getByRole('button', { name: /^Ask Vaartiva · public/ }).click();
       await page.getByText('<img src=x onerror=alert(1)> Safe text', { exact: true }).waitFor();
@@ -311,6 +338,13 @@ test(
       assert.equal(contextConsent.decision, 'WITHDRAWN');
       const a11y = await new AxeBuilder({ page }).analyze();
       assert.deepEqual(a11y.violations, []);
+      admitted = true;
+      await page.goto(`http://127.0.0.1:${server.address().port}/?admitted`);
+      const historyBefore = historyRequests;
+      await page.getByRole('button', { name: 'Show captions', exact: true }).click();
+      await page.locator('[aria-label="Live captions"]').getByText('Finalized words').waitFor();
+      assert.equal(await page.getByRole('button', { name: 'Open transcript' }).count(), 0);
+      assert.equal(historyRequests, historyBefore);
     } finally {
       await browser?.close();
       for (const socket of sockets) socket.destroy();

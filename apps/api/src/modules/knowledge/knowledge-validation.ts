@@ -5,13 +5,13 @@ import {
   type PipelineConfig,
   type IngestionResult,
 } from '@vaartiva/contracts/knowledge';
-import { parseEnvironment } from '../../config/env.js';
+import { parseMaintenanceEnvironment } from '../../config/env.js';
 import { AppError } from '../../middleware/app-error.js';
 import { fileName } from '../file/file-validation.js';
 import { id, object } from '../meeting/agenda.routes.js';
 
 export function processingConfig(): { config: PipelineConfig; configHash: string } {
-  const { targetChars, maxChars, overlapChars } = parseEnvironment().knowledge;
+  const { targetChars, maxChars, overlapChars } = parseMaintenanceEnvironment().knowledge;
   const config = { algorithm: pipelineVersion, maxChars, overlapChars, targetChars };
   return { config, configHash: digest(JSON.stringify(config)) };
 }
@@ -33,7 +33,7 @@ export function knowledgeUploadFields(value: unknown) {
     typeof data.sizeBytes !== 'number' ||
     !Number.isSafeInteger(data.sizeBytes) ||
     data.sizeBytes < 1 ||
-    data.sizeBytes > parseEnvironment().knowledge.maxBytes
+    data.sizeBytes > parseMaintenanceEnvironment().knowledge.maxBytes
   )
     throw new AppError(400, 'INVALID_FILE_SIZE', 'File exceeds the configured upload limits.');
   if (typeof data.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(data.sha256))

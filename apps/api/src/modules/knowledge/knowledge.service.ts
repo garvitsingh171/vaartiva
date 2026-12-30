@@ -120,25 +120,33 @@ export async function knowledgeAudit(
   });
 }
 const scopeView = (s: {
+  name?: string | null;
   id: string;
   visibility: string;
   meetingId: string | null;
   sensitivity: string;
-}) => ({ id: s.id, visibility: s.visibility, meetingId: s.meetingId, sensitivity: s.sensitivity });
+}) => ({
+  id: s.id,
+  name: s.name,
+  visibility: s.visibility,
+  meetingId: s.meetingId,
+  sensitivity: s.sensitivity,
+});
 export function listKnowledgeScopes(db: PrismaClient, p: AuthPrincipal, w: string, offset: number) {
   return withKnowledge(db, p, w, async (tx) => {
     const member = await findActiveWorkspaceMembership(tx, p.userId, w);
     if (!member) throw knowledgeUnavailable();
     const rows = await tx.knowledgeScope.findMany({
       where: { workspaceId: w },
-      orderBy: { id: 'asc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
       skip: offset,
       take: 21,
     });
     const permissions = await tx.$queryRaw<
       { id: string; canWrite: boolean; canManage: boolean }[]
-    >`SELECT id,vaartiva_knowledge_access(id,'write') AS "canWrite",vaartiva_knowledge_access(id,'manage') AS "canManage" FROM knowledge_scopes WHERE workspace_id=${w}::uuid ORDER BY id LIMIT 20 OFFSET ${offset}`;
+    >`SELECT id,vaartiva_knowledge_access(id,'write') AS "canWrite",vaartiva_knowledge_access(id,'manage') AS "canManage" FROM knowledge_scopes WHERE workspace_id=${w}::uuid ORDER BY created_at DESC,id LIMIT 20 OFFSET ${offset}`;
     return {
+      maxBytes: parseEnvironment().knowledge.maxBytes,
       scopes: rows.slice(0, 20).map((s) => ({
         ...scopeView(s),
         permissions: {
@@ -156,6 +164,7 @@ export function createKnowledgeScope(
   w: string,
   visibility: 'PRIVATE' | 'ORGANIZATION' | 'MEETING',
   meetingId: string | null,
+  name: string | null = null,
 ) {
   return withKnowledge(db, p, w, async (tx) => {
     const member = await findActiveWorkspaceMembership(tx, p.userId, w);
@@ -186,7 +195,7 @@ export function createKnowledgeScope(
     )
       throw knowledgeUnavailable();
     const scope = await tx.knowledgeScope.create({
-      data: { workspaceId: w, ownerMembershipId: member.id, visibility, meetingId },
+      data: { workspaceId: w, ownerMembershipId: member.id, visibility, meetingId, name },
     });
     await knowledgeAudit(tx, p, w, scope.id, 'knowledge.scope.created', visibility);
     return { ...scopeView(scope), permissions: { canWrite: true, canManage: true } };
@@ -366,6 +375,13 @@ export function getKnowledgeDocument(
     const versions = await tx.knowledgeDocumentVersion.findMany({
       where: { documentId: d },
       orderBy: { number: 'desc' },
+      include: {
+        runs: {
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+          select: { status: true, attempts: true, failureCode: true },
+        },
+      },
       skip: offset,
       take: 21,
     });
@@ -378,7 +394,12 @@ export function getKnowledgeDocument(
           evaluatePolicy({ ...facts.policy, action: 'knowledge.write' }).allowed,
         canManage: evaluatePolicy({ ...facts.policy, action: 'knowledge.manage' }).allowed,
       },
-      versions: versions.slice(0, 20).map(versionView),
+      destination: facts.scope.name,
+      versions: versions.slice(0, 20).map((v) => ({
+        ...versionView(v),
+        uploadedByYou: v.uploaderUserId === p.userId,
+        processing: v.runs[0] ?? null,
+      })),
       nextOffset: versions.length > 20 ? offset + 20 : null,
     };
   });
@@ -402,11 +423,40 @@ export async function initiateKnowledgeUpload(
   db: PrismaClient,
   p: AuthPrincipal,
   w: string,
-  d: string,
+  destination: string | { scopeId: string; title: string },
   input: UploadFields,
   storage: FileStorage,
 ) {
+  // One transaction for a first document and version. A lost ticket response
+  // reuses the same scoped reservation instead of allocating a second document.
   const row = await withKnowledge(db, p, w, async (tx) => {
+    let d: string;
+    if (typeof destination === 'string') d = destination;
+    else {
+      const lock = 'knowledge-ticket:' + p.userId + ':' + input.requestId;
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lock},0)) IS NULL AS locked`;
+      const prior = await tx.knowledgeDocumentVersion.findFirst({
+        where: { uploaderUserId: p.userId, requestId: input.requestId },
+        select: { document: { select: { id: true, scopeId: true, title: true } } },
+      });
+      if (
+        prior &&
+        (prior.document.scopeId !== destination.scopeId ||
+          prior.document.title !== destination.title)
+      )
+        throw conflict();
+      d =
+        prior?.document.id ??
+        (
+          await createKnowledgeDocumentInTransaction(
+            tx,
+            p,
+            w,
+            destination.scopeId,
+            destination.title,
+          )
+        ).id;
+    }
     await knowledgeDocument(tx, p, w, d, 'knowledge.write');
     await tx.$queryRaw`SELECT id FROM knowledge_documents WHERE id=${d}::uuid FOR UPDATE`;
     const doc = await knowledgeDocument(tx, p, w, d, 'knowledge.write');
@@ -470,6 +520,7 @@ export async function initiateKnowledgeUpload(
     { expiresIn: ttl, signableHeaders: new Set(['content-type', 'content-length']) },
   );
   return {
+    documentId: row.documentId,
     version: versionView(row),
     upload: {
       method: 'PUT',

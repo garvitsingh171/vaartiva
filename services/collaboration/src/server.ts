@@ -57,6 +57,7 @@ async function apiRequest(
         ...(config.grantSecret ? { 'X-Collaboration-Service-Key': config.grantSecret } : {}),
         ...(init?.headers ?? {}),
       },
+      redirect: 'error',
       signal: AbortSignal.timeout(10_000),
     },
   );
@@ -442,6 +443,7 @@ const server = new Server<CollaborationContext>({
             'X-Collaboration-Service-Key': config.grantSecret!,
           },
           body: JSON.stringify(body.command),
+          redirect: 'error',
           signal: AbortSignal.timeout(10_000),
         },
       );
@@ -571,11 +573,11 @@ async function shutdown(): Promise<void> {
   accessChecks.clear();
   for (const documentLeases of leases.values())
     for (const lease of documentLeases) clearTimeout(lease);
-  server.hocuspocus.flushPendingStores();
   try {
+    server.hocuspocus.flushPendingStores();
     await server.destroy();
-  } catch (error) {
-    console.error('Collaboration shutdown failed:', error);
+  } catch {
+    console.error(JSON.stringify({ event: 'collaboration.shutdown.failed' }));
     process.exitCode = 1;
   }
 }
@@ -585,7 +587,7 @@ process.once('SIGTERM', () => void shutdown());
 
 try {
   await server.listen();
-} catch (error) {
-  console.error('Collaboration startup failed:', error);
+} catch {
+  console.error(JSON.stringify({ event: 'collaboration.startup.failed' }));
   process.exitCode = 1;
 }

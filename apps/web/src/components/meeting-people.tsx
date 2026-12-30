@@ -22,6 +22,9 @@ type Props = {
   lower: (id: string) => void;
   remove: (item: AdmittedParticipant, retry?: boolean) => void;
   retries: AdmittedParticipant[];
+  invite?: () => void;
+  waitingCount?: number;
+  invitations?: React.ReactNode;
   queue?: React.ReactNode;
 };
 function PersonActions({
@@ -118,6 +121,9 @@ function PersonActions({
 export function MeetingPeople(p: Props) {
   const [query, setQuery] = useState('');
   const search = useRef<HTMLInputElement>(null);
+  const [seen, setSeen] = useState<Set<string>>(new Set());
+  const ids = Object.keys(p.connected);
+  if (p.ready && ids.some((id) => !seen.has(id))) setSeen(new Set([...seen, ...ids]));
   const handOrder = new Map(p.hands.map((item, i) => [item.identity, i + 1]));
   const all = p.admitted.slice();
   if (p.ai && p.connected[p.ai] && !all.some((item) => item.identity === p.ai))
@@ -142,7 +148,7 @@ export function MeetingPeople(p: Props) {
           ? 'Host'
           : item.role === 'CO_HOST'
             ? 'Co-host'
-            : item.role === 'GUEST'
+            : item.role === 'GUEST' || id.startsWith('g_')
               ? 'Guest'
               : 'Participant';
     const mic = item.local ? p.microphone : devices.has(id + ':microphone');
@@ -164,7 +170,9 @@ export function MeetingPeople(p: Props) {
           <small>
             {role}
             {!item.connected
-              ? ' · Not connected'
+              ? seen.has(id)
+                ? ' · Disconnected'
+                : ' · Not connected'
               : !p.ready
                 ? ' · Reconnecting'
                 : item.speaking
@@ -198,10 +206,24 @@ export function MeetingPeople(p: Props) {
       </li>
     );
   }
-  const raised = rows
+  const humans = rows.filter((item) => item.identity !== p.ai && item.role !== 'AI');
+  const live = humans.filter((item) => item.connected && p.ready);
+  const absent = humans.filter((item) => !item.connected);
+  const disconnected = absent.filter((item) => seen.has(item.identity));
+  const moderators = absent.filter(
+    (item) => !seen.has(item.identity) && item.identity.startsWith('r_'),
+  );
+  const admitted = absent.filter(
+    (item) => !seen.has(item.identity) && !item.identity.startsWith('r_'),
+  );
+  const reconnecting = humans.filter((item) => item.connected && !p.ready);
+  const agents = rows.filter(
+    (item) => (item.identity === p.ai || item.role === 'AI') && item.connected,
+  );
+  const raised = live
     .filter((item) => item.hand)
     .sort((a, b) => (handOrder.get(a.identity) ?? 0) - (handOrder.get(b.identity) ?? 0));
-  const others = rows.filter((item) => !item.hand);
+  const others = live.filter((item) => !item.hand);
   return (
     <section className="room-people" aria-label="Participants and raised hands">
       {(all.length > 2 || query) && (
@@ -229,23 +251,56 @@ export function MeetingPeople(p: Props) {
         </div>
       )}
       <div className="people-scroll">
+        {p.invite && (
+          <button className="secondary-button" onClick={p.invite}>
+            <Icon name="link" />
+            Invite and share
+          </button>
+        )}
         {p.host && p.queue && (
           <>
-            <h4>Waiting to join</h4>
+            <h4>Waiting to join {p.waitingCount != null && ' · ' + p.waitingCount}</h4>
             {p.queue}
           </>
         )}
+        <h4>In this meeting · {live.length}</h4>
         {raised.length > 0 && (
           <>
             <h4>Raised hands · {raised.length}</h4>
             <ol>{raised.map(row)}</ol>
           </>
         )}
-        {others.length > 0 && (
+        {others.length > 0 && <ul>{others.map(row)}</ul>}
+        {agents.length > 0 && (
           <>
-            <h4>In this meeting · {others.length}</h4>
-            <ul>{others.map(row)}</ul>
+            <h4>AI participants · {agents.length}</h4>
+            <ul>{agents.map(row)}</ul>
           </>
+        )}
+        {reconnecting.length > 0 && (
+          <>
+            <h4>Reconnecting</h4>
+            <ul>{reconnecting.map(row)}</ul>
+          </>
+        )}
+        {p.host && p.invitations}
+        {p.host && moderators.length > 0 && (
+          <details>
+            <summary>Hosts · Not connected · {moderators.length}</summary>
+            <ul>{moderators.map(row)}</ul>
+          </details>
+        )}
+        {admitted.length > 0 && (
+          <details open>
+            <summary>Admitted · Not connected · {admitted.length}</summary>
+            <ul>{admitted.map(row)}</ul>
+          </details>
+        )}
+        {disconnected.length > 0 && (
+          <details open>
+            <summary>Disconnected · {disconnected.length}</summary>
+            <ul>{disconnected.map(row)}</ul>
+          </details>
         )}
         {!rows.length &&
           (query ? (

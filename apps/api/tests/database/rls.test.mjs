@@ -159,6 +159,24 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
     );
     await assertRestrictedRuntime(appDb);
     await assertRestrictedAuth(authDb);
+    // This database and both logins are unique to this fixture.
+    await ownerDb.$executeRawUnsafe(
+      `GRANT SELECT (body) ON meeting_caption_finals TO "${authRole}"`,
+    );
+    await assert.rejects(assertRestrictedAuth(authDb), /restricted authentication/);
+    await ownerDb.$executeRawUnsafe(
+      `REVOKE SELECT (body) ON meeting_caption_finals FROM "${authRole}"`,
+    );
+    await ownerDb.$executeRawUnsafe(`GRANT TRUNCATE ON transcription_reservations TO "${appRole}"`);
+    await assert.rejects(assertRestrictedRuntime(appDb), /restricted business/);
+    await ownerDb.$executeRawUnsafe(
+      `REVOKE TRUNCATE ON transcription_reservations FROM "${appRole}"`,
+    );
+    await ownerDb.$executeRawUnsafe(`GRANT SELECT (token) ON auth_sessions TO "${appRole}"`);
+    await assert.rejects(assertRestrictedRuntime(appDb), /restricted business/);
+    await ownerDb.$executeRawUnsafe(`REVOKE SELECT (token) ON auth_sessions FROM "${appRole}"`);
+    await assertRestrictedRuntime(appDb);
+    await assertRestrictedAuth(authDb);
     const [helperGrants] = await authDb.$queryRaw`
       SELECT has_function_privilege(current_user,
         'public.vaartiva_prepare_workspace_invitation(uuid,text)', 'EXECUTE') AS auth_can_execute,

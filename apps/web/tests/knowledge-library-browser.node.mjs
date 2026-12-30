@@ -117,6 +117,7 @@ test(
           value = code === 503 ? { error: { message: 'Try again.' } } : { version };
         } else if (url.pathname.endsWith('/scopes'))
           value = {
+            maxBytes: 10485760,
             scopes: [
               {
                 id: 'private',
@@ -189,8 +190,10 @@ test(
           value = { id: 'doc' };
           code = 201;
         } else if (url.pathname.endsWith('/uploads')) {
+          assert.ok(url.pathname.endsWith('/scopes/private/uploads'));
           assert.equal(body.sha256, createHash('sha256').update(upload).digest('hex'));
           value = {
+            documentId: 'doc',
             version: { ...version, id: 'uploaded-version', status: 'UPLOAD_PENDING' },
             upload: {
               url: `http://127.0.0.1:${server.address().port}/storage-upload`,
@@ -328,9 +331,11 @@ test(
       const errors = [];
       page.on('pageerror', (e) => errors.push(e.message));
       await page.goto(`http://127.0.0.1:${server.address().port}`);
-      await page
-        .getByRole('button', { name: '<script>Private plan</script>', exact: true })
-        .click();
+      const row = page.getByRole('button', { name: '<script>Private plan</script>', exact: true });
+      await row.locator('[data-status]').click();
+      await page.getByRole('button', { name: 'Close document' }).click();
+      await row.and(page.locator(':focus')).waitFor();
+      await row.press('Enter');
       await page.getByRole('button', { name: 'Preview extracted text' }).click();
       await page
         .getByRole('blockquote')
@@ -339,15 +344,27 @@ test(
       assert.equal(await page.locator('script').count(), 1);
       await page.getByRole('button', { name: 'Close document' }).click();
       await page.getByRole('button', { name: 'Upload document', exact: true }).click();
-      await page.getByLabel('Destination', { exact: true }).selectOption('private');
+      const destination = page.getByLabel('Destination', { exact: true });
+      await destination.selectOption('private');
+      await page
+        .getByLabel('Choose a file or drop it here')
+        .setInputFiles({ name: 'empty.txt', mimeType: 'text/plain', buffer: Buffer.alloc(0) });
+      await page.getByText(/Select a nonempty file/).waitFor();
+      assert.equal(
+        await page.getByRole('button', { name: 'Upload', exact: true }).isDisabled(),
+        true,
+      );
+      await page.getByRole('button', { name: 'Remove file' }).click();
+      await destination.selectOption('create');
+      await page.getByRole('dialog', { name: 'Create new destination' }).waitFor();
+      await page.keyboard.press('Escape');
+      assert.equal(await destination.inputValue(), 'private');
       await page
         .getByLabel('Choose a file or drop it here')
         .setInputFiles({ name: 'source.txt', mimeType: 'text/plain', buffer: upload });
       await page.getByRole('button', { name: 'Upload', exact: true }).click();
       await page
-        .getByText(
-          'Uploaded and quarantined. Processing must finish before this version is available.',
-        )
+        .getByText('Upload complete. Security check pending. You can close this dialog.')
         .waitFor();
       await page
         .getByRole('dialog', { name: 'Upload document' })

@@ -36,3 +36,20 @@ test('agenda events are scoped to a meeting occurrence and carry only reconcilia
     unsubscribe();
   }
 });
+
+test('disconnection during authorization cannot register an orphaned meeting stream', async () => {
+  const { streamAgendaEvents } = await import('../src/modules/meeting/agenda.routes.js');
+  const { streamAdmissionEvents } = await import('../src/modules/meeting/admission.routes.js');
+  for (const stream of [streamAgendaEvents, streamAdmissionEvents]) {
+    for (const closed of [
+      { destroyed: true },
+      { writableEnded: true },
+      { socket: { destroyed: true } },
+    ]) {
+      const response = { ...closed, set: () => assert.fail('began a closed stream') };
+      stream(response as unknown as import('express').Response, 'disconnected', async () =>
+        assert.fail('unexpected authorization'),
+      );
+    }
+  }
+});

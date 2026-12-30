@@ -1,5 +1,6 @@
 'use client';
 
+import { displayLabel } from '../lib/presentation';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
@@ -91,6 +92,19 @@ export function WorkspaceExperience({
       if (current) {
         rememberWorkspace(profile.id, current.id);
         setName(current.name);
+        if (
+          mode === 'detail' &&
+          new URLSearchParams(window.location.search).get('created') === '1' &&
+          current.type === 'ORGANIZATION' &&
+          current.role === 'OWNER'
+        ) {
+          setNotice(
+            'You’re the owner of ' +
+              current.name +
+              '. Invite teammates from Members or create your first meeting.',
+          );
+          window.history.replaceState(null, '', window.location.pathname);
+        }
       }
       setLoaded({ routeKey, profile, workspaces, current });
     }
@@ -131,6 +145,8 @@ export function WorkspaceExperience({
 
   const data = loaded?.routeKey === routeKey ? loaded : null;
   const current = data?.current;
+  const previous =
+    mode === 'new' && data ? restoreSelectedWorkspace(data.profile.id, data.workspaces) : undefined;
   const canRename =
     current?.role === 'OWNER' || (current?.type === 'ORGANIZATION' && current?.role === 'ADMIN');
 
@@ -163,7 +179,7 @@ export function WorkspaceExperience({
           : 'settings';
   return (
     <WorkspaceShell
-      current={current}
+      current={current ?? previous}
       workspaces={data?.workspaces}
       view={view}
       displayName={data?.profile.displayName}
@@ -197,10 +213,11 @@ export function WorkspaceExperience({
         </p>
       )}
       {data && mode === 'new' && (
-        <>
+        <section className="create-organization">
+          <Icon name="members" />
           <h1 className="mb-3">Create an organization</h1>
           <p className="mb-7 text-muted-foreground">
-            Create a shared workspace for your team. You will be its owner.
+            Invite teammates, schedule meetings and share documents in a workspace you own.
           </p>
           <form
             className="form-stack settings-card"
@@ -214,13 +231,14 @@ export function WorkspaceExperience({
               submit(async () => {
                 const created = await createOrganization(trimmed);
                 rememberWorkspace(data.profile.id, created.id);
-                router.push(`/workspaces/${created.id}`);
+                router.push('/workspaces/' + created.id + '?created=1');
               });
             }}
           >
             <label htmlFor="organization-name">Organization name</label>
             <input
               id="organization-name"
+              placeholder="Example Studio"
               required
               maxLength={100}
               value={name}
@@ -230,10 +248,10 @@ export function WorkspaceExperience({
               <button type="submit" className="primary-button" disabled={busy}>
                 {busy ? 'Creating…' : 'Create organization'}
               </button>
-              <Link href="/workspaces">Cancel</Link>
+              <Link href={previous ? '/workspaces/' + previous.id : '/workspaces'}>Cancel</Link>
             </div>
           </form>
-        </>
+        </section>
       )}
 
       {current && data && (
@@ -308,7 +326,7 @@ export function WorkspaceExperience({
                   </div>
                   <div>
                     <dt className="text-muted-foreground">Your role</dt>
-                    <dd>{current.role}</dd>
+                    <dd>{displayLabel(current.role)}</dd>
                   </div>
                   <div>
                     <dt className="text-muted-foreground">Created</dt>

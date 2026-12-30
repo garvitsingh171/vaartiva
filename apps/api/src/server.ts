@@ -3,9 +3,9 @@ import type { Server } from 'node:http';
 import { disconnectDatabase } from './database/client.js';
 import { disconnectObjectStorage } from './integrations/object-storage/client.js';
 import { createApp } from './app.js';
-import { parseEnvironment } from './config/env.js';
+import { checkApiConfiguration } from './config/startup.js';
 import { getAuth } from './auth/auth.js';
-import { parseAuthConfig } from './config/auth.js';
+
 import {
   assertRestrictedAuth,
   assertRestrictedRuntime,
@@ -14,10 +14,6 @@ import {
 } from './database/client.js';
 
 const shutdownTimeoutMs = 10_000;
-
-function formatError(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
 
 function closeServer(server: Server, signal: string): void {
   console.info(`Received ${signal}; shutting down the Vaartiva API.`);
@@ -31,13 +27,13 @@ function closeServer(server: Server, signal: string): void {
   server.close(async (error) => {
     clearTimeout(timeout);
     if (error) {
-      console.error('API shutdown failed:', error);
+      console.error('API shutdown failed.');
       process.exitCode = 1;
     }
     try {
       await disconnectDatabase();
-    } catch (databaseError) {
-      console.error('Database shutdown failed:', databaseError);
+    } catch {
+      console.error('Database shutdown failed.');
       process.exitCode = 1;
     }
     disconnectObjectStorage();
@@ -46,10 +42,14 @@ function closeServer(server: Server, signal: string): void {
 }
 
 async function startServer(): Promise<void> {
+  const { environment, authConfig, issues } = await checkApiConfiguration(process.env);
+  if (!environment || !authConfig || issues.length) {
+    console.error(JSON.stringify({ event: 'api.configuration.invalid', issues }));
+    process.exitCode = 1;
+    return;
+  }
   await assertRestrictedRuntime(getDatabaseClient());
   await assertRestrictedAuth(getAuthDatabaseClient());
-  const environment = parseEnvironment();
-  const authConfig = parseAuthConfig(process.env, environment.nodeEnv);
   const server = createServer(
     createApp({ auth: getAuth(), database: getDatabaseClient(), authConfig }),
   );
@@ -76,8 +76,8 @@ async function startServer(): Promise<void> {
   process.once('SIGINT', shutdown);
   process.once('SIGTERM', shutdown);
 
-  server.on('error', (error) => {
-    console.error('API server error:', error);
+  server.on('error', () => {
+    console.error('API server error.');
     process.exitCode = 1;
     if (!shuttingDown) {
       shuttingDown = true;
@@ -86,7 +86,11 @@ async function startServer(): Promise<void> {
   });
 }
 
-void startServer().catch((error: unknown) => {
-  console.error(`API startup failed: ${formatError(error)}`);
+void startServer().catch(async () => {
+  // Driver errors can contain connection details. Keep raw exceptions out of logs.
+  console.error(
+    JSON.stringify({ event: 'api.startup.failed', check: 'database_roles_or_listener' }),
+  );
   process.exitCode = 1;
+  await disconnectDatabase().catch(() => undefined);
 });

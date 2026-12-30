@@ -198,3 +198,31 @@ test('reference provider validates code, PKCE, redirect, response scopes and san
     (e) => e instanceof Error && !e.message.includes('raw-provider-secret'),
   );
 });
+
+test('real connector setup distinguishes approval, provider credentials and sealed storage', async () => {
+  const { connectorSetupIssue } = await import('../src/modules/integration/reference.js');
+  const provider = {
+    ...referenceDefinition,
+    id: 'github',
+    simulation: false,
+    authentication: 'github-app' as const,
+  };
+  const env: NodeJS.ProcessEnv = {
+    CONNECTOR_PROVIDER_MODE: 'live',
+    CONNECTOR_REAL_READS_ENABLED: 'true',
+  };
+  assert.equal(connectorSetupIssue(provider, env), 'OPERATOR_APPROVAL_REQUIRED');
+  env.CONNECTOR_OPERATOR_APPROVAL = 'synthetic-test';
+  assert.equal(connectorSetupIssue(provider, env), 'CREDENTIALS_REQUIRED');
+  Object.assign(env, {
+    GITHUB_APP_ID: '1',
+    GITHUB_APP_PRIVATE_KEY_FILE: '/unused/key',
+    GITHUB_APP_CLIENT_ID: 'test',
+    GITHUB_APP_CLIENT_SECRET: 'synthetic',
+  });
+  assert.equal(connectorSetupIssue(provider, env), 'KEY_STORE_REQUIRED');
+  env.CONNECTOR_CREDENTIAL_KEY = randomBytes(32).toString('hex');
+  assert.equal(connectorSetupIssue(provider, env), undefined);
+  env.NODE_ENV = 'production';
+  assert.equal(connectorSetupIssue(provider, env), 'OPERATOR_APPROVAL_REQUIRED');
+});

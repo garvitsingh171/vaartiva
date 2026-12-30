@@ -1,7 +1,11 @@
 import { test, expect } from 'bun:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { orderedTranscript, reconcileCaptions } from '../src/lib/caption-state.ts';
+import {
+  orderedTranscript,
+  reconcileCaptions,
+  captureStatusText,
+} from '../src/lib/caption-state.ts';
 import { TranscriptPane, MeetingCaptions } from '../src/components/meeting-captions.tsx';
 import { AskVaartiva } from '../src/components/ask-vaartiva.tsx';
 const partial = (id, revision = 1, extra = {}) => ({
@@ -91,4 +95,29 @@ test('caption visibility is local and Ask disclosure is explicit; unavailable pr
   expect(ask).toContain('disabled');
   expect(ask).toContain('Drafts stay on this device');
   expect(ask).toContain('Audio responses are unavailable');
+});
+
+test('caption status explains blocked, interrupted and active processing in priority order', () => {
+  const ready = { providerAvailable: true, requested: true, state: 'AWAITING_ELIGIBILITY' };
+  for (const [reason, message] of [
+    ['OPERATOR_APPROVAL_REQUIRED', 'expired'],
+    ['WORKSPACE_DISABLED', 'workspace settings'],
+    ['PROVIDER_NOT_CONFIGURED', 'credentials'],
+    ['PARTICIPANT_CONSENT_REQUIRED', 'consent'],
+    ['WORKER_UNAVAILABLE', 'unreachable'],
+  ])
+    expect(captureStatusText({ ...ready, unavailableReasons: [reason] })).toContain(message);
+  for (const [captureActivity, message] of [
+    ['PROVIDER_BILLING', 'billing'],
+    ['PROVIDER_AUTHORIZATION', 'access was denied'],
+    ['RECONNECTING', 'Reconnecting'],
+    ['PROVIDER_RATE_LIMIT', 'rate limit'],
+    ['RETRY_REQUIRED', 'host can retry'],
+    ['USAGE_LIMIT', 'usage limit'],
+  ])
+    expect(captureStatusText({ ...ready, captureActivity })).toContain(message);
+  expect(
+    captureStatusText({ ...ready, roomConsentReady: false, captureActivity: 'CONNECTING' }),
+  ).toContain('whole-room consent');
+  expect(captureStatusText({ ...ready, state: 'ACTIVE' })).toContain('Listening');
 });

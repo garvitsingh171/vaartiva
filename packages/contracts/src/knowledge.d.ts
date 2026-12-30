@@ -60,12 +60,15 @@ export interface KnowledgePermissions {
   canManage: boolean;
 }
 export interface KnowledgeScopeView {
+  name?: string | null;
   id: string;
   visibility: string;
   meetingId: string | null;
   permissions: KnowledgePermissions;
 }
 export interface KnowledgeVersionView {
+  uploadedByYou?: boolean;
+  processing?: { status: string; attempts: number; failureCode: string | null } | null;
   id: string;
   number: number;
   status: string;
@@ -98,6 +101,8 @@ export interface KnowledgeLibraryPage {
   nextOffset: number | null;
 }
 export interface KnowledgeDocumentDetail {
+  destination?: string | null;
+  updatedAt?: string;
   id: string;
   scopeId: string;
   title: string;

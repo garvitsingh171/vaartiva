@@ -4,6 +4,7 @@ import { panelLabels, type RoomPanel } from './meeting-toolbar';
 
 const icons = {
   participants: 'members',
+  invitations: 'link',
   chat: 'chat',
   assistant: 'ai',
   transcript: 'transcript',
@@ -44,7 +45,7 @@ export function MeetingPanel({
           </h3>
         )}
         {current === 'participants' && (
-          <span className="people-total" title="Admitted participants">
+          <span className="people-total" title="Connected people">
             {count}
           </span>
         )}

@@ -21,6 +21,7 @@ import {
 import { createApp } from '../../dist/app.js';
 import { createDatabaseClient, assertRestrictedRuntime } from '../../dist/database/client.js';
 import { withAuthorizationContext } from '../../dist/database/authorization-context.js';
+import { knowledgeReadiness } from '../../dist/integrations/ai-worker/client.js';
 import { createObjectStorageClient } from '../../dist/integrations/object-storage/client.js';
 import { parseEnvironment } from '../../dist/config/env.js';
 import {
@@ -486,6 +487,7 @@ test(
           socket.on('data', (part) => {
             chunks.push(part);
             const data = Buffer.concat(chunks);
+            if (data.equals(Buffer.from('zPING\0'))) return socket.end('PONG\0');
             if (data.length >= 14 && data.subarray(-4).equals(Buffer.alloc(4)))
               socket.end(
                 data.includes(eicar) ? 'stream: Eicar-Test-Signature FOUND\0' : 'stream: OK\0',
@@ -553,6 +555,22 @@ test(
         if (n === 99) assert.fail(Buffer.concat(workerErrors).toString());
         await new Promise((resolve) => setTimeout(resolve, 100));
       }
+      await t.test(
+        'signed readiness verifies scanner health and limits without claiming the upload',
+        async () => {
+          assert.equal(await knowledgeReadiness(workerConfig, 10485760), 'READY');
+          assert.equal(await knowledgeReadiness(workerConfig, 20971520), 'SIZE_LIMIT_MISMATCH');
+          assert.equal(
+            await knowledgeReadiness({ ...workerConfig, keyId: 'unknown' }, 10485760),
+            'SERVICE_AUTH_FAILED',
+          );
+          assert.equal(
+            (await request(alice, 'get', `${docPath}/versions/${version}/content`)).status,
+            404,
+          );
+          assert.equal((await ctx(0, (tx) => tx.knowledgeChunk.findMany())).length, 0);
+        },
+      );
       const processOne = () =>
         processOneKnowledgeIngestion(worker, storage, (job, data) =>
           invokeKnowledgeWorker(workerConfig, job, data),

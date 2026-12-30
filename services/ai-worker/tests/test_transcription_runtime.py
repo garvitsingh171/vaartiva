@@ -188,3 +188,40 @@ def test_barge_in_reuses_only_current_active_capture_streams(restriction):
             assert runtime.metrics["barge_in_delivery_failures"] == 1
 
     asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("retryable", [True, False])
+def test_track_control_reconnects_only_after_transient_error(monkeypatch, retryable):
+    async def scenario():
+        calls = []
+        rechecked = asyncio.Event()
+
+        class Control:
+            def __init__(self, *_args):
+                pass
+
+            async def tracks(self):
+                calls.append(True)
+                if len(calls) == 2:
+                    raise SessionFailure(GapReason.WORKER_INTERRUPTED, retryable=retryable)
+                if len(calls) == 3:
+                    rechecked.set()
+                return []
+
+        monkeypatch.setattr(transcription_runtime, "CaptureControl", Control)
+        media = Media()
+        runtime = TranscriptionRuntime(settings(), Provider(), media)
+        value = job()
+        await runtime.start(value)
+        if retryable:
+            await asyncio.wait_for(rechecked.wait(), timeout=2)
+            assert runtime.activity(value.session_id, 1) == "WAITING_FOR_AUDIO"
+        else:
+            await asyncio.wait_for(runtime.jobs[value.session_id], timeout=2)
+            assert len(calls) == 2
+            assert runtime.activity(value.session_id, 1) == "RETRY_REQUIRED"
+        await runtime.aclose()
+        assert media.room.closed
+        assert not runtime._activity
+
+    asyncio.run(scenario())

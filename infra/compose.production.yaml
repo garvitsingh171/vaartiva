@@ -1,0 +1,105 @@
+# Single-host runtime behind a TLS reverse proxy. Release tags are locally built.
+# No database initialization, automatic migrations, public data ports or test credentials.
+name: vaartiva-runtime
+
+x-runtime: &runtime
+  init: true
+  pull_policy: never
+  restart: unless-stopped
+  stop_grace_period: 45s
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  pids_limit: 256
+  mem_limit: 1g
+  cpus: 1.0
+  logging:
+    driver: local
+    options:
+      max-size: 10m
+      max-file: '3'
+
+x-job: &job
+  <<: *runtime
+  profiles: [jobs]
+  image: vaartiva-api:release
+  restart: 'no'
+  stop_grace_period: 2m
+  healthcheck: { disable: true }
+  environment:
+    NODE_ENV: production
+
+services:
+  api:
+    <<: *runtime
+    image: vaartiva-api:release
+    env_file:
+      - path: /etc/vaartiva/api.env
+        format: raw
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: '5000'
+    secrets: [api-signing-key]
+    ports: ['127.0.0.1:5000:5000']
+
+  collaboration:
+    <<: *runtime
+    image: vaartiva-collaboration:release
+    env_file:
+      - path: /etc/vaartiva/collaboration.env
+        format: raw
+    environment:
+      NODE_ENV: production
+      COLLABORATION_HOST: 0.0.0.0
+      COLLABORATION_PORT: '1234'
+    depends_on:
+      api: { condition: service_healthy }
+    ports: ['127.0.0.1:1234:1234']
+
+  web:
+    <<: *runtime
+    image: vaartiva-web:release
+    depends_on:
+      api: { condition: service_healthy }
+    ports: ['127.0.0.1:3000:3000']
+
+  ai-worker:
+    <<: *runtime
+    image: vaartiva-worker:release
+    mem_limit: 2g
+    cpus: 2.0
+    env_file:
+      - path: /etc/vaartiva/worker.env
+        format: raw
+    environment:
+      AI_WORKER_ENV: production
+    secrets: [api-verification-key]
+    ports: ['127.0.0.1:8000:8000']
+
+  knowledge:
+    <<: *job
+    env_file:
+      - path: /etc/vaartiva/knowledge.env
+        format: raw
+    secrets: [api-signing-key]
+    command: ['bun', 'run', 'knowledge:process', '--batch=10']
+
+  media-cleanup:
+    <<: *job
+    env_file:
+      - path: /etc/vaartiva/media-cleanup.env
+        format: raw
+    command: ['bun', 'run', 'meetings:cleanup', '25']
+
+  activity:
+    <<: *job
+    env_file:
+      - path: /etc/vaartiva/activity.env
+        format: raw
+    command: ['bun', 'run', 'activity:process', '--batch=10']
+
+secrets:
+  api-signing-key:
+    file: /etc/vaartiva/api-private.pem
+  api-verification-key:
+    file: /etc/vaartiva/api-public.pem

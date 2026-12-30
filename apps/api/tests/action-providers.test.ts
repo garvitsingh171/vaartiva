@@ -322,3 +322,51 @@ test('GitHub issue pagination and reconciliation inspect subsequent bounded page
   assert.equal(second.nextPage, null);
   assert.equal((await github.reconcileIssue(secret, input, signal()))?.number, 101);
 });
+
+test('Drive acquisition honors rate limits, cancels failed bodies and preserves policy failures', async () => {
+  const { providerBytes } = await import('../src/modules/integration/provider-http.js');
+  const { ActionFailure } = await import('../src/modules/integration/execution-policy.js');
+  let cancelled = false;
+  const url = 'https://www.googleapis.com/drive/v3/files/selected';
+  await assert.rejects(
+    providerBytes(
+      {
+        mode: 'mock',
+        fetch: async () =>
+          new Response(
+            new ReadableStream({
+              cancel() {
+                cancelled = true;
+              },
+            }),
+            {
+              status: 429,
+              headers: { 'retry-after': '45' },
+            },
+          ),
+      },
+      url,
+      {},
+      100,
+    ),
+    (error) =>
+      error instanceof ActionFailure &&
+      error.kind === 'RATE_LIMITED' &&
+      error.retryAfterSeconds === 45,
+  );
+  assert.ok(cancelled);
+  await assert.rejects(
+    providerBytes(
+      {
+        mode: 'mock',
+        fetch: async () => {
+          throw new ActionFailure('AUTHORIZATION');
+        },
+      },
+      url,
+      {},
+      100,
+    ),
+    (error) => error instanceof ActionFailure && error.kind === 'AUTHORIZATION',
+  );
+});

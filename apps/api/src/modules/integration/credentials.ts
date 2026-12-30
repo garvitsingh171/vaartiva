@@ -63,10 +63,10 @@ export class CredentialStore {
     }
   }
 }
-export function credentialStore() {
-  if (process.env.NODE_ENV === 'production') throw unavailable();
-  const active = process.env.CONNECTOR_CREDENTIAL_ACTIVE_KEY_ID;
-  const configured = process.env.CONNECTOR_CREDENTIAL_KEYS;
+export function credentialStore(env: NodeJS.ProcessEnv = process.env) {
+  if (env.NODE_ENV === 'production') throw unavailable();
+  const active = env.CONNECTOR_CREDENTIAL_ACTIVE_KEY_ID;
+  const configured = env.CONNECTOR_CREDENTIAL_KEYS;
   if (active || configured) {
     try {
       if (!active || !/^[a-zA-Z0-9_-]{1,64}$/.test(active) || !configured) throw unavailable();
@@ -84,7 +84,7 @@ export function credentialStore() {
       throw unavailable();
     }
   }
-  const key = process.env.CONNECTOR_CREDENTIAL_KEY;
+  const key = env.CONNECTOR_CREDENTIAL_KEY;
   if (!key || !/^[a-f0-9]{64}$/.test(key)) throw unavailable();
   return new CredentialStore('local-v1', new Map([['local-v1', Buffer.from(key, 'hex')]]));
 }

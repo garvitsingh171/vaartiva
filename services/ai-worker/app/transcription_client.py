@@ -64,6 +64,9 @@ class CaptureControl:
                         if response.status_code == 400 and path == "events"
                         else GapReason.WORKER_INTERRUPTED,
                         retryable=response.status_code >= 500,
+                        classification="usage_budget_exhausted"
+                        if code == "TRANSCRIPTION_BUDGET_EXHAUSTED"
+                        else None,
                     )
                 if not isinstance(value, dict):
                     raise SessionFailure(GapReason.WORKER_INTERRUPTED)
@@ -114,7 +117,7 @@ class CaptureControl:
             or time.monotonic() >= deadline
         ):
             raise SessionFailure(GapReason.WORKER_INTERRUPTED)
-        return Permit(lease, deadline)
+        return Permit(lease, deadline, lease.audio_budget_ms)
 
     async def claim(self, track: TrackAuthority, stream_id: UUID, owner_id: UUID) -> Permit:
         started = time.monotonic()

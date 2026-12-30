@@ -6,6 +6,7 @@ import random
 import time
 from collections import Counter
 from dataclasses import dataclass
+from typing import Literal
 from uuid import UUID, uuid4
 
 import httpx
@@ -26,6 +27,21 @@ from app.transcription_client import CaptureControl
 from app.transcription_media import MediaFactory
 
 logger = logging.getLogger("vaartiva.transcription")
+
+
+CaptureActivity = Literal[
+    "CONNECTING",
+    "WAITING_FOR_AUDIO",
+    "RECONNECTING",
+    "PROVIDER_BILLING",
+    "PROVIDER_AUTHORIZATION",
+    "PROVIDER_RATE_LIMIT",
+    "PROVIDER_FAILURE",
+    "USAGE_LIMIT",
+    "CAPACITY_LIMIT",
+    "RETRY_REQUIRED",
+    "UNCONFIRMED",
+]
 
 
 class StartCaptureJob(BaseModel):
@@ -52,8 +68,19 @@ class TranscriptionRuntime:
         self._reserved = 0
         self._slots = asyncio.Lock()
         self._owner = uuid4()
+        self._provider_retry_at = 0.0
         self._start_lock = asyncio.Lock()
         self._job_revisions: dict[UUID, int] = {}
+        self._activity: dict[UUID, CaptureActivity] = {}
+
+    def activity(self, session_id: UUID, revision: int) -> CaptureActivity:
+        # No inference from process-wide counters or a previous meeting revision.
+        if self._job_revisions.get(session_id) != revision:
+            return "UNCONFIRMED"
+        task = self.jobs.get(session_id)
+        if task is None or task.done():
+            return "RETRY_REQUIRED"
+        return self._activity.get(session_id, "CONNECTING")
 
     @property
     def available(self) -> bool:
@@ -86,6 +113,8 @@ class TranscriptionRuntime:
         self._job_revisions = {
             sid: rev for sid, rev in self._job_revisions.items() if sid in self.jobs
         }
+        self._activity = {sid: state for sid, state in self._activity.items() if sid in self.jobs}
+        self._activity[job.session_id] = "CONNECTING"
         task = asyncio.create_task(self._meeting(job))
         self.jobs[job.session_id] = task
         self._job_revisions[job.session_id] = job.request_revision
@@ -108,6 +137,8 @@ class TranscriptionRuntime:
         running: dict[UUID, RunningTrack] = {}
         attempts: dict[UUID, int] = {}
         retry_at: dict[UUID, float] = {}
+        provider_issue: CaptureActivity | None = None
+        provider_issue_until = 0.0
         # Records only the current observation, not every publication ever seen.
         excluded: set[tuple[UUID, str, GapReason]] = set()
         room = None
@@ -132,8 +163,33 @@ class TranscriptionRuntime:
             await control.tracks()  # current authorization before joining the media room
             async with asyncio.timeout(3):
                 room = await self.media.connect(job.media_url, job.media_token)
+            budget_retry_at = 0.0
+            failures = 0
             while True:
-                tracks = await control.tracks()
+                try:
+                    tracks = await control.tracks()
+                    failures = 0
+                except SessionFailure as error:
+                    # Never forward while authority is uncertain. Re-check only transient
+                    # transport errors, never a denied or malformed grant.
+                    if (
+                        not error.retryable
+                        or failures >= self.settings.transcription_retry_attempts
+                    ):
+                        raise
+                    self._activity[job.session_id] = "RECONNECTING"
+                    await asyncio.gather(
+                        *(
+                            item.session.stop(GapReason.WORKER_INTERRUPTED)
+                            for item in running.values()
+                        )
+                    )
+                    async with self._slots:
+                        self._reserved -= len(running)
+                    running.clear()
+                    failures += 1
+                    await asyncio.sleep(min(2, 0.25 * 2**failures) + random.uniform(0, 0.1))
+                    continue
                 current = {t.track_id: t for t in tracks}
                 for tid, owned in list(running.items()):
                     track = current.get(tid)
@@ -152,8 +208,23 @@ class TranscriptionRuntime:
                         del running[tid]
                         async with self._slots:
                             self._reserved -= 1
+                        if outcome.classification:
+                            self.metrics[outcome.classification] += 1
+                            self._provider_retry_at = time.monotonic() + 60
+                            provider_issue_until = self._provider_retry_at
+                            provider_issue = {
+                                "provider_billing": "PROVIDER_BILLING",
+                                "provider_authorization": "PROVIDER_AUTHORIZATION",
+                                "provider_rate_limit": "PROVIDER_RATE_LIMIT",
+                            }.get(outcome.classification, "PROVIDER_FAILURE")
+                            logger.warning('{"event":"transcription.provider.unavailable"}')
+                        elif outcome.reason == GapReason.STT_PROVIDER_FAILURE:
+                            if time.monotonic() >= provider_issue_until:
+                                provider_issue = "PROVIDER_FAILURE"
+                                provider_issue_until = time.monotonic() + 5
                         if (
                             outcome.state == State.FAILED
+                            and outcome.reason != GapReason.STREAM_RESTART
                             or outcome.reason == GapReason.TRACK_UNAVAILABLE
                         ):
                             attempts[tid] = attempts.get(tid, 0) + 1
@@ -182,7 +253,9 @@ class TranscriptionRuntime:
                         >= self.settings.transcription_retry_attempts
                     ):
                         continue
-                    if time.monotonic() < retry_at.get(track.track_id, 0):
+                    if time.monotonic() < max(
+                        retry_at.get(track.track_id, 0), self._provider_retry_at, budget_retry_at
+                    ):
                         continue
                     if len(running) >= 6 or not await self._reserve():
                         key = (track.track_id, track.consent_revision, GapReason.CAPACITY_LIMIT)
@@ -193,26 +266,65 @@ class TranscriptionRuntime:
                     transferred = False
                     try:
                         permit = await control.claim(track, uuid4(), self._owner)
+                        if (
+                            self.settings.ai_worker_env == "production"
+                            and self.provider.provider_id == "deepgram"
+                            and permit.audio_budget_ms is None
+                            or permit.audio_budget_ms is not None
+                            and not self.settings.transcription_managed_enabled
+                        ):
+                            raise SessionFailure(GapReason.WORKER_INTERRUPTED)
                         session = TrackSession(
                             control,
                             self.provider,
                             permit,
                             buffer_ms=self.settings.transcription_buffer_ms,
                             timeout_seconds=self.settings.transcription_provider_timeout_seconds,
+                            max_seconds=(
+                                permit.audio_budget_ms / 1000 - 0.5
+                                if permit.audio_budget_ms is not None
+                                else 600
+                            ),
                             metrics=self.metrics,
                             cost_per_minute_micro_usd=self.settings.transcription_cost_per_minute_micro_usd,
                         )
                         task = asyncio.create_task(session.run(room.audio(track, permit)))
                         running[track.track_id] = RunningTrack(track, session, task)
                         transferred = True
-                    except SessionFailure:
+                    except SessionFailure as failure:
                         self.metrics["ownership_denials"] += 1
+                        if failure.classification == "usage_budget_exhausted":
+                            self.metrics["usage_budget_exhausted"] += 1
+                            budget_retry_at = time.monotonic() + 60
+                            await control.track_gap(track, GapReason.CAPACITY_LIMIT)
                         retry_at[track.track_id] = time.monotonic() + 2 + random.uniform(0, 1)
                         continue
                     finally:
                         if not transferred:
                             async with self._slots:
                                 self._reserved -= 1
+                now = time.monotonic()
+                eligible = [t.track_id for t in tracks if t.eligible]
+                activity: CaptureActivity = "WAITING_FOR_AUDIO"
+                if eligible:
+                    if provider_issue and now < provider_issue_until:
+                        activity = provider_issue
+                    elif now < budget_retry_at:
+                        activity = "USAGE_LIMIT"
+                    elif any(
+                        attempts.get(tid, 0) >= self.settings.transcription_retry_attempts
+                        for tid in eligible
+                    ):
+                        activity = "RETRY_REQUIRED"
+                    elif any(reason == GapReason.CAPACITY_LIMIT for _, _, reason in observations):
+                        activity = "CAPACITY_LIMIT"
+                    elif now < self._provider_retry_at or any(
+                        tid in retry_at and tid not in running for tid in eligible
+                    ):
+                        activity = "RECONNECTING"
+                    else:
+                        activity = "CONNECTING"
+                self._activity[job.session_id] = activity
                 excluded = observations
                 attempts = {tid: n for tid, n in attempts.items() if tid in current}
                 retry_at = {tid: n for tid, n in retry_at.items() if tid in current}
@@ -316,3 +428,4 @@ class TranscriptionRuntime:
         await asyncio.gather(*tasks, return_exceptions=True)
         self.jobs.clear()
         self._job_revisions.clear()
+        self._activity.clear()

@@ -222,6 +222,29 @@
         "title": "HealthResponse",
         "type": "object"
       },
+      "KnowledgeReadiness": {
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "maxBytes": {
+            "title": "Maxbytes",
+            "type": "integer"
+          },
+          "scannerReady": {
+            "title": "Scannerready",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled",
+          "scannerReady",
+          "maxBytes"
+        ],
+        "title": "KnowledgeReadiness",
+        "type": "object"
+      },
       "ProcessResponse": {
         "properties": {
           "algorithm": {
@@ -359,6 +382,10 @@
       },
       "TranscriptionCapabilities": {
         "properties": {
+          "activeMeetings": {
+            "title": "Activemeetings",
+            "type": "integer"
+          },
           "activeStreams": {
             "title": "Activestreams",
             "type": "integer"
@@ -366,6 +393,30 @@
           "available": {
             "title": "Available",
             "type": "boolean"
+          },
+          "captureActivity": {
+            "anyOf": [
+              {
+                "enum": [
+                  "CONNECTING",
+                  "WAITING_FOR_AUDIO",
+                  "RECONNECTING",
+                  "PROVIDER_BILLING",
+                  "PROVIDER_AUTHORIZATION",
+                  "PROVIDER_RATE_LIMIT",
+                  "PROVIDER_FAILURE",
+                  "USAGE_LIMIT",
+                  "CAPACITY_LIMIT",
+                  "RETRY_REQUIRED",
+                  "UNCONFIRMED"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Captureactivity"
           },
           "configured": {
             "title": "Configured",
@@ -386,9 +437,29 @@
             ],
             "title": "Estimatedcostmicrousd"
           },
+          "firstCaptionLatencySamples": {
+            "title": "Firstcaptionlatencysamples",
+            "type": "integer"
+          },
+          "firstCaptionLatencyTotalMs": {
+            "title": "Firstcaptionlatencytotalms",
+            "type": "integer"
+          },
+          "managedRuntimeEnabled": {
+            "title": "Managedruntimeenabled",
+            "type": "boolean"
+          },
           "modelImprovementOptOut": {
             "title": "Modelimprovementoptout",
             "type": "boolean"
+          },
+          "providerBillingErrors": {
+            "title": "Providerbillingerrors",
+            "type": "integer"
+          },
+          "providerFailures": {
+            "title": "Providerfailures",
+            "type": "integer"
           },
           "providerId": {
             "anyOf": [
@@ -400,6 +471,10 @@
               }
             ],
             "title": "Providerid"
+          },
+          "providerRateLimits": {
+            "title": "Providerratelimits",
+            "type": "integer"
           },
           "regionalValidation": {
             "title": "Regionalvalidation",
@@ -416,6 +491,10 @@
           "transportAvailable": {
             "title": "Transportavailable",
             "type": "boolean"
+          },
+          "usageBudgetExhaustions": {
+            "title": "Usagebudgetexhaustions",
+            "type": "integer"
           }
         },
         "required": [
@@ -429,7 +508,15 @@
           "configured",
           "runtimeEnabled",
           "regionalValidation",
-          "modelImprovementOptOut"
+          "modelImprovementOptOut",
+          "managedRuntimeEnabled",
+          "activeMeetings",
+          "firstCaptionLatencySamples",
+          "firstCaptionLatencyTotalMs",
+          "providerFailures",
+          "providerBillingErrors",
+          "providerRateLimits",
+          "usageBudgetExhaustions"
         ],
         "title": "TranscriptionCapabilities",
         "type": "object"
@@ -1266,6 +1353,29 @@
           }
         ],
         "summary": "Process Knowledge"
+      }
+    },
+    "/internal/knowledge/readiness": {
+      "get": {
+        "operationId": "knowledgeReadiness",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeReadiness"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "ServiceBearer": []
+          }
+        ],
+        "summary": "Knowledge Readiness"
       }
     },
     "/internal/transcription/capabilities": {

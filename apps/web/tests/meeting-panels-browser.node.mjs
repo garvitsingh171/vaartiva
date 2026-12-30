@@ -126,6 +126,13 @@ test('browser: room chat retry, scroll anchoring, participant filtering and capt
   await page.getByLabel('Live captions').getByText('Discussion 31', { exact: false }).waitFor();
   const history = page.getByLabel('Finalized segments');
   assert.ok(await history.evaluate((el) => el.scrollHeight > el.clientHeight));
+  const query = page.getByRole('searchbox', { name: 'Search loaded transcript' });
+  await query.fill('discussion 31');
+  assert.equal(await history.getByRole('listitem').count(), 1);
+  await query.fill('No matching phrase');
+  await page.getByText('0 matching segments in the loaded transcript.').waitFor();
+  await page.getByLabel('Live captions').getByText('Discussion 31', { exact: false }).waitFor();
+  await query.clear();
   await history.evaluate((el) => (el.scrollTop = 0));
   if (process.env.VAARTIVA_TEST_SCREENSHOTS)
     await page.screenshot({

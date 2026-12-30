@@ -71,6 +71,8 @@ export function streamAgendaEvents(
   verify: () => Promise<unknown>,
   includeTasks = false,
 ) {
+  // Authorization may outlive the client. A past close event will never fire again.
+  if (response.destroyed || response.writableEnded || response.socket?.destroyed) return;
   response.set({
     'Content-Type': 'text/event-stream',
     'Cache-Control': 'private, no-store, no-transform',
@@ -89,7 +91,8 @@ export function streamAgendaEvents(
       return;
     void verify()
       .then(() => {
-        if (active) response.write(`id: ${event.id}\ndata: ${JSON.stringify(event)}\n\n`);
+        if (active && !response.write(`id: ${event.id}\ndata: ${JSON.stringify(event)}\n\n`))
+          response.end();
       })
       .catch(() => response.end());
   };
@@ -97,12 +100,14 @@ export function streamAgendaEvents(
   const heartbeat = setInterval(() => {
     void verify()
       .then(() => {
-        if (active) response.write(': heartbeat\n\n');
+        if (active && !response.write(': heartbeat\n\n')) response.end();
       })
       .catch(() => response.end());
   }, 15_000);
   const renew = setTimeout(() => response.end(), 60_000);
-  response.on('close', () => {
+  heartbeat.unref();
+  renew.unref();
+  response.once('close', () => {
     active = false;
     unsubscribe();
     clearInterval(heartbeat);

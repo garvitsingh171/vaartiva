@@ -4,7 +4,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import jwt
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
@@ -31,6 +31,7 @@ class ServicePrincipal:
     token_id: str
     capabilities: tuple[str, ...]
     body_sha256: str | None = None
+    capture: tuple[UUID, int] | None = None
 
 
 def load_keys(paths: dict[str, str]) -> dict[str, Ed25519PublicKey]:
@@ -157,4 +158,20 @@ def authenticate(
         or any(c not in "0123456789abcdef" for c in body_digest)
     ):
         raise unauthorized
-    return ServicePrincipal("vaartiva-api", claims["jti"], tuple(scope), body_digest)
+    capture = None
+    if "capture" in claims:
+        target = claims["capture"]
+        if (
+            request.url.path != "/internal/transcription/capabilities"
+            or not isinstance(target, dict)
+            or set(target) != {"sessionId", "revision"}
+            or not isinstance(target["sessionId"], str)
+            or type(target["revision"]) is not int
+            or not 1 <= target["revision"] <= 2147483647
+        ):
+            raise unauthorized
+        try:
+            capture = (UUID(target["sessionId"]), target["revision"])
+        except ValueError:
+            raise unauthorized from None
+    return ServicePrincipal("vaartiva-api", claims["jti"], tuple(scope), body_digest, capture)

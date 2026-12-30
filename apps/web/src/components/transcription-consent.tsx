@@ -1,4 +1,5 @@
 'use client';
+import { captureStatusText } from '../lib/caption-state';
 
 import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -362,23 +363,9 @@ function TranscriptionConsentSession({
                   : ''}
             </p>
             <p className="mt-2 text-sm" role="status">
-              Meeting transcription:{' '}
-              {data.state === 'ACTIVE'
-                ? 'worker reports active'
-                : data.state === 'BLOCKED'
-                  ? 'blocked'
-                  : data.state === 'AWAITING_ELIGIBILITY'
-                    ? 'waiting for eligible tracks'
-                    : 'not requested'}
-              .
+              {synced ? captureStatusText(data) : 'Checking transcription availability…'}
             </p>
           </div>
-          {!data.providerAvailable && (
-            <p className="mt-2 text-sm">
-              An approved speech provider and verified media transport are unavailable.
-              Transcription cannot start.
-            </p>
-          )}
           <details className="purpose-disclosure">
             <summary>Eligibility, provider, retention and withdrawal</summary>
             {!!data.unavailableReasons?.length && (

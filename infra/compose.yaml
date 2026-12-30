@@ -168,12 +168,39 @@ services:
           'CMD',
           'node',
           '-e',
-          'fetch("http://127.0.0.1:5000/health").then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))',
+          'fetch("http://127.0.0.1:5000/ready").then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))',
         ]
       interval: 10s
       timeout: 5s
       retries: 12
       start_period: 20s
+
+  # Explicit development profile. Unlike the full maintenance CLI, this runner
+  # only claims local document scans. No provider or application credentials.
+  knowledge-ingestion:
+    <<: *node
+    profiles: [knowledge]
+    restart: unless-stopped
+    working_dir: /workspace/apps/api
+    environment:
+      <<: *storage
+      NODE_ENV: development
+      PRIVACY_DATABASE_URL: postgresql://vaartiva_privacy_local:${POSTGRES_PRIVACY_PASSWORD}@postgres:5432/vaartiva
+      EMBEDDING_ENABLED: 'false'
+      AI_WORKER_INTERNAL_URL: http://ai-worker:8000
+      SERVICE_AUTH_KEY_ID: ${SERVICE_AUTH_KEY_ID:-api-v1}
+      SERVICE_AUTH_PRIVATE_KEY_FILE: /run/secrets/api-private.pem
+    command: ['bun', 'run', 'knowledge:process', '--batch=10', '--ingestion-only', '--watch']
+    volumes:
+      - ../packages/contracts/src:/workspace/packages/contracts/src:ro
+      - ../apps/api/src:/workspace/apps/api/src:ro
+      - api_generated:/workspace/apps/api/src/database/generated:ro
+      - ../apps/api/scripts:/workspace/apps/api/scripts:ro
+      - ./secrets/service-auth/api-private.pem:/run/secrets/api-private.pem:ro
+    depends_on:
+      api: { condition: service_healthy }
+      ai-worker: { condition: service_healthy }
+      clamav: { condition: service_healthy }
 
   collaboration:
     <<: *node

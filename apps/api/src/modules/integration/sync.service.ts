@@ -364,7 +364,8 @@ export async function processSync(
                     Math.min(
                       3600000,
                       Math.max(
-                        5000 * 2 ** Math.min(claimed.attempts, 6),
+                        5000 * 2 ** Math.min(claimed.attempts, 6) +
+                          Math.floor(Math.random() * 5000),
                         error instanceof ActionFailure ? error.retryAfterSeconds * 1000 : 0,
                       ),
                     ),

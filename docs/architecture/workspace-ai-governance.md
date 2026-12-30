@@ -61,9 +61,8 @@ Forward migration `20270310000000_workspace_ai_governance` adds:
 Existing versions, notices, approval references, provider IDs and effective permissions
 are preserved during migration. The metadata backfill may update the policy's existing
 `updated_at` trigger timestamp. It does not seed consent or enable a workspace.
-Future operator expansion of an existing approval requires separately reviewed
-deployment tooling to update its approval envelope too; an owner cannot manufacture
-that expansion through PATCH.
+Operator expansion of an existing approval must use deployment tooling that
+updates its approval envelope. An owner cannot grant that approval through PATCH.
 
 The write function share-locks the local deployment grant, then locks workspace,
 active media sessions in UUID order and policy. Local deployment changes use that
@@ -166,10 +165,33 @@ not healthy merely because an environment name exists. Optional Google credentia
 are not required for startup, local mocks or independent transcription. No adapter,
 region, model, opt-out rule or activation restriction was replaced.
 
-External provider approval has no reviewed human operator identity in the application.
-Introducing such a role/approval workflow requires a separate owner decision. This
-feature does not infer deployment authority from workspace ownership or provide an
-insecure approval-request endpoint.
+The local Deepgram approval uses the deployment-only
+[`ai:deepgram-local` command](../../infra/README.md#local-deepgram-transcription-test).
+The operator must reference the owner's recorded review and select one local
+workspace and one nonrecurring meeting with two verified registered users. The
+command uses the canonical local migration owner, which is the existing authorized
+deployment identity. The restricted API, auth and maintenance roles have no new
+privileges. There is no application operator account or public provisioning route.
+
+The command records the approved provider, retention ceiling and meeting-specific
+disclosure in the existing governance row and its approval envelope. It preserves
+unrelated preferences, notices and references, and rejects existing capture
+approvals or incompatible capture-related scopes. A new grant starts with effective
+capture off. Provision and revoke are transactional and write append-only SYSTEM
+security events for the target workspace. The approval envelope links the approval
+reference to the audit request ID without exposing private metadata in the API.
+Concurrent changes use the workspace and active-session lock order already used by
+owner saves. The command validates the same scope again when applying a previewed
+change.
+
+The forward migration adds only the audit event vocabulary and restrictions to
+the existing capture and status functions. The capture gate still requires
+current verified microphone attribution and whole-room consent, and additionally
+requires the approved meeting and unchanged two-person roster for this pilot.
+The current notice appears in the owner settings and the eligible meeting's
+transcription disclosure. Closing out removes the capture allowance, clears host
+intent through the existing governance trigger and advances the policy version.
+The consent ledger and retained transcripts follow their existing retention rules.
 
 ## Consent, retention and revocation
 

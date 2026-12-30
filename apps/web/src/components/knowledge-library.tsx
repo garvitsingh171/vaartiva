@@ -2,7 +2,7 @@
 import { SurfaceDialog, ActionDialog } from './surface-dialog';
 import { KnowledgeFileVersion } from './knowledge-file-version';
 import { Icon } from './icon';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import type {
   KnowledgeDocumentDetail,
   KnowledgeLibraryPage,
@@ -23,7 +23,8 @@ const json = (body: unknown) => ({
   body: JSON.stringify(body),
 });
 const message = (error: unknown) => (error instanceof Error ? error.message : 'Please try again.');
-const displayKnowledgeStatus = (value: string) => value.toLowerCase().replaceAll('_', ' ');
+import { displayLabel as displayKnowledgeStatus, fileSize } from '../lib/presentation';
+import { VersionHistory, VersionProgress } from './knowledge-progress';
 
 const defaultFilters = { query: '', category: 'ALL', state: '' };
 const views = [
@@ -46,8 +47,9 @@ export function KnowledgeLibrary({
     [scopeOffset, setScopeOffset] = useState<number | null>(0);
   const [uploadOpen, setUploadOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const [addedDestination, setAddedDestination] = useState(false);
+  const [maxBytes, setMaxBytes] = useState<number | null>(null);
   const [uploaded, setUploaded] = useState(false);
+  const [scopeRevision, refreshScopes] = useState(0);
   const [scopeError, setScopeError] = useState('');
   const [scopeBusy, setScopeBusy] = useState(true);
   const [filters, setFilters] = useState(defaultFilters);
@@ -61,7 +63,7 @@ export function KnowledgeLibrary({
   const [view, setView] = useState<'library' | 'search' | 'meetings' | 'memory'>('library');
   const [offset, setOffset] = useState(0);
   const controller = useRef<AbortController | null>(null);
-  async function load(offset = 0, values = applied) {
+  async function load(offset = 0, values = applied, background = false) {
     const { query, category, state } = values;
     setApplied(values);
     controller.current?.abort();
@@ -69,7 +71,7 @@ export function KnowledgeLibrary({
     controller.current = abort;
     setBusy(true);
     setError('');
-    setPage(null);
+    if (!background) setPage(null);
     try {
       const params = new URLSearchParams({
         query,
@@ -81,6 +83,19 @@ export function KnowledgeLibrary({
         signal: abort.signal,
       });
       if (!abort.signal.aborted) {
+        if (background && page) {
+          const finished = next.documents.find(
+            (item) =>
+              item.latestVersion?.status !== 'QUARANTINED' &&
+              page.documents.some(
+                (old) => old.id === item.id && old.latestVersion?.status === 'QUARANTINED',
+              ),
+          );
+          if (finished?.latestVersion)
+            setChange(
+              finished.title + ' · ' + displayKnowledgeStatus(finished.latestVersion.status),
+            );
+        }
         setPage(next);
         setOffset(offset);
       }
@@ -90,6 +105,26 @@ export function KnowledgeLibrary({
       if (!abort.signal.aborted) setBusy(false);
     }
   }
+  const [change, setChange] = useState('');
+  const refreshLibrary = useEffectEvent(() => load(offset, applied, true));
+  const processing =
+    view === 'library' && page?.documents.some((d) => d.latestVersion?.status === 'QUARANTINED');
+  useEffect(() => {
+    if (!processing) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    let delay = 4000;
+    const check = async () => {
+      if (!document.hidden) await refreshLibrary();
+      delay = Math.min(30000, delay * 1.5);
+      if (!stopped) timer = setTimeout(check, delay);
+    };
+    timer = setTimeout(check, delay);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [processing]);
   // Initial load is independent of draft filters; submit/refresh applies them.
   useEffect(() => {
     const abort = new AbortController();
@@ -100,12 +135,24 @@ export function KnowledgeLibrary({
       .catch((e) => {
         if (!abort.signal.aborted && !controller.current) setError(message(e));
       });
-    businessRequest<{ scopes: KnowledgeScopeView[]; nextOffset: number | null }>(`${base}/scopes`, {
-      signal: abort.signal,
-    })
+    return () => {
+      abort.abort();
+      controller.current?.abort();
+    };
+  }, [base]);
+  useEffect(() => {
+    const abort = new AbortController();
+    businessRequest<{ scopes: KnowledgeScopeView[]; nextOffset: number | null; maxBytes: number }>(
+      `${base}/scopes`,
+      {
+        signal: abort.signal,
+      },
+    )
       .then((p) => {
         if (!abort.signal.aborted) {
+          setMaxBytes(p.maxBytes);
           setScopes(p.scopes);
+          setScopeError('');
           setScopeOffset(p.nextOffset);
         }
       })
@@ -117,14 +164,20 @@ export function KnowledgeLibrary({
       });
     return () => {
       abort.abort();
-      controller.current?.abort();
     };
-  }, [base]);
+  }, [base, scopeRevision]);
   return (
     <section className="library" aria-labelledby="knowledge-library-heading">
+      {change && (
+        <p role="status" className="form-success">
+          {change}
+        </p>
+      )}
       <header className="collection-head">
         <div>
-          <h1 id="knowledge-library-heading">Knowledge</h1>
+          <h1 tabIndex={-1} id="knowledge-library-heading">
+            Knowledge
+          </h1>
           <p>Find documents and meeting insights you have access to.</p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -132,7 +185,6 @@ export function KnowledgeLibrary({
             className="primary-button"
             aria-haspopup="dialog"
             onClick={() => {
-              setAddedDestination(false);
               setUploaded(false);
               setUploadOpen(true);
             }}
@@ -165,209 +217,226 @@ export function KnowledgeLibrary({
         <KnowledgeDiscovery workspaceId={workspaceId} />
       ) : (
         <>
-          <form
-            className="knowledge-filter"
-            role="search"
-            aria-label="Library"
-            onSubmit={(e) => {
-              e.preventDefault();
-              setSelected(null);
-              void load(0, filters);
-            }}
-          >
-            <label className="search-field">
-              <span className="sr-only">Filter document titles</span>
-              <Icon name="search" />{' '}
-              <input
-                type="search"
-                placeholder="Search by title"
-                value={query}
-                maxLength={200}
-                onChange={(e) => setFilters({ ...filters, query: e.target.value })}
-              />
-            </label>
-            <label>
-              <span className="sr-only">Category</span>
-              <select
-                value={category}
-                onChange={(e) => setFilters({ ...filters, category: e.target.value })}
-              >
-                <option value="ALL">All categories</option>
-                <option value="PERSONAL">My private knowledge</option>
-                <option value="SHARED">Shared with me</option>
-                <option value="ORGANIZATION">Workspace knowledge</option>
-                <option value="MEETING">Meeting knowledge</option>
-                <option value="PUBLISHED">Published copies</option>
-              </select>
-            </label>
-            <label>
-              <span className="sr-only">Latest upload status</span>
-              <select
-                value={state}
-                onChange={(e) => setFilters({ ...filters, state: e.target.value })}
-              >
-                <option value="">All statuses</option>
-                {['UPLOAD_PENDING', 'QUARANTINED', 'READY', 'FAILED', 'REJECTED', 'EXPIRED'].map(
-                  (s) => (
-                    <option key={s} value={s}>
-                      {displayKnowledgeStatus(s)}
-                    </option>
-                  ),
-                )}
-              </select>
-            </label>
-            <button className="secondary-button" disabled={busy}>
-              <Icon name="filter" />
-              Apply filters
-            </button>
-          </form>
-          <div className="library-meta">
-            <span role="status">{page ? page.documents.length + ' shown' : ''}</span>
-            {(filtered || query || category !== 'ALL' || state) && (
+          <div hidden={!!selected}>
+            <form
+              className="knowledge-filter"
+              role="search"
+              aria-label="Library"
+              onSubmit={(e) => {
+                e.preventDefault();
+                setSelected(null);
+                void load(0, filters);
+              }}
+            >
+              <label className="search-field">
+                <span className="sr-only">Filter document titles</span>
+                <Icon name="search" />{' '}
+                <input
+                  type="search"
+                  placeholder="Search by title"
+                  value={query}
+                  maxLength={200}
+                  onChange={(e) => setFilters({ ...filters, query: e.target.value })}
+                />
+              </label>
+              <label>
+                <span className="sr-only">Category</span>
+                <select
+                  value={category}
+                  onChange={(e) => setFilters({ ...filters, category: e.target.value })}
+                >
+                  <option value="ALL">All categories</option>
+                  <option value="PERSONAL">My private knowledge</option>
+                  <option value="SHARED">Shared with me</option>
+                  <option value="ORGANIZATION">Workspace knowledge</option>
+                  <option value="MEETING">Meeting knowledge</option>
+                  <option value="PUBLISHED">Published copies</option>
+                </select>
+              </label>
+              <label>
+                <span className="sr-only">Latest upload status</span>
+                <select
+                  value={state}
+                  onChange={(e) => setFilters({ ...filters, state: e.target.value })}
+                >
+                  <option value="">All statuses</option>
+                  {['UPLOAD_PENDING', 'QUARANTINED', 'READY', 'FAILED', 'REJECTED', 'EXPIRED'].map(
+                    (s) => (
+                      <option key={s} value={s}>
+                        {displayKnowledgeStatus(s)}
+                      </option>
+                    ),
+                  )}
+                </select>
+              </label>
+              <button className="secondary-button" disabled={busy}>
+                <Icon name="filter" />
+                Apply filters
+              </button>
+            </form>
+            <div className="library-meta">
+              <span role="status">{page ? page.documents.length + ' shown' : ''}</span>
+              {(filtered || query || category !== 'ALL' || state) && (
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={() => {
+                    setFilters(defaultFilters);
+                    setSelected(null);
+                    void load(0, defaultFilters);
+                  }}
+                >
+                  Clear filters
+                </button>
+              )}
               <button
                 type="button"
                 className="text-button"
-                onClick={() => {
-                  setFilters(defaultFilters);
-                  setSelected(null);
-                  void load(0, defaultFilters);
-                }}
+                disabled={busy}
+                onClick={() => void load(offset)}
               >
-                Clear filters
+                <Icon name="refresh" />
+                {error ? 'Retry' : 'Refresh'}
               </button>
+            </div>
+            {error && (
+              <p role="alert" className="form-error">
+                Could not load documents. {error}
+              </p>
             )}
-            <button
-              type="button"
-              className="text-button"
-              disabled={busy}
-              onClick={() => void load(offset)}
-            >
-              <Icon name="refresh" />
-              {error ? 'Retry' : 'Refresh'}
-            </button>
-          </div>
-          {error && (
-            <p role="alert" className="form-error">
-              Could not load documents. {error}
-            </p>
-          )}
-          {(busy || (!page && !error)) && (
-            <p role="status" className="mt-4">
-              Loading knowledge…
-            </p>
-          )}
-          {page && (
-            <>
-              {page.documents.length === 0 && (
-                <div className="empty-copy" role="status">
-                  <Icon name="knowledge" />
-                  <strong>
-                    {applied.query
-                      ? 'No matching titles'
-                      : filtered
-                        ? 'No documents match these filters'
+            {(busy || (!page && !error)) && (
+              <p role="status" className="mt-4">
+                Loading knowledge…
+              </p>
+            )}
+            {page && (
+              <>
+                {page.documents.length === 0 && (
+                  <div className="empty-copy" role="status">
+                    <Icon name="knowledge" />
+                    <strong>
+                      {applied.query
+                        ? 'No matching titles'
+                        : filtered
+                          ? 'No documents match these filters'
+                          : writable
+                            ? 'Start your library'
+                            : 'No documents available to you'}
+                    </strong>
+                    <p>
+                      {filtered
+                        ? 'Try another title or clear your filters.'
                         : writable
-                          ? 'Start your library'
-                          : 'No documents available to you'}
-                  </strong>
-                  <p>
-                    {filtered
-                      ? 'Try another title or clear your filters.'
-                      : writable
-                        ? 'Upload your first document to a destination you can write to.'
-                        : 'Documents shared with you will appear here.'}
-                  </p>
-                </div>
-              )}
-              {page.documents.length > 0 && (
-                <div className="document-list">
-                  <div aria-hidden="true" className="document-row document-columns">
-                    <span>Document</span>
-                    <span>Category</span>
-                    <span>Latest upload</span>
-                    <span>Created</span>
+                          ? 'Upload your first document to a destination you can write to.'
+                          : 'Documents shared with you will appear here.'}
+                    </p>
                   </div>
-                  <ul>
-                    {page.documents.map((d) => (
-                      <li className="document-row" key={d.id} data-active={d.id === selected}>
-                        <div className="document-name">
-                          <Icon
-                            name={d.presentation === 'PUBLISHED_DERIVATIVE' ? 'notes' : 'file'}
-                          />
-                          <div>
-                            <button
-                              className="text-button"
-                              onClick={(event) => {
-                                trigger.current = event.currentTarget;
-                                setSelected(d.id);
-                              }}
-                            >
-                              {d.title}
-                            </button>
-                            {d.latestVersion && (
-                              <p>
-                                Version {d.latestVersion.number} ·{' '}
-                                {d.latestVersion.sizeBytes.toLocaleString()} bytes
-                              </p>
-                            )}
-                          </div>
-                        </div>
-                        <span>
-                          {d.presentation === 'PUBLISHED_DERIVATIVE'
-                            ? 'Published copy'
-                            : displayKnowledgeStatus(d.category)}
-                        </span>
-                        <span data-status={d.latestVersion?.status}>
-                          {d.latestVersion
-                            ? displayKnowledgeStatus(d.latestVersion.status)
-                            : 'No upload yet'}
-                        </span>
-                        <time dateTime={d.createdAt}>
-                          {new Date(d.createdAt).toLocaleDateString()}
-                        </time>
-                        {d.latestVersion &&
-                          d.activeVersionId &&
-                          d.latestVersion.id !== d.activeVersionId && (
-                            <p className="col-span-full">
-                              The previous available version remains active.
-                            </p>
-                          )}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-              {(offset > 0 || page.nextOffset !== null) && (
-                <div className="mt-4 flex gap-4">
-                  {offset > 0 && (
-                    <button className="text-button" disabled={busy} onClick={() => void load()}>
-                      First page
-                    </button>
-                  )}
-                  {page.nextOffset !== null && (
-                    <button
-                      className="text-button"
-                      disabled={busy}
-                      onClick={() => void load(page.nextOffset!)}
-                    >
-                      Next page
-                    </button>
-                  )}
-                </div>
-              )}
-            </>
-          )}
+                )}
+                {page.documents.length > 0 && (
+                  <div className="document-list">
+                    <div aria-hidden="true" className="document-row document-columns">
+                      <span>Document</span>
+                      <span>Category</span>
+                      <span>Latest upload</span>
+                      <span>Created</span>
+                    </div>
+                    <ul>
+                      {page.documents.map((d) => (
+                        <li key={d.id}>
+                          <button
+                            type="button"
+                            className="document-row"
+                            aria-label={d.title}
+                            aria-describedby={'document-metadata-' + d.id}
+                            onClick={(event) => {
+                              trigger.current = event.currentTarget;
+                              setSelected(d.id);
+                            }}
+                          >
+                            <span className="document-name">
+                              <Icon
+                                name={d.presentation === 'PUBLISHED_DERIVATIVE' ? 'notes' : 'file'}
+                              />
+                              <span>
+                                <strong>{d.title}</strong>
+                                {d.latestVersion && (
+                                  <small>
+                                    Version {d.latestVersion.number} ·{' '}
+                                    {fileSize(d.latestVersion.sizeBytes)}
+                                  </small>
+                                )}
+                              </span>
+                            </span>
+                            <span id={'document-metadata-' + d.id} className="sr-only">
+                              {displayKnowledgeStatus(d.category)} ·{' '}
+                              {d.latestVersion
+                                ? displayKnowledgeStatus(d.latestVersion.status)
+                                : 'No upload yet'}
+                            </span>
+                            <span>
+                              {d.presentation === 'PUBLISHED_DERIVATIVE'
+                                ? 'Published copy'
+                                : displayKnowledgeStatus(d.category)}
+                            </span>
+                            <span data-status={d.latestVersion?.status}>
+                              {d.latestVersion
+                                ? displayKnowledgeStatus(d.latestVersion.status)
+                                : 'No upload yet'}
+                            </span>
+                            <time dateTime={d.createdAt}>
+                              {new Date(d.createdAt).toLocaleDateString()}
+                            </time>
+                            {d.latestVersion &&
+                              d.activeVersionId &&
+                              d.latestVersion.id !== d.activeVersionId && (
+                                <span className="col-span-full">
+                                  The previous available version remains active.
+                                </span>
+                              )}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {(offset > 0 || page.nextOffset !== null) && (
+                  <div className="mt-4 flex gap-4">
+                    {offset > 0 && (
+                      <button className="text-button" disabled={busy} onClick={() => void load()}>
+                        First page
+                      </button>
+                    )}
+                    {page.nextOffset !== null && (
+                      <button
+                        className="text-button"
+                        disabled={busy}
+                        onClick={() => void load(page.nextOffset!)}
+                      >
+                        Next page
+                      </button>
+                    )}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
           {selected && (
             <KnowledgeDetails
               key={selected}
               base={base}
+              maxBytes={maxBytes}
               documentId={selected}
               scopes={scopes}
               onClose={() => {
                 setSelected(null);
-                trigger.current?.focus();
+                requestAnimationFrame(() =>
+                  (trigger.current?.isConnected
+                    ? trigger.current
+                    : document.getElementById('knowledge-library-heading')
+                  )?.focus(),
+                );
               }}
-              onChanged={() => void load()}
+              onChanged={() => void load(offset, applied, true)}
             />
           )}
         </>
@@ -376,30 +445,54 @@ export function KnowledgeLibrary({
         <SurfaceDialog
           label="Upload document"
           busy={uploading}
-          onDismiss={() => setUploadOpen(false)}
+          onDismiss={() => {
+            setUploadOpen(false);
+            if (uploaded)
+              requestAnimationFrame(() => document.getElementById('knowledge-details')?.focus());
+          }}
         >
           <h2>Upload document</h2>
           <p className="text-sm text-muted-foreground">
-            Choose who can access your file. New uploads stay in quarantine until processing
-            finishes.
+            Choose a destination and a file. Security checks run after upload.
           </p>
-          {scopeBusy ? (
-            <p role="status">Loading destinations…</p>
-          ) : (
-            !writable &&
-            !scopeError && (
-              <p className="mt-3 text-sm">
-                {scopeOffset === null
-                  ? 'Create a destination below to start uploading.'
-                  : 'Choose more destinations below or create one.'}
-              </p>
-            )
-          )}
+          {scopeBusy && <p role="status">Loading destinations…</p>}
           <KnowledgeUpload
             base={base}
             scopes={scopes}
+            maxBytes={maxBytes}
+            workspaceId={workspaceId}
+            canManageWorkspace={canManageWorkspace}
+            onCreated={(scope) => {
+              setScopes((old) => [scope, ...old.filter((s) => s.id !== scope.id)]);
+              setScopeBusy(true);
+              refreshScopes((n) => n + 1);
+            }}
+            loadMore={
+              scopeOffset === null
+                ? undefined
+                : async () => {
+                    setScopeBusy(true);
+                    setScopeError('');
+                    try {
+                      const p = await businessRequest<{
+                        scopes: KnowledgeScopeView[];
+                        nextOffset: number | null;
+                      }>(base + '/scopes?offset=' + scopeOffset);
+                      setScopes((old) => [
+                        ...old,
+                        ...p.scopes.filter((s) => !old.some((v) => v.id === s.id)),
+                      ]);
+                      setScopeOffset(p.nextOffset);
+                    } catch (e) {
+                      setScopeError(message(e));
+                    } finally {
+                      setScopeBusy(false);
+                    }
+                  }
+            }
             onBusyChange={setUploading}
             onUploaded={(id) => {
+              setChange('Upload complete. Check document details for processing updates.');
               setView('library');
               setUploaded(true);
               trigger.current = null;
@@ -411,74 +504,28 @@ export function KnowledgeLibrary({
             <button
               type="button"
               className="secondary-button mt-3"
-              onClick={() => setUploadOpen(false)}
+              onClick={() => {
+                setUploadOpen(false);
+                requestAnimationFrame(() => document.getElementById('knowledge-details')?.focus());
+              }}
             >
               Done
             </button>
           )}
-          <div className="destination-actions">
-            {addedDestination && (
-              <p role="status">Destination created. Select it above to use it.</p>
-            )}
-            {scopeOffset !== null && (
-              <button
-                className="text-button mt-3"
-                disabled={scopeBusy || uploading}
-                onClick={async () => {
-                  setScopeBusy(true);
-                  setScopeError('');
-                  try {
-                    const p = await businessRequest<{
-                      scopes: KnowledgeScopeView[];
-                      nextOffset: number | null;
-                    }>(`${base}/scopes?offset=${scopeOffset}`);
-                    setScopes((old) => [...old, ...p.scopes]);
-                    setScopeOffset(p.nextOffset);
-                  } catch (e) {
-                    setScopeError(message(e));
-                  } finally {
-                    setScopeBusy(false);
-                  }
-                }}
-              >
-                Load more destinations
-              </button>
-            )}
-            <button
-              className="text-button mt-3 ml-4"
-              disabled={scopeBusy || uploading}
-              onClick={async () => {
-                setScopeBusy(true);
-                setScopeError('');
-                try {
-                  const scope = await businessRequest<KnowledgeScopeView>(`${base}/scopes`, {
-                    method: 'POST',
-                    ...json({ visibility: 'PRIVATE' }),
-                  });
-                  setScopes((old) => [...old, scope]);
-                  setAddedDestination(true);
-                } catch (e) {
-                  setScopeError(message(e));
-                } finally {
-                  setScopeBusy(false);
-                }
-              }}
-            >
-              Create private destination
-            </button>
-            <KnowledgeScopeCreator
-              base={base}
-              workspaceId={workspaceId}
-              canManageWorkspace={canManageWorkspace}
-              onCreated={(scope) => {
-                setAddedDestination(true);
-                setScopes((old) => [...old, scope]);
-              }}
-            />
-          </div>
           {scopeError && (
             <p role="alert" className="form-error">
               {scopeError}
+              <button
+                type="button"
+                className="text-button"
+                disabled={scopeBusy}
+                onClick={() => {
+                  setScopeBusy(true);
+                  refreshScopes((n) => n + 1);
+                }}
+              >
+                Reload destinations
+              </button>
             </p>
           )}
         </SurfaceDialog>
@@ -488,6 +535,11 @@ export function KnowledgeLibrary({
 }
 
 function KnowledgeUpload({
+  maxBytes,
+  workspaceId,
+  canManageWorkspace,
+  onCreated,
+  loadMore,
   base,
   scopes,
   documentId,
@@ -497,9 +549,18 @@ function KnowledgeUpload({
   base: string;
   scopes: KnowledgeScopeView[];
   documentId?: string;
+  maxBytes: number | null;
+  workspaceId?: string;
+  canManageWorkspace?: boolean;
+  onCreated?: (s: KnowledgeScopeView) => void;
+  loadMore?: () => Promise<void>;
   onBusyChange: (value: boolean) => void;
   onUploaded: (id: string) => void;
 }) {
+  const [creating, setCreating] = useState(false);
+  const [locked, setLocked] = useState(false);
+  const [done, setDone] = useState(false);
+  const [finalizing, setFinalizing] = useState(false);
   const [scopeId, setScopeId] = useState(''),
     [title, setTitle] = useState(''),
     [file, setFile] = useState<File | null>(null);
@@ -519,51 +580,59 @@ function KnowledgeUpload({
     },
     [],
   );
+  function choose(value: File | null) {
+    if (busy) return;
+    setProgress(null);
+    setFile(value);
+    setNotice('');
+    setError('');
+    attempt.current = null;
+    setLocked(false);
+  }
   async function upload() {
-    if (!file || busy) return;
-    if (!knowledgeMediaTypes.includes(file.type) || file.size < 1 || file.size > 20971520) {
-      setError('Choose a text, Markdown, PDF or DOCX file of up to 20 MiB.');
-      return;
-    }
+    if (!file || !maxBytes || busy || abort.current || done) return;
+    const problem = fileError(file, maxBytes);
+    if (problem) return;
     const control = new AbortController();
     abort.current = control;
     setBusy(true);
     onBusyChange(true);
     setError('');
-    setNotice('Preparing upload…');
+    setNotice('Validating file…');
     setProgress(null);
     try {
       const bytes = await file.arrayBuffer();
       const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)))
         .map((b) => b.toString(16).padStart(2, '0'))
         .join('');
-      if (control.signal.aborted) return;
-      if (!attempt.current || attempt.current.file !== file) {
-        const doc = documentId
-          ? { id: documentId }
-          : await businessRequest<{ id: string }>(`${base}/scopes/${scopeId}/documents`, {
-              method: 'POST',
-              ...json({ title: title.trim() || file.name }),
-              signal: control.signal,
-            });
-        attempt.current = { file, id: doc.id, requestId: crypto.randomUUID() };
-      }
+      control.signal.throwIfAborted();
+      setNotice('Preparing upload…');
+      attempt.current ??= { file, id: documentId ?? '', requestId: crypto.randomUUID() };
       const current = attempt.current;
+      setLocked(true);
       if (!current.versionId) {
         const ticket = await businessRequest<{
+          documentId: string;
           version: KnowledgeVersionView;
           upload: { url: string; headers: Record<string, string> };
-        }>(`${base}/documents/${current.id}/versions/uploads`, {
-          method: 'POST',
-          ...json({
-            displayName: file.name,
-            contentType: file.type,
-            sizeBytes: file.size,
-            sha256: hash,
-            requestId: current.requestId,
-          }),
-          signal: control.signal,
-        });
+        }>(
+          current.id
+            ? base + '/documents/' + current.id + '/versions/uploads'
+            : base + '/scopes/' + scopeId + '/uploads',
+          {
+            method: 'POST',
+            ...json({
+              ...(current.id ? {} : { title: title.trim() || file.name }),
+              displayName: file.name,
+              contentType: file.type || mimeType(file),
+              sizeBytes: file.size,
+              sha256: hash,
+              requestId: current.requestId,
+            }),
+            signal: AbortSignal.any([control.signal, AbortSignal.timeout(30000)]),
+          },
+        );
+        current.id = ticket.documentId;
         setNotice('Uploading…');
         await new Promise<void>((resolve, reject) => {
           const request = new XMLHttpRequest();
@@ -571,8 +640,11 @@ function KnowledgeUpload({
           request.open('PUT', ticket.upload.url);
           for (const [key, value] of Object.entries(ticket.upload.headers))
             if (key.toLowerCase() !== 'content-length') request.setRequestHeader(key, value);
+          request.timeout = 120000;
+          request.ontimeout = () =>
+            reject(new Error('Storage timed out. Check your connection and retry.'));
           request.upload.onprogress = (e) => {
-            if (e.lengthComputable) setProgress(Math.round((e.loaded / e.total) * 100));
+            if (e.lengthComputable && e.total === file.size) setProgress(e.loaded);
           };
           request.onload = () =>
             request.status >= 200 && request.status < 300
@@ -589,14 +661,20 @@ function KnowledgeUpload({
         });
         current.versionId = ticket.version.id;
       }
+      setProgress(file.size);
+      setFinalizing(true);
+      setNotice('Finalizing upload…');
       await businessRequest(
         `${base}/documents/${current.id}/versions/${current.versionId}/complete`,
-        { method: 'POST', ...json({}), signal: control.signal },
+        {
+          method: 'POST',
+          ...json({}),
+          signal: AbortSignal.any([control.signal, AbortSignal.timeout(45000)]),
+        },
       );
       if (!control.signal.aborted) {
-        setNotice(
-          'Uploaded and quarantined. Processing must finish before this version is available.',
-        );
+        setDone(true);
+        setNotice('Upload complete. Security check pending. You can close this dialog.');
         onUploaded(current.id);
         attempt.current = null;
       }
@@ -612,139 +690,231 @@ function KnowledgeUpload({
       setBusy(false);
       onBusyChange(false);
       xhr.current = null;
+      abort.current = null;
+      setFinalizing(false);
     }
   }
+  if (done)
+    return (
+      <p role="status" className="upload-success">
+        <Icon name="check" />
+        {notice}
+      </p>
+    );
+  const problem = file && maxBytes ? fileError(file, maxBytes) : '';
+  const writable = scopes.filter((s) => s.permissions.canWrite);
   return (
-    <form
-      className="form-stack mt-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void upload();
-      }}
-    >
-      {!documentId && (
-        <>
-          <label>
-            Destination
-            <select
-              required
-              disabled={busy}
-              aria-label="Destination"
-              value={scopeId}
-              onChange={(e) => {
-                setScopeId(e.target.value);
-                attempt.current = null;
-              }}
-            >
-              <option value="">Choose a destination</option>
-              {scopes
-                .filter((s) => s.permissions.canWrite)
-                .map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {displayKnowledgeStatus(s.visibility)} · {s.id.slice(0, 8)}
-                  </option>
-                ))}
-            </select>
-          </label>
-          <label>
-            Document title (optional)
-            <input
-              placeholder="Defaults to the file name"
-              maxLength={200}
-              value={title}
-              disabled={busy}
-              onChange={(e) => setTitle(e.target.value)}
-            />
-          </label>
-        </>
-      )}
-      <label
-        className="upload-zone"
-        onDragOver={(e) => e.preventDefault()}
-        onDrop={(e) => {
+    <>
+      <form
+        className="form-stack mt-4"
+        onSubmit={(e) => {
           e.preventDefault();
-          if (!busy) {
-            const input = e.currentTarget.querySelector('input');
-            if (input) input.value = '';
-            setNotice('');
-            setError('');
-            setFile(e.dataTransfer.files[0] ?? null);
-            attempt.current = null;
-          }
+          void upload();
         }}
       >
-        <Icon name="upload" /> Choose a file or drop it here{' '}
-        <span>Text, Markdown, PDF or DOCX · Up to 20 MiB</span>
-        <input
-          type="file"
-          aria-label="Choose a file or drop it here"
-          required={!file}
-          disabled={busy}
-          accept=".txt,.md,.pdf,.docx"
-          onChange={(e) => {
-            setNotice('');
-            setError('');
-            setFile(e.target.files?.[0] ?? null);
-            attempt.current = null;
-          }}
-        />
-      </label>
-      {file && (
-        <p className="text-sm">
-          {file.name} · {file.size.toLocaleString()} bytes
-        </p>
-      )}
-      {busy && progress !== null && (
-        <progress aria-label="Upload progress" value={progress} max={100}>
-          {progress}%
-        </progress>
-      )}
-      {notice && <p role="status">{notice}</p>}
-      {error && (
-        <p role="alert" className="form-error">
-          {error}
-        </p>
-      )}
-      {error && !busy && (
-        <button
-          type="button"
-          className="text-button"
-          onClick={() => {
-            if (attempt.current)
-              attempt.current = {
-                file: attempt.current.file,
-                id: attempt.current.id,
-                requestId: crypto.randomUUID(),
-              };
-            setError('');
-            setNotice('Choose Upload to start a fresh version.');
+        {!documentId && (
+          <>
+            <label>
+              Destination
+              <select
+                required
+                disabled={busy}
+                aria-label="Destination"
+                value={scopeId}
+                onChange={(e) => {
+                  if (e.target.value === 'create') {
+                    setCreating(true);
+                    return;
+                  }
+                  if (e.target.value === 'more') {
+                    void loadMore?.();
+                    return;
+                  }
+                  setScopeId(e.target.value);
+                  attempt.current = null;
+                  setLocked(false);
+                }}
+              >
+                <option value="">
+                  {writable.length ? 'Choose a destination' : 'No writable destinations yet'}
+                </option>
+                {['PRIVATE', 'ORGANIZATION', 'MEETING'].map((visibility) => {
+                  const choices = writable.filter((s) => s.visibility === visibility);
+                  return choices.length ? (
+                    <optgroup key={visibility} label={displayKnowledgeStatus(visibility)}>
+                      {choices.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name ||
+                            displayKnowledgeStatus(s.visibility) + ' · ' + s.id.slice(0, 8)}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ) : null;
+                })}
+                <optgroup label="Manage destinations">
+                  {loadMore && <option value="more">Load more destinations</option>}
+                  <option value="create">＋ Create new destination</option>
+                </optgroup>
+              </select>
+            </label>
+            {!writable.length && (
+              <button type="button" className="text-button" onClick={() => setCreating(true)}>
+                <Icon name="plus" />
+                Create new destination
+              </button>
+            )}
+            <label>
+              Document title (optional)
+              <input
+                placeholder="Defaults to the file name"
+                maxLength={200}
+                value={title}
+                disabled={busy || locked}
+                onChange={(e) => setTitle(e.target.value)}
+              />
+            </label>
+          </>
+        )}
+        <label
+          className="upload-zone"
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => {
+            e.preventDefault();
+            if (!busy) choose(e.dataTransfer.files[0] ?? null);
           }}
         >
-          Start a new upload attempt
-        </button>
-      )}
-      <div className="flex gap-4">
-        <button className="primary-button" disabled={busy || !file || (!documentId && !scopeId)}>
-          {busy ? 'Uploading…' : error ? 'Retry upload' : 'Upload'}
-        </button>
-        {busy && (
+          <Icon name="upload" />
+          <strong>{file ? 'Replace file' : 'Drop a file here or browse files'}</strong>
+          <span>
+            Text, Markdown, PDF or DOCX{' '}
+            {maxBytes ? '· Up to ' + fileSize(maxBytes) : '· Checking upload limit…'}
+          </span>
+          <input
+            type="file"
+            aria-label="Choose a file or drop it here"
+            required={!file}
+            disabled={busy}
+            accept=".txt,.md,.markdown,.pdf,.docx"
+            onChange={(e) => {
+              choose(e.target.files?.[0] ?? null);
+              e.target.value = '';
+            }}
+          />
+        </label>
+        {file && (
+          <div className="upload-file">
+            <Icon name="file" />
+            <span>
+              <strong>{file.name}</strong>
+              <small>
+                {displayKnowledgeStatus(mimeType(file))} · {fileSize(file.size)}
+              </small>
+            </span>
+            <button
+              type="button"
+              className="text-button"
+              aria-label="Remove file"
+              disabled={busy}
+              onClick={() => choose(null)}
+            >
+              <Icon name="close" />
+            </button>
+          </div>
+        )}
+        {busy && file && (
+          <div className="upload-progress">
+            <progress aria-label="Upload progress" value={progress ?? undefined} max={file.size} />
+            {progress !== null && (
+              <p>
+                {Math.floor((progress / file.size) * 100)}% · {fileSize(progress)} of{' '}
+                {fileSize(file.size)}
+              </p>
+            )}
+          </div>
+        )}
+        {notice && <p role="status">{notice}</p>}
+        {(problem || error) && (
+          <p role="alert" className="form-error">
+            {problem || error}
+          </p>
+        )}
+        {error && !busy && locked && (
           <button
-            type="button"
             className="text-button"
+            type="button"
             onClick={() => {
-              abort.current?.abort();
-              xhr.current?.abort();
+              if (attempt.current) {
+                attempt.current = {
+                  file: attempt.current.file,
+                  id: attempt.current.id,
+                  requestId: crypto.randomUUID(),
+                };
+              }
+              setError('');
+              setNotice('Choose Upload for a fresh version.');
             }}
           >
-            Cancel upload
+            Start a new upload attempt
           </button>
         )}
-      </div>
-    </form>
+        <div className="flex flex-wrap gap-4">
+          <button
+            className="primary-button"
+            disabled={
+              busy ||
+              !file ||
+              !maxBytes ||
+              !!problem ||
+              (!documentId && !writable.some((s) => s.id === scopeId))
+            }
+          >
+            {busy ? 'Uploading…' : error ? 'Retry upload' : 'Upload'}
+          </button>
+          {busy && !finalizing && (
+            <button type="button" className="text-button" onClick={() => abort.current?.abort()}>
+              Cancel upload
+            </button>
+          )}
+        </div>
+      </form>
+      {creating && workspaceId && (
+        <KnowledgeScopeCreator
+          base={base}
+          workspaceId={workspaceId}
+          canManageWorkspace={!!canManageWorkspace}
+          cancel={() => setCreating(false)}
+          onCreated={(scope) => {
+            onCreated?.(scope);
+            setScopeId(scope.id);
+            setCreating(false);
+            attempt.current = null;
+            setLocked(false);
+            setNotice('Destination created and selected.');
+          }}
+        />
+      )}
+    </>
   );
+}
+function mimeType(file: File) {
+  const ext = file.name.split('.').at(-1)?.toLowerCase();
+  if (ext === 'pdf') return 'application/pdf';
+  if (ext === 'docx')
+    return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  if (ext === 'md' || ext === 'markdown') return 'text/markdown';
+  return ext === 'txt' ? 'text/plain' : 'Unknown format';
+}
+function fileError(file: File, limit: number) {
+  const type = mimeType(file);
+  if (!knowledgeMediaTypes.includes(type) || (file.type && file.type !== type))
+    return 'Choose a supported file with a matching extension.';
+  if (!file.size || file.size > limit)
+    return 'Select a nonempty file up to ' + fileSize(limit) + '.';
+  return '';
 }
 
 function KnowledgeDetails({
+  maxBytes,
   base,
   documentId,
   scopes,
@@ -754,6 +924,7 @@ function KnowledgeDetails({
   base: string;
   documentId: string;
   scopes: KnowledgeScopeView[];
+  maxBytes: number | null;
   onClose: () => void;
   onChanged: () => void;
 }) {
@@ -776,7 +947,7 @@ function KnowledgeDetails({
       .then((d) => {
         if (!abort.signal.aborted) {
           setDetail(d);
-          setVersionId(d.activeVersionId ?? d.versions[0]?.id ?? '');
+          setVersionId(d.versions[0]?.id ?? '');
         }
       })
       .catch((e) => {
@@ -801,19 +972,69 @@ function KnowledgeDetails({
   const [uploading, setUploading] = useState(false);
   function refreshVersion() {
     void run(async () => {
-      setDetail(await businessRequest<KnowledgeDocumentDetail>(`${base}/documents/${documentId}`));
+      const updated = await businessRequest<KnowledgeDocumentDetail>(
+        base + '/documents/' + documentId,
+      );
+      setDetail(updated);
+      select(updated.versions[0]?.id ?? '');
       onChanged();
     });
   }
   const version = detail?.versions.find((v) => v.id === versionId);
+  const pending = detail?.versions.some((v) => v.status === 'QUARANTINED');
+  useEffect(() => {
+    if (!pending || deletion || busy) return;
+    const abort = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    let delay = 3500;
+    async function check() {
+      try {
+        if (!document.hidden) {
+          const data = await businessRequest<KnowledgeDocumentDetail>(
+            base + '/documents/' + documentId,
+            { signal: abort.signal },
+          );
+          if (!abort.signal.aborted) {
+            setDetail((old) => ({
+              ...data,
+              versions: [
+                ...data.versions,
+                ...(old?.versions.filter((v) => v.number < (data.versions.at(-1)?.number ?? 0)) ??
+                  []),
+              ],
+            }));
+            setError('');
+          }
+        }
+      } catch {
+        if (!abort.signal.aborted) setError('Could not verify processing status. Retrying…');
+      } finally {
+        delay = Math.min(30000, delay * 1.5);
+        if (!abort.signal.aborted) timer = setTimeout(check, delay);
+      }
+    }
+    timer = setTimeout(check, delay);
+    return () => {
+      clearTimeout(timer);
+      abort.abort();
+    };
+  }, [base, documentId, pending, deletion, busy]);
+  function select(id: string) {
+    controller.current?.abort();
+    setVersionId(id);
+    setBlocks([]);
+    setBlockOffset(0);
+  }
   return (
     <section
       ref={region}
       tabIndex={-1}
-      className="mt-6 border-t border-border pt-5"
+      id="knowledge-details"
+      className="document-detail"
       aria-label="Document details"
     >
       <div className="flex justify-between gap-4">
+        <Icon name="file" />
         <h3 className="text-lg font-semibold break-words">{detail?.title ?? 'Document details'}</h3>
         <button className="text-button" onClick={onClose}>
           Close document
@@ -833,26 +1054,36 @@ function KnowledgeDetails({
       {deletion && <KnowledgeDeletionProgress base={base} operationId={deletion} />}
       {detail && !deletion && (
         <>
-          <p className="text-sm mt-3">{displayKnowledgeStatus(detail.visibility)} knowledge</p>
-          <label className="form-stack mt-4">
-            Exact version
-            <select
-              value={versionId}
-              disabled={busy}
-              onChange={(e) => {
-                controller.current?.abort();
-                setVersionId(e.target.value);
-                setBlocks([]);
-                setBlockOffset(0);
-              }}
-            >
-              {detail.versions.map((v) => (
-                <option key={v.id} value={v.id}>
-                  Version {v.number} · {displayKnowledgeStatus(v.status)}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="document-identity">
+            <span>
+              <Icon name={detail.visibility === 'PRIVATE' ? 'lock' : 'members'} />
+              {displayKnowledgeStatus(detail.visibility)}
+            </span>
+            <span>
+              {detail.destination ??
+                scopes.find((s) => s.id === detail.scopeId)?.name ??
+                'Destination · ' + detail.scopeId.slice(0, 8)}
+            </span>
+            {detail.updatedAt && (
+              <span>Updated {new Date(detail.updatedAt).toLocaleDateString()}</span>
+            )}
+          </div>
+          {version && (
+            <>
+              <p className="version-identity">
+                <strong>{version.displayName}</strong> · Version {version.number} ·{' '}
+                {displayKnowledgeStatus(version.contentType)} · {fileSize(version.sizeBytes)}
+              </p>
+              <VersionProgress version={version} />
+            </>
+          )}
+          <VersionHistory
+            versions={detail.versions}
+            selected={versionId}
+            active={detail.activeVersionId}
+            disabled={busy}
+            select={select}
+          />
           {detail.nextOffset !== null && (
             <button
               className="text-button mt-2"
@@ -869,13 +1100,6 @@ function KnowledgeDetails({
               Load older versions
             </button>
           )}
-          {version && (
-            <p className="text-sm mt-3">
-              {version.contentType} · {version.sizeBytes.toLocaleString()} bytes · Scan:{' '}
-              {displayKnowledgeStatus(version.scanStatus)} ·{' '}
-              {new Date(version.createdAt).toLocaleString()}
-            </p>
-          )}
           <div className="mt-4 flex flex-wrap gap-4">
             <button
               className="text-button"
@@ -886,6 +1110,7 @@ function KnowledgeDetails({
                     `${base}/documents/${documentId}`,
                   );
                   setDetail(d);
+                  if (!d.versions.some((v) => v.id === versionId)) select(d.versions[0]?.id ?? '');
                   onChanged();
                 })
               }
@@ -946,6 +1171,11 @@ function KnowledgeDetails({
                       `${base}/documents/${documentId}/versions/${versionId}/retry`,
                       { method: 'POST', ...json({}) },
                     );
+                    setDetail(
+                      await businessRequest<KnowledgeDocumentDetail>(
+                        base + '/documents/' + documentId,
+                      ),
+                    );
                     onChanged();
                   })
                 }
@@ -961,14 +1191,9 @@ function KnowledgeDetails({
           ))}
           {detail.permissions.canWrite && (
             <div className="flex flex-wrap items-center gap-x-3">
-              <KnowledgeFileVersion
-                base={base}
-                document={detail}
-                meetingId={scopes.find((s) => s.id === detail.scopeId)?.meetingId}
-                onAccepted={refreshVersion}
-              />
-              <ActionDialog title="Upload a new version" busy={uploading}>
+              <ActionDialog title="Upload a new version" busy={uploading} unmountOnClose primary>
                 <KnowledgeUpload
+                  maxBytes={maxBytes}
                   onBusyChange={setUploading}
                   base={base}
                   documentId={documentId}
@@ -976,13 +1201,19 @@ function KnowledgeDetails({
                   onUploaded={refreshVersion}
                 />
               </ActionDialog>
+              <KnowledgeFileVersion
+                base={base}
+                document={detail}
+                meetingId={scopes.find((s) => s.id === detail.scopeId)?.meetingId}
+                onAccepted={refreshVersion}
+              />
             </div>
           )}
           {detail.permissions.canManage && detail.visibility === 'PRIVATE' && (
             <KnowledgeSharing base={base} scopeId={detail.scopeId} />
           )}
           {detail.permissions.canManage && (
-            <div className="mt-5">
+            <div className="document-danger">
               <button className="text-button" onClick={() => setConfirm(true)}>
                 Delete document
               </button>
@@ -1167,6 +1398,7 @@ function KnowledgeSharing({ base, scopeId }: { base: string; scopeId: string }) 
 }
 
 function KnowledgeScopeCreator({
+  cancel,
   base,
   workspaceId,
   canManageWorkspace,
@@ -1175,37 +1407,43 @@ function KnowledgeScopeCreator({
   base: string;
   workspaceId: string;
   canManageWorkspace: boolean;
+  cancel: () => void;
   onCreated: (scope: KnowledgeScopeView) => void;
 }) {
-  const [visibility, setVisibility] = useState(canManageWorkspace ? 'ORGANIZATION' : 'MEETING'),
+  const [name, setName] = useState('');
+  const [visibility, setVisibility] = useState('PRIVATE'),
     [meetingId, setMeetingId] = useState(''),
     [meetings, setMeetings] = useState<Meeting[]>([]),
     [cursor, setCursor] = useState<string | null>(null),
     [loaded, setLoaded] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('');
-  const [open, setOpen] = useState(false);
   return (
     <>
-      <button
-        className="text-button"
-        type="button"
-        aria-haspopup="dialog"
-        onClick={() => setOpen(true)}
-      >
-        Create shared destination
-      </button>
-      <SurfaceDialog
-        open={open}
-        label="Create shared destination"
-        busy={busy}
-        onDismiss={() => setOpen(false)}
-      >
-        <h2>Create shared destination</h2>
-        <p className="mt-2 text-sm">
-          Workspace managers create workspace destinations. Meeting hosts and co-hosts create
-          meeting destinations.
-        </p>
+      <SurfaceDialog label="Create new destination" busy={busy} onDismiss={cancel}>
+        <h2>Create new destination</h2>
+        <div className="destination-choices">
+          <button
+            type="button"
+            disabled={busy}
+            aria-pressed={visibility === 'PRIVATE'}
+            onClick={() => setVisibility('PRIVATE')}
+          >
+            <Icon name="lock" />
+            <strong>Private destination</strong>
+            <span>Only you until you grant access.</span>
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            aria-pressed={visibility !== 'PRIVATE'}
+            onClick={() => setVisibility(canManageWorkspace ? 'ORGANIZATION' : 'MEETING')}
+          >
+            <Icon name="members" />
+            <strong>Shared destination</strong>
+            <span>Workspace members or people authorized for a meeting you manage.</span>
+          </button>
+        </div>
         <form
           className="form-stack mt-3"
           onSubmit={async (e) => {
@@ -1215,10 +1453,13 @@ function KnowledgeScopeCreator({
             try {
               const scope = await businessRequest<KnowledgeScopeView>(`${base}/scopes`, {
                 method: 'POST',
-                ...json({ visibility, ...(visibility === 'MEETING' ? { meetingId } : {}) }),
+                ...json({
+                  name: name.trim(),
+                  visibility,
+                  ...(visibility === 'MEETING' ? { meetingId } : {}),
+                }),
               });
               onCreated(scope);
-              setOpen(false);
             } catch (e) {
               setError(message(e));
             } finally {
@@ -1227,16 +1468,29 @@ function KnowledgeScopeCreator({
           }}
         >
           <label>
-            Destination audience
-            <select
-              value={visibility}
+            Destination name
+            <input
+              value={name}
+              autoComplete="off"
+              required
+              maxLength={100}
               disabled={busy}
-              onChange={(e) => setVisibility(e.target.value)}
-            >
-              {canManageWorkspace && <option value="ORGANIZATION">Workspace members</option>}
-              <option value="MEETING">Authorized meeting members</option>
-            </select>
+              onChange={(e) => setName(e.target.value)}
+            />
           </label>
+          {visibility !== 'PRIVATE' && (
+            <label>
+              Destination audience
+              <select
+                value={visibility}
+                disabled={busy}
+                onChange={(e) => setVisibility(e.target.value)}
+              >
+                {canManageWorkspace && <option value="ORGANIZATION">Workspace members</option>}
+                <option value="MEETING">Authorized meeting members</option>
+              </select>
+            </label>
+          )}
           {visibility === 'MEETING' && (
             <>
               <label>
@@ -1295,9 +1549,13 @@ function KnowledgeScopeCreator({
           )}
           <button
             className="primary-button"
-            disabled={busy || (visibility === 'MEETING' && !meetingId)}
+            disabled={busy || !name.trim() || (visibility === 'MEETING' && !meetingId)}
           >
-            Create shared destination
+            {busy
+              ? 'Creating…'
+              : visibility === 'PRIVATE'
+                ? 'Create private destination'
+                : 'Create shared destination'}
           </button>
         </form>
       </SurfaceDialog>

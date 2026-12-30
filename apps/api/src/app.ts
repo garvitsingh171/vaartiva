@@ -17,10 +17,10 @@ import { toNodeHandler } from 'better-auth/node';
 import type { S3Client } from '@aws-sdk/client-s3';
 import { getAuth } from './auth/auth.js';
 import type { AuthInstance } from './auth/auth.js';
-import { parseAuthConfig } from './config/auth.js';
+import { authClientAddress, parseAuthConfig } from './config/auth.js';
 import type { AuthConfig } from './config/auth.js';
 import { parseEnvironment } from './config/env.js';
-import { getDatabaseClient } from './database/client.js';
+import { getAuthDatabaseClient, getDatabaseClient } from './database/client.js';
 import type { PrismaClient } from './database/client.js';
 import {
   getObjectStorageClient,
@@ -34,6 +34,7 @@ import { createAccountRouter } from './modules/account/account.routes.js';
 import { createPrivacyConfirmationSender } from './modules/privacy/confirmation.email.js';
 import { createDeletionReceiptRouter } from './modules/privacy/deletion-receipt.routes.js';
 import { createMembershipRouters } from './modules/workspace/membership.routes.js';
+import { createSmtpTransport } from './auth/email.js';
 import { createWorkspaceInvitationSender } from './modules/workspace/invitation.email.js';
 import { createGuestRouters } from './modules/guest/guest.routes.js';
 import { createMeetingRouters } from './modules/meeting/meeting.routes.js';
@@ -50,7 +51,7 @@ import { createKnowledgeRouter } from './modules/knowledge/knowledge.routes.js';
 import { createWhiteboardRouters } from './modules/meeting/whiteboard.routes.js';
 import { createPollRouter } from './modules/meeting/poll.routes.js';
 import { createTaskRouter } from './modules/task/task.routes.js';
-import { healthRouter } from './routes/health.routes.js';
+import { createHealthRouter } from './routes/health.routes.js';
 
 interface AppDependencies {
   auth: AuthInstance;
@@ -80,8 +81,15 @@ export function createApp(dependencies?: AppDependencies) {
   const authHandler = dependencies ? toNodeHandler(dependencies.auth) : undefined;
   app.all('/api/auth/*splat', async (request, response, next) => {
     try {
-      // Never trust a browser-supplied forwarding header for rate limits.
-      request.headers['x-vaartiva-client-ip'] = request.socket.remoteAddress ?? '0.0.0.0';
+      const config =
+        dependencies?.authConfig ?? parseAuthConfig(process.env, parseEnvironment().nodeEnv);
+      const clientIp = authClientAddress(
+        config.trustedProxyIp,
+        request.socket.remoteAddress,
+        request.headers['x-vaartiva-client-ip'],
+      );
+      if (!clientIp) throw new AppError(403, 'FORBIDDEN', 'Authentication ingress unavailable.');
+      request.headers['x-vaartiva-client-ip'] = clientIp;
       await (authHandler ?? toNodeHandler(getAuth()))(request, response);
     } catch (error) {
       next(error);
@@ -98,7 +106,14 @@ export function createApp(dependencies?: AppDependencies) {
     connectorWebhooks(req, res, next);
   });
   app.use(express.json({ limit: '1mb' }));
-  app.use(healthRouter);
+  app.use(
+    createHealthRouter(async () => {
+      await Promise.all([
+        (dependencies?.database ?? getDatabaseClient()).$queryRaw`SELECT 1`,
+        getAuthDatabaseClient().$queryRaw`SELECT 1`,
+      ]);
+    }),
+  );
   let assistantRouters: ReturnType<typeof createAssistantRouters> | undefined;
   const assistant = () =>
     (assistantRouters ??= createAssistantRouters({
@@ -249,6 +264,17 @@ export function createApp(dependencies?: AppDependencies) {
     const authConfig =
       dependencies?.authConfig ?? parseAuthConfig(process.env, parseEnvironment().nodeEnv);
     admissionRouters ??= createAdmissionRouters({
+      sendMeetingInvitation: async (to, url) => {
+        const result = await createSmtpTransport(authConfig).sendMail({
+          from: authConfig.smtp.from,
+          to,
+          subject: 'You’re invited to a Vaartiva meeting',
+          text:
+            'Sign in or register with this email address, then open the link within 24 hours to request admission. Ask your host for the passcode if required.\n\n' +
+            url,
+        });
+        if (!result.accepted.length) throw new Error('Invitation not accepted.');
+      },
       auth: dependencies?.auth ?? getAuth(),
       database: dependencies?.database ?? getDatabaseClient(),
       publicOrigin: authConfig.publicOrigin,

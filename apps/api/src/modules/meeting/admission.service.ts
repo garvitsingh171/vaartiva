@@ -22,6 +22,7 @@ type InvitationDetails = {
   passcode_hash: string | null;
   status: string;
 };
+export type WaitingState = { status: string; title: string; moderatorActive: boolean };
 type AdmissionRow = {
   id: string;
   meetingId: string;
@@ -59,7 +60,7 @@ function view(row: AdmissionRow, meetingAvailable = true) {
 async function invitationDetails(database: PrismaClient, principal: AuthPrincipal, token: string) {
   let tokenHash: string;
   try {
-    tokenHash = digestToken('mi', token);
+    tokenHash = digestToken(token.startsWith('gi_') ? 'gi' : 'mi', token);
   } catch {
     throw unavailable();
   }
@@ -123,10 +124,26 @@ export async function resolveMeetingInvitation(
     >`
       SELECT * FROM vaartiva_next_occurrence_preview(${details.id}::uuid)`,
   );
+  const current =
+    details.status === 'IN_PROGRESS'
+      ? await withAuthorizationContext(
+          database,
+          { kind: 'registered', principal, meetingId: details.id },
+          async (tx) =>
+            (
+              await tx.$queryRaw<
+                { identity: string }[]
+              >`SELECT identity FROM vaartiva_media_credential_state(${details.id}::uuid)`
+            )[0],
+        )
+      : null;
   return {
     meetingId: details.id,
     title: details.title,
     publicMeetingId: details.public_meeting_id,
+    status: details.status,
+    direct: !!current,
+    admissionId: current?.identity.startsWith('a_') ? current.identity.slice(2) : null,
     requiresPasscode: details.requires_passcode,
     nextOccurrence: upcoming[0]
       ? {
@@ -155,6 +172,17 @@ export async function requestAdmission(
   };
   const perform = () =>
     withAuthorizationContext(database, context, async (tx) => {
+      const [lock] = await tx.$queryRaw<
+        { valid: boolean }[]
+      >`SELECT vaartiva_lock_join_link(${details.id}::uuid) AS valid`;
+      if (!lock?.valid) throw unavailable();
+      const consume = async (id: string) => {
+        if (!token.startsWith('gi_')) return;
+        const [result] = await tx.$queryRaw<
+          { ok: boolean }[]
+        >`SELECT vaartiva_consume_guest_link(${details.id}::uuid,${id}::uuid) AS ok`;
+        if (!result?.ok) throw unavailable();
+      };
       const meeting = await tx.meeting.findFirst({
         where: { id: details.id },
         select: { id: true, workspaceId: true, status: true },
@@ -170,7 +198,10 @@ export async function requestAdmission(
         },
         orderBy: { createdAt: 'desc' },
       });
-      if (existing && existing.expiresAt > new Date()) return { row: existing, created: false };
+      if (existing && existing.expiresAt > new Date()) {
+        await consume(existing.id);
+        return { row: existing, created: false };
+      }
       if (existing) {
         await tx.admissionRequest.updateMany({
           where: { id: existing.id, status: existing.status },
@@ -207,6 +238,7 @@ export async function requestAdmission(
         targetId: row.id,
         resultingValue: 'PENDING',
       });
+      await consume(row.id);
       return { row, created: true };
     });
   let result: Awaited<ReturnType<typeof perform>>;
@@ -263,10 +295,16 @@ export async function getAdmission(
           SELECT vaartiva_occurrence_admission_valid(${row.occurrenceId}::uuid) AS valid`;
         occurrenceValid = check[0]?.valid === true;
       }
-      return view(
-        row,
-        occurrenceValid && ['SCHEDULED', 'IN_PROGRESS'].includes(statusRows[0]?.status ?? ''),
-      );
+      const [state] = await tx.$queryRaw<
+        { room: WaitingState | null }[]
+      >`SELECT vaartiva_waiting_room_state(${meetingId}::uuid) AS room`;
+      return {
+        ...view(
+          row,
+          occurrenceValid && ['SCHEDULED', 'IN_PROGRESS'].includes(statusRows[0]?.status ?? ''),
+        ),
+        room: state?.room,
+      };
     },
   );
 }
@@ -319,7 +357,7 @@ export async function cancelAdmission(
   return view(result);
 }
 
-async function hostContext(
+export async function hostContext(
   tx: Prisma.TransactionClient,
   meetingId: string,
   principal: AuthPrincipal,

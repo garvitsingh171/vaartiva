@@ -1,5 +1,6 @@
 'use client';
 
+import { displayLabel } from '../lib/presentation';
 import Link from 'next/link';
 import { accountRequest, type Profile } from '../lib/account-api';
 import { WorkspaceMeetingWork } from './workspace-meeting-work';
@@ -111,7 +112,7 @@ export function MeetingDetail({
       await startMeetingSession(meetingId, occurrenceId);
       refresh((v) => v + 1);
       setMeeting(await getMeetingDetails(meetingId));
-      setActionStatus('Meeting started. Choose Join meeting to check your devices.');
+      setActionStatus('');
     } catch (cause) {
       setActionStatus(cause instanceof Error ? cause.message : 'Could not start this meeting.');
     } finally {
@@ -154,18 +155,29 @@ export function MeetingDetail({
           <div className="meeting-heading">
             <header>
               <p className="text-sm text-muted-foreground">
-                {occurrence && !session
-                  ? 'Occurrence · ' + occurrence.status.toLowerCase()
-                  : occurrence && session?.endedAt
-                    ? 'Occurrence · completed'
-                    : meetingSummary(meeting)}
+                {busy
+                  ? 'Starting meeting…'
+                  : ending
+                    ? 'Confirm end of meeting'
+                    : occurrence && !session
+                      ? 'Occurrence · ' + displayLabel(occurrence.status)
+                      : occurrence && session?.endedAt
+                        ? 'Occurrence · completed'
+                        : meetingSummary(meeting)}
               </p>
               <h1>{meeting.title}</h1>
               <div className="hub-attribution">
                 <Icon name="user" />
                 <span>Organizer · {meeting.organizerName || 'Unavailable'}</span>
                 <span aria-hidden="true">/</span>
-                <span>Your role · {meeting.myRole.toLowerCase().replace('_', ' ')}</span>
+                <span>
+                  Your role ·{' '}
+                  {meeting.myRole === 'CO_HOST'
+                    ? 'Co-host'
+                    : meeting.myRole === 'HOST'
+                      ? 'Host'
+                      : 'Participant'}
+                </span>
               </div>
               {meeting.description && (
                 <p className="mt-4 whitespace-pre-wrap">{meeting.description}</p>
@@ -176,12 +188,21 @@ export function MeetingDetail({
               className="mt-3 flex flex-wrap items-center gap-3"
               aria-label="Meeting actions"
             >
-              {(meeting.myRole === 'HOST' || meeting.myRole === 'CO_HOST') &&
-                meeting.status === 'IN_PROGRESS' &&
+              {meeting.status === 'IN_PROGRESS' &&
                 (!occurrence ||
                   (occurrence.status === 'SCHEDULED' &&
                     meeting.session?.occurrenceId === occurrenceId)) && (
                   <>
+                    <div className="lifecycle-status" role="status">
+                      <Icon name="meetings" />
+                      <div>
+                        <strong>Meeting is live</strong>
+                        <p>
+                          {meeting.hasConnections === false ? 'No active connections. ' : ''}Check
+                          your devices before connecting.
+                        </p>
+                      </div>
+                    </div>
                     <MeetingLaunch
                       meetingId={meetingId}
                       occurrenceId={occurrenceId ?? meeting.session?.occurrenceId ?? undefined}
@@ -405,7 +426,7 @@ export function MeetingDetail({
                         ? 'completed'
                         : session
                           ? 'in progress'
-                          : occurrence.status.toLowerCase()}{' '}
+                          : displayLabel(occurrence.status)}{' '}
                       · Original local date {occurrence.recurrenceKey}
                     </p>
                   </div>

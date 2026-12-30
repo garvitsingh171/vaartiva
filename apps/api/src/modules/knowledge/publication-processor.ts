@@ -1,5 +1,5 @@
 import type pg from 'pg';
-import { parseEnvironment } from '../../config/env.js';
+import { parseMaintenanceEnvironment } from '../../config/env.js';
 import { writeFileObject, verifyObjectIntegrity, type FileStorage } from '../file/file.storage.js';
 import type { PipelineConfig } from '@vaartiva/contracts/knowledge';
 export interface PublicationSnapshot {
@@ -19,7 +19,7 @@ export async function processOnePublication(
 ): Promise<'idle' | 'processed'> {
   const result = await database.query<{ job: PublicationSnapshot | { blocked: true } | null }>(
     'SELECT vaartiva_claim_publication($1::bigint) AS job',
-    [parseEnvironment().workspaceFiles.quotaBytes],
+    [parseMaintenanceEnvironment().workspaceFiles.quotaBytes],
   );
   const job = result.rows[0]?.job;
   if (!job) return 'idle';

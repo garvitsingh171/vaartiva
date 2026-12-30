@@ -1,4 +1,5 @@
 'use client';
+import { displayLabel } from '../lib/presentation';
 import { openWorkspaceMeeting } from './meeting-launch';
 
 import Link from 'next/link';
@@ -139,7 +140,7 @@ function WorkspacePicker({
             {current && (
               <small>
                 {current.type === 'PERSONAL' ? 'Personal' : 'Organization'} ·{' '}
-                {current.role.toLowerCase()}
+                {displayLabel(current.role)}
               </small>
             )}
           </span>

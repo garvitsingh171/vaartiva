@@ -65,6 +65,13 @@ export async function initiateProvider(
     verifier = randomBytes(32).toString('base64url'),
     challenge = createHash('sha256').update(verifier).digest('base64url'),
     redirect = runtime.redirect(connectorId, w);
+  const authorizationUrl = definition.simulation
+    ? null
+    : connectorId === 'github'
+      ? runtime.github.authorizationUrl(state, challenge)
+      : isProductivity(connectorId) || connectorId === 'google-meet'
+        ? oauthAdapter(runtime, connectorId).authorizationUrl(state, challenge)
+        : runtime.calendar.authorizationUrl(state, challenge);
   const sealed = credentialStore().seal(
     { verifier, selection },
     context(w, p, id, 1, 'oauth', connectorId),
@@ -102,13 +109,7 @@ export async function initiateProvider(
     attemptId: id,
     state,
     simulation: definition.simulation,
-    authorizationUrl: definition.simulation
-      ? null
-      : connectorId === 'github'
-        ? runtime.github.authorizationUrl(state, challenge)
-        : isProductivity(connectorId) || connectorId === 'google-meet'
-          ? oauthAdapter(runtime, connectorId).authorizationUrl(state, challenge)
-          : runtime.calendar.authorizationUrl(state, challenge),
+    authorizationUrl,
     permissions:
       connectorId === 'github'
         ? ['metadata:read', 'issues:write']

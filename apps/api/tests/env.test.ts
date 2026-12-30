@@ -196,3 +196,48 @@ test('LiveKit keeps browser and internal URLs separate and validates both', () =
     /requires/,
   );
 });
+
+test('configuration diagnostics reject malformed flags and omit credentials', async () => {
+  const { checkApiConfiguration } = await import('../src/config/startup.js');
+  const secret = 'synthetic-sensitive-value';
+  const { issues } = await checkApiConfiguration({
+    DATABASE_URL: secret,
+    WEB_APP_URL: secret,
+    BETTER_AUTH_SECRET: secret,
+    TRANSCRIPTION_MANAGED_ENABLED: 'true',
+  });
+  assert.ok(issues.includes('AUTH_DATABASE_URL'));
+  assert.ok(issues.includes('DATABASE_URL'));
+  assert.ok(issues.some((issue) => issue.includes('TRANSCRIPT_PRODUCER_KEY')));
+  assert.ok(issues.some((issue) => issue.includes('SERVICE_AUTH_KEY_ID')));
+  assert.ok(!JSON.stringify(issues).includes(secret));
+  for (const name of [
+    'CONNECTOR_REAL_ACTIONS_ENABLED',
+    'TRANSCRIPTION_MANAGED_ENABLED',
+    'AGENTS_ENABLED',
+  ]) {
+    assert.throws(() => parseEnvironment({ [name]: 'yes' }), new RegExp(name));
+  }
+});
+
+test('isolated jobs enforce production provider settings without collaboration signing authority', async () => {
+  const { parseMaintenanceEnvironment } = await import('../src/config/env.js');
+  const values = { NODE_ENV: 'production' };
+  assert.throws(() => parseEnvironment(values), /COLLABORATION_GRANT_SECRET/);
+  const settings = parseMaintenanceEnvironment(values);
+  assert.equal(settings.nodeEnv, 'production');
+  assert.ok(!('collaborationGrantSecret' in settings));
+  assert.throws(
+    () =>
+      parseMaintenanceEnvironment({
+        ...values,
+        OBJECT_STORAGE_PROVIDER: 'moto',
+        OBJECT_STORAGE_ENDPOINT: 'http://localhost:5000',
+      }),
+    /Production/,
+  );
+  assert.throws(
+    () => parseMaintenanceEnvironment({ ...values, LIVEKIT_URL: 'ws://localhost' }),
+    /LIVEKIT/,
+  );
+});

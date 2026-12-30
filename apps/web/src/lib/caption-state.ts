@@ -32,3 +32,51 @@ export function transcriptTime(time: string | null, origin: string | null) {
     .toString()
     .padStart(2, '0')}:${(seconds % 60).toString().padStart(2, '0')}`;
 }
+
+type CaptureStatus = components['schemas']['CaptureStatus'];
+const activityText: Record<NonNullable<CaptureStatus['captureActivity']>, string> = {
+  CONNECTING: 'Connecting to the transcription service…',
+  WAITING_FOR_AUDIO: 'Waiting for an eligible, unmuted microphone.',
+  RECONNECTING: 'Transcription interrupted. Reconnecting…',
+  PROVIDER_BILLING: 'Speech provider billing is unavailable. Contact your administrator.',
+  PROVIDER_AUTHORIZATION:
+    'Speech provider access was denied. Ask an administrator to check the credentials.',
+  PROVIDER_RATE_LIMIT: 'Speech provider rate limit reached. Waiting before retrying.',
+  PROVIDER_FAILURE: 'The speech provider could not process audio.',
+  USAGE_LIMIT: 'The approved transcription usage limit has been reached.',
+  CAPACITY_LIMIT: 'Transcription capacity reached. Waiting for a free stream.',
+  RETRY_REQUIRED: 'Transcription stopped. A host can retry in Meeting privacy.',
+  UNCONFIRMED:
+    'The transcription worker has not confirmed this request. A host can retry in Meeting privacy.',
+};
+
+export function captureStatusText(status: CaptureStatus) {
+  const reasons = new Set(status.unavailableReasons);
+  if (reasons.has('OPERATOR_APPROVAL_REQUIRED'))
+    return 'Transcription approval is missing or expired. Contact your administrator.';
+  if (reasons.has('WORKSPACE_DISABLED')) return 'Transcription is off in workspace settings.';
+  if (reasons.has('PROVIDER_NOT_CONFIGURED')) return 'Speech provider credentials are missing.';
+  if (reasons.has('PROVIDER_MISMATCH'))
+    return 'The speech provider differs from the approved provider.';
+  if (reasons.has('REGIONAL_VALIDATION_REQUIRED'))
+    return 'Speech provider region and privacy settings need verification.';
+  if (reasons.has('WORKER_UNAVAILABLE')) return 'The transcription service is unreachable.';
+  if (reasons.has('RUNTIME_DISABLED'))
+    return 'The transcription service is disabled for this deployment.';
+  if (!status.providerAvailable) return 'Transcription provider is unavailable.';
+  if (!status.requested) return 'A host can request transcription in Meeting privacy.';
+  if (status.roomConsentReady === false || status.state !== 'ACTIVE') {
+    if (reasons.has('PARTICIPANT_CONSENT_REQUIRED'))
+      return 'Review your transcription consent in Meeting privacy.';
+    if (status.roomConsentReady === false)
+      return 'Waiting for whole-room consent and eligible participants.';
+  }
+  if (status.state === 'ACTIVE')
+    return 'Live transcription is active. Listening to eligible microphones.';
+  if (status.captureActivity) return activityText[status.captureActivity];
+  if (status.interruption === 'CAPACITY_LIMIT')
+    return 'Transcription capacity or usage limit reached.';
+  if (status.interruption === 'TEMPORARILY_INTERRUPTED')
+    return 'Transcription was temporarily interrupted.';
+  return 'Waiting for eligible audio.';
+}

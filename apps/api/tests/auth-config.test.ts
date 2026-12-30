@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { parseAuthConfig } from '../src/config/auth.js';
+import { authClientAddress, parseAuthConfig } from '../src/config/auth.js';
 
 const local = {
   BETTER_AUTH_SECRET: '0123456789abcdef0123456789abcdef',
@@ -48,5 +48,44 @@ test('production authentication requires HTTPS and SMTP credentials', () => {
       'production',
     ).production,
     true,
+  );
+});
+
+test('auth ingress requires a single configured peer and canonical client address', () => {
+  for (const address of [
+    '',
+    '*',
+    '::',
+    '0.0.0.0',
+    '::ffff:0.0.0.0',
+    '10.0.0.0/8',
+    '10.1.1.1,10.1.1.2',
+    'localhost',
+    'fe80::1%eth0',
+  ]) {
+    assert.throws(
+      () => parseAuthConfig({ ...local, AUTH_TRUSTED_PROXY_IP: address }, 'development'),
+      /AUTH_TRUSTED_PROXY_IP/,
+    );
+  }
+  const { trustedProxyIp } = parseAuthConfig(
+    { ...local, AUTH_TRUSTED_PROXY_IP: '::ffff:10.1.1.1' },
+    'development',
+  );
+  assert.equal(trustedProxyIp, '10.1.1.1');
+  assert.equal(authClientAddress(undefined, '::ffff:10.1.1.1', '192.0.2.9'), '10.1.1.1');
+  assert.equal(authClientAddress(trustedProxyIp, '10.1.1.2', '192.0.2.9'), undefined);
+  for (const invalid of [
+    undefined,
+    '192.0.2.9, 192.0.2.10',
+    '192.0.2.9:443',
+    ['192.0.2.9'],
+    'bad',
+  ]) {
+    assert.equal(authClientAddress(trustedProxyIp, '10.1.1.1', invalid), undefined);
+  }
+  assert.equal(
+    authClientAddress(trustedProxyIp, '::ffff:10.1.1.1', '2001:db8:0:0::1'),
+    '2001:db8::1',
   );
 });

@@ -194,3 +194,24 @@ jobs:
         run: bun run lint --filter=@vaartiva/web
       - name: Build web
         run: bun run build --filter=@vaartiva/web
+      - name: Exercise the production web build with local browser fixtures
+        run: bun run --cwd apps/web test:experience
+
+  validate-images:
+    name: Build runtime images without deployment credentials
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Validate the release topology without loading deployment secrets
+        run: docker compose -f infra/compose.production.yaml --profile jobs config --quiet --no-env-resolution
+      - name: Build service targets
+        run: |
+          for target in api collaboration web; do
+            docker build --target "$target" -f infra/docker/node.Dockerfile \
+              --build-arg API_INTERNAL_URL=https://api.internal.example \
+              --build-arg NEXT_PUBLIC_COLLABORATION_URL=wss://notes.example \
+              -t "vaartiva-$target:ci" .
+          done
+          docker build --target production -f infra/docker/ai-worker.Dockerfile -t vaartiva-worker:ci .

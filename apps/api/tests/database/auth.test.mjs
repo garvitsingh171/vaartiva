@@ -89,6 +89,29 @@ test('verified registration, session, account settings and password recovery', a
       sendPrivacyConfirmation: async (email, purpose, code) =>
         privacySent.push({ email, purpose, code }),
     });
+    const ingress = createApp({
+      auth,
+      database: db,
+      authConfig: { ...config, trustedProxyIp: '127.0.0.1' },
+    });
+    const pendingRegistration = '/api/auth/pending-registration';
+    const forgedIp = '192.0.2.8';
+    await supertest(app).get(pendingRegistration).set('x-vaartiva-client-ip', forgedIp).expect(200);
+    await supertest(ingress).get(pendingRegistration).set('X-Forwarded-For', forgedIp).expect(403);
+    await supertest(ingress)
+      .get(pendingRegistration)
+      .set('x-vaartiva-client-ip', forgedIp + ', 192.0.2.9')
+      .expect(403);
+    const beforeIngress = await db.rateLimit.count();
+    assert.ok(beforeIngress > 0);
+    for (const ip of ['192.0.2.8', '192.0.2.9']) {
+      await supertest(ingress).get(pendingRegistration).set('x-vaartiva-client-ip', ip).expect(200);
+    }
+    assert.equal(
+      await db.rateLimit.count(),
+      beforeIngress + 2,
+      'independent authenticated ingress rate buckets',
+    );
     const browser = supertest.agent(app);
     const forged = await browser
       .post('/api/auth/sign-up/email')
@@ -107,6 +130,7 @@ test('verified registration, session, account settings and password recovery', a
       .send({
         name: 'First User',
         email: 'first@example.test',
+        callbackURL: '/verify-email?verified=1',
         password: 'correct horse battery staple',
       });
     assert.equal(signup.status, 200, JSON.stringify(signup.body));
@@ -116,6 +140,23 @@ test('verified registration, session, account settings and password recovery', a
     );
     assert.equal(sent.length, 1);
     assert.equal(sent[0].kind, 'verification');
+    const pending = await browser.get('/api/auth/pending-registration');
+    assert.equal(pending.body.email, 'first@example.test');
+    assert.equal(pending.body.name, 'First User');
+    assert.ok(pending.body.retryAt > Date.now());
+    assert.match(pending.headers['cache-control'], /no-store/);
+    const anonymous = await supertest(app).get(
+      '/api/auth/pending-registration?verified=1&email=other@example.test',
+    );
+    assert.deepEqual(anonymous.body, {});
+    const resend = (email) =>
+      browser
+        .post('/api/auth/send-verification-email')
+        .set('Origin', config.publicOrigin)
+        .send({ email, callbackURL: '/verify-email?verified=1' });
+    assert.equal((await resend('wrong@example.test')).status, 400);
+    assert.equal((await resend('first@example.test')).status, 429);
+    assert.equal(sent.length, 1);
     const before = await browser
       .post('/api/auth/sign-in/email')
       .set('Origin', config.publicOrigin)
@@ -128,6 +169,9 @@ test('verified registration, session, account settings and password recovery', a
       (await db.user.findUnique({ where: { email: 'first@example.test' } })).emailVerified,
       true,
     );
+    assert.deepEqual((await browser.get('/api/auth/pending-registration')).body, {
+      verified: true,
+    });
     const signin = await browser
       .post('/api/auth/sign-in/email')
       .set('Origin', config.publicOrigin)

@@ -1,5 +1,6 @@
 'use client';
 
+import { displayLabel } from '../lib/presentation';
 import { playCue } from '../lib/sounds';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -470,7 +471,7 @@ export function MeetingExperience({
                       <span className="muted">
                         {meeting.status === 'SCHEDULED' && meeting.meetingType === 'INSTANT'
                           ? 'Not started'
-                          : meeting.status.toLowerCase().replaceAll('_', ' ')}
+                          : displayLabel(meeting.status)}
                       </span>
                       <Icon name="external" />
                     </Link>

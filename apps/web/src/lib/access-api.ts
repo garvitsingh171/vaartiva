@@ -140,6 +140,7 @@ export const redeemGuestInvitation = (token: string, displayName: string) =>
   guestRequest<Guest>('/invitations/redeem', { method: 'POST', ...json({ token, displayName }) });
 export const getGuestAdmission = () =>
   guestRequest<{
+    room?: import('./admission-api').WaitingState | null;
     guestId: string;
     meetingId: string;
     displayName: string;

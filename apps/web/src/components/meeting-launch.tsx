@@ -63,15 +63,41 @@ export function MeetingLaunch({
     encodeURIComponent(meetingId) +
     (occurrenceId ? '?occurrence=' + encodeURIComponent(occurrenceId) : '');
   const router = useRouter();
+  const [active, setActive] = useState(false);
+  useEffect(() => {
+    if (!window.BroadcastChannel) return;
+    const channel = new BroadcastChannel('vaartiva-call:' + path);
+    const check = () => channel.postMessage('check');
+    channel.onmessage = ({ data }) => {
+      if (data === 'present' || data === 'left') setActive(data === 'present');
+    };
+    window.addEventListener('focus', check);
+    check();
+    return () => {
+      window.removeEventListener('focus', check);
+      channel.close();
+    };
+  }, [path]);
+  function focusRoom() {
+    const channel = new BroadcastChannel('vaartiva-call:' + path);
+    channel.postMessage('focus');
+    channel.close();
+  }
   return (
     <div className="meeting-launch">
+      {active && (
+        <button type="button" className="primary-button" onClick={focusRoom}>
+          Return to meeting
+        </button>
+      )}
       <button
         type="button"
-        className="primary-button"
+        className={active ? 'text-button' : 'primary-button'}
         title="Check your devices before joining"
         onClick={() => router.push(path)}
       >
-        <Icon name="meetings" /> Join meeting <Icon name="arrow" />
+        <Icon name="meetings" /> {active ? 'Check devices in this tab' : 'Join meeting'}{' '}
+        <Icon name="arrow" />
       </button>
     </div>
   );
@@ -103,7 +129,6 @@ export function openWorkspaceMeeting(event: MouseEvent<HTMLElement>) {
       const url = new URL(existing.location.href);
       if (
         url.href === 'about:blank' ||
-        url.pathname === '/meet/' + id ||
         (url.pathname === link.pathname &&
           url.searchParams.get('occurrence') === new URL(link.href).searchParams.get('occurrence'))
       ) {
@@ -149,4 +174,25 @@ export function useMeetingRefresh(refresh: () => void) {
       document.removeEventListener('visibilitychange', check);
     };
   }, []);
+}
+
+// A signal can focus a connected tab. It cannot request a token or initiate a handoff.
+export function useCallPresence(active: boolean, path: string) {
+  useEffect(() => {
+    if (!active || !window.BroadcastChannel) return;
+    const channel = new BroadcastChannel('vaartiva-call:' + path);
+    const announce = () => channel.postMessage('present');
+    const leave = () => channel.postMessage('left');
+    channel.onmessage = ({ data }) => {
+      if (data === 'check') announce();
+      if (data === 'focus') window.focus();
+    };
+    announce();
+    window.addEventListener('pagehide', leave);
+    return () => {
+      window.removeEventListener('pagehide', leave);
+      leave();
+      channel.close();
+    };
+  }, [active, path]);
 }

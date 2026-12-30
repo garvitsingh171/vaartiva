@@ -1,5 +1,6 @@
 'use client';
 
+import { displayLabel } from '../lib/presentation';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { listMeetingPage, meetingSummary, type Meeting } from '../lib/meeting-api';
@@ -215,7 +216,7 @@ export function MeetingDirectory({
                     {meeting.title}
                   </Link>
                   <small>
-                    {meeting.myRole.toLowerCase().replace('_', ' ')}
+                    {displayLabel(meeting.myRole)}
                     {meeting.organizerName && ' · Organized by ' + meeting.organizerName}
                   </small>
                   {meeting.description && (

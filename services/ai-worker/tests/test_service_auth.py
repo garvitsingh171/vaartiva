@@ -58,9 +58,8 @@ def test_valid_and_public_health(service):
             ).status_code
             == 200
         )
-        assert (
-            client.get("/internal/connectivity", cookies={"session": token(key)}).status_code == 401
-        )
+        client.cookies.set("session", token(key))
+        assert client.get("/internal/connectivity").status_code == 401
 
 
 @pytest.mark.parametrize(
@@ -557,3 +556,53 @@ def test_embedding_capability_body_binding_policy_and_disabled_default(service, 
             ).status_code
             == 403
         )
+
+
+def test_readiness_requires_signed_connectivity_and_never_scans_when_disabled(service, monkeypatch):
+    from app.routes import knowledge
+
+    key, app = service
+    probes = []
+
+    async def probe(host, port):
+        probes.append((host, port))
+        return False
+
+    monkeypatch.setattr(knowledge, "scanner_ready", probe)
+    with TestClient(app) as client:
+        path = "/internal/knowledge/readiness"
+        headers = {"Authorization": "Bearer " + token(key)}
+        assert client.get(path).status_code == 401
+        assert (
+            client.get(
+                path,
+                headers={"Authorization": "Bearer " + token(key, scope=["transcription:manage"])},
+            ).status_code
+            == 403
+        )
+        result = client.get(path, headers=headers).json()
+        assert result == {"enabled": False, "scannerReady": False, "maxBytes": 10485760}
+        assert not probes
+        app.state.settings.knowledge_processing_enabled = True
+        assert client.get(path, headers=headers).json()["scannerReady"] is False
+        assert len(probes) == 1
+
+
+@pytest.mark.parametrize("answer,ready", [(b"PONG\0", True), (b"ERROR", False), (b"", False)])
+def test_scanner_probe_checks_the_protocol(answer, ready):
+    import asyncio
+
+    from app.routes.knowledge import scanner_ready
+
+    async def run():
+        async def respond(reader, writer):
+            assert await reader.readexactly(6) == b"zPING\0"
+            writer.write(answer)
+            await writer.drain()
+            writer.close()
+
+        async with await asyncio.start_server(respond, "127.0.0.1", 0) as server:
+            port = server.sockets[0].getsockname()[1]
+            assert await scanner_ready("127.0.0.1", port) is ready
+
+    asyncio.run(run())

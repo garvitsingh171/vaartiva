@@ -65,9 +65,38 @@ export function facilitatorPolicy(environment: NodeJS.ProcessEnv = process.env) 
 }
 
 export function parseEnvironment(environment: NodeJS.ProcessEnv = process.env): ApiEnvironment {
+  const config = parseSettings(environment);
+  if (config.nodeEnv === 'production' && !config.collaborationGrantSecret)
+    throw new Error('COLLABORATION_GRANT_SECRET is required in production.');
+  return config;
+}
+
+// Isolated API jobs have no authority to sign collaboration grants.
+export function parseMaintenanceEnvironment(environment: NodeJS.ProcessEnv = process.env) {
+  const { nodeEnv, objectStorage, livekit, workspaceFiles, knowledge, embeddingEnabled } =
+    parseSettings(environment);
+  return { nodeEnv, objectStorage, livekit, workspaceFiles, knowledge, embeddingEnabled };
+}
+
+function parseSettings(environment: NodeJS.ProcessEnv): ApiEnvironment {
   localSyntheticAiConfigured(environment);
   facilitatorPolicy(environment);
   for (const name of [
+    'TRANSCRIPTION_MANAGED_ENABLED',
+    'ASSISTANT_BARGE_IN_ENABLED',
+    'EMBEDDING_ENABLED',
+    'AGENTS_ENABLED',
+    'CONNECTORS_ENABLED',
+    'CONNECTOR_REAL_READS_ENABLED',
+    'CONNECTOR_REAL_ACTIONS_ENABLED',
+    'ACTION_EXECUTION_ENABLED',
+    'PRODUCTIVITY_CONNECTORS_ENABLED',
+    'CONNECTOR_WEBHOOKS_ENABLED',
+    'CONNECTOR_SYNC_ENABLED',
+    'CONNECTOR_REAL_WEBHOOKS_ENABLED',
+    'EXTERNAL_MEETINGS_ENABLED',
+    'EXTERNAL_MEET_SYNTHETIC_IMPORTS_ENABLED',
+    'ZOOM_RTMS_ENABLED',
     'MULTI_AGENT_ENABLED',
     'FACILITATION_ENABLED',
     'FACILITATOR_REMINDERS_ENABLED',
@@ -78,16 +107,8 @@ export function parseEnvironment(environment: NodeJS.ProcessEnv = process.env): 
     throw new Error('Production multi-agent activation is not approved.');
   if (environment.NODE_ENV === 'production' && environment.FACILITATION_ENABLED === 'true')
     throw new Error('Production facilitation activation is not approved.');
-  if (
-    environment.ASSISTANT_BARGE_IN_ENABLED !== undefined &&
-    !['true', 'false'].includes(environment.ASSISTANT_BARGE_IN_ENABLED)
-  )
-    throw new Error('ASSISTANT_BARGE_IN_ENABLED must be true or false.');
-  if (
-    environment.EMBEDDING_ENABLED !== undefined &&
-    !['true', 'false'].includes(environment.EMBEDDING_ENABLED)
-  )
-    throw new Error('EMBEDDING_ENABLED must be true or false.');
+  if (!['mock', 'live'].includes(environment.CONNECTOR_PROVIDER_MODE ?? 'mock'))
+    throw new Error('CONNECTOR_PROVIDER_MODE must be mock or live.');
   const embeddingEnabled = environment.EMBEDDING_ENABLED === 'true';
   const rawPort = environment.PORT;
   let port = 5000;
@@ -117,8 +138,6 @@ export function parseEnvironment(environment: NodeJS.ProcessEnv = process.env): 
   const collaborationGrantSecret = environment.COLLABORATION_GRANT_SECRET;
   if (collaborationGrantSecret && Buffer.byteLength(collaborationGrantSecret) < 32)
     throw new Error('COLLABORATION_GRANT_SECRET must contain at least 32 bytes.');
-  if (rawNodeEnv === 'production' && !collaborationGrantSecret)
-    throw new Error('COLLABORATION_GRANT_SECRET is required in production.');
   const notesCheckpointIntervalSeconds = Number(
     environment.NOTES_CHECKPOINT_INTERVAL_SECONDS ?? '60',
   );

@@ -1,6 +1,8 @@
 'use client';
 
+import { displayLabel } from '../lib/presentation';
 import Link from 'next/link';
+import { MeetingLinks } from './meeting-links';
 import { MeetingLaunch } from './meeting-launch';
 import { useWaitingRoom, WaitingRoom } from './waiting-room';
 import { getMeetingDetails, type MeetingDetails } from '../lib/meeting-api';
@@ -19,15 +21,17 @@ import { startMediaSession } from '../lib/admission-api';
 export function MeetingGuestsExperience({
   meetingId,
   embedded = false,
+  inCall = false,
 }: {
   meetingId: string;
   embedded?: boolean;
+  inCall?: boolean;
 }) {
   const Container = embedded ? 'div' : 'main';
   const [ending, setEnding] = useState('');
   const [meeting, setMeeting] = useState<MeetingDetails | null>(null);
   const [revision, retry] = useState(0);
-  const queue = useWaitingRoom(meetingId, !!meeting);
+  const queue = useWaitingRoom(meetingId, !!meeting && !inCall);
   const guests = queue.snapshot?.guests.filter((g) => g.status !== 'PENDING') ?? [];
   const [invitations, setInvitations] = useState<GuestInvitation[]>([]);
   const [newUrl, setNewUrl] = useState('');
@@ -177,49 +181,54 @@ export function MeetingGuestsExperience({
               )}{' '}
             </div>
           )}
+          <MeetingLinks meeting={meeting} />
           <div className="guest-grid">
-            <div>
-              <section className="settings-card mt-8">
-                <h2>Waiting room</h2>
-                <WaitingRoom queue={queue} disabled={busy} onRevoke={revoke} />
-              </section>
-              <section className="settings-card mt-8">
-                <h2 className="text-xl font-semibold">Guest access history</h2>
-                <ul className="mt-4 space-y-3">
-                  {guests.map((guest) => (
-                    <li
-                      key={guest.id}
-                      className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3"
-                    >
-                      <div>
-                        <strong>{guest.displayName}</strong>
-                        <p className="text-sm">{guest.status.toLowerCase()}</p>
-                      </div>
-                      <div className="flex flex-wrap gap-3">
-                        {guest.status === 'ADMITTED' && (
-                          <button
-                            className="text-button"
-                            disabled={busy || !!queue.pending}
-                            onClick={() => revoke(guest.id, guest.displayName)}
-                          >
-                            Revoke access
-                          </button>
-                        )}
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-                {queue.snapshot && !guests.length && (
-                  <p className="mt-4 text-muted-foreground">
-                    Admitted guests and past requests will appear here.
-                  </p>
-                )}
-              </section>
-            </div>
+            {!inCall && (
+              <div>
+                <section className="settings-card mt-8">
+                  <h2>Waiting room</h2>
+                  <WaitingRoom queue={queue} disabled={busy} onRevoke={revoke} />
+                </section>
+                <section className="settings-card mt-8">
+                  <h2 className="text-xl font-semibold">Guest access history</h2>
+                  <ul className="mt-4 space-y-3">
+                    {guests.map((guest) => (
+                      <li
+                        key={guest.id}
+                        className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3"
+                      >
+                        <div>
+                          <strong>{guest.displayName}</strong>
+                          <p className="text-sm">{displayLabel(guest.status)}</p>
+                        </div>
+                        <div className="flex flex-wrap gap-3">
+                          {guest.status === 'ADMITTED' && (
+                            <button
+                              className="text-button"
+                              disabled={busy || !!queue.pending}
+                              onClick={() => revoke(guest.id, guest.displayName)}
+                            >
+                              Revoke access
+                            </button>
+                          )}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                  {queue.snapshot && !guests.length && (
+                    <p className="mt-4 text-muted-foreground">
+                      Admitted guests and past requests will appear here.
+                    </p>
+                  )}
+                </section>
+              </div>
+            )}
             <section className="settings-card mt-8">
               <h2 className="text-xl font-semibold">Invite a guest</h2>
               <p className="mt-2 text-muted-foreground">
-                Invitation links can be used once. Send each guest a separate link.
+                Guest access requires host approval. Each guest link expires after 24 hours or one
+                use. Anonymous guests use the link instead of a passcode. Signed-in users follow
+                registered admission rules.
               </p>
               <button
                 className="primary-button mt-4"

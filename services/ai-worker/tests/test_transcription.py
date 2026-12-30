@@ -63,7 +63,8 @@ class Control:
     async def renew(self, value, _start, _end, _active):
         if not self.allowed:
             raise SessionFailure(GapReason.CONSENT_REVOKED)
-        return Permit(value.model_copy(update=self.mutation), self.clock() + 1)
+        updated = value.model_copy(update=self.mutation)
+        return Permit(updated, self.clock() + 1, updated.audio_budget_ms)
 
     async def persist(self, value, result, origin):
         if not self.allowed:
@@ -158,6 +159,36 @@ def test_independent_streams_persist_only_finals_and_release_resources():
     asyncio.run(scenario())
 
 
+def test_managed_pcm_budget_counts_each_attempt_and_cuts_off_before_the_next_frame():
+    class Sink(Stream):
+        async def send(self, pcm):
+            self.accepted.append(pcm)
+
+    async def paced_frames():
+        async for frame in frames(52):
+            yield frame
+            await asyncio.sleep(0)
+
+    async def scenario():
+        clock = Clock()
+        control = Control(clock)
+        sink = Sink()
+        value = lease(audioBudgetMs=1000)
+        track = TrackSession(
+            control,
+            Provider(sink),
+            Permit(value, clock() + 1, value.audio_budget_ms),
+            clock=clock,
+            sleep=clock.sleep,
+        )
+        outcome = await track.run(paced_frames())
+        assert outcome.reason == GapReason.CAPACITY_LIMIT
+        assert track.metrics["provider_audio_submitted_ms"] == 1000
+        assert len(sink.accepted) == 50 and sink.closed
+
+    asyncio.run(scenario())
+
+
 def test_usage_and_configured_cost_count_attempted_and_confirmed_audio_without_content():
     async def scenario():
         current, _control, _provider, _clock = session(cost_per_minute_micro_usd=60000)
@@ -195,6 +226,36 @@ def test_revocation_cancels_in_flight_send_and_fences_late_callbacks():
         assert provider.stream.closed and worker.queue.empty()
         provider.stream.queue.put_nowait(RecognitionResult(uuid4(), 0, 20, "late", True))
         assert not control.finals and control.gaps == [GapReason.CONSENT_REVOKED]
+
+    asyncio.run(scenario())
+
+
+def test_concurrent_revocation_does_not_cancel_gap_persistence():
+    async def scenario():
+        worker, control, provider, clock = session(provider=Provider(Stream(blocked=True)))
+        saving, release = asyncio.Event(), asyncio.Event()
+        persist = control.gap
+
+        async def paused_gap(value, reason):
+            saving.set()
+            await release.wait()
+            await persist(value, reason)
+
+        control.gap = paused_gap
+        task = asyncio.create_task(worker.run(frames(3)))
+        await provider.stream.sending.wait()
+        control.allowed = False
+        clock.ticks.put_nowait(None)
+        await asyncio.wait_for(saving.wait(), 1)
+        # The coordinator sees the same revocation while the track is already closing.
+        stop = asyncio.create_task(worker.stop(GapReason.CONSENT_REVOKED))
+        await asyncio.sleep(0)
+        release.set()
+        await stop
+        assert control.gaps == [GapReason.CONSENT_REVOKED]
+        assert (await task).reason == GapReason.CONSENT_REVOKED
+        assert provider.stream.closed
+        assert len(provider.stream.accepted) == 1
 
     asyncio.run(scenario())
 

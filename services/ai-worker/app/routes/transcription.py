@@ -8,7 +8,7 @@ from pydantic import BaseModel, ValidationError
 
 from app.security.service_auth import ServicePrincipal, authenticate
 from app.transcription import SessionFailure
-from app.transcription_runtime import StartCaptureJob, TranscriptionRuntime
+from app.transcription_runtime import CaptureActivity, StartCaptureJob, TranscriptionRuntime
 
 router = APIRouter(prefix="/internal/transcription", tags=["transcription"])
 
@@ -25,6 +25,15 @@ class TranscriptionCapabilities(BaseModel):
     runtimeEnabled: bool
     regionalValidation: bool
     modelImprovementOptOut: bool
+    managedRuntimeEnabled: bool
+    activeMeetings: int
+    firstCaptionLatencySamples: int
+    firstCaptionLatencyTotalMs: int
+    providerFailures: int
+    providerBillingErrors: int
+    providerRateLimits: int
+    usageBudgetExhaustions: int
+    captureActivity: CaptureActivity | None = None
 
 
 class CaptureAccepted(BaseModel):
@@ -33,17 +42,19 @@ class CaptureAccepted(BaseModel):
 
 
 @router.get("/capabilities", response_model=TranscriptionCapabilities)
-def capabilities(
+async def capabilities(
     request: Request,
     _principal: Annotated[ServicePrincipal, Depends(authenticate)],
 ) -> TranscriptionCapabilities:
     runtime: TranscriptionRuntime = request.app.state.transcription
     return TranscriptionCapabilities(
+        captureActivity=runtime.activity(*_principal.capture) if _principal.capture else None,
         available=runtime.available,
         providerId=runtime.provider.provider_id if runtime.provider is not None else None,
         transportAvailable=runtime.media.available,
         configured=runtime.provider is not None,
         runtimeEnabled=runtime.settings.transcription_enabled,
+        managedRuntimeEnabled=runtime.settings.transcription_managed_enabled,
         regionalValidation=(
             runtime.provider is not None
             and runtime.provider.provider_id == "deepgram"
@@ -53,6 +64,13 @@ def capabilities(
         modelImprovementOptOut=runtime.provider is not None
         and runtime.provider.provider_id == "deepgram",
         activeStreams=runtime.metrics["active_sessions"],
+        activeMeetings=sum(not task.done() for task in runtime.jobs.values()),
+        firstCaptionLatencySamples=runtime.metrics["first_caption_latency_samples"],
+        firstCaptionLatencyTotalMs=runtime.metrics["first_caption_latency_total_ms"],
+        providerFailures=runtime.metrics["provider_failures"],
+        providerBillingErrors=runtime.metrics["provider_billing"],
+        providerRateLimits=runtime.metrics["provider_rate_limit"],
+        usageBudgetExhaustions=runtime.metrics["usage_budget_exhausted"],
         submittedAudioMs=runtime.metrics["provider_audio_submitted_ms"],
         confirmedAudioMs=runtime.metrics["provider_audio_confirmed_ms"],
         estimatedCostMicroUsd=(

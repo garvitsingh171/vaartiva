@@ -4,6 +4,9 @@ import logging
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
+from websockets.datastructures import Headers
+from websockets.exceptions import InvalidStatus
+from websockets.http11 import Response
 
 from app.config import Settings
 from app.main import create_app
@@ -76,6 +79,7 @@ def test_only_approved_region_model_multilingual_and_opt_out_reach_connector():
         assert query["mip_opt_out"] == ["true"] and query["diarize"] == ["false"]
         assert query["encoding"] == ["linear16"] and query["sample_rate"] == ["16000"]
         assert query["channels"] == ["1"] and query["interim_results"] == ["true"]
+        assert query["endpointing"] == ["300"]
         assert key == "synthetic-secret" and timeout == 1
         await stream.send(bytes(640))
         assert wire.sent == [bytes(640)]
@@ -83,6 +87,21 @@ def test_only_approved_region_model_multilingual_and_opt_out_reach_connector():
         assert wire.closed and stream._keepalive_task.done()
 
     asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(
+    ("status", "classification"),
+    [(401, "provider_authorization"), (402, "provider_billing"), (429, "provider_rate_limit")],
+)
+def test_provider_rejections_have_a_safe_classification(status, classification):
+    async def reject(_url, _key, _timeout):
+        raise InvalidStatus(Response(status, "untrusted provider detail", Headers()))
+
+    provider = DeepgramProvider("synthetic-key", connector=reject)
+    with pytest.raises(SessionFailure) as error:
+        asyncio.run(provider.open(sample_rate=16000, channels=1))
+    assert error.value.classification == classification
+    assert "untrusted" not in str(error.value)
 
 
 @pytest.mark.parametrize(

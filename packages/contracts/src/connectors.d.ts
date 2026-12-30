@@ -26,6 +26,7 @@ export interface ConnectorDefinition {
     | 'internal';
   ownership: readonly ['user'];
   enabled: boolean;
+  setupIssue?: 'OPERATOR_APPROVAL_REQUIRED' | 'CREDENTIALS_REQUIRED' | 'KEY_STORE_REQUIRED';
   simulation: boolean;
   capabilities: readonly ConnectorCapability[];
 }

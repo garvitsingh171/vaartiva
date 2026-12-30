@@ -1,4 +1,5 @@
 'use client';
+import { fileSize } from '../lib/presentation';
 import { useState, useEffect, useRef } from 'react';
 import type { FilePage } from '@vaartiva/contracts/files';
 import { knowledgeMediaTypes, type KnowledgeDocumentDetail } from '@vaartiva/contracts/knowledge';
@@ -146,7 +147,7 @@ export function KnowledgeFileVersion({
                     <option value="">Choose a file</option>
                     {choices.map((file) => (
                       <option key={file.id} value={file.id}>
-                        {file.displayName} · {file.sizeBytes.toLocaleString()} bytes
+                        {file.displayName} · {fileSize(file.sizeBytes)}
                       </option>
                     ))}
                   </select>

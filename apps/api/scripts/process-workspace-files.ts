@@ -1,5 +1,5 @@
 import pg from 'pg';
-import { parseEnvironment } from '../src/config/env.js';
+import { parseMaintenanceEnvironment } from '../src/config/env.js';
 import { createObjectStorageClient } from '../src/integrations/object-storage/client.js';
 import { processOneFileCleanup } from '../src/modules/file/file-cleanup.js';
 
@@ -10,7 +10,7 @@ async function main(): Promise<void> {
   }
   const url = process.env.PRIVACY_DATABASE_URL;
   if (!url) throw new Error('PRIVACY_DATABASE_URL is required.');
-  const config = parseEnvironment().objectStorage;
+  const config = parseMaintenanceEnvironment().objectStorage;
   if (!config) throw new Error('Private object storage is required.');
   const pool = new pg.Pool({
     connectionString: url,

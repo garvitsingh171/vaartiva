@@ -1,6 +1,6 @@
 {
   "$schema": "https://turbo.build/schema.json",
-  "globalEnv": ["API_INTERNAL_URL"],
+  "globalEnv": ["API_INTERNAL_URL", "NEXT_PUBLIC_COLLABORATION_URL"],
   "envMode": "strict",
   "tasks": {
     "build": {

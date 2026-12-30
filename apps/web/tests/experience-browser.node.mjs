@@ -187,8 +187,9 @@ function fixtures(view) {
             id,
             name,
             description,
-            simulation: id !== 'vaartiva-tasks',
-            enabled: true,
+            simulation: !['jira', 'vaartiva-tasks'].includes(id),
+            enabled: id !== 'jira',
+            ...(id === 'jira' ? { setupIssue: 'CREDENTIALS_REQUIRED' } : {}),
             capabilities: [],
           })),
         ],
@@ -445,6 +446,12 @@ test(
       if (!/^\/(me\b|api\/|privacy\/deletion\/receipt)/.test(url.pathname)) return route.continue();
       const path = url.pathname.replace(/^\/api\/business/, '');
       calls++;
+      if (path === '/me' && new URL(route.request().frame().url()).pathname === '/join') {
+        expectedFailures.add(url.href);
+        return route.fulfill({ status: 401, json: {} });
+      }
+      if (path === '/api/auth/pending-registration') return route.fulfill({ json: {} });
+      if (path.endsWith('/access-links')) return route.fulfill({ json: { links: [] } });
       if (path === directory && route.request().method() === 'POST') {
         return route.fulfill({
           status: 201,
@@ -845,7 +852,18 @@ test(
       await page.getByLabel('Filter by availability').selectOption('Disabled');
       assert.equal(await button('Connect GitHub').count(), 0);
       await enter('View Slack details');
-      await page.getByText('Disabled by operator configuration.').waitFor();
+      await page
+        .getByRole('dialog', { name: 'Slack permissions' })
+        .getByText('Disabled by operator configuration.')
+        .waitFor();
+      await key('Escape');
+      await page.getByLabel('Filter by availability').selectOption('Setup required');
+      assert.equal(await button('Connect Jira').count(), 0);
+      await enter('View Jira details');
+      await page
+        .getByRole('dialog', { name: 'Jira permissions' })
+        .getByText('Provider credentials are missing. Contact your administrator.')
+        .waitFor();
       await key('Escape');
       await page.getByLabel('Filter by availability').selectOption('');
       await page.getByLabel('Search integrations').fill('github');
@@ -880,8 +898,22 @@ test(
           assert.match(await back.getAttribute('href'), /sort=oldest/);
           await details.getByRole('button', { name: 'Join meeting', exact: true }).click();
           await details.waitForURL(routes.live);
-          await details.getByRole('region', { name: 'Local device preview' }).waitFor();
+          const preview = details.getByRole('region', { name: 'Local device preview' });
+          await preview.waitFor();
+          const additional = page.waitForEvent('popup');
           await link.click();
+          const separateHub = await additional;
+          try {
+            await separateHub
+              .getByRole('region', { name: 'Meeting overview' })
+              .waitFor({ timeout: 10000 });
+            assert.equal(context.pages().length, 3);
+            assert.equal(new URL(details.url()).pathname, routes.live);
+            assert.equal(await preview.isVisible(), true);
+            assert.equal(await separateHub.evaluate(() => window.opener === null), true);
+          } finally {
+            await separateHub.close();
+          }
           assert.equal(context.pages().length, 2);
           assert.equal(new URL(page.url()).pathname, directory);
           await details.goBack();

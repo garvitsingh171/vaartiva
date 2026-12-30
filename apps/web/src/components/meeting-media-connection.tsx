@@ -11,7 +11,10 @@ import { MeetingPolls } from './meeting-polls';
 import { useReactions } from './meeting-reactions';
 import { reactions, type MeetingReaction } from '@vaartiva/contracts/reactions';
 import { MeetingChat } from './meeting-chat';
+import { useCallPresence, useMeetingWindow } from './meeting-launch';
 import { MeetingPanel } from './meeting-panel';
+import { MeetingGuestsExperience } from './meeting-guests';
+import { InvitedPeople } from './meeting-links';
 import { MeetingPeople } from './meeting-people';
 import { RoomStatus } from './room-elements';
 import { handArrivals, type Hand } from './meeting-engagement';
@@ -292,6 +295,7 @@ export default function MeetingMediaConnection({
   children,
   initialMedia = disabledMedia,
   previewName,
+  avatar,
   initialSpeaker = '',
   occurrenceId,
 }: {
@@ -306,17 +310,21 @@ export default function MeetingMediaConnection({
   workspaceWork?: ReactNode;
   initialMedia?: InitialMedia;
   previewName?: string;
+  avatar?: string | null;
   initialSpeaker?: string;
   occurrenceId?: string;
 }) {
   const [speaker, setSpeaker] = useState(initialSpeaker);
   const [session, setSession] = useState<(SessionOverview & { offset: number }) | null>(null);
+  const hub = useMeetingWindow();
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [ending, setEnding] = useState(false);
   const [pollNotice, setPollNotice] = useState('');
   const [finished, setFinished] = useState(false);
   const [origin, setOrigin] = useState<number | null>(null);
   const [left, setLeft] = useState(false);
+  const [visitedAgents, setVisitedAgents] = useState(false);
+  const [visitedLinks, setVisitedLinks] = useState(false);
   const [visitedWork, setVisitedWork] = useState(false);
   const [workOpen, setWorkOpen] = useState(false);
   const owner = useRef<Room | null>(null);
@@ -438,6 +446,8 @@ export default function MeetingMediaConnection({
       return;
     }
     if (panel === 'polls') setPollNotice('');
+    if (panel === 'agents') setVisitedAgents(true);
+    if (panel === 'invitations') setVisitedLinks(true);
     if (panel === 'work') setVisitedWork(true);
 
     if (panel === 'participants') queue.dismiss();
@@ -774,7 +784,7 @@ export default function MeetingMediaConnection({
   }
   async function connect() {
     if (!active || view.terminal || view.ended || owner.current || pending.current) return;
-    setPreferences(disabledMedia);
+    if (joinedBefore) setPreferences(disabledMedia);
     setSelectedDevice({ camera: joinMedia.cameraId, microphone: joinMedia.microphoneId });
     connectionId.current ??= crypto.randomUUID();
     const id = ++generation.current;
@@ -794,7 +804,7 @@ export default function MeetingMediaConnection({
           'X-Meeting-Connection': connectionId.current,
         },
         body: '{}',
-        signal: controller.signal,
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),
       });
       if (!valid()) return;
       if (response.status === 409) {
@@ -808,9 +818,21 @@ export default function MeetingMediaConnection({
           return;
         }
       }
-      if ([401, 403, 404, 410].includes(response.status)) {
+      // This endpoint conceals pre-start and stale access behind the same 404.
+      if (response.status === 404) {
+        dispatch({ type: 'connection', state: 'failed' });
+        setError(
+          'No active room is available. Check that the meeting has started and your admission is still valid.',
+        );
+        return;
+      }
+      if ([401, 403, 410].includes(response.status)) {
         dispatch({ type: 'access.revoked', reason: 'access' });
-        setError('Meeting access is unavailable or the meeting has ended.');
+        setError(
+          response.status === 401
+            ? 'Your session has expired. Sign in and reopen your invitation.'
+            : 'Meeting access was revoked or the meeting ended.',
+        );
         return;
       }
       if (!response.ok)
@@ -1112,10 +1134,16 @@ export default function MeetingMediaConnection({
             setError('Could not enable camera. Check device permission and availability.');
         }
       }
-    } catch {
+    } catch (cause) {
       if (valid()) {
         dispatch({ type: 'connection', state: 'failed' });
-        setError('Could not connect to meeting media. Check access and network, then retry.');
+        setError(
+          !room && cause instanceof Error && cause.name === 'TimeoutError'
+            ? 'Meeting access timed out. Check your network and retry.'
+            : !room
+              ? 'Could not get meeting media access. Check your connection and retry.'
+              : 'Could not connect to meeting media. Check access and network, then retry.',
+        );
       }
       if (room) {
         room.removeAllListeners();
@@ -1309,6 +1337,19 @@ export default function MeetingMediaConnection({
     () => visibleParticipants.map((_, index) => position(index)),
     [visibleParticipants, position],
   );
+  const hubPath =
+    !guest && session?.rosterWorkspace
+      ? (returnPath ??
+        '/workspaces/' +
+          session.rosterWorkspace +
+          '/meetings/' +
+          meetingId +
+          (session.occurrenceId ? '?occurrence=' + session.occurrenceId : ''))
+      : undefined;
+  useCallPresence(
+    !!currentRoom && !!hubPath,
+    '/meet/' + meetingId + (occurrenceId ? '?occurrence=' + occurrenceId : ''),
+  );
   if (left || finished)
     return (
       <DepartureSummary
@@ -1395,6 +1436,12 @@ export default function MeetingMediaConnection({
               <span title="Synchronizing call time">–:–</span>
             ))}
           <div ref={setIndicator} />
+          {inCall && hubPath && (
+            <button className="text-button open-hub" onClick={() => hub.launch(hubPath)}>
+              <Icon name="external" />
+              Open hub
+            </button>
+          )}
           {!view.terminal && !view.ended && privacy}
         </header>
       )}
@@ -1439,6 +1486,15 @@ export default function MeetingMediaConnection({
         />
       )}
       <div className="room-feedback">
+        {hub.blocked && hubPath && (
+          <p role="alert">
+            Allow pop-ups or{' '}
+            <a href={hubPath} target="_blank" rel="noopener noreferrer">
+              open the meeting hub in a new tab
+            </a>
+            .
+          </p>
+        )}
         {inCall && pollNotice && panelTab !== 'polls' && (
           <div className="poll-notice" role="status">
             {pollNotice}
@@ -1530,6 +1586,7 @@ export default function MeetingMediaConnection({
       {ready && (
         <LocalDevicePreview
           heading={title}
+          avatar={avatar}
           previewName={previewName}
           speaker={speaker}
           onSpeaker={setSpeaker}
@@ -1563,7 +1620,11 @@ export default function MeetingMediaConnection({
           </div>
           <button type="button" className="primary-button" onClick={() => void connect()}>
             <Icon name="meetings" />
-            Join meeting
+            {view.connection === 'failed'
+              ? 'Retry connection'
+              : joinedBefore
+                ? 'Rejoin meeting'
+                : 'Join meeting'}
           </button>
           <div className="prejoin-consent">
             <div ref={setIndicator} />
@@ -1741,6 +1802,8 @@ export default function MeetingMediaConnection({
             ))}
           </div>
           <MeetingToolbar
+            manageLinks={isHost}
+            openHub={hubPath ? () => hub.launch(hubPath) : undefined}
             react={send}
             microphone={microphone}
             camera={camera}
@@ -1754,6 +1817,7 @@ export default function MeetingMediaConnection({
             host={!guest && role === 'HOST'}
             end={() => setEnding(true)}
             polls={!!session?.rosterWorkspace}
+            agents={!!session?.rosterWorkspace}
             operation={operation}
             pending={engagementBusy}
             panel={panelTab}
@@ -1840,12 +1904,11 @@ export default function MeetingMediaConnection({
             close={closePanel}
             closeRef={panelClose}
             count={
-              admittedParticipants.length +
-              Number(
-                !!aiIdentity &&
-                  !!view.participants[aiIdentity] &&
-                  !admittedParticipants.some((item) => item.identity === aiIdentity),
-              )
+              view.connection === 'connected'
+                ? participants.filter(
+                    (p) => p.identity !== aiIdentity && /^(r|a|g)_/.test(p.identity),
+                  ).length
+                : 0
             }
           >
             <MeetingTools
@@ -1860,7 +1923,7 @@ export default function MeetingMediaConnection({
               onSelect={setTool}
               captionTarget={captionTarget}
               panel={panelTab}
-              displayCaptions={captions}
+              displayCaptions={captions && view.connection === 'connected'}
               onCaptions={setCaptions}
             />
             {session?.rosterWorkspace && !guest && (
@@ -1874,6 +1937,11 @@ export default function MeetingMediaConnection({
                 />
               </div>
             )}
+            {visitedLinks && isHost && (
+              <div hidden={panelTab !== 'invitations'} className="work-dock sharing-dock">
+                <MeetingGuestsExperience meetingId={meetingId} embedded inCall />
+              </div>
+            )}
             {visitedWork && (workspaceWork || children) && (
               <div className="work-dock" hidden={panelTab !== 'work'}>
                 {workspaceWork ?? children}
@@ -1885,7 +1953,7 @@ export default function MeetingMediaConnection({
                 !panelTab || !['chat', 'participants', 'agents', 'suggestions'].includes(panelTab)
               }
             >
-              {!guest && (
+              {visitedAgents && !guest && session?.rosterWorkspace && (
                 <div hidden={panelTab !== 'agents'}>
                   <MeetingAgentRosterPanel
                     key={meetingId + ':' + (occurrenceId ?? 'meeting')}
@@ -1912,6 +1980,17 @@ export default function MeetingMediaConnection({
                   lower={(id) => void toggleHand(id, false, id !== local)}
                   remove={removeParticipant}
                   retries={removalRetries}
+                  invite={isHost ? () => selectPanel('invitations') : undefined}
+                  invitations={
+                    isHost && panelTab === 'participants' && view.connection === 'connected' ? (
+                      <InvitedPeople
+                        key={meetingId}
+                        meetingId={meetingId}
+                        revision={String(count) + '/' + participants.length}
+                      />
+                    ) : undefined
+                  }
+                  waitingCount={count}
                   queue={
                     isHost ? (
                       <WaitingRoom queue={queue} disabled={view.connection !== 'connected'} />

@@ -9,6 +9,7 @@ import { AppError } from '../../middleware/app-error.js';
 import { object } from '../meeting/agenda.routes.js';
 import { assistantCapability } from '../meeting/assistant-worker.js';
 import { transcriptionCapabilities } from '../meeting/transcription-worker.js';
+import { deepgramScopeEnabled } from '../meeting/transcription-grant.js';
 import { knowledgeDatabaseCode } from '../knowledge/knowledge.service.js';
 import { requireActiveWorkspaceMembership } from './workspace.service.js';
 
@@ -22,6 +23,7 @@ export const aiBooleanFields = [
   'publicAiAllowed',
   'publicAiVoiceAllowed',
   'liveTranscriptionAllowed',
+  'savedTranscriptionAllowed',
   'selectiveTranscriptionAllowed',
   'transcriptAiContextAllowed',
   'transcriptIndexingAllowed',
@@ -41,6 +43,7 @@ export const disabledAiPreferences: Preferences = {
   publicAiAllowed: false,
   publicAiVoiceAllowed: false,
   liveTranscriptionAllowed: false,
+  savedTranscriptionAllowed: false,
   selectiveTranscriptionAllowed: false,
   transcriptAiContextAllowed: false,
   transcriptIndexingAllowed: false,
@@ -121,8 +124,19 @@ async function readPolicy(db: PrismaClient, principal: AuthPrincipal, workspaceI
       const policy = await tx.knowledgeGovernancePolicy.findUnique({ where: { workspaceId } });
       const [local] = await tx.$queryRaw<{ maxAge: number | null }[]>`
       SELECT vaartiva_local_ai_authorization(${workspaceId}::uuid) AS "maxAge"`;
+      const envelope = policy?.approvalScope;
+      const managed =
+        envelope && typeof envelope === 'object' && !Array.isArray(envelope)
+          ? envelope.managedDeepgram
+          : null;
+      const [deployment] = managed
+        ? await tx.$queryRaw<{ mode: string | null }[]>`
+            SELECT vaartiva_managed_transcription_mode(${workspaceId}::uuid) AS mode`
+        : [];
       return {
         policy,
+        managed,
+        deepgramApproved: deepgramScopeEnabled(Boolean(managed), deployment?.mode ?? null),
         localMaxAge: local?.maxAge ?? null,
         canManage: evaluatePolicy({ action: 'workspace.ai.manage', ...facts }).allowed,
       };
@@ -149,6 +163,36 @@ export async function workspaceAiSettings(
     assistant.providerId === 'mock-local';
   const prefs = preferences(current.policy);
   const scope = preferences(current.policy?.approvalScope ?? null);
+  const managed = current.managed;
+  const managedNotice =
+    managed &&
+    typeof managed === 'object' &&
+    !Array.isArray(managed) &&
+    managed.revoked === false &&
+    typeof managed.notice === 'string'
+      ? managed.notice
+      : null;
+  if (!current.deepgramApproved) scope.liveTranscriptionAllowed = false;
+  scope.savedTranscriptionAllowed = Boolean(
+    current.deepgramApproved &&
+      managed &&
+      typeof managed === 'object' &&
+      !Array.isArray(managed) &&
+      managed.allowSavedTranscripts === true,
+  );
+  const envelope = current.policy?.approvalScope;
+  const pilot =
+    envelope && typeof envelope === 'object' && !Array.isArray(envelope)
+      ? envelope.localDeepgram
+      : null;
+  const pilotNotice =
+    pilot &&
+    typeof pilot === 'object' &&
+    !Array.isArray(pilot) &&
+    pilot.revoked === false &&
+    typeof pilot.notice === 'string'
+      ? pilot.notice
+      : null;
   if (!current.policy && localAuthorized) {
     scope.publicAiAllowed = true;
     scope.publicAiVoiceAllowed = true;
@@ -174,6 +218,8 @@ export async function workspaceAiSettings(
     transcriptionReasons.push(
       transcription.runtimeEnabled === false ? 'RUNTIME_DISABLED' : 'WORKER_UNAVAILABLE',
     );
+  if (managed && !transcription.managedRuntimeEnabled)
+    transcriptionReasons.push('RUNTIME_DISABLED');
   if (transcription.providerId !== 'deepgram') transcriptionReasons.push('PROVIDER_MISMATCH');
   if (!transcription.regionalValidation || !transcription.modelImprovementOptOut)
     transcriptionReasons.push('REGIONAL_VALIDATION_REQUIRED');
@@ -182,6 +228,7 @@ export async function workspaceAiSettings(
   const capabilities: Capability[] = aiBooleanFields.map((key) => {
     const capture = [
       'liveTranscriptionAllowed',
+      'savedTranscriptionAllowed',
       'selectiveTranscriptionAllowed',
       'transcriptIndexingAllowed',
     ].includes(key);
@@ -212,6 +259,7 @@ export async function workspaceAiSettings(
     if (
       (key === 'publicAiVoiceAllowed' && !prefs.publicAiAllowed) ||
       (key === 'transcriptAiContextAllowed' && !prefs.publicAiAllowed) ||
+      (key === 'savedTranscriptionAllowed' && !prefs.liveTranscriptionAllowed) ||
       (key === 'selectiveTranscriptionAllowed' && !prefs.liveTranscriptionAllowed)
     )
       reasons.push('DEPENDENCY_DISABLED');
@@ -307,9 +355,11 @@ export async function workspaceAiSettings(
     canManage: current.canManage,
     preferences: prefs,
     approvedScope: scope,
-    notice:
-      current.policy?.notice ??
-      'AI processing is disabled. Local testing produces deterministic synthetic replies only; test voice is silent. Use synthetic content only. Workspace preferences never grant participant consent or start a meeting capability.',
+    notice: current.policy
+      ? [...new Set([current.policy.notice, pilotNotice, managedNotice].filter(Boolean))].join(
+          '\n\n',
+        )
+      : 'AI processing is disabled. Local testing produces deterministic synthetic replies only; test voice is silent. Use synthetic content only. Workspace preferences never grant participant consent or start a meeting capability.',
     updatedAt: current.policy?.updatedAt.toISOString() ?? null,
     capabilities,
     providers,

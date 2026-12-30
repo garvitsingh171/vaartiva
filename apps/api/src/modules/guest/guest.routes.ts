@@ -1,3 +1,5 @@
+import { fromNodeHeaders } from 'better-auth/node';
+import type { WaitingState } from '../meeting/admission.service.js';
 import { Router } from 'express';
 import type { AuthInstance } from '../../auth/auth.js';
 import { requireAuth, requireSameOrigin } from '../../auth/require-auth.js';
@@ -170,6 +172,12 @@ export function createGuestRouters(dependencies: {
       60_000,
       15,
     );
+    if (await dependencies.auth.api.getSession({ headers: fromNodeHeaders(request.headers) }))
+      throw new AppError(
+        409,
+        'CONFLICT',
+        'Signed in. Reopen the invitation to join with your account.',
+      );
     const input = body(request.body, ['token', 'displayName']);
     const displayName = typeof input.displayName === 'string' ? input.displayName.trim() : '';
     if (!displayName || Array.from(displayName).length > 100 || /[\p{Cc}]/u.test(displayName)) {
@@ -199,7 +207,7 @@ export function createGuestRouters(dependencies: {
     });
     response.json(snapshot(request));
   });
-  guest.get('/admission', requireGuestSession(dependencies.database), (request, response) => {
+  guest.get('/admission', requireGuestSession(dependencies.database), async (request, response) => {
     const principal = request.guestPrincipal!;
     authorize({
       action: 'guest.admission.read',
@@ -209,7 +217,15 @@ export function createGuestRouters(dependencies: {
       workspaceId: principal.workspaceId,
       meetingId: principal.meetingId,
     });
-    response.json(snapshot(request));
+    const [state] = await withAuthorizationContext(
+      dependencies.database,
+      { kind: 'guest', principal },
+      (tx) =>
+        tx.$queryRaw<
+          { room: WaitingState | null }[]
+        >`SELECT vaartiva_waiting_room_state(${principal.meetingId}::uuid) AS room`,
+    );
+    response.json({ ...snapshot(request), room: state?.room });
   });
   guest.get(
     '/agenda',

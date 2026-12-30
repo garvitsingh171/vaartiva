@@ -13,7 +13,7 @@ import { MeetingDecisions } from '../../components/meeting-decisions';
 import { MeetingWhiteboard } from '../../components/meeting-whiteboard';
 import { MeetingNotes } from '../../components/meeting-notes';
 import { BusinessRequestError } from '../../lib/account-api';
-import { admissionNeedsRefresh } from '../../lib/admission-api';
+import { admissionNeedsRefresh, waitingMessage, type WaitingState } from '../../lib/admission-api';
 import RegisteredMeetingJoin from '../../components/registered-meeting-join';
 import {
   getGuestAdmission,
@@ -27,7 +27,13 @@ import {
   readGuestInvitationToken,
 } from '../../lib/guest-invitation-token';
 
-type Session = { guestId: string; meetingId: string; displayName: string; status: Guest['status'] };
+type Session = {
+  room?: WaitingState | null;
+  guestId: string;
+  meetingId: string;
+  displayName: string;
+  status: Guest['status'];
+};
 export default function GuestJoinPage() {
   const [token, setToken] = useState('');
   const [meetingTitle, setMeetingTitle] = useState('');
@@ -119,9 +125,20 @@ export default function GuestJoinPage() {
       queueMicrotask(() => {
         if (active) setToken(found);
       });
-      void inspectGuestInvitation(found)
-        .then((result) => {
+      void fetch('/me', { cache: 'no-store' })
+        .then(async (response) => {
           if (!active) return;
+          if (response.ok) {
+            setRegisteredToken(found);
+            setToken('');
+            return;
+          }
+          if (response.status !== 401)
+            throw new Error('Could not verify your identity. Refresh before joining.');
+          return inspectGuestInvitation(found);
+        })
+        .then((result) => {
+          if (!active || !result) return;
           setInvitationStatus(result.status);
           setMeetingTitle(result.meetingTitle ?? '');
           setNextOccurrence(result.nextOccurrence ?? null);
@@ -290,14 +307,14 @@ export default function GuestJoinPage() {
           onPreferenceChange={preference}
           previewName={session?.displayName ?? name.trim()}
           heading={waiting ? 'Waiting to join' : meetingTitle || 'Join as a guest'}
-          workspaceName={waiting ? meetingTitle : 'Guest access'}
+          workspaceName={waiting ? meetingTitle || session?.room?.title : 'Guest access'}
           status={
             waiting ? (
               <div className="waiting-status" role="status">
                 <Icon name="clock" />
                 {checking
                   ? 'Connection interrupted. Checking your request again…'
-                  : 'Waiting for a meeting host to admit you.'}
+                  : waitingMessage(session?.room)}
               </div>
             ) : undefined
           }
@@ -316,6 +333,12 @@ export default function GuestJoinPage() {
               className="form-stack settings-card mt-6"
               onSubmit={(event) => void requestAdmission(event)}
             >
+              <p>
+                Joining as a guest ·{' '}
+                <Link className="text-button" href="/sign-in">
+                  Sign in
+                </Link>
+              </p>
               <label htmlFor="guest-name">Your display name</label>
               <input
                 id="guest-name"
@@ -339,7 +362,10 @@ export default function GuestJoinPage() {
             <p className="font-semibold">{session.displayName}</p>
             {session.status === 'ADMITTED' && (
               <p className="mt-3">
-                Admitted as a guest. Use the room controls to connect when the host starts.
+                <Icon name="check" /> Admission granted.{' '}
+                {session.room?.status === 'SCHEDULED'
+                  ? 'Waiting for the meeting to start.'
+                  : 'Join when you’re ready.'}
               </p>
             )}
             {session.status === 'DENIED' && <p className="mt-3">The host declined your request.</p>}
@@ -351,11 +377,11 @@ export default function GuestJoinPage() {
               Sign out
             </button>
           </div>
-          {session.meetingId && (
+          {session.meetingId && session.room?.status !== 'SCHEDULED' && (
             <MeetingMediaConnection
               credentialPath={`/api/business/guest/meetings/${encodeURIComponent(session.meetingId)}/media-token`}
               meetingId={session.meetingId}
-              title={meetingTitle || 'Meeting'}
+              title={meetingTitle || session.room?.title || 'Meeting'}
               previewName={session.displayName}
               initialSpeaker={speaker}
               initialMedia={initialMedia}

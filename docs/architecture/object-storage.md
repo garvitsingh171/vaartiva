@@ -2,11 +2,11 @@
 
 ## Current state
 
-The Express API has a validated S3-compatible client. MotoServer is an optional local Compose service and CI integration target. Cloudflare R2 Standard is the selected production destination, but no R2 account or bucket is provisioned by this repository. There are no upload/download routes, object metadata rows, AI worker file jobs, LiveKit recording jobs, or production storage data in the inspected code. The storage client is lazy, so builds, health checks, and ordinary unit tests need no cloud credentials. [ADR-0004](./adr/ADR-0004-object-storage-r2.md) records the decision.
+The Express API has a validated S3-compatible client. MotoServer is an optional local Compose service and CI integration target. Cloudflare R2 Standard is the selected production destination, but no R2 account or bucket is provisioned by this repository. The API manages workspace files, [knowledge](knowledge.md) versions and privacy artifacts. Restricted API jobs mediate scanner and extraction work. The worker receives authorized bytes and has no bucket credentials. The storage client is lazy, so builds, health checks, and ordinary unit tests need no cloud credentials. [ADR-0004](./adr/ADR-0004-object-storage-r2.md) records the decision.
 
 ## Configuration contract
 
-Configure the trusted API process only. `OBJECT_STORAGE_PROVIDER` is `moto` or `r2`; if any `OBJECT_STORAGE_*` variable is set, provider, endpoint, region, bucket, and credentials are required. An unset storage configuration keeps the current health-only API usable. No `AWS_*` variables or default S3 endpoint are used.
+Configure the trusted API and the specific API maintenance jobs needing object access. `OBJECT_STORAGE_PROVIDER` is `moto` or `r2`; if any `OBJECT_STORAGE_*` variable is set, provider, endpoint, region, bucket, and credentials are required. When storage is absent, storage-dependent operations remain unavailable. Other API routes can still run. No `AWS_*` variables or default S3 endpoint are used.
 
 | Variable | MotoServer on host | Cloudflare R2 |
 |---|---|---|
