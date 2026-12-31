@@ -350,7 +350,7 @@ async function main() {
   };
   if (action === '--help') {
     console.info(
-      'Use status, deploy, grant, revoke-workspace or revoke-deployment. See docs/setup/embedding-activation.md.',
+      'Use status, deploy, grant, revoke-workspace or revoke-deployment. See docs/AI.md.',
     );
     return;
   }

@@ -209,10 +209,10 @@ test('real connector setup distinguishes approval, provider credentials and seal
   };
   const env: NodeJS.ProcessEnv = {
     CONNECTOR_PROVIDER_MODE: 'live',
-    CONNECTOR_REAL_READS_ENABLED: 'true',
+    CONNECTOR_REAL_READS_ENABLED: 'false',
   };
   assert.equal(connectorSetupIssue(provider, env), 'OPERATOR_APPROVAL_REQUIRED');
-  env.CONNECTOR_OPERATOR_APPROVAL = 'synthetic-test';
+  env.CONNECTOR_REAL_READS_ENABLED = 'true';
   assert.equal(connectorSetupIssue(provider, env), 'CREDENTIALS_REQUIRED');
   Object.assign(env, {
     GITHUB_APP_ID: '1',
@@ -224,5 +224,9 @@ test('real connector setup distinguishes approval, provider credentials and seal
   env.CONNECTOR_CREDENTIAL_KEY = randomBytes(32).toString('hex');
   assert.equal(connectorSetupIssue(provider, env), undefined);
   env.NODE_ENV = 'production';
-  assert.equal(connectorSetupIssue(provider, env), 'OPERATOR_APPROVAL_REQUIRED');
+  assert.equal(connectorSetupIssue(provider, env), 'KEY_STORE_REQUIRED');
+  env.CONNECTOR_CREDENTIAL_ACTIVE_KEY_ID = 'v1';
+  env.CONNECTOR_CREDENTIAL_KEYS = JSON.stringify({ v1: randomBytes(32).toString('hex') });
+  assert.equal(connectorSetupIssue(provider, env), undefined);
+  assert.equal(connectorSetupIssue({ ...provider, id: 'jira' }, env), 'OPERATOR_APPROVAL_REQUIRED');
 });

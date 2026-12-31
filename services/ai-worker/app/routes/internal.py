@@ -59,7 +59,7 @@ async def readiness(
             "enabled": settings.assistant_enabled,
             "provider": settings.assistant_provider,
             "model": settings.assistant_openai_model or None,
-            "region": "in" if settings.assistant_provider == "openai" else None,
+            "region": "global" if settings.assistant_provider == "openai" else None,
             "credentialsConfigured": bool(settings.assistant_openai_api_key.get_secret_value()),
             "voiceEnabled": settings.assistant_voice_enabled,
             "voiceModel": settings.assistant_deepgram_speech_model or None,

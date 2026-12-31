@@ -87,6 +87,7 @@ function parseSettings(environment: NodeJS.ProcessEnv): ApiEnvironment {
     'EMBEDDING_ENABLED',
     'AGENTS_ENABLED',
     'CONNECTORS_ENABLED',
+    'GITHUB_MCP_ENABLED',
     'CONNECTOR_REAL_READS_ENABLED',
     'CONNECTOR_REAL_ACTIONS_ENABLED',
     'ACTION_EXECUTION_ENABLED',
@@ -113,7 +114,7 @@ function parseSettings(environment: NodeJS.ProcessEnv): ApiEnvironment {
         environment.ASSISTANT_OPENAI_DEPLOYMENT_ID ?? '',
       ))
   )
-    throw new Error('FACILITATION_ENABLED requires a configured India assistant deployment.');
+    throw new Error('FACILITATION_ENABLED requires a configured OpenAI assistant.');
   if (!['mock', 'live'].includes(environment.CONNECTOR_PROVIDER_MODE ?? 'mock'))
     throw new Error('CONNECTOR_PROVIDER_MODE must be mock or live.');
   const embeddingEnabled = environment.EMBEDDING_ENABLED === 'true';

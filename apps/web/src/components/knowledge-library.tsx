@@ -624,7 +624,7 @@ function KnowledgeUpload({
             ...json({
               ...(current.id ? {} : { title: title.trim() || file.name }),
               displayName: file.name,
-              contentType: file.type || mimeType(file),
+              contentType: mimeType(file),
               sizeBytes: file.size,
               sha256: hash,
               requestId: current.requestId,
@@ -786,7 +786,7 @@ function KnowledgeUpload({
           <Icon name="upload" />
           <strong>{file ? 'Replace file' : 'Drop a file here or browse files'}</strong>
           <span>
-            Text, Markdown, PDF or DOCX{' '}
+            Text, CSV (as text), Markdown, PDF or DOCX{' '}
             {maxBytes ? '· Up to ' + fileSize(maxBytes) : '· Checking upload limit…'}
           </span>
           <input
@@ -794,7 +794,7 @@ function KnowledgeUpload({
             aria-label="Choose a file or drop it here"
             required={!file}
             disabled={busy}
-            accept=".txt,.md,.markdown,.pdf,.docx"
+            accept=".txt,.csv,.md,.markdown,.pdf,.docx"
             onChange={(e) => {
               choose(e.target.files?.[0] ?? null);
               e.target.value = '';
@@ -902,11 +902,13 @@ function mimeType(file: File) {
   if (ext === 'docx')
     return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
   if (ext === 'md' || ext === 'markdown') return 'text/markdown';
-  return ext === 'txt' ? 'text/plain' : 'Unknown format';
+  return ext === 'txt' || ext === 'csv' ? 'text/plain' : 'Unknown format';
 }
 function fileError(file: File, limit: number) {
   const type = mimeType(file);
-  if (!knowledgeMediaTypes.includes(type) || (file.type && file.type !== type))
+  // CSV uses the scanned UTF-8 text pipeline. Spreadsheet formulas are never evaluated.
+  const csv = file.name.toLowerCase().endsWith('.csv') && file.type === 'text/csv';
+  if (!knowledgeMediaTypes.includes(type) || (file.type && file.type !== type && !csv))
     return 'Choose a supported file with a matching extension.';
   if (!file.size || file.size > limit)
     return 'Select a nonempty file up to ' + fileSize(limit) + '.';

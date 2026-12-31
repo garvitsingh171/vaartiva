@@ -104,6 +104,29 @@ export async function retrieveLexical(
  ORDER BY "documentId",exact DESC,"lexicalScore" DESC,"chunkIndex")
  SELECT * FROM best ORDER BY ${strategy === 'exact' ? Prisma.sql`exact DESC,` : Prisma.empty} "lexicalScore" DESC,"documentId","chunkIndex" LIMIT 100`);
 }
+/** A question can include words missing from a source. Retry once with content
+ * words while retaining the caller's audience, document and transcript filters. */
+export async function retrieveQuestion(
+  tx: Prisma.TransactionClient,
+  workspaceId: string,
+  input: KnowledgeSearchInput,
+) {
+  const matches = await retrieveLexical(tx, workspaceId, input, 'lexical');
+  if (matches.length) return matches;
+  const terms = input.query
+    .match(/[\p{L}\p{M}\p{N}_-]{3,}/gu)
+    ?.filter(
+      (word) =>
+        !/^(?:what|when|where|which|why|who|how|the|for|are|does|and|was|can|about|please|kya|hai)$/iu.test(
+          word,
+        ),
+    )
+    .slice(0, 16);
+  if (!terms?.length) return [];
+  const query = terms.join(' OR ');
+  if (query === input.query) return [];
+  return retrieveLexical(tx, workspaceId, { ...input, query }, 'lexical');
+}
 /** Rank positions, not incompatible raw similarity and full-text score scales. */
 export function fuseKnowledgeCandidates<T extends { documentId: string; exact?: number }>(
   exact: T[],
@@ -221,6 +244,17 @@ export async function embedSearchQuery(
   );
   return { vector, reason, ...(vector ? { policyVersion: reservation.policy } : {}) };
 }
+export async function queryPolicyCurrent(
+  tx: Prisma.TransactionClient,
+  workspaceId: string,
+  policyVersion?: string,
+) {
+  if (!policyVersion) return false;
+  const [current] = await tx.$queryRaw<
+    { policy: string | null }[]
+  >`SELECT vaartiva_query_embedding_policy(${workspaceId}::uuid,${embeddingConfiguration}) AS policy`;
+  return current?.policy === policyVersion;
+}
 export async function searchKnowledge(
   db: PrismaClient,
   p: AuthPrincipal,
@@ -232,12 +266,7 @@ export async function searchKnowledge(
   return withKnowledge(db, p, w, async (tx) => {
     const exact = await retrieveLexical(tx, w, input, 'exact'),
       lexical = await retrieveLexical(tx, w, input, 'lexical');
-    const [current] = semantic.vector
-      ? await tx.$queryRaw<
-          { policy: string | null }[]
-        >`SELECT vaartiva_query_embedding_policy(${w}::uuid,${embeddingConfiguration}) AS policy`
-      : [];
-    const stillAuthorized = current?.policy === semantic.policyVersion;
+    const stillAuthorized = await queryPolicyCurrent(tx, w, semantic.policyVersion);
     const vector =
       semantic.vector && stillAuthorized
         ? await retrieveSemantic(tx, w, semantic.vector, input, 100, input.minSimilarity)

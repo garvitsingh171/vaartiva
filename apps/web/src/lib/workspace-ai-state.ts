@@ -2,7 +2,7 @@ import type { components } from '@vaartiva/contracts/business-api';
 
 export const workspaceAiReasonText: Record<components['schemas']['WorkspaceAiReason'], string> = {
   WORKSPACE_DISABLED: 'Disabled in this workspace.',
-  OPERATOR_APPROVAL_REQUIRED: 'Separate operator approval required.',
+  OPERATOR_APPROVAL_REQUIRED: 'Unavailable in this workspace.',
   LOCAL_AUTHORIZATION_REQUIRED: 'Local synthetic testing is not authorized by the deployment.',
   WORKER_UNAVAILABLE: 'Worker availability could not be confirmed.',
   PROVIDER_MISMATCH: 'The configured provider does not match the approved scope.',

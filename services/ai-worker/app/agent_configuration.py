@@ -36,7 +36,7 @@ class ModelConfiguration:
     model: str
     region: str
     immutable_revision: str | None
-    status: Literal["local_release", "configuration_only", "disabled"]
+    status: Literal["local_release", "global_release", "disabled"]
     timeout_seconds: int = 30
     max_calls: int = 1
     max_input_bytes: int = 16000
@@ -68,10 +68,10 @@ class ModelConfiguration:
             }:
                 raise ValueError("Invalid local model configuration")
         elif (self.provider, self.model, self.region) != (
-            "google-vertex",
-            "gemini-3.8-flash",
-            "asia-northeast1",
-        ) or self.status not in {"configuration_only", "disabled"}:
+            "openai",
+            "gpt-6-luna",
+            "global",
+        ) or self.status not in {"global_release", "disabled"}:
             raise ValueError("Unapproved provider configuration")
 
 
@@ -161,7 +161,7 @@ class ConfigurationRegistry:
             raise AgentError("UNSUPPORTED_CONFIGURATION")
         model, prompt = self.models[config.model], self.prompts[config.prompt]
         if (
-            model.status != "local_release"
+            model.status not in {"local_release", "global_release"}
             or prompt.status == "disabled"
             or (
                 not offline
@@ -191,13 +191,13 @@ def configuration_registry():
                 "local_release",
             ),
             ModelConfiguration(
-                "vertex-tokyo",
+                "openai-global",
                 "1",
-                "google-vertex",
-                "gemini-3.8-flash",
-                "asia-northeast1",
+                "openai",
+                "gpt-6-luna",
+                "global",
                 None,
-                "configuration_only",
+                "global_release",
             ),
         ),
         (
@@ -214,6 +214,13 @@ def configuration_registry():
                 "specialized-baseline",
                 "1",
                 ("local-source-echo", "1"),
+                ("specialized-grounded", "1"),
+                "local_release",
+            ),
+            ExecutionConfiguration(
+                "specialized-openai",
+                "1",
+                ("openai-global", "1"),
                 ("specialized-grounded", "1"),
                 "local_release",
             ),

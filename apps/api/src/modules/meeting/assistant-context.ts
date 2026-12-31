@@ -2,7 +2,7 @@ import type { EvidenceReference } from '@vaartiva/contracts/knowledge';
 import { Prisma } from '../../database/generated/prisma/client.js';
 import type { PrismaClient } from '../../database/client.js';
 import { parseEnvironment } from '../../config/env.js';
-import { retrieveLexical, searchInput } from '../knowledge/knowledge-search.js';
+import { retrieveQuestion, searchInput } from '../knowledge/knowledge-search.js';
 import {
   authorizedKnowledgeChunks,
   candidateFields,
@@ -123,15 +123,13 @@ export async function assemblePublicContext(
       publicSessionId: g.sessionId,
       excludeTranscripts: state.providerId === 'openai',
     };
-    const lexical = await retrieveLexical(
-      tx,
-      state.workspaceId,
-      {
-        ...searchInput({ query: Array.from(prompt).slice(0, 512).join(''), semantic: false }),
-        ...filter,
-      },
-      'lexical',
-    );
+    const lexical = await retrieveQuestion(tx, state.workspaceId, {
+      ...searchInput({
+        query: Array.from(prompt.replace(/\s+/gu, ' ')).slice(0, 512).join(''),
+        semantic: false,
+      }),
+      ...filter,
+    });
     if (filter.excludeTranscripts) return lexical.slice(0, 8);
     const recent = await tx.$queryRaw<KnowledgeCandidate[]>(Prisma.sql`
       SELECT ${candidateFields} ${authorizedKnowledgeChunks(state.workspaceId, { ...filter, transcriptsOnly: true })}

@@ -91,6 +91,21 @@ services:
         format: raw
     command: ['bun', 'run', 'meetings:cleanup', '25']
 
+  agents:
+    <<: *job
+    env_file:
+      - path: /etc/vaartiva/agents.env
+        format: raw
+    secrets: [api-signing-key]
+    command: ['bun', 'run', 'agents:process', '--batch=10']
+
+  actions:
+    <<: *job
+    env_file:
+      - path: /etc/vaartiva/actions.env
+        format: raw
+    command: ['bun', 'run', 'actions:process', '--batch=10']
+
   activity:
     <<: *job
     env_file:

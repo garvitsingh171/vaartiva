@@ -478,7 +478,7 @@ export async function discoverProvider(
             signal,
             page(input.page),
           )
-        : await runtime.github.issues(
+        : await runtime.github.discoverIssues(
             secret as unknown as GitHubSecret,
             positiveId(input.repositoryId),
             signal,

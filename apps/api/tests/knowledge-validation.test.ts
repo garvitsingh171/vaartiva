@@ -18,6 +18,11 @@ const fields = {
 };
 test('knowledge metadata rejects arbitrary ownership, keys, sizes, hashes, formats and mismatched extensions', () => {
   assert.equal(knowledgeUploadFields(fields).displayName, 'example.md');
+  assert.equal(
+    knowledgeUploadFields({ ...fields, displayName: 'prices.csv', contentType: 'text/plain' })
+      .displayName,
+    'prices.csv',
+  );
   for (const input of [
     { ...fields, ownerUserId: randomUUID() },
     { ...fields, objectKey: 'anything' },

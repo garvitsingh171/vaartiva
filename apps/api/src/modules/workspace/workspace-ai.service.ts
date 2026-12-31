@@ -367,7 +367,7 @@ export async function workspaceAiSettings(
       id: 'openai',
       name: 'OpenAI text assistant',
       model: assistant.providerId === 'openai' ? (assistant.model ?? null) : null,
-      region: 'India · regional project required',
+      region: 'Global',
       mode: 'EXTERNAL',
       configured: assistant.providerId === 'openai' ? (assistant.configured ?? null) : false,
       runtimeAvailable: openAiReady,
@@ -387,15 +387,10 @@ export async function workspaceAiSettings(
           reasons: [],
         }
       : {
-          id: 'openai-voice',
-          name: 'OpenAI speech',
+          id: 'deepgram-voice',
+          name: 'Deepgram Flux speech',
           model: null,
-          region:
-            assistant.voiceRegion === 'eu'
-              ? 'Europe'
-              : assistant.voiceRegion === 'us'
-                ? 'United States'
-                : 'Europe or United States · separate approval',
+          region: 'India',
           mode: 'EXTERNAL',
           configured:
             assistant.providerId === 'openai' ? (assistant.voiceConfigured ?? null) : false,
@@ -467,7 +462,7 @@ export async function saveWorkspaceAiSettings(
       throw new AppError(
         409,
         'AI_CAPABILITY_UNAVAILABLE',
-        'This capability requires eligible deployment configuration and separate operator approval. Refresh availability.',
+        'This feature is unavailable. Check the provider connection and try again.',
       );
   }
   const localReady =
@@ -494,7 +489,7 @@ export async function saveWorkspaceAiSettings(
       throw new AppError(
         409,
         'AI_APPROVAL_REQUIRED',
-        'The requested capability needs separate operator approval.',
+        'This feature is unavailable for your workspace.',
       );
     if (['22023', '23514'].includes(code ?? ''))
       throw new AppError(

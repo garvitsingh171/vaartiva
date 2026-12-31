@@ -126,7 +126,7 @@ export async function configureAssistantProvider(
         action,
         applied: apply,
         deploymentId: id,
-        region: 'in',
+        region: 'global',
         projectId: config.projectId,
         model: config.model,
         speechModel: config.speechModel,
@@ -161,7 +161,7 @@ export async function configureAssistantProvider(
         uuid.test(config.workspaceId ?? '') &&
           uuid.test(config.meetingId ?? '') &&
           typeof config.policyVersion === 'string' &&
-          /^APPROVED-IN-[A-Za-z0-9_-]{1,87}$/.test(config.policyVersion) &&
+          /^APPROVED-GLOBAL-[A-Za-z0-9_-]{1,87}$/.test(config.policyVersion) &&
           typeof config.notice === 'string' &&
           config.notice.trim().length >= 20 &&
           config.notice.length <= 4000 &&
@@ -169,7 +169,7 @@ export async function configureAssistantProvider(
           typeof config.proactiveAllowed === 'boolean' &&
           (!config.speechAllowed || current.speech_model) &&
           (!config.proactiveAllowed || config.speechAllowed),
-        'Supply the reviewed India policy, notice and separately approved purposes.',
+        'Supply the global processing notice, notice and separately approved purposes.',
       );
       integer(config, 'retentionSeconds', 60, 86400);
       const {
@@ -189,7 +189,7 @@ export async function configureAssistantProvider(
           [
             config.workspaceId,
             config.policyVersion,
-            `openai-in:${audit}`,
+            `openai-global:${audit}`,
             config.notice,
             config.retentionSeconds,
             JSON.stringify({

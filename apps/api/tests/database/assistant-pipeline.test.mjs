@@ -127,7 +127,10 @@ test(
     const context = await publicAiContext(f.db, g, 'Budget');
     assert.equal(context.length, 1);
     assert.ok(!JSON.stringify(context).includes('SECRET-PRIVATE'));
+    const question = 'What is the\napproved budget for launch?';
+    assert.deepEqual(await publicAiContext(f.db, g, question), context);
     const guest = await addTranscriptionGuest(f);
+    assert.deepEqual(await publicAiContext(f.db, g, question), []);
     assert.equal((await publicAiContext(f.db, g, 'Budget')).length, 0);
     const guestContext = { kind: 'guest', principal: guest.principal };
     const presence = await withAuthorizationContext(

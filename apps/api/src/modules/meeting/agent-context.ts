@@ -7,8 +7,15 @@ import { Prisma, type AgentExecution } from '../../database/generated/prisma/cli
 import { withAuthorizationContext } from '../../database/authorization-context.js';
 import { AppError } from '../../middleware/app-error.js';
 import { withKnowledge } from '../knowledge/knowledge.service.js';
-import { retrieveLexical, searchInput } from '../knowledge/knowledge-search.js';
-import { candidateEvidence } from '../knowledge/knowledge-retrieval.js';
+import {
+  retrieveLexical,
+  retrieveQuestion,
+  searchInput,
+  fuseKnowledgeCandidates,
+  embedSearchQuery,
+  queryPolicyCurrent,
+} from '../knowledge/knowledge-search.js';
+import { candidateEvidence, retrieveSemantic } from '../knowledge/knowledge-retrieval.js';
 import { resolveEvidence } from '../knowledge/evidence.js';
 import { contextFor } from './agenda.service.js';
 export interface AgentSource {
@@ -53,25 +60,26 @@ export async function agentSources(
   privateMeetingUnion = false,
 ): Promise<AgentSource[]> {
   await authorizeAgent(db, p, scope);
-  const candidates = await withKnowledge(db, p, scope.workspaceId, (tx) =>
-    retrieveLexical(
-      tx,
-      scope.workspaceId,
-      {
-        ...searchInput({
-          query: Array.from(question.replace(/\s+/gu, ' ')).slice(0, 512).join(''),
-          semantic: false,
-        }),
-        excludeTranscripts: true,
-        ...(scope.meetingId
-          ? privateMeetingUnion
-            ? { privateMeetingId: scope.meetingId }
-            : { meetingId: scope.meetingId }
-          : {}),
-      },
-      'lexical',
-    ),
-  );
+  const input = {
+    ...searchInput({ query: Array.from(question.replace(/\s+/gu, ' ')).slice(0, 512).join('') }),
+    excludeTranscripts: true,
+    ...(scope.meetingId
+      ? privateMeetingUnion
+        ? { privateMeetingId: scope.meetingId }
+        : { meetingId: scope.meetingId }
+      : {}),
+  };
+  // Embedding consent is separate. A disabled provider must leave text search usable.
+  const semantic = await embedSearchQuery(db, p, scope.workspaceId, input);
+  const candidates = await withKnowledge(db, p, scope.workspaceId, async (tx) => {
+    const exact = await retrieveLexical(tx, scope.workspaceId, input, 'exact');
+    const lexical = await retrieveQuestion(tx, scope.workspaceId, input);
+    const vector =
+      semantic.vector && (await queryPolicyCurrent(tx, scope.workspaceId, semantic.policyVersion))
+        ? await retrieveSemantic(tx, scope.workspaceId, semantic.vector, input)
+        : [];
+    return fuseKnowledgeCandidates(exact, lexical, vector).map((row) => row.candidate);
+  });
   const sources: AgentSource[] = [];
   for (const c of candidates) {
     if (sources.length === 4) break;

@@ -12,7 +12,7 @@ import { connectorRegistry } from './reference.js';
 import { providerCredential } from './provider-connections.js';
 import type { ProviderRuntime } from './provider-runtime.js';
 import type { GitHubSecret } from './github.js';
-import { validateEvent, type CalendarEventInput, type CalendarSecret } from './calendar.js';
+import type { CalendarEventInput, CalendarSecret } from './calendar.js';
 
 /** Additional action parameters are explicit human choices, never inferred owners, dates or destinations. */
 export async function createActionProposal(
@@ -115,7 +115,11 @@ export async function createActionProposal(
         .digest('hex'),
       availability: 'NOT_CHECKED',
     };
-    validateEvent(payload as unknown as CalendarEventInput);
+    payload.availability = await runtime.calendar.availability(
+      secret as unknown as CalendarSecret,
+      payload as unknown as CalendarEventInput,
+      AbortSignal.timeout(5000),
+    );
   } else throw new AppError(400, 'BAD_REQUEST', 'Unsupported registered action.');
   connectorRegistry().validate(target.connectorId, input.capabilityId, 'input', payload);
   // Existing publication authority is separate from source read permission.

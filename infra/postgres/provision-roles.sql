@@ -1,4 +1,4 @@
--- Run as a PostgreSQL role administrator before the VRT-032 migration.
+-- Run as a PostgreSQL role administrator before deploying the fresh foundation.
 -- These are non-login grant groups. Create separate login roles and grant exactly one
 -- group to each; set passwords interactively or through the secret manager.
 DO $$

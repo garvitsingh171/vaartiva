@@ -1,13 +1,8 @@
 # Native mobile restoration runbook
 
-> VRT-053 proposes a limited native meeting client before web MVP acceptance. The accepted
-> ADR-0001 gate below remains in force unless the project owner accepts
-> [ADR-0005](../architecture/adr/ADR-0005-native-meeting-client-exception.md) before merging VRT-053.
-> The archive remains the recovery source for the earlier feasibility spike. Native device builds
-> remain opt-in.
+The [current web-first plan](../PRD.md) defers native development. For the most recent pre-cleanup code inspect `git ls-tree -r d745294 -- apps/mobile`. On a dedicated restoration branch with no conflicting work, `git restore --source=d745294 -- apps/mobile` recovers that client. Review its manifest and regenerate the workspace lock with Bun. Test on physical hardware before making support claims.
 
-**When:** Only after formal web MVP acceptance (target 2027-01-05). The target for a working web/native
-demonstration is 2027-01-20; it is not a store-release promise.
+The remaining instructions describe the earlier feasibility spike. Use that revision only when recovering the spike.
 
 ## 1. Locate and verify the archive
 

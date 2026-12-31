@@ -354,7 +354,7 @@ export function WorkspaceAiSettings({ workspaceId }: { workspaceId: string }) {
                 <Icon name="integrations" />
                 Providers and availability
               </h2>
-              <p>Only operators can configure credentials or approve external processing.</p>
+              <p>Some features need a provider connection before you can turn them on.</p>
               {data.providers.map((provider) => (
                 <div key={provider.id} className="ai-provider-row">
                   <div>

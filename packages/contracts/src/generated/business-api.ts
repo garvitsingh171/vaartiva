@@ -6938,6 +6938,7 @@ export interface components {
         updatedAt: string;
       }[];
       enabled: boolean;
+      externalProcessing?: boolean;
     };
     /** DecisionAnalysis */
     PrivateDecisionAnalysis: {
@@ -7612,7 +7613,7 @@ export interface components {
       approvalRequired: boolean;
       configured: boolean | null;
       /** @enum {string} */
-      id: 'mock-local' | 'google' | 'openai' | 'openai-voice' | 'deepgram' | 'deepgram-voice';
+      id: 'mock-local' | 'openai' | 'deepgram' | 'deepgram-voice';
       /** @enum {string} */
       mode: 'SYNTHETIC' | 'EXTERNAL';
       model: string | null;

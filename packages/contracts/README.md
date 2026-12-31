@@ -47,7 +47,7 @@ and then `uv run --locked python scripts/export_evaluation.py --check`. This wri
 only `evaluation/{dataset,experiment}.v1.schema.json` and
 `src/agent-configurations.json`; it never updates evaluation baselines. Format the
 generated JSON with the existing Prettier tool. The check compares semantic JSON
-to detect contract drift. See the [evaluation guide](../../docs/architecture/ai-evaluation.md)
+to detect contract drift. See the [evaluation guide](../../docs/AI.md)
 for immutable versions and review-baseline policy.
 
 ## Generate and verify
@@ -164,7 +164,7 @@ Generated TypeScript includes separate capture and indexing capabilities.
 Business HTTP 0.2.0 requires `expectedRevision` on the existing knowledge-consent
 command and adds revision/previous-decision receipts. Web/API/contracts deploy
 together; old clients must hydrate and submit the observed own-purpose sequence.
-Unversioned HTTP grants fail closed. See [the protocol and migration guide](../../docs/architecture/transcription-pipeline.md).
+Unversioned HTTP grants fail closed. See [the protocol and migration guide](../../docs/AI.md).
 
 Final capture payloads optionally include bounded provider confidence. Stored
 events explicitly expose worker-delivery/sample timing provenance and unknown

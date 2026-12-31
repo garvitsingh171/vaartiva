@@ -160,3 +160,19 @@ def test_test_environment_cannot_activate_real_agent_processing():
         Settings(
             _env_file=None, ai_worker_env="test", agents_enabled=True, assistant_provider="google"
         )
+
+
+def test_signed_global_profile_is_pinned_and_cannot_silently_fall_back(dispatch):
+    # This runs both paths with the fixture's injected local source echo.
+    app, body, send = dispatch
+    body["configuration_id"] = "specialized-openai"
+    assert send(body).status_code == 403
+    app.state.settings.assistant_provider = "openai"
+    response = send(body)
+    assert response.status_code == 200, response.text
+    configuration = response.json()["configuration"]
+    assert configuration["providerId"] == "openai"
+    assert configuration["modelId"] == "gpt-6-luna"
+    assert configuration["region"] == "global"
+    body["configuration_id"] = "specialized-baseline"
+    assert send(body).status_code == 403

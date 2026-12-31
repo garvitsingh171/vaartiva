@@ -854,7 +854,7 @@ test(
       await enter('View Slack details');
       await page
         .getByRole('dialog', { name: 'Slack permissions' })
-        .getByText('Disabled by operator configuration.')
+        .getByText('This connection is turned off.')
         .waitFor();
       await key('Escape');
       await page.getByLabel('Filter by availability').selectOption('Setup required');

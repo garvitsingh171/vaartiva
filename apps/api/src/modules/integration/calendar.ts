@@ -21,7 +21,7 @@ export interface CalendarEventInput {
   location: string;
   sendUpdates: 'all' | 'externalOnly' | 'none';
   eventId: string;
-  availability: 'NOT_CHECKED';
+  availability: 'NOT_CHECKED' | 'FREE' | 'BUSY';
 }
 export function validateEvent(input: CalendarEventInput, allowPast = false) {
   try {
@@ -171,6 +171,42 @@ export class CalendarAdapter {
     );
     if (r.id !== id || r.accessRole !== 'owner') throw new ActionFailure('AUTHORIZATION');
     return { id, name: string(r.summary, 200) };
+  }
+  async availability(
+    secret: CalendarSecret,
+    input: CalendarEventInput,
+    signal: AbortSignal,
+  ): Promise<CalendarEventInput['availability']> {
+    validateEvent(input);
+    const query = new URLSearchParams({
+      timeMin: input.start,
+      timeMax: input.end,
+      singleEvents: 'true',
+      maxResults: '250',
+      fields: 'nextPageToken,items(status,transparency)',
+    });
+    try {
+      // Inspect only the selected owner's calendar. Never return titles or other attendees.
+      const response = record(
+        await providerJson(
+          this.transport,
+          `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(input.calendarId)}/events?${query}`,
+          { headers: this.headers(secret), signal },
+        ),
+      );
+      if (!Array.isArray(response.items) || response.items.length > 250) return 'NOT_CHECKED';
+      for (const item of response.items) {
+        const entry = record(item);
+        if (entry.status === 'cancelled' || entry.transparency === 'transparent') continue;
+        if (!['confirmed', 'tentative'].includes(String(entry.status))) return 'NOT_CHECKED';
+        return 'BUSY';
+      }
+      // An incomplete page cannot establish that the slot is clear.
+      return response.nextPageToken ? 'NOT_CHECKED' : 'FREE';
+    } catch (error) {
+      if (error instanceof ActionFailure && error.kind === 'AUTHORIZATION') throw error;
+      return 'NOT_CHECKED';
+    }
   }
   private body(input: CalendarEventInput) {
     return {

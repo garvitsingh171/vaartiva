@@ -17,7 +17,7 @@ export interface CredentialContext {
 }
 const unavailable = () =>
   new AppError(503, 'CREDENTIAL_UNAVAILABLE', 'Integration credentials are unavailable.');
-/** API-only development key ring. No production fallback or managed KMS implied. */
+/** API-only key ring. The single-key shortcut is restricted to development. */
 export class CredentialStore {
   constructor(
     private readonly activeKeyId: string,
@@ -64,7 +64,6 @@ export class CredentialStore {
   }
 }
 export function credentialStore(env: NodeJS.ProcessEnv = process.env) {
-  if (env.NODE_ENV === 'production') throw unavailable();
   const active = env.CONNECTOR_CREDENTIAL_ACTIVE_KEY_ID;
   const configured = env.CONNECTOR_CREDENTIAL_KEYS;
   if (active || configured) {
@@ -84,6 +83,7 @@ export function credentialStore(env: NodeJS.ProcessEnv = process.env) {
       throw unavailable();
     }
   }
+  if (env.NODE_ENV === 'production') throw unavailable();
   const key = env.CONNECTOR_CREDENTIAL_KEY;
   if (!key || !/^[a-f0-9]{64}$/.test(key)) throw unavailable();
   return new CredentialStore('local-v1', new Map([['local-v1', Buffer.from(key, 'hex')]]));

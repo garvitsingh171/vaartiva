@@ -77,11 +77,10 @@ export const calendarActionSchema = closed({
   location: { type: 'string', maxLength: 500 },
   sendUpdates: { enum: ['all', 'externalOnly', 'none'] },
   eventId: { type: 'string', pattern: '^[0-9a-f]{64}$' },
-  availability: { const: 'NOT_CHECKED' },
+  availability: { enum: ['NOT_CHECKED', 'FREE', 'BUSY'] },
 });
 export function actionDefinitions(): ConnectorDefinition[] {
-  const enabled =
-    process.env.CONNECTORS_ENABLED === 'true' && process.env.NODE_ENV !== 'production';
+  const enabled = process.env.CONNECTORS_ENABLED === 'true';
   const simulation = process.env.CONNECTOR_PROVIDER_MODE !== 'live';
   return [
     {
@@ -106,7 +105,7 @@ export function actionDefinitions(): ConnectorDefinition[] {
         : 'GitHub App installation with explicit repository restrictions.',
       authentication: 'github-app',
       ownership: ['user'],
-      enabled,
+      enabled: enabled && (!simulation || process.env.NODE_ENV !== 'production'),
       simulation,
       capabilities: [
         capability(
@@ -147,7 +146,7 @@ export function actionDefinitions(): ConnectorDefinition[] {
         : 'Creates approved one-time events on explicitly selected owned calendars.',
       authentication: 'oauth2-pkce',
       ownership: ['user'],
-      enabled,
+      enabled: enabled && (!simulation || process.env.NODE_ENV !== 'production'),
       simulation,
       capabilities: [
         capability(

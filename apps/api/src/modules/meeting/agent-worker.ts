@@ -128,7 +128,8 @@ export async function invokeAgent(row: AgentExecution, sources: AgentSource[]) {
     result.version !== row.version ||
     !('output' in result) ||
     !('simulation' in result) ||
-    result.simulation !== true
+    result.simulation !== (configuration.providerId === 'mock-local') ||
+    (configuration.providerId === 'openai' && !('configuration' in result))
   )
     throw new AppError(502, 'INVALID_OUTPUT', 'Worker binding mismatch.');
   const usage =
@@ -146,7 +147,12 @@ export async function invokeAgent(row: AgentExecution, sources: AgentSource[]) {
   }
   if ('configuration' in result) {
     try {
-      pinnedAgentConfiguration({ configuration: result.configuration }, row.agentId, row.version);
+      const actual = pinnedAgentConfiguration(
+        { configuration: result.configuration },
+        row.agentId,
+        row.version,
+      );
+      if (actual !== configuration) throw new Error('Provider changed');
     } catch {
       throw new AppError(502, 'INVALID_OUTPUT', 'Worker configuration mismatch.');
     }

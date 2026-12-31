@@ -30,7 +30,9 @@ class Dispatch(Contract):
     request: ExecutionRequest
     sources: tuple[Source, ...] = Field(min_length=1, max_length=4)
     attempt: int = Field(default=1, ge=1, le=2)
-    configuration_id: str = Field(default="specialized-baseline", pattern=r"^specialized-baseline$")
+    configuration_id: str = Field(
+        default="specialized-baseline", pattern=r"^specialized-(baseline|openai)$"
+    )
     configuration_version: str = Field(default="1", pattern=r"^1$")
     expires_at: float
     ownership_generation: int = Field(default=0, ge=0, le=2)
@@ -126,6 +128,10 @@ async def execute_agent(
         dispatch = Dispatch.model_validate_json(body)
     except ValueError:
         raise HTTPException(400, "INVALID_INPUT") from None
+    if (dispatch.configuration_id == "specialized-openai") != (
+        settings.assistant_provider == "openai"
+    ):
+        raise HTTPException(403, "EXECUTION_DENIED")
     # A dispatch is bounded by the original durable execution deadline. Tokens are
     # valid at most 60 seconds and cannot change the signed source snapshot.
     if not 0 < dispatch.expires_at - time.time() <= 35:

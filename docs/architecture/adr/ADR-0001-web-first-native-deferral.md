@@ -1,10 +1,11 @@
 # ADR-0001 — Temporarily defer native mobile development and deliver web first
 
+For the current sprint, the [web-first decision](../../ARCHITECTURE.md) retains native deferral. The dates below are historical.
 - **Status:** Accepted for the current delivery sequence
 - **Decision date:** 2026-11-30
 - **Decision owner:** Vaartiva project owner
 - **Supersedes:** the previous assumption of parallel web and native implementation during the MVP stage
-- **Related:** [MVP scope contract](../../MVP_SCOPE_CONTRACT.md), [release gates](../../RELEASE_GATES.md), [archive record](../../mobile-restore/ARCHIVE.md), [restoration runbook](../../mobile-restore/RESTORATION_RUNBOOK.md)
+- **Related:** [current scope and schedule](../../PRD.md), [current decisions](../../ARCHITECTURE.md), [archive record](../../mobile-restore/ARCHIVE.md), [restoration runbook](../../mobile-restore/RESTORATION_RUNBOOK.md)
 
 ## Context
 

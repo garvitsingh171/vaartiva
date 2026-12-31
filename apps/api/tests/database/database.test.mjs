@@ -56,151 +56,6 @@ async function rejectsCode(promise, code) {
   await assert.rejects(promise, (error) => error.code === code);
 }
 
-test('meeting migration upgrades historical roster and guest relationships in place', async () => {
-  const testUrl = safeTestUrl(process.env.TEST_DATABASE_URL);
-  const name = `vrt038_upgrade_${randomBytes(8).toString('hex')}`;
-  const isolatedUrl = new URL(testUrl);
-  isolatedUrl.pathname = `/${name}`;
-  const admin = new Client({ connectionString: testUrl.toString() });
-  const db = new Client({ connectionString: isolatedUrl.toString() });
-  const migrations = join(packageDirectory, 'prisma/migrations');
-  const current = '20261218000000_meeting_management';
-  const userId = randomUUID();
-  const sessionId = randomUUID();
-  const workspaceId = randomUUID();
-  const memberId = randomUUID();
-  const meetingId = randomUUID();
-  const guestInvitationId = randomUUID();
-  const guestId = randomUUID();
-  let created = false;
-  await admin.connect();
-  try {
-    await admin.query(`CREATE DATABASE "${name}"`);
-    created = true;
-    await db.connect();
-    for (const directory of readdirSync(migrations)
-      .filter((item) => /^\d{14}_/.test(item))
-      .sort()) {
-      if (directory === current) break;
-      await db.query(readFileSync(join(migrations, directory, 'migration.sql'), 'utf8'));
-    }
-    await db.query('BEGIN');
-    await db.query('INSERT INTO users(id,email,display_name) VALUES ($1,$2,$3)', [
-      userId,
-      'historical-meeting@example.test',
-      'Historical host',
-    ]);
-    await db.query(
-      "INSERT INTO workspaces(id,name,type) VALUES ($1,'Historical organization','ORGANIZATION')",
-      [workspaceId],
-    );
-    await db.query(
-      "INSERT INTO workspace_members(id,workspace_id,user_id,role) VALUES ($1,$2,$3,'OWNER')",
-      [memberId, workspaceId, userId],
-    );
-    await db.query(
-      "INSERT INTO meetings(id,workspace_id,created_by_membership_id,title) VALUES ($1,$2,$3,'Historical room')",
-      [meetingId, workspaceId, memberId],
-    );
-    await db.query(
-      "INSERT INTO meeting_participants(workspace_id,meeting_id,workspace_member_id,role) VALUES ($1,$2,$3,'HOST')",
-      [workspaceId, meetingId, memberId],
-    );
-    await db.query(
-      "INSERT INTO guest_invitations(id,workspace_id,meeting_id,issued_by_membership_id,token_hash,expires_at) VALUES ($1,$2,$3,$4,$5,CURRENT_TIMESTAMP + interval '1 day')",
-      [guestInvitationId, workspaceId, meetingId, memberId, 'a'.repeat(64)],
-    );
-    await db.query(
-      "INSERT INTO guest_identities(id,workspace_id,meeting_id,invitation_id,display_name,status,expires_at,admitted_at,admitted_by_membership_id) VALUES ($1,$2,$3,$4,'Historical guest','ADMITTED',CURRENT_TIMESTAMP + interval '1 day',CURRENT_TIMESTAMP,$5)",
-      [guestId, workspaceId, meetingId, guestInvitationId, memberId],
-    );
-    await db.query(
-      "INSERT INTO meeting_participants(workspace_id,meeting_id,guest_identity_id,role) VALUES ($1,$2,$3,'PARTICIPANT')",
-      [workspaceId, meetingId, guestId],
-    );
-    await db.query('COMMIT');
-    await db.query(readFileSync(join(migrations, current, 'migration.sql'), 'utf8'));
-    await db.query(
-      readFileSync(join(migrations, '20261219000000_meeting_credentials', 'migration.sql'), 'utf8'),
-    );
-    await db.query(
-      "INSERT INTO auth_sessions(id,user_id,token,expires_at) VALUES ($1,$2,$3,CURRENT_TIMESTAMP + interval '1 day')",
-      [sessionId, userId, randomBytes(24).toString('hex')],
-    );
-    const meeting = (
-      await db.query(
-        'SELECT id,workspace_id,created_by_membership_id,version FROM meetings WHERE id = $1',
-        [meetingId],
-      )
-    ).rows[0];
-    assert.equal(meeting.id, meetingId);
-    assert.equal(meeting.workspace_id, workspaceId);
-    assert.equal(meeting.created_by_membership_id, memberId);
-    assert.equal(meeting.version, 1);
-    const legacyCredentials = (
-      await db.query(
-        'SELECT public_meeting_id,invitation_token_digest,requires_passcode,passcode_hash FROM meetings WHERE id=$1',
-        [meetingId],
-      )
-    ).rows[0];
-    assert.deepEqual(legacyCredentials, {
-      public_meeting_id: null,
-      invitation_token_digest: null,
-      requires_passcode: false,
-      passcode_hash: null,
-    });
-    assert.equal(
-      (
-        await db.query(
-          'SELECT count(*)::int AS n FROM meeting_participants WHERE meeting_id = $1',
-          [meetingId],
-        )
-      ).rows[0].n,
-      2,
-    );
-    assert.equal(
-      (await db.query('SELECT status FROM guest_identities WHERE id = $1', [guestId])).rows[0]
-        .status,
-      'ADMITTED',
-    );
-    await db.query('BEGIN');
-    await db.query('SET LOCAL ROLE vaartiva_app');
-    assert.equal(
-      (await db.query('SELECT count(*)::int AS n FROM meetings WHERE id = $1', [meetingId])).rows[0]
-        .n,
-      0,
-    );
-    await db.query(
-      "SELECT set_config('vaartiva.principal_kind','registered',true),set_config('vaartiva.user_id',$1,true),set_config('vaartiva.session_id',$2,true),set_config('vaartiva.guest_id','',true)",
-      [userId, sessionId],
-    );
-    assert.equal(
-      (await db.query('SELECT version FROM meetings WHERE id = $1', [meetingId])).rows[0].version,
-      1,
-    );
-    assert.equal(
-      (await db.query('SELECT vaartiva_meeting_role($1) AS role', [meetingId])).rows[0].role,
-      'HOST',
-    );
-    await db.query('ROLLBACK');
-    await db.query("UPDATE meetings SET title = 'Historical room edited' WHERE id = $1", [
-      meetingId,
-    ]);
-    assert.equal(
-      (await db.query('SELECT version FROM meetings WHERE id = $1', [meetingId])).rows[0].version,
-      2,
-    );
-    await rejectsCode(
-      db.query("UPDATE meetings SET status = 'ENDED' WHERE id = $1", [meetingId]),
-      '23514',
-    );
-  } finally {
-    await db.end().catch(() => {});
-    if (created) await admin.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
-    await admin.end();
-  }
-});
-
 test('Prisma migrations and PostgreSQL constraints in an isolated database', async () => {
   const testUrl = safeTestUrl(process.env.TEST_DATABASE_URL);
   const name = `vrt024_test_${randomBytes(8).toString('hex')}`;
@@ -752,10 +607,13 @@ test('Prisma migrations and PostgreSQL constraints in an isolated database', asy
     assert.equal(history.rows[0].count, migrationCount);
     const appliedMigration = await db.query(
       'SELECT checksum FROM _prisma_migrations WHERE migration_name=$1 AND finished_at IS NOT NULL',
-      ['20261201000000_init_core_schema'],
+      ['20270102000001_identity_and_workspaces'],
     );
     const migrationSql = readFileSync(
-      join(packageDirectory, 'prisma/migrations/20261201000000_init_core_schema/migration.sql'),
+      join(
+        packageDirectory,
+        'prisma/migrations/20270102000001_identity_and_workspaces/migration.sql',
+      ),
     );
     assert.equal(
       appliedMigration.rows[0].checksum,
@@ -1056,11 +914,6 @@ test('Prisma migrations and PostgreSQL constraints in an isolated database', asy
     const after = (await db.query('SELECT updated_at FROM users WHERE id=$1', [owner.id])).rows[0]
       .updated_at;
     assert.ok(after > before);
-    // Recreate the predecessor index to exercise the forward migration's
-    // reconciliation of failures accepted beside a newer request.
-    await db.query('DROP INDEX data_export_requests_one_active_user_uq');
-    await db.query(`CREATE UNIQUE INDEX data_export_requests_one_active_user_uq
-      ON data_export_requests(user_id) WHERE status IN ('REQUESTED','PROCESSING','READY')`);
     const legacyExportUser = await prisma.user.create({
       data: { email: 'legacy-export@example.test', displayName: 'Legacy Export' },
     });
@@ -1072,142 +925,19 @@ test('Prisma migrations and PostgreSQL constraints in an isolated database', asy
       "INSERT INTO data_export_requests(id,user_id,status,attempt_count,next_attempt_at,object_key,object_keys,requested_at) VALUES ($1,$2,'FAILED',1,CURRENT_TIMESTAMP + interval '1 minute',$3,$4,CURRENT_TIMESTAMP - interval '1 minute')",
       [olderId, legacyExportUser.id, olderKey, [olderKey]],
     );
-    await db.query(
-      'INSERT INTO data_export_requests(id,user_id,object_key,object_keys) VALUES ($1,$2,$3,$4)',
-      [newerId, legacyExportUser.id, newerKey, [newerKey]],
-    );
-    await db.query(
-      readFileSync(
-        join(
-          packageDirectory,
-          'prisma/migrations/20261217000000_export_retry_and_retention_dependencies/migration.sql',
-        ),
-        'utf8',
+    // A failed export waiting for retry must still block a second active request.
+    await rejectsCode(
+      db.query(
+        'INSERT INTO data_export_requests(id,user_id,object_key,object_keys) VALUES ($1,$2,$3,$4)',
+        [newerId, legacyExportUser.id, newerKey, [newerKey]],
       ),
-    );
-    assert.deepEqual(
-      (
-        await db.query(
-          'SELECT id,status,next_attempt_at,cleanup_verified_at FROM data_export_requests WHERE user_id=$1 ORDER BY requested_at,id',
-          [legacyExportUser.id],
-        )
-      ).rows.map((row) => [row.id, row.status, row.next_attempt_at, row.cleanup_verified_at]),
-      [
-        [olderId, 'CANCELLED', null, null],
-        [newerId, 'REQUESTED', null, null],
-      ],
+      '23505',
     );
   } finally {
     if (prisma) await prisma.$disconnect();
     if (db) await db.end();
     if (created) await admin.query(`DROP DATABASE "${name}"`);
     await admin.end();
-  }
-});
-
-test('API-owned migration path recognizes history applied from the former package layout', async () => {
-  const testUrl = safeTestUrl(process.env.TEST_DATABASE_URL);
-  const name = `vrt024_test_${randomBytes(8).toString('hex')}`;
-  const isolatedUrl = new URL(testUrl);
-  isolatedUrl.pathname = `/${name}`;
-  const fixture = mkdtempSync(join(tmpdir(), 'vaartiva-previous-layout-'));
-  const migrationName = '20261201000000_init_core_schema';
-  const migrationDirectory = join(fixture, 'migrations', migrationName);
-  mkdirSync(migrationDirectory, { recursive: true });
-  const migrationSource = join(packageDirectory, 'prisma/migrations');
-  writeFileSync(
-    join(migrationDirectory, 'migration.sql'),
-    readFileSync(join(migrationSource, migrationName, 'migration.sql')),
-  );
-  writeFileSync(
-    join(fixture, 'migrations', 'migration_lock.toml'),
-    readFileSync(join(migrationSource, 'migration_lock.toml')),
-  );
-  writeFileSync(
-    join(fixture, 'prisma.config.ts'),
-    `export default { schema: ${JSON.stringify(join(packageDirectory, 'prisma/schema.prisma'))}, migrations: { path: ${JSON.stringify(join(fixture, 'migrations'))} }, datasource: { url: process.env.DATABASE_URL } };\n`,
-  );
-  const admin = new Client({ connectionString: testUrl.toString() });
-  let created = false;
-  await admin.connect();
-  try {
-    await admin.query(`CREATE DATABASE "${name}"`);
-    created = true;
-    runPrisma(
-      ['migrate', 'deploy', '--config', join(fixture, 'prisma.config.ts')],
-      isolatedUrl.toString(),
-    );
-    const legacy = new Client({ connectionString: isolatedUrl.toString() });
-    await legacy.connect();
-    let legacyId;
-    let legacyWorkspaceId;
-    try {
-      await legacy.query('BEGIN');
-      legacyId = (
-        await legacy.query(
-          "INSERT INTO users (email, display_name) VALUES ('legacy@example.test', 'Legacy Member') RETURNING id",
-        )
-      ).rows[0].id;
-      const workspaceId = (
-        await legacy.query(
-          "INSERT INTO workspaces (name) VALUES ('Existing workspace') RETURNING id",
-        )
-      ).rows[0].id;
-      legacyWorkspaceId = workspaceId;
-      await legacy.query(
-        "INSERT INTO workspace_members (workspace_id,user_id,role) VALUES ($1,$2,'OWNER')",
-        [workspaceId, legacyId],
-      );
-      await legacy.query('COMMIT');
-    } finally {
-      await legacy.end();
-    }
-    runPrisma(['migrate', 'deploy'], isolatedUrl.toString());
-    runPrisma(['migrate', 'status'], isolatedUrl.toString());
-    const db = new Client({ connectionString: isolatedUrl.toString() });
-    await db.connect();
-    try {
-      const preserved = await db.query(
-        'SELECT u.email_verified, u.theme, u.timezone, count(wm.id)::int AS memberships FROM users u JOIN workspace_members wm ON wm.user_id=u.id WHERE u.id=$1 GROUP BY u.id',
-        [legacyId],
-      );
-      assert.deepEqual(preserved.rows[0], {
-        email_verified: false,
-        theme: 'SYSTEM',
-        timezone: 'UTC',
-        memberships: 1,
-      });
-      assert.equal(
-        (
-          await db.query('SELECT count(*)::int AS count FROM auth_accounts WHERE user_id=$1', [
-            legacyId,
-          ])
-        ).rows[0].count,
-        0,
-      );
-      assert.equal(
-        (await db.query('SELECT type FROM workspaces WHERE id=$1', [legacyWorkspaceId])).rows[0]
-          .type,
-        'ORGANIZATION',
-      );
-      const history = await db.query(
-        'SELECT migration_name, checksum FROM _prisma_migrations ORDER BY migration_name',
-      );
-      assert.equal(history.rowCount, migrationCount);
-      assert.equal(history.rows[0].migration_name, migrationName);
-      assert.equal(
-        history.rows[0].checksum,
-        createHash('sha256')
-          .update(readFileSync(join(migrationSource, migrationName, 'migration.sql')))
-          .digest('hex'),
-      );
-    } finally {
-      await db.end();
-    }
-  } finally {
-    if (created) await admin.query(`DROP DATABASE "${name}"`);
-    await admin.end();
-    rmSync(fixture, { recursive: true, force: true });
   }
 });
 

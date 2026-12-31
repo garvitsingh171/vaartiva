@@ -19,7 +19,7 @@ import {
   type AgentScope,
 } from './agent-context.js';
 import {
-  agentConfiguration,
+  requireAgentProvider,
   insertAgentExecution,
   getAgent,
   cancelAgent,
@@ -46,7 +46,7 @@ export async function listPrivateConversations(
   await authorizeAgent(db, p, scope);
   let enabled = true;
   try {
-    agentConfiguration();
+    await requireAgentProvider(db, p, scope.workspaceId);
   } catch {
     enabled = false;
   }
@@ -66,6 +66,7 @@ export async function listPrivateConversations(
   );
   return {
     enabled,
+    externalProcessing: enabled && process.env.ASSISTANT_PROVIDER === 'openai',
     conversations: rows.map((c) => ({
       ...c,
       createdAt: c.createdAt.toISOString(),
@@ -151,7 +152,7 @@ export async function sendPrivateMessage(
     delegationId?: string;
   } = {},
 ) {
-  agentConfiguration();
+  await requireAgentProvider(db, p, w);
   const destination = routing.destination ?? 'PRIVATE_ASSISTANT_TEXT';
   if (destination === 'PRIVATE_WHISPER_TEXT' || routing.delegationId) requireMultiAgent();
   const digest = sourceDigest({
@@ -285,6 +286,7 @@ export async function privateConversationSnapshot(
   const messages = await withKnowledge(db, p, w, (tx) =>
     tx.privateAssistantMessage.findMany({
       where: { conversationId: id },
+      include: { execution: { select: { usage: true } } },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: 20,
     }),
@@ -324,7 +326,9 @@ export async function privateConversationSnapshot(
           sources: stored.map(({ reference, evidence }) => ({ reference, evidence })),
           agentId: m.agentId,
           executionId: m.executionId,
-          simulation: true,
+          simulation:
+            (m.execution?.usage as { configuration?: { providerId?: string } } | null)
+              ?.configuration?.providerId !== 'openai',
         });
         continue;
       } catch (error) {

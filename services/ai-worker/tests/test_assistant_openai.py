@@ -6,7 +6,7 @@ import httpx
 import pytest
 
 from app.agent_contracts import DecisionAnalysis, KnowledgeAnswer, SummaryDraft
-from app.assistant_openai import OpenAILanguageModel, OpenAITextToSpeech, ProviderCooldown
+from app.assistant_openai import OpenAILanguageModel, ProviderCooldown
 from app.assistant_providers import InferenceInput, ProviderFailure, SourceTool, Usage, generate
 from app.config import Settings
 from app.main import create_app
@@ -50,7 +50,7 @@ def test_responses_stateless_stream_and_measured_usage():
     )
 
     def reply(request):
-        assert request.url == "https://in.api.openai.com/v1/responses"
+        assert request.url == "https://api.openai.com/v1/responses"
         assert request.headers["authorization"] == "Bearer " + KEY
         payload = json.loads(request.content)
         assert payload["model"] == "gpt-6-luna" and payload["max_output_tokens"] == 128
@@ -291,41 +291,6 @@ def test_connection_error_after_response_started_does_not_retry():
     asyncio.run(run())
 
 
-def test_speech_pcm_alignment_and_cancellation():
-    async def run():
-        for cancel in (False, True):
-            wire = Chunks(b"a", b"b" * 959, *(() if cancel else (b"cd",)), wait=cancel)
-
-            def reply(request, wire=wire):
-                assert request.url == "https://eu.api.openai.com/v1/audio/speech"
-                assert json.loads(request.content) == {
-                    "model": "gpt-4o-mini-tts",
-                    "voice": "marin",
-                    "input": "Synthetic Hindi and English sample.",
-                    "response_format": "pcm",
-                    "stream_format": "audio",
-                }
-                return httpx.Response(200, headers={"content-type": "audio/pcm"}, stream=wire)
-
-            voice = OpenAITextToSpeech(
-                KEY, "gpt-4o-mini-tts", "marin", "eu", transport=httpx.MockTransport(reply)
-            )
-            stream = voice.stream("Synthetic Hindi and English sample.")
-            first = await anext(stream)
-            assert first.sample_rate == 24000 and first.pcm == b"a" + b"b" * 959
-            if cancel:
-                with pytest.raises(TimeoutError):
-                    await asyncio.wait_for(anext(stream), timeout=0.01)
-            else:
-                assert (await anext(stream)).pcm == b"cd"
-                with pytest.raises(StopAsyncIteration):
-                    await anext(stream)
-            assert wire.closed
-            await voice.aclose()
-
-    asyncio.run(run())
-
-
 @pytest.mark.parametrize("environment", ["development", "test", "production"])
 def test_openai_configuration_cannot_activate_real_processing(environment):
     config = dict(
@@ -334,7 +299,7 @@ def test_openai_configuration_cannot_activate_real_processing(environment):
         assistant_openai_api_key=KEY,
         assistant_openai_model="gpt-6-luna",
     )
-    with pytest.raises(ValueError, match="separate regional and activation decision"):
+    with pytest.raises(ValueError, match="configured model"):
         Settings(_env_file=None, assistant_enabled=True, **config)
     with pytest.raises(ValueError, match="Agent processing requires"):
         Settings(_env_file=None, agents_enabled=True, **config)
@@ -393,6 +358,21 @@ def test_enabled_openai_in_test_requires_explicit_injected_provider():
     assert app.state.assistant.tts_factory is None and app.state.agent_factory is None
 
 
-def test_unsupported_speech_region_is_rejected():
-    with pytest.raises(ValueError):
-        Settings(_env_file=None, assistant_provider="openai", assistant_openai_speech_region="in")
+def test_signed_specialists_can_run_without_live_audio_configuration(tmp_path):
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+
+    path = tmp_path / "fixture.pem"
+    key = Ed25519PrivateKey.generate().public_key()
+    path.write_bytes(key.public_bytes(Encoding.PEM, PublicFormat.SubjectPublicKeyInfo))
+    settings = Settings(
+        _env_file=None,
+        assistant_provider="openai",
+        agents_enabled=True,
+        assistant_openai_model="gpt-6-luna",
+        assistant_openai_api_key=KEY,
+        service_auth_public_keys={"test": str(path)},
+    )
+    app = create_app(settings)
+    assert app.state.agent_factory is not None
+    assert not app.state.assistant.available

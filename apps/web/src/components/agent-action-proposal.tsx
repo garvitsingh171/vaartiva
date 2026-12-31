@@ -410,8 +410,8 @@ export function AgentActionProposal({
                 </select>
               </label>
               <p>
-                Availability is not checked. Provider system emails may still occur, and delivery is
-                not verified. Recurrence and conference creation are unsupported.
+                Review checks the selected calendar only. Google may still send system emails.
+                Recurring events and conference links are unavailable.
               </p>
             </div>
           )}

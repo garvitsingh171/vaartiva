@@ -80,7 +80,9 @@ test('Calendar: least scopes, explicit ownership, approved event ID and retrieva
   assert.equal((await calendar.calendars(secret, signal())).items[0]?.accessRole, 'owner');
   await assert.rejects(calendar.target(secret, 'unauthorized-calendar', signal()));
   const input = event();
+  assert.equal(await calendar.availability(secret, input, signal()), 'FREE');
   const made = await calendar.createEvent(secret, input, signal());
+  assert.equal(await calendar.availability(secret, input, signal()), 'BUSY');
   assert.equal(made.id, input.eventId);
   assert.equal((await calendar.reconcileEvent(secret, input, signal()))?.id, input.eventId);
   await assert.rejects(calendar.createEvent(secret, input, signal()));
@@ -369,4 +371,29 @@ test('Drive acquisition honors rate limits, cancels failed bodies and preserves 
     ),
     (error) => error instanceof ActionFailure && error.kind === 'AUTHORIZATION',
   );
+});
+test('Calendar availability requests only time and conflict metadata and never infers free from partial data', async () => {
+  const { calendar, transport } = adapters();
+  const secret = await calendar.exchange('code', 'verifier', signal());
+  const input = event();
+  let result: unknown = {
+    items: [{ status: 'cancelled' }, { status: 'confirmed', transparency: 'transparent' }],
+  };
+  const seen: string[] = [];
+  transport.fetch = async (url) => {
+    seen.push(url);
+    return Response.json(result);
+  };
+  assert.equal(await calendar.availability(secret, input, signal()), 'FREE');
+  const requested = new URL(seen[0]!);
+  assert.equal(requested.searchParams.get('fields'), 'nextPageToken,items(status,transparency)');
+  assert.equal(requested.searchParams.get('singleEvents'), 'true');
+  assert.equal(requested.searchParams.get('timeMin'), input.start);
+  assert.equal(requested.searchParams.get('timeMax'), input.end);
+  result = { items: [], nextPageToken: 'opaque' };
+  assert.equal(await calendar.availability(secret, input, signal()), 'NOT_CHECKED');
+  result = { items: [{ status: 'tentative' }] };
+  assert.equal(await calendar.availability(secret, input, signal()), 'BUSY');
+  transport.fetch = async () => new Response(null, { status: 403 });
+  await assert.rejects(calendar.availability(secret, input, signal()));
 });

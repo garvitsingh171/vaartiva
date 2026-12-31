@@ -16,14 +16,24 @@ const origins = new Set([
   'https://gmail.googleapis.com',
   'https://meet.googleapis.com',
 ]);
-/** Default transport cannot make a real request without explicit non-production operator activation. */
+/** Preserve an independent read switch and reject non-MVP providers in production. */
 export const liveTransport: ProviderTransport = {
   mode: 'live',
   fetch: async (url, init) => {
     if (
-      process.env.NODE_ENV === 'production' ||
+      process.env.CONNECTORS_ENABLED !== 'true' ||
+      process.env.CONNECTOR_PROVIDER_MODE !== 'live' ||
       process.env.CONNECTOR_REAL_READS_ENABLED !== 'true' ||
-      !process.env.CONNECTOR_OPERATOR_APPROVAL?.trim()
+      (process.env.NODE_ENV === 'production' &&
+        ![
+          'https://api.github.com',
+          'https://github.com',
+          'https://api.githubcopilot.com',
+          'https://oauth2.googleapis.com',
+          'https://www.googleapis.com',
+          'https://openidconnect.googleapis.com',
+          'https://gmail.googleapis.com',
+        ].includes(new URL(url).origin))
     )
       throw new ActionFailure('AUTHORIZATION');
     return fetch(url, init);
@@ -61,8 +71,7 @@ export async function providerJson(
   if (
     transport.mode === 'live' &&
     mutation &&
-    (process.env.CONNECTOR_REAL_ACTIONS_ENABLED !== 'true' ||
-      !process.env.CONNECTOR_OPERATOR_APPROVAL?.trim())
+    process.env.CONNECTOR_REAL_ACTIONS_ENABLED !== 'true'
   )
     throw new ActionFailure('AUTHORIZATION');
   if (
@@ -146,11 +155,7 @@ export async function providerVoid(transport: ProviderTransport, url: string, in
   const target = new URL(url);
   if (!origins.has(target.origin) || target.username || target.password || target.hash)
     throw new ActionFailure('AUTHORIZATION');
-  if (
-    transport.mode === 'live' &&
-    (process.env.CONNECTOR_REAL_ACTIONS_ENABLED !== 'true' ||
-      !process.env.CONNECTOR_OPERATOR_APPROVAL?.trim())
-  )
+  if (transport.mode === 'live' && process.env.CONNECTOR_REAL_ACTIONS_ENABLED !== 'true')
     throw new ActionFailure('AUTHORIZATION');
   const response = await transport.fetch(url, {
     ...init,

@@ -56,11 +56,11 @@ def test_mock_capability_reports_separate_configuration_runtime_and_authorizatio
             assert "credential" not in response.text.lower()
 
 
-def test_optional_legacy_google_selection_does_not_block_independent_settings(service):
+def test_disabled_assistant_does_not_block_independent_settings(service):
     prior, token = service
     settings = Settings(
         _env_file=None,
-        assistant_provider="google",
+        assistant_provider="disabled",
         service_auth_public_keys=prior.state.settings.service_auth_public_keys,
     )
     with TestClient(create_app(settings)) as client:

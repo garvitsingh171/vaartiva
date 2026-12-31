@@ -2,7 +2,7 @@ import net from 'node:net';
 import dgram from 'node:dgram';
 import { spawnSync } from 'node:child_process';
 const ports = [3000, 5000, 5433, 8000, 1234, 9000, 1025, 8025, 7880, 7881];
-if (process.argv.includes('--redis')) ports.push(6379);
+if (process.argv.includes('--knowledge')) ports.push(55436);
 let failed = false;
 for (const port of ports) {
   await new Promise((resolve) => {

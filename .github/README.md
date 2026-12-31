@@ -6,6 +6,6 @@ TypeScript drift, Redocly lint, Express and collaboration builds/tests, Python f
 and the FastAPI export. The worker uses uv and is not a Bun workspace. Native Android/iOS builds
 remain deferred.
 
-The PostgreSQL CI service uses a disposable local `_test` database. CI provisions the VRT-032
+The PostgreSQL CI service uses a disposable local `_test` database. CI provisions the required
 non-login grant groups before applying migrations; database integration tests then create their
 own temporary restricted login roles.

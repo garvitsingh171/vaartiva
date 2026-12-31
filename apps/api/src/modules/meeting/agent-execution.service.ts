@@ -4,6 +4,7 @@ import {
 } from '@vaartiva/contracts/agent-configurations';
 import { validCheckpoint, type AgentCheckpoint } from '@vaartiva/contracts/meeting-agents';
 import { ensureMeetingAgent, multiAgentEnabled } from './meeting-agents.service.js';
+import { configuredOpenAiDeployment } from './assistant-worker.js';
 import { randomUUID } from 'node:crypto';
 import type { AgentId } from '@vaartiva/contracts/agents';
 import type { AuthPrincipal } from '../../auth/require-auth.js';
@@ -28,13 +29,32 @@ const purposes = {
   'meeting-summary': 'summary',
 } as const;
 export function agentConfiguration() {
-  // Production activation and real-provider processing remain explicitly unauthorized.
-  if (
-    process.env.AGENTS_ENABLED !== 'true' ||
-    process.env.NODE_ENV === 'production' ||
-    process.env.ASSISTANT_PROVIDER !== 'mock'
-  )
-    throw new AppError(503, 'PROCESSING_DISABLED', 'Specialized agent processing is disabled.');
+  if (process.env.AGENTS_ENABLED === 'true') {
+    if (process.env.ASSISTANT_PROVIDER === 'openai') return 'openai';
+    if (process.env.NODE_ENV !== 'production' && process.env.ASSISTANT_PROVIDER === 'mock')
+      return 'mock-local';
+  }
+  throw new AppError(503, 'PROCESSING_DISABLED', 'Specialized agent processing is disabled.');
+}
+// Access to a document does not by itself authorize sending it to an external model.
+export async function requireAgentProvider(
+  db: PrismaClient,
+  p: AuthPrincipal,
+  workspaceId: string,
+) {
+  if (agentConfiguration() === 'mock-local') return;
+  const deployment = configuredOpenAiDeployment();
+  const allowed =
+    deployment &&
+    (await withKnowledge(db, p, workspaceId, async (tx) => {
+      const [row] = await tx.$queryRaw<{ allowed: boolean }[]>`SELECT
+      approval_scope->'privateAssistantAllowed'='true'::jsonb
+      AND vaartiva_workspace_openai_readiness(${workspaceId}::uuid,${deployment}::uuid)->>'model'='gpt-6-luna'
+      AS allowed FROM knowledge_governance_policies WHERE workspace_id=${workspaceId}::uuid`;
+      return row?.allowed;
+    }));
+  if (!allowed)
+    throw new AppError(503, 'PROCESSING_DISABLED', 'Private AI is unavailable in this workspace.');
 }
 export function agentId(value: unknown): AgentId {
   if (typeof value !== 'string' || !Object.hasOwn(purposes, value))
@@ -48,7 +68,7 @@ export async function queueAgent(
   agent: AgentId,
   question: string,
 ) {
-  agentConfiguration();
+  await requireAgentProvider(db, p, scope.workspaceId);
   if (agent !== 'knowledge-specialist' && !scope.meetingId)
     throw new AppError(400, 'BAD_REQUEST', 'Meeting context is required.');
   const sources = await agentSources(db, p, scope, question);
@@ -85,6 +105,8 @@ export async function insertAgentExecution(
     destination?: 'PRIVATE_ASSISTANT_TEXT' | 'PRIVATE_WHISPER_TEXT';
   } = {},
 ) {
+  const configuration = defaultAgentConfiguration(agent, '1.0.0', agentConfiguration());
+  identity = sourceDigest({ identity, profile: configuration.configurationHash });
   await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${identity},0)) IS NULL AS locked`;
   const old = await tx.agentExecution.findUnique({ where: { identity } });
   if (old) return { id: old.id, status: old.status };
@@ -123,7 +145,7 @@ export async function insertAgentExecution(
       purpose: purposes[agent],
       question,
       usage: {
-        configuration: defaultAgentConfiguration(agent, '1.0.0'),
+        configuration,
         provenanceSource: 'API_PINNED',
       } as unknown as Prisma.InputJsonValue,
       identity,
@@ -178,7 +200,8 @@ export async function getAgent(db: PrismaClient, p: AuthPrincipal, w: string, id
     checkpoint: validCheckpoint(row.checkpoint) ? row.checkpoint : null,
     ownershipGeneration: row.ownershipGeneration,
     destination: row.destination,
-    simulation: true,
+    simulation:
+      pinnedAgentConfiguration(row.usage, row.agentId, row.version).providerId === 'mock-local',
   };
 }
 export async function cancelAgent(db: PrismaClient, p: AuthPrincipal, w: string, id: string) {
@@ -275,11 +298,14 @@ export async function processAgent(
     )
       throw new AppError(409, 'CHECKPOINT_INVALID', 'Execution checkpoint is unsupported.');
     const configuration = pinnedAgentConfiguration(row.usage, row.agentId, row.version);
+    if (configuration.providerId !== agentConfiguration())
+      throw new AppError(409, 'EXECUTION_DENIED', 'The configured provider has changed.');
     await checkpoint('ACCEPTED');
     const contextStarted = performance.now();
     const sources = await revalidateAgentSources(db, p, row);
     const contextDurationMs = Math.round(performance.now() - contextStarted);
     await checkpoint('CONTEXT_READY');
+    await requireAgentProvider(db, p, w);
     await checkpoint('INVOKING');
     const providerStarted = performance.now();
     // Reserve at most two calls in the durable attempt counter; original deadline
@@ -287,6 +313,7 @@ export async function processAgent(
     const result = await invoke(row, sources);
     const providerDispatchDurationMs = Math.round(performance.now() - providerStarted);
     const output = validateAgentResult(row.agentId, result.output, sources);
+    await requireAgentProvider(db, p, w);
     await checkpoint('RESULT_VALIDATED');
     await revalidateAgentSources(db, p, row);
     await withKnowledge(db, p, w, async (tx) => {

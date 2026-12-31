@@ -713,10 +713,7 @@ function ProcessingApproval({
       </h3>
       {!loaded && <p role="status">Loading processing notice…</p>}
       {loaded && !policy && !error && (
-        <p>
-          External processing requires a current deployment and workspace grant. Keyword search is
-          available.
-        </p>
+        <p>Smart search is off for this workspace. Keyword search is available.</p>
       )}
       {error && <p role="alert">{error}</p>}
       {policy && !done && (
@@ -729,7 +726,7 @@ function ProcessingApproval({
             </p>
           )}
           {runtimeDisabled && (
-            <p role="status">Embedding requests are paused on this deployment.</p>
+            <p role="status">Smart search is paused. You can still search by keyword.</p>
           )}
           <p className="mt-3 whitespace-pre-wrap text-sm">{policy.notice}</p>
           <p className="mt-3 text-sm">

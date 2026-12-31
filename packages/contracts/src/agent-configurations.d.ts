@@ -19,12 +19,14 @@ export interface AgentConfigurationProvenance {
 }
 export const agentConfigurations: Readonly<{
   schemaVersion: number;
+  openai: Readonly<Record<string, AgentConfigurationProvenance>>;
   defaults: Readonly<Record<string, AgentConfigurationProvenance>>;
   promotion: 'BLOCKED';
 }>;
 export function defaultAgentConfiguration(
   agent: string,
   version: string,
+  provider?: 'openai' | 'mock-local',
 ): AgentConfigurationProvenance;
 export function pinnedAgentConfiguration(
   usage: unknown,

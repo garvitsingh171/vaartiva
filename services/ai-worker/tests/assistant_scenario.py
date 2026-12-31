@@ -131,7 +131,7 @@ async def scenario():
             print(f"VOICE_CLOSED:{control.busy}", flush=True)
 
     async def mock_openai(request):
-        assert request.url == "https://in.api.openai.com/v1/responses"
+        assert request.url == "https://api.openai.com/v1/responses"
         assert request.headers["openai-project"] == "proj_synthetic"
         data = json.loads(request.content)
         assert data["model"] == "synthetic-model" and data["max_output_tokens"] == 64

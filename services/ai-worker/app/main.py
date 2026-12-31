@@ -7,7 +7,7 @@ from fastapi import FastAPI
 from app.agent_mock import MockAgentModel
 from app.assistant_media import AgentMedia, LiveKitAgentMedia
 from app.assistant_mock import MockLanguageModel, MockTextToSpeech
-from app.assistant_openai import OpenAILanguageModel, OpenAITextToSpeech, ProviderCooldown
+from app.assistant_openai import OpenAILanguageModel, ProviderCooldown
 from app.assistant_providers import LanguageModel, TextToSpeech
 from app.assistant_runtime import AssistantRuntime
 from app.config import Settings
@@ -80,7 +80,7 @@ def create_app(
     elif application_settings.assistant_provider == "openai":
         if (
             application_settings.ai_worker_env == "test"
-            and application_settings.assistant_enabled
+            and (application_settings.assistant_enabled or application_settings.agents_enabled)
             and (
                 llm_factory is None
                 or application_settings.assistant_voice_enabled
@@ -105,40 +105,17 @@ def create_app(
                 )
 
             llm_factory = openai_model
-        speech_key = application_settings.assistant_openai_speech_api_key.get_secret_value()
-        speech_model = application_settings.assistant_openai_speech_model
-        voice = application_settings.assistant_openai_voice
-        region = application_settings.assistant_openai_speech_region
         if application_settings.assistant_enabled and application_settings.assistant_voice_enabled:
             from app.assistant_deepgram import DeepgramTextToSpeech
 
-            def india_voice() -> TextToSpeech:
+            def flux_voice() -> TextToSpeech:
                 return DeepgramTextToSpeech(
                     application_settings.assistant_deepgram_speech_api_key.get_secret_value(),
                     application_settings.assistant_deepgram_speech_model,
                 )
 
             if tts_factory is None:
-                tts_factory = india_voice
-        elif (
-            speech_key
-            and application_settings.assistant_voice_enabled
-            and speech_model
-            and voice
-            and region
-        ):
-            speech_cooldown = ProviderCooldown()
-
-            def openai_voice() -> TextToSpeech:
-                return OpenAITextToSpeech(
-                    speech_key,
-                    speech_model,
-                    voice,
-                    region,
-                    cooldown=speech_cooldown,
-                )
-
-            tts_factory = openai_voice
+                tts_factory = flux_voice
     assistant = AssistantRuntime(
         application_settings,
         assistant_media or LiveKitAgentMedia(),
@@ -177,8 +154,14 @@ def create_app(
         MockAgentModel
         if application_settings.assistant_provider == "mock"
         else llm_factory
-        if application_settings.ai_worker_env == "test"
-        and application_settings.assistant_provider == "disabled"
+        if (
+            application_settings.assistant_provider == "openai"
+            and application_settings.agents_enabled
+        )
+        or (
+            application_settings.ai_worker_env == "test"
+            and application_settings.assistant_provider == "disabled"
+        )
         else None
     )
     app.state.agent_slots = asyncio.Semaphore(2)

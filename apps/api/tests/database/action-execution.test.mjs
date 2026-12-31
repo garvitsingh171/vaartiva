@@ -271,7 +271,7 @@ test(
       if (connector === 'github')
         assert.ok(proposal.envelope.payload.body.includes('Vaartiva operation:'));
       else {
-        assert.equal(proposal.envelope.payload.availability, 'NOT_CHECKED');
+        assert.equal(proposal.envelope.payload.availability, 'FREE');
         assert.deepEqual(proposal.envelope.payload.attendees, params.attendees);
       }
       assert.equal(await f.run(job.id), 'succeeded');

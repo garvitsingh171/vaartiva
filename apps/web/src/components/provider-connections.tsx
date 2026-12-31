@@ -31,9 +31,9 @@ function setupMessage(d: ConnectorDefinition) {
     case 'KEY_STORE_REQUIRED':
       return 'Secure credential storage is unavailable.';
     case 'OPERATOR_APPROVAL_REQUIRED':
-      return 'The deployment needs operator approval to connect real accounts.';
+      return 'Real accounts are unavailable for this connection.';
     default:
-      return 'Disabled by operator configuration.';
+      return 'This connection is turned off.';
   }
 }
 function availability(d: ConnectorDefinition, accounts: ConnectionView[]) {

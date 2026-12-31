@@ -690,7 +690,7 @@
                   },
                   "configuration_id": {
                     "default": "specialized-baseline",
-                    "pattern": "^specialized-baseline$",
+                    "pattern": "^specialized-(baseline|openai)$",
                     "title": "Configuration Id",
                     "type": "string"
                   },

@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import {
   existsSync,
   readFileSync,
@@ -30,6 +30,11 @@ function update(path, values) {
   const previous = existsSync(target) ? readFileSync(target, 'utf8') : '';
   const remaining = { ...values };
   const previousValues = parseEnv(previous);
+  const encode = (name, value) => {
+    if (name !== 'SERVICE_AUTH_PUBLIC_KEYS') return JSON.stringify(value);
+    if (value.includes("'")) throw new Error('Use a simple file path for local public keys.');
+    return "'" + value + "'";
+  };
   const lines = previous.split('\n').map((line) => {
     const match = /^(?:export )?([A-Z][A-Z0-9_]*)=/.exec(line);
     if (!match || !(match[1] in remaining)) return line;
@@ -37,10 +42,10 @@ function update(path, values) {
     const value = remaining[name];
     delete remaining[name];
     if (previousValues[name] === value) return line;
-    return `${name}=${JSON.stringify(value)}`;
+    return `${name}=${encode(name, value)}`;
   });
   for (const [name, value] of Object.entries(remaining))
-    lines.push(`${name}=${JSON.stringify(value)}`);
+    lines.push(`${name}=${encode(name, value)}`);
   const next = lines.join('\n').replace(/\n+$/, '') + '\n';
   if (previous === next) return;
   if (previous) {
@@ -162,6 +167,29 @@ Object.assign(infra, {
   OBJECT_STORAGE_FORCE_PATH_STYLE: 'true',
   OBJECT_STORAGE_SIGNED_URL_TTL_SECONDS: '300',
 });
+const keys = resolve(root, 'infra/secrets/service-auth');
+const privatePath = resolve(keys, 'api-private.pem');
+const publicPath = resolve(keys, 'api-public.pem');
+if (existsSync(privatePath) !== existsSync(publicPath))
+  throw new Error('Incomplete local key pair. Restore the missing key before setup.');
+if (!existsSync(privatePath)) {
+  mkdirSync(keys, { recursive: true, mode: 0o700 });
+  const pair = generateKeyPairSync('ed25519', {
+    publicKeyEncoding: { type: 'spki', format: 'pem' },
+    privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+  });
+  writeFileSync(privatePath, pair.privateKey, { flag: 'wx', mode: 0o600 });
+  writeFileSync(publicPath, pair.publicKey, { flag: 'wx', mode: 0o644 });
+}
+const worker = read('services/ai-worker/.env');
+// Docker cannot create a nested volume mount point inside the read-only src bind.
+// A fresh checkout has no generated client yet. The image supplies its contents.
+mkdirSync(resolve(root, 'apps/api/src/database/generated'), { recursive: true });
+api.SERVICE_AUTH_KEY_ID ||= 'api-v1';
+api.SERVICE_AUTH_PRIVATE_KEY_FILE ||= privatePath;
+api.AI_WORKER_INTERNAL_URL ||= 'http://127.0.0.1:8000';
+api.TRANSCRIPT_PRODUCER_KEY = pick(api.TRANSCRIPT_PRODUCER_KEY, worker.TRANSCRIPT_PRODUCER_KEY);
+api.TRANSCRIPT_GRANT_SECRET = pick(api.TRANSCRIPT_GRANT_SECRET);
 update('.env', { COMPOSE_FILE: 'infra/compose.yaml', COMPOSE_ENV_FILES: 'infra/.env' });
 update('infra/.env', infra);
 update('apps/api/.env', api);
@@ -176,9 +204,13 @@ update('services/collaboration/.env', {
   COLLABORATION_API_URL: 'http://127.0.0.1:5000',
   COLLABORATION_GRANT_SECRET: infra.COLLABORATION_GRANT_SECRET,
 });
-if (!existsSync(resolve(root, 'services/ai-worker/.env')))
-  update('services/ai-worker/.env', { AI_WORKER_ENV: 'development' });
+update('services/ai-worker/.env', {
+  AI_WORKER_ENV: worker.AI_WORKER_ENV || 'development',
+  SERVICE_AUTH_PUBLIC_KEYS:
+    worker.SERVICE_AUTH_PUBLIC_KEYS || JSON.stringify({ 'api-v1': publicPath }),
+  TRANSCRIPT_PRODUCER_KEY: worker.TRANSCRIPT_PRODUCER_KEY || api.TRANSCRIPT_PRODUCER_KEY,
+});
 if (backedUp) console.info(`Private previous environment files: ${relative(root, backup)}`);
 console.info(
-  'No database was changed. Docker uses fresh vaartiva_*_v1 volumes. Optional provider switches and credentials were preserved.',
+  'No database was changed. Docker uses a separate vaartiva_postgres_mvp_v1 volume. Optional provider switches and credentials were preserved.',
 );
