@@ -29,6 +29,7 @@ class Settings(BaseSettings):
 
     embedding_enabled: bool = False
     embedding_openai_api_key: SecretStr = SecretStr("")
+    embedding_openai_project_id: str = Field(default="", pattern=r"^(?:proj_[A-Za-z0-9_-]{1,95})?$")
     embedding_openai_region: Literal["", "us", "eu", "global"] = ""
     embedding_approved_policy_version: str = ""
     embedding_timeout_seconds: int = Field(default=20, ge=1, le=30)
@@ -36,7 +37,7 @@ class Settings(BaseSettings):
     facilitation_enabled: bool = False
     agents_enabled: bool = False
     assistant_enabled: bool = False
-    assistant_provider: Literal["disabled", "mock", "openai", "google"] = "disabled"
+    assistant_provider: Literal["disabled", "mock", "openai"] = "disabled"
     ai_local_synthetic_authorization: Literal["disabled", "local-synthetic-only"] = "disabled"
     assistant_voice_enabled: bool = False
     assistant_openai_api_key: SecretStr = SecretStr("")
@@ -44,10 +45,6 @@ class Settings(BaseSettings):
     assistant_openai_project_id: str = Field(default="", pattern=r"^(?:proj_[A-Za-z0-9_-]{1,95})?$")
     assistant_openai_deployment_id: UUID | None = None
     assistant_openai_max_input_bytes: int = Field(default=16000, ge=1024, le=32000)
-    assistant_openai_speech_api_key: SecretStr = SecretStr("")
-    assistant_openai_speech_model: ProviderIdentifier = ""
-    assistant_openai_voice: ProviderIdentifier = ""
-    assistant_openai_speech_region: Literal["", "us", "eu"] = ""
     assistant_deepgram_speech_api_key: SecretStr = SecretStr("")
     assistant_deepgram_speech_model: str = Field(
         default="", max_length=100, pattern=r"^(?:flux-[a-z0-9-]+-(?:en|hi))?$"
@@ -82,13 +79,18 @@ class Settings(BaseSettings):
                 and self.assistant_voice_enabled
             )
         ):
-            raise ValueError("Facilitation requires local mock or approved India speech")
-        if self.agents_enabled and (
-            self.ai_worker_env == "production"
-            or self.assistant_provider
-            not in ({"mock", "disabled"} if self.ai_worker_env == "test" else {"mock"})
-        ):
-            raise ValueError("Agent processing requires local mock or injected test provider")
+            raise ValueError("Facilitation requires local mock or enabled Deepgram speech")
+        if self.agents_enabled:
+            simulated = self.assistant_provider == "mock" and self.ai_worker_env != "production"
+            injected = self.ai_worker_env == "test" and self.assistant_provider == "disabled"
+            live = (
+                self.assistant_provider == "openai"
+                and self.assistant_openai_model == "gpt-6-luna"
+                and self.assistant_openai_api_key.get_secret_value()
+                and self.service_auth_public_keys
+            )
+            if not (simulated or injected or live):
+                raise ValueError("Agent processing requires signed OpenAI jobs or local simulation")
         if self.ai_worker_env == "production" and self.assistant_provider == "mock":
             raise ValueError("Mock providers cannot be selected in production")
         if self.assistant_provider == "openai" and self.assistant_max_output_tokens < 16:
@@ -97,27 +99,23 @@ class Settings(BaseSettings):
             return self
         if self.assistant_provider == "openai":
             if (
-                self.ai_worker_env == "development"
-                or not self.assistant_openai_deployment_id
+                not self.assistant_openai_deployment_id
                 or not self.assistant_openai_project_id
                 or not self.assistant_openai_model
                 or not self.assistant_openai_api_key.get_secret_value()
             ):
                 raise ValueError(
-                    "OpenAI processing requires a separate regional and activation decision"
+                    "OpenAI processing requires a configured model, project, key and usage limits"
                 )
             if self.assistant_voice_enabled and (
                 not self.assistant_deepgram_speech_api_key.get_secret_value()
                 or not self.assistant_deepgram_speech_model
-                or self.assistant_openai_speech_region
             ):
-                raise ValueError("Enabled voice requires the separate India Flux configuration")
-        if self.assistant_provider == "google":
-            raise ValueError("Google Cloud conversational runtime was retired")
+                raise ValueError("Enabled voice requires a Deepgram Flux voice and key")
         if self.ai_worker_env == "production" and self.assistant_provider != "openai":
             raise ValueError("Production conversational processing has not been activated")
-        if self.ai_worker_env == "development" and self.assistant_provider != "mock":
-            raise ValueError("Development requires an explicitly selected mock provider")
+        if self.ai_worker_env == "development" and self.assistant_provider == "disabled":
+            raise ValueError("Development requires a selected provider")
         if len(self.transcript_producer_key.get_secret_value().encode()) < 32:
             raise ValueError("Assistant requires the existing producer credential")
         for value, schemes in (

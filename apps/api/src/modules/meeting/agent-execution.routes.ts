@@ -8,7 +8,7 @@ import type { PrismaClient } from '../../database/client.js';
 import { id, object, occurrence } from './agenda.routes.js';
 import { question } from './assistant.service.js';
 import {
-  agentConfiguration,
+  requireAgentProvider,
   agentId,
   agentRateLimit,
   queueAgent,
@@ -32,7 +32,7 @@ export function createAgentRouter(d: {
     await authorizeAgent(d.database, req.principal!, { workspaceId });
     let enabled = true;
     try {
-      agentConfiguration();
+      await requireAgentProvider(d.database, req.principal!, workspaceId);
     } catch {
       enabled = false;
     }
@@ -41,7 +41,7 @@ export function createAgentRouter(d: {
       agents: Object.values(agentDefinitions).map((definition) => ({
         ...definition,
         audience: 'private',
-        simulation: true,
+        simulation: process.env.ASSISTANT_PROVIDER !== 'openai',
         enabled,
       })),
     });

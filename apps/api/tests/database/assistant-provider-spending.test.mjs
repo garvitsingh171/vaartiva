@@ -14,7 +14,7 @@ import { issueAssistantGrant } from '../../dist/modules/meeting/assistant-worker
 import { errorHandler } from '../../dist/middleware/error-handler.js';
 
 test(
-  'authorized India text dispatch reserves, measures, fences replay and retains cancelled spend',
+  'authorized Global text dispatch reserves, measures, fences replay and retains cancelled spend',
   { timeout: 45000 },
   async (t) => {
     const f = await transcriptionFixture(t);
@@ -31,7 +31,7 @@ test(
     });
     await f.owner.query(
       `UPDATE knowledge_governance_policies
-     SET version='APPROVED-INDIA-TEXT-TEST',public_ai_provider_id='openai',
+     SET version='APPROVED-GLOBAL-TEXT-TEST',public_ai_provider_id='openai',
        public_ai_allowed=true,public_ai_voice_allowed=true,public_ai_max_age_seconds=3600,
        approval_scope=approval_scope||'{"publicAiAllowed":true,"publicAiVoiceAllowed":true}'::jsonb
      WHERE workspace_id=$1`,
@@ -171,7 +171,7 @@ test(
       await f.as(
         i,
         (tx) => tx.$queryRaw`SELECT vaartiva_ai_speech_decide(
-       ${f.sessionId}::uuid,'GRANTED','APPROVED-INDIA-TEXT-TEST',${randomUUID()}::uuid,0)`,
+       ${f.sessionId}::uuid,'GRANTED','APPROVED-GLOBAL-TEXT-TEST',${randomUUID()}::uuid,0)`,
       );
     const first = await enqueue('Synthetic public question?', true);
     await observe(() => output.includes(`COMPLETED:${first}`));
@@ -262,7 +262,7 @@ test(
       workspaces.map(async (f) => {
         await f.owner.query(
           `UPDATE knowledge_governance_policies
-       SET version='APPROVED-INDIA-RESERVATION-TEST',public_ai_provider_id='openai',
+       SET version='APPROVED-GLOBAL-RESERVATION-TEST',public_ai_provider_id='openai',
         public_ai_allowed=true,public_ai_max_age_seconds=3600,
         approval_scope=approval_scope||'{"publicAiAllowed":true}'::jsonb
        WHERE workspace_id=$1`,
@@ -368,8 +368,8 @@ test('operator previews, installs an inactive policy and scopes grants to the re
     const policy = {
       workspaceId: f.workspaceId,
       meetingId,
-      policyVersion: 'APPROVED-IN-FIXTURE',
-      notice: 'Fictional India text trial with a strict request cap and no real meeting data.',
+      policyVersion: 'APPROVED-GLOBAL-FIXTURE',
+      notice: 'Fictional Global text trial with a strict request cap and no real meeting data.',
       retentionSeconds: 600,
       speechAllowed: false,
       proactiveAllowed: false,

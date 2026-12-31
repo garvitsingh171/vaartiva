@@ -155,7 +155,7 @@ def test_openai_structured_reply_uses_existing_evidence_validation(reference):
     output = {**ANSWER, "claims": [{"text": "The proposal is disputed.", "evidence": [reference]}]}
 
     def reply(request):
-        assert request.url == "https://in.api.openai.com/v1/responses"
+        assert request.url == "https://api.openai.com/v1/responses"
         payload = json.loads(request.content)
         assert payload["text"]["format"]["strict"] is True
         documents = json.loads(payload["input"][0]["content"])["context"]
@@ -234,7 +234,7 @@ def test_unsafe_output(output, code):
 def test_timeout_closes_provider():
     p = SyntheticProvider(pause=True)
     with pytest.raises(AgentError, match="TIMED_OUT"):
-        execute(provider=p, timeout=0.01)
+        execute(provider=p, timeout=0.25)
     assert p.closed
 
 

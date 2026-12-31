@@ -690,7 +690,7 @@
                   },
                   "configuration_id": {
                     "default": "specialized-baseline",
-                    "pattern": "^specialized-baseline$",
+                    "pattern": "^specialized-(baseline|openai)$",
                     "title": "Configuration Id",
                     "type": "string"
                   },
@@ -1238,6 +1238,18 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "approvalExpiresAt": {
+                    "anyOf": [
+                      {
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Approvalexpiresat"
+                  },
                   "configuration": {
                     "const": "openai-small-1536-v1",
                     "title": "Configuration",
@@ -1248,6 +1260,18 @@
                     "minLength": 10,
                     "title": "Policyversion",
                     "type": "string"
+                  },
+                  "projectId": {
+                    "anyOf": [
+                      {
+                        "pattern": "^proj_[A-Za-z0-9_-]{1,95}$",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Projectid"
                   },
                   "purpose": {
                     "enum": [
@@ -1433,6 +1457,27 @@
           }
         ],
         "summary": "Knowledge Readiness"
+      }
+    },
+    "/internal/readiness": {
+      "get": {
+        "operationId": "getAiWorkerReadiness",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "ServiceBearer": []
+          }
+        ],
+        "summary": "Inspect local configuration without provider requests"
       }
     },
     "/internal/transcription/capabilities": {

@@ -241,3 +241,30 @@ test('isolated jobs enforce production provider settings without collaboration s
     /LIVEKIT/,
   );
 });
+
+test('production facilitation configuration requires the India assistant revision', () => {
+  const env = {
+    NODE_ENV: 'production',
+    COLLABORATION_GRANT_SECRET: 'a-production-grant-secret-with-at-least-32-bytes',
+    FACILITATION_ENABLED: 'true',
+  };
+  assert.throws(() => parseEnvironment(env), /FACILITATION_ENABLED/);
+  for (const ASSISTANT_PROVIDER of ['disabled', 'mock']) {
+    assert.throws(
+      () =>
+        parseEnvironment({
+          ...env,
+          ASSISTANT_PROVIDER,
+          ASSISTANT_OPENAI_DEPLOYMENT_ID: '00000000-0000-4000-8000-000000000001',
+        }),
+      /FACILITATION_ENABLED/,
+    );
+  }
+  assert.doesNotThrow(() =>
+    parseEnvironment({
+      ...env,
+      ASSISTANT_PROVIDER: 'openai',
+      ASSISTANT_OPENAI_DEPLOYMENT_ID: '00000000-0000-4000-8000-000000000001',
+    }),
+  );
+});

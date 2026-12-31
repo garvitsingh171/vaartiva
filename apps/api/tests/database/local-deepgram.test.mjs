@@ -275,10 +275,10 @@ test(
       status: 403,
     });
     process.env.NODE_ENV = 'production';
-    await assert.rejects(
-      saveWorkspaceAiSettings(f.db, f.users[0], f.workspaceId, patch),
-      /separate operator approval/,
-    );
+    await assert.rejects(saveWorkspaceAiSettings(f.db, f.users[0], f.workspaceId, patch), {
+      status: 409,
+      code: 'AI_CAPABILITY_UNAVAILABLE',
+    });
     process.env.NODE_ENV = 'development';
     await assert.rejects(
       saveWorkspaceAiSettings(f.db, f.users[0], f.workspaceId, {
@@ -405,7 +405,7 @@ test(
         ...patch,
         expectedRevision: closed.revision,
       }),
-      /separate operator approval/,
+      { status: 409, code: 'AI_CAPABILITY_UNAVAILABLE' },
     );
     assert.equal(
       (

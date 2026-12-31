@@ -40,6 +40,7 @@ export async function checkApiConfiguration(env: NodeJS.ProcessEnv) {
     managed ||
     environment?.embeddingEnabled ||
     env.AGENTS_ENABLED === 'true' ||
+    Boolean(env.ASSISTANT_OPENAI_DEPLOYMENT_ID) ||
     env.AI_LOCAL_SYNTHETIC_AUTHORIZATION === 'local-synthetic-only'
   ) {
     try {

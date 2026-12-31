@@ -59,7 +59,7 @@ export function aiSettingsFixture(overrides = {}) {
         id: 'openai',
         name: 'OpenAI text assistant',
         model: 'gpt-6-luna',
-        region: 'India · regional project required',
+        region: 'Global',
         mode: 'EXTERNAL',
         configured: null,
         runtimeAvailable: false,

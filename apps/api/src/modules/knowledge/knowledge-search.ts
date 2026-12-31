@@ -7,6 +7,7 @@ import { AppError } from '../../middleware/app-error.js';
 import { withKnowledge } from './knowledge.service.js';
 import {
   embeddingConfiguration,
+  type EmbeddingInput,
   EmbeddingFailure,
   invokeEmbeddingWorker,
 } from './embedding-processor.js';
@@ -103,6 +104,29 @@ export async function retrieveLexical(
  ORDER BY "documentId",exact DESC,"lexicalScore" DESC,"chunkIndex")
  SELECT * FROM best ORDER BY ${strategy === 'exact' ? Prisma.sql`exact DESC,` : Prisma.empty} "lexicalScore" DESC,"documentId","chunkIndex" LIMIT 100`);
 }
+/** A question can include words missing from a source. Retry once with content
+ * words while retaining the caller's audience, document and transcript filters. */
+export async function retrieveQuestion(
+  tx: Prisma.TransactionClient,
+  workspaceId: string,
+  input: KnowledgeSearchInput,
+) {
+  const matches = await retrieveLexical(tx, workspaceId, input, 'lexical');
+  if (matches.length) return matches;
+  const terms = input.query
+    .match(/[\p{L}\p{M}\p{N}_-]{3,}/gu)
+    ?.filter(
+      (word) =>
+        !/^(?:what|when|where|which|why|who|how|the|for|are|does|and|was|can|about|please|kya|hai)$/iu.test(
+          word,
+        ),
+    )
+    .slice(0, 16);
+  if (!terms?.length) return [];
+  const query = terms.join(' OR ');
+  if (query === input.query) return [];
+  return retrieveLexical(tx, workspaceId, { ...input, query }, 'lexical');
+}
 /** Rank positions, not incompatible raw similarity and full-text score scales. */
 export function fuseKnowledgeCandidates<T extends { documentId: string; exact?: number }>(
   exact: T[],
@@ -138,12 +162,9 @@ export function searchSnippet(text: string, query: string) {
   const chars = Array.from(text);
   return `${start ? '…' : ''}${chars.slice(start, start + 320).join('')}${chars.length > start + 320 ? '…' : ''}`;
 }
-type QueryEmbeddingInvoker = (input: {
-  requestId: string;
-  policyVersion: string;
-  purpose: 'DOCUMENT' | 'QUERY';
-  texts: string[];
-}) => Promise<{ vectors: number[][]; inputTokens: number }>;
+type QueryEmbeddingInvoker = (
+  input: EmbeddingInput,
+) => Promise<{ vectors: number[][]; inputTokens: number }>;
 const productionQueryEmbedding: QueryEmbeddingInvoker = (input) => {
   let config: ReturnType<typeof workerConfig>;
   try {
@@ -159,7 +180,7 @@ export async function embedSearchQuery(
   w: string,
   input: KnowledgeSearchInput,
   invoke: QueryEmbeddingInvoker = productionQueryEmbedding,
-): Promise<{ vector: number[] | null; reason: string | null }> {
+): Promise<{ vector: number[] | null; reason: string | null; policyVersion?: string }> {
   if (!input.semantic) return { vector: null, reason: 'NOT_REQUESTED' };
   if (!parseEnvironment().embeddingEnabled) return { vector: null, reason: 'DISABLED' };
   const reservation = await withKnowledge(db, p, w, async (tx) => {
@@ -169,8 +190,10 @@ export async function embedSearchQuery(
     if (!available[0]?.available)
       return { id: null, policy: null, reason: 'NO_COMPATIBLE_EMBEDDINGS' };
     const [row] = await tx.$queryRaw<
-      { policy: string | null }[]
-    >`SELECT vaartiva_query_embedding_policy(${w}::uuid,${embeddingConfiguration}) AS policy`;
+      { policy: string | null; projectId: string | null; approvalExpiresAt: Date | null }[]
+    >`SELECT vaartiva_query_embedding_policy(${w}::uuid,${embeddingConfiguration}) AS policy,
+       provider_project_id AS "projectId", expires_at AS "approvalExpiresAt"
+       FROM embedding_configurations WHERE id=${embeddingConfiguration}`;
     if (!row?.policy) return { id: null, policy: null, reason: 'PROCESSING_NOT_APPROVED' };
     const [usage] = await tx.$queryRaw<
       { id: string | null }[]
@@ -178,6 +201,8 @@ export async function embedSearchQuery(
     return {
       id: usage?.id ?? null,
       policy: row.policy,
+      projectId: row.projectId,
+      approvalExpiresAt: row.approvalExpiresAt?.toISOString(),
       reason: usage?.id ? null : 'BUDGET_EXHAUSTED',
     };
   });
@@ -200,6 +225,8 @@ export async function embedSearchQuery(
     const response = await invoke({
       requestId: reservation.id,
       policyVersion: reservation.policy,
+      projectId: reservation.projectId ?? undefined,
+      approvalExpiresAt: reservation.approvalExpiresAt,
       purpose: 'QUERY',
       texts: [input.query],
     });
@@ -215,7 +242,18 @@ export async function embedSearchQuery(
     async (tx) =>
       tx.$queryRaw`SELECT vaartiva_finish_query_embedding(${reservation.id}::uuid,${tokens}::integer,${reason}::text)`,
   );
-  return { vector, reason };
+  return { vector, reason, ...(vector ? { policyVersion: reservation.policy } : {}) };
+}
+export async function queryPolicyCurrent(
+  tx: Prisma.TransactionClient,
+  workspaceId: string,
+  policyVersion?: string,
+) {
+  if (!policyVersion) return false;
+  const [current] = await tx.$queryRaw<
+    { policy: string | null }[]
+  >`SELECT vaartiva_query_embedding_policy(${workspaceId}::uuid,${embeddingConfiguration}) AS policy`;
+  return current?.policy === policyVersion;
 }
 export async function searchKnowledge(
   db: PrismaClient,
@@ -228,9 +266,11 @@ export async function searchKnowledge(
   return withKnowledge(db, p, w, async (tx) => {
     const exact = await retrieveLexical(tx, w, input, 'exact'),
       lexical = await retrieveLexical(tx, w, input, 'lexical');
-    const vector = semantic.vector
-      ? await retrieveSemantic(tx, w, semantic.vector, input, 100, input.minSimilarity)
-      : [];
+    const stillAuthorized = await queryPolicyCurrent(tx, w, semantic.policyVersion);
+    const vector =
+      semantic.vector && stillAuthorized
+        ? await retrieveSemantic(tx, w, semantic.vector, input, 100, input.minSimilarity)
+        : [];
     const ranked = fuseKnowledgeCandidates(exact, lexical, vector);
     // Recheck current rows after all candidate queries; no shared result cache.
     const page = ranked.slice(input.offset, input.offset + input.limit);
@@ -261,7 +301,11 @@ export async function searchKnowledge(
         input.offset + input.limit < Math.min(100, ranked.length)
           ? input.offset + input.limit
           : null,
-      semantic: { available: semantic.vector !== null, degradedReason: semantic.reason },
+      semantic: {
+        available: semantic.vector !== null && stillAuthorized,
+        degradedReason:
+          semantic.vector && !stillAuthorized ? 'PROCESSING_NOT_APPROVED' : semantic.reason,
+      },
       pagination: 'BOUNDED_LIVE_RANKING',
     };
   });

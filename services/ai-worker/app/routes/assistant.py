@@ -41,7 +41,7 @@ class DispatchAccepted(BaseModel):
 @router.get("/capabilities", response_model=AssistantCapabilities)
 def capabilities(request: Request, _principal: Annotated[ServicePrincipal, Depends(authenticate)]):
     runtime: AssistantRuntime = request.app.state.assistant
-    india_voice = (
+    flux_voice = (
         runtime.provider_id == "openai"
         and runtime.available
         and runtime.settings.assistant_voice_enabled
@@ -56,12 +56,8 @@ def capabilities(request: Request, _principal: Annotated[ServicePrincipal, Depen
         model=(runtime.settings.assistant_openai_model or None)
         if runtime.provider_id == "openai"
         else None,
-        voiceRegion="in"
-        if india_voice
-        else (runtime.settings.assistant_openai_speech_region or None)
-        if runtime.provider_id == "openai"
-        else None,
-        voiceModel=runtime.settings.assistant_deepgram_speech_model if india_voice else None,
+        voiceRegion="in" if flux_voice else None,
+        voiceModel=runtime.settings.assistant_deepgram_speech_model if flux_voice else None,
         voiceAvailable=runtime.available and runtime.tts_factory is not None,
         voiceConfigured=runtime.tts_factory is not None,
         configured=runtime.factory is not None,

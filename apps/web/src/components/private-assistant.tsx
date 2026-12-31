@@ -42,6 +42,7 @@ export function PrivateAssistant({
   const [conversations, setConversations] = useState<{ id: string; createdAt: string }[]>([]),
     [selected, setSelected] = useState<string | null>(null),
     [snapshot, setSnapshot] = useState<PrivateAssistantSnapshot | null>(null);
+  const [externalProcessing, setExternalProcessing] = useState(false);
   const [enabled, setEnabled] = useState(false),
     [loading, setLoading] = useState(true),
     [error, setError] = useState(''),
@@ -138,10 +139,13 @@ export function PrivateAssistant({
   );
   useEffect(() => {
     const abort = new AbortController();
-    businessRequest<{ enabled: boolean; conversations: { id: string; createdAt: string }[] }>(
-      `${base}?${new URLSearchParams({ meetingId, ...(occurrenceId ? { occurrenceId } : {}) })}`,
-      { signal: abort.signal },
-    )
+    businessRequest<{
+      enabled: boolean;
+      externalProcessing?: boolean;
+      conversations: { id: string; createdAt: string }[];
+    }>(`${base}?${new URLSearchParams({ meetingId, ...(occurrenceId ? { occurrenceId } : {}) })}`, {
+      signal: abort.signal,
+    })
       .then((result) => {
         if (!abort.signal.aborted) {
           if (
@@ -151,6 +155,7 @@ export function PrivateAssistant({
             result.conversations.some((c) => !/^[0-9a-f-]{36}$/i.test(c.id))
           )
             throw Error('Invalid private conversation list');
+          setExternalProcessing(result.externalProcessing === true);
           setEnabled(result.enabled);
           setConversations(result.conversations);
           setError('');
@@ -382,8 +387,7 @@ export function PrivateAssistant({
       {loading && <p role="status">Loading private conversations…</p>}
       {!loading && !enabled && (
         <p role="status">
-          Private inference is unavailable. Existing conversations remain readable. Local test mode
-          must be explicitly enabled.
+          Private inference is unavailable. Existing conversations remain readable.
         </p>
       )}
       {error && (
@@ -604,6 +608,12 @@ export function PrivateAssistant({
                 <option value="decision-analyst">Unconfirmed decision analysis</option>
               </select>
             </label>
+            {externalProcessing && (
+              <p>
+                Your question, up to three earlier questions and relevant document excerpts go to
+                OpenAI for global processing. Only you see the reply.
+              </p>
+            )}
             <button
               type="submit"
               className="primary-button"

@@ -126,7 +126,7 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
           '-f',
           fileURLToPath(
             new URL(
-              `../../prisma/migrations/${failures.rows[0]?.migration_name ?? '20261205000000_authorization_policy_engine_rls'}/migration.sql`,
+              `../../prisma/migrations/${failures.rows[0]?.migration_name ?? '20270102000005_routines_and_access'}/migration.sql`,
               import.meta.url,
             ),
           ),
@@ -1886,7 +1886,9 @@ test('restricted runtime enforces workspace RLS and preserves account bootstrap'
       process.env.LIVEKIT_DEPLOYMENT_MODE,
     ];
     const savedCollaborationSecret = process.env.COLLABORATION_GRANT_SECRET;
-    process.env.LIVEKIT_URL = 'ws://localhost:57880';
+    const mediaPort = Number(process.env.LIVEKIT_TEST_PORT ?? 57880);
+    assert.ok(Number.isInteger(mediaPort) && mediaPort >= 1024 && mediaPort <= 65533);
+    process.env.LIVEKIT_URL = `ws://localhost:${mediaPort}`;
     process.env.LIVEKIT_API_KEY = 'test-media-key';
     process.env.LIVEKIT_API_SECRET = 'test-media-secret-at-least-32-characters';
     process.env.LIVEKIT_DEPLOYMENT_MODE = 'self_hosted';

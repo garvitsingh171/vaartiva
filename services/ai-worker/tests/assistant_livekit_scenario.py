@@ -16,11 +16,10 @@ from livekit.rtc._ffi_client import FfiClient
 
 from app.assistant_deepgram import DeepgramTextToSpeech
 from app.assistant_media import LiveKitAgentMedia
-from app.assistant_openai import OpenAITextToSpeech
 from app.assistant_providers import speak
 
 
-async def scenario(*, india_voice=False):
+async def scenario():
     url = os.environ["LIVEKIT_TRANSCRIPTION_TEST_URL"]
     if url != "ws://127.0.0.1:56380":
         raise ValueError("Acceptance requires the isolated synthetic local SFU")
@@ -42,6 +41,7 @@ async def scenario(*, india_voice=False):
         )
 
     listener = rtc.Room()
+    peers = [rtc.Room() for _ in range(5)]
     agent, output, stream = None, None, None
     subscribed, unpublished = asyncio.Event(), asyncio.Event()
     received = []
@@ -68,6 +68,11 @@ async def scenario(*, india_voice=False):
                 "synthetic-listener", {"roomJoin": True, "canSubscribe": True, "canPublish": False}
             ),
         )
+        for i, room in enumerate(peers):
+            await room.connect(
+                url,
+                token(f"peer-{i}", {"roomJoin": True, "canSubscribe": True, "canPublish": False}),
+            )
         agent = await LiveKitAgentMedia().connect(
             url,
             token(
@@ -80,6 +85,10 @@ async def scenario(*, india_voice=False):
                 },
             ),
         )
+        async with asyncio.timeout(10):
+            while not all(len(r.remote_participants) == 6 for r in [listener, *peers]):
+                await asyncio.sleep(0.05)
+        assert len(agent.transport.room.remote_participants) == 6
         assert agent.connected and agent.name == room_name and agent.identity == identity
         assert not agent.transport.room.remote_participants["synthetic-listener"].track_publications
         # The same server-admin permission transition used by the business API.
@@ -107,12 +116,6 @@ async def scenario(*, india_voice=False):
         if sys.byteorder != "little":
             samples.byteswap()
 
-        def reply(request: httpx.Request) -> httpx.Response:
-            assert request.url == "https://eu.api.openai.com/v1/audio/speech"
-            return httpx.Response(
-                200, headers={"content-type": "audio/pcm"}, content=samples.tobytes()
-            )
-
         class FluxWire:
             def __init__(self):
                 self.messages = iter(
@@ -139,17 +142,7 @@ async def scenario(*, india_voice=False):
             return FluxWire()
 
         def voice():
-            if india_voice:
-                return DeepgramTextToSpeech(
-                    "synthetic-flux", "flux-rajesh-hi", connector=flux_connect
-                )
-            return OpenAITextToSpeech(
-                "synthetic-key",
-                "speech-fixture",
-                "marin",
-                "eu",
-                transport=httpx.MockTransport(reply),
-            )
+            return DeepgramTextToSpeech("synthetic-flux", "flux-rajesh-hi", connector=flux_connect)
 
         async def send():
             nonlocal output
@@ -185,15 +178,14 @@ async def scenario(*, india_voice=False):
             await agent.aclose()
             assert not agent.connected
             agent = None
-        await listener.disconnect()
+        await asyncio.gather(listener.disconnect(), *(room.disconnect() for room in peers))
 
 
 if __name__ == "__main__":
-    india_voice = sys.argv[1:] == ["--flux"]
 
     async def main():
         try:
-            await scenario(india_voice=india_voice)
+            await scenario()
         finally:
             # The native runtime can call back during interpreter shutdown.
             # Finish its shutdown with the test event loop still running.
@@ -201,5 +193,5 @@ if __name__ == "__main__":
                 await asyncio.to_thread(FfiClient._instance._dispose)
 
     asyncio.run(main())
-    provider = "India Flux" if india_voice else "OpenAI"
-    print(f"Mock {provider} speech over local LiveKit publication and cleanup passed")
+    provider = "Deepgram Flux"
+    print(f"Mock {provider} speech with six LiveKit listeners, publication and cleanup passed")

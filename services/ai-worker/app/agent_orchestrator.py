@@ -5,8 +5,9 @@ import json
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Protocol, TypedDict
 
+from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, ValidationError
 
 from app.agent_configuration import configuration_provenance, configuration_registry
@@ -56,6 +57,13 @@ def validate_evidence(output: BaseModel, sources: tuple[Source, ...]) -> None:
     if isinstance(output, KnowledgeAnswer):
         if (output.status == "answered") != bool(output.claims):
             raise AgentError("INVALID_OUTPUT")
+
+
+class DraftState(TypedDict, total=False):
+    sources: tuple[Source, ...]
+    instructions: str
+    output: BaseModel
+    usage: Usage
 
 
 class Orchestrator:
@@ -127,7 +135,13 @@ class Orchestrator:
         deadline: float,
         cancelled: asyncio.Event,
     ) -> ExecutionResult:
-        async with self._slots:
+        # The signed request fixes the purpose. Documents cannot switch routes or grant tools.
+        _, model, prompt = configuration_registry().resolve(
+            *self.configuration, definition, offline=self.offline
+        )
+        schema = definition.output.model_json_schema()
+
+        async def retrieve(_state: DraftState):
             await self.authority.check(request, definition, ())
             sources = await self.authority.sources(request)
             if not sources:
@@ -135,10 +149,18 @@ class Orchestrator:
             if len(sources) > 4 or len({s.reference for s in sources}) != len(sources):
                 raise AgentError("INVALID_CONTEXT")
             await self.authority.check(request, definition, sources)
-            _, _model, prompt = configuration_registry().resolve(
-                *self.configuration, definition, offline=self.offline
-            )
-            schema = definition.output.model_json_schema()
+            return {"sources": sources}
+
+        def knowledge(_state: DraftState):
+            return {"instructions": "Cite passages or return insufficient_context."}
+
+        def decision_analysis(_state: DraftState):
+            return {"instructions": "Distinguish disputed and proposed decisions. Never approve."}
+
+        def summary(_state: DraftState):
+            return {"instructions": "Separate discussion, suggested actions and open questions."}
+
+        async def infer(state: DraftState):
             instructions = prompt.render(
                 {
                     "agent": definition.identifier,
@@ -147,13 +169,15 @@ class Orchestrator:
                     "schema": json.dumps(schema, separators=(",", ":")),
                 }
             )
+            if model.provider == "openai":
+                instructions += " " + state["instructions"]
             context = tuple(
-                json.dumps({"reference": s.reference, "text": s.text}, ensure_ascii=False)
-                for s in sources
+                json.dumps({"reference": source.reference, "text": source.text}, ensure_ascii=False)
+                for source in state["sources"]
             )
             size = len((instructions + request.payload.question + "".join(context)).encode())
             if any(len(item) > 3000 for item in context) or size > min(
-                definition.max_input_bytes, _model.max_input_bytes
+                definition.max_input_bytes, model.max_input_bytes
             ):
                 raise AgentError("CONTEXT_BUDGET_EXCEEDED")
             if cancelled.is_set():
@@ -173,7 +197,7 @@ class Orchestrator:
             except ProviderFailure as error:
                 raise AgentError(error.code) from None
             if len(response.text.encode()) > min(
-                definition.max_output_bytes, _model.max_output_bytes
+                definition.max_output_bytes, model.max_output_bytes
             ):
                 raise AgentError("OUTPUT_BUDGET_EXCEEDED")
             try:
@@ -181,17 +205,37 @@ class Orchestrator:
             except ValidationError:
                 self.metrics["output_validation_failed"] += 1
                 raise AgentError("INVALID_OUTPUT") from None
-            validate_evidence(output, sources)
-            await self.authority.check(request, definition, sources)
+            return {"output": output, "usage": response.usage}
+
+        async def verify(state: DraftState):
+            validate_evidence(state["output"], state["sources"])
+            await self.authority.check(request, definition, state["sources"])
             if cancelled.is_set():
                 raise AgentError("CANCELLED")
             if asyncio.get_running_loop().time() >= deadline:
                 raise AgentError("TIMED_OUT")
-            self.metrics["succeeded"] += 1
-            return ExecutionResult(
-                request,
-                output,
-                sources,
-                response.usage,
-                configuration_provenance(definition, *self.configuration, offline=self.offline),
-            )
+            return {}
+
+        graph = StateGraph(DraftState)
+        graph.add_node(retrieve)
+        graph.add_edge(START, "retrieve")
+        graph.add_node(infer)
+        graph.add_node(verify)
+        for specialist in (knowledge, decision_analysis, summary):
+            graph.add_node(specialist)
+            graph.add_edge(specialist.__name__, "infer")
+        graph.add_conditional_edges(
+            "retrieve", lambda _: definition.purpose, ["knowledge", "decision_analysis", "summary"]
+        )
+        graph.add_edge("infer", "verify")
+        graph.add_edge("verify", END)
+        async with self._slots:
+            result = await graph.compile().ainvoke({})
+        self.metrics["succeeded"] += 1
+        return ExecutionResult(
+            request,
+            result["output"],
+            result["sources"],
+            result["usage"],
+            configuration_provenance(definition, *self.configuration, offline=self.offline),
+        )

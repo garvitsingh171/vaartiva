@@ -6938,6 +6938,7 @@ export interface components {
         updatedAt: string;
       }[];
       enabled: boolean;
+      externalProcessing?: boolean;
     };
     /** DecisionAnalysis */
     PrivateDecisionAnalysis: {
@@ -7612,7 +7613,7 @@ export interface components {
       approvalRequired: boolean;
       configured: boolean | null;
       /** @enum {string} */
-      id: 'mock-local' | 'google' | 'openai' | 'openai-voice' | 'deepgram' | 'deepgram-voice';
+      id: 'mock-local' | 'openai' | 'deepgram' | 'deepgram-voice';
       /** @enum {string} */
       mode: 'SYNTHETIC' | 'EXTERNAL';
       model: string | null;
@@ -18552,12 +18553,23 @@ export interface operations {
             policy: null | {
               /** @constant */
               configuration: 'openai-small-1536-v1';
+              /** Format: date-time */
+              expiresAt?: string | null;
+              /** @constant */
+              model?: 'text-embedding-3-small';
               notice: string;
               policyVersion: string;
               /** @constant */
               provider: 'openai';
               queryApproved: boolean;
+              /** @enum {string|null} */
+              region?: 'us' | 'eu' | 'global' | null;
             };
+            /** @enum {string} */
+            status:
+              | 'WORKSPACE_AUTHORIZATION_REQUIRED'
+              | 'AVAILABLE_FOR_REVIEW'
+              | 'RUNTIME_DISABLED';
           };
         };
       };

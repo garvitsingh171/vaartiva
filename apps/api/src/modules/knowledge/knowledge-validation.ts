@@ -40,7 +40,7 @@ export function knowledgeUploadFields(value: unknown) {
     throw new AppError(400, 'BAD_REQUEST', 'A SHA-256 digest is required.');
   const displayName = fileName(data.displayName);
   const extensions: Record<string, string[]> = {
-    'text/plain': ['txt'],
+    'text/plain': ['txt', 'csv'],
     'text/markdown': ['md', 'markdown'],
     'application/pdf': ['pdf'],
     'application/vnd.openxmlformats-officedocument.wordprocessingml.document': ['docx'],

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { AppError } from '../../middleware/app-error.js';
 export function executionConfiguration() {
-  if (process.env.ACTION_EXECUTION_ENABLED !== 'true' || process.env.NODE_ENV === 'production')
+  if (process.env.ACTION_EXECUTION_ENABLED !== 'true' || process.env.CONNECTORS_ENABLED !== 'true')
     throw new AppError(503, 'PROCESSING_DISABLED', 'Action execution is disabled.');
 }
 export const operationIdentity = (proposalId: string, digest: string) =>

@@ -10321,7 +10321,11 @@ paths:
                 additionalProperties: false
                 required:
                   - policy
+                  - status
                 properties:
+                  status:
+                    type: string
+                    enum: [WORKSPACE_AUTHORIZATION_REQUIRED, AVAILABLE_FOR_REVIEW, RUNTIME_DISABLED]
                   policy:
                     anyOf:
                       - type: 'null'
@@ -10346,6 +10350,15 @@ paths:
                             type: string
                           queryApproved:
                             type: boolean
+                          model:
+                            type: string
+                            const: text-embedding-3-small
+                          region:
+                            type: [string, 'null']
+                            enum: [us, eu, global, null]
+                          expiresAt:
+                            type: [string, 'null']
+                            format: date-time
         '400':
           $ref: '#/components/responses/KnowledgeError'
         '401':
@@ -13699,11 +13712,7 @@ components:
         'properties':
           {
             'id':
-              {
-                'type': 'string',
-                'enum':
-                  ['mock-local', 'google', 'openai', 'openai-voice', 'deepgram', 'deepgram-voice'],
-              },
+              { 'type': 'string', 'enum': ['mock-local', 'openai', 'deepgram', 'deepgram-voice'] },
             'name': { 'type': 'string' },
             'model': { 'type': ['string', 'null'] },
             'region': { 'type': ['string', 'null'] },
@@ -15007,6 +15016,7 @@ components:
         'properties':
           {
             'enabled': { 'type': 'boolean' },
+            'externalProcessing': { 'type': 'boolean' },
             'conversations':
               {
                 'type': 'array',

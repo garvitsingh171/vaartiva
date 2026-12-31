@@ -164,7 +164,7 @@ test(
     const staged = await get();
     assertAccessContract(contract, 'get', staged);
     assert.equal(staged.body.providers.find((p) => p.id === 'openai').model, 'gpt-6-luna');
-    for (const id of ['openai', 'openai-voice']) {
+    for (const id of ['openai', 'deepgram-voice']) {
       const candidate = staged.body.providers.find((p) => p.id === id);
       assert.equal(candidate.configured, true);
       assert.equal(candidate.runtimeAvailable, false);

@@ -14,8 +14,6 @@ COPY package.json bun.lock ./
 # Workspace package manifests
 COPY apps/web/package.json ./apps/web/package.json
 COPY apps/api/package.json ./apps/api/package.json
-# The committed Bun lock includes this manifest; native source/toolchains stay excluded.
-COPY apps/mobile/package.json ./apps/mobile/package.json
 COPY services/collaboration/package.json ./services/collaboration/package.json
 
 COPY packages/contracts/package.json ./packages/contracts/package.json

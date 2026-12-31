@@ -79,8 +79,7 @@ const writeCaps = {
 export function productivityDefinitions(): ConnectorDefinition[] {
   const enabled =
       process.env.CONNECTORS_ENABLED === 'true' &&
-      process.env.PRODUCTIVITY_CONNECTORS_ENABLED === 'true' &&
-      process.env.NODE_ENV !== 'production',
+      process.env.PRODUCTIVITY_CONNECTORS_ENABLED === 'true',
     simulation = process.env.CONNECTOR_PROVIDER_MODE !== 'live';
   return productivityIds.map((id) => {
     const capabilities: ConnectorCapability[] = [
@@ -135,7 +134,10 @@ export function productivityDefinitions(): ConnectorDefinition[] {
         ? 'oauth2-pkce'
         : 'oauth2-authorization-code',
       ownership: ['user'],
-      enabled,
+      enabled:
+        enabled &&
+        (process.env.NODE_ENV !== 'production' ||
+          (!simulation && ['gmail', 'google-drive'].includes(id))),
       simulation,
       capabilities,
     };

@@ -13,6 +13,7 @@
     "packages/*"
   ],
   "scripts": {
+    "dev:local": "docker compose --env-file infra/.env -f infra/compose.yaml up --build",
     "dev": "turbo run dev --filter=@vaartiva/web --filter=@vaartiva/api",
     "dev:web": "turbo run dev --filter=@vaartiva/web",
     "build": "turbo run build",

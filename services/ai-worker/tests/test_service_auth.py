@@ -607,3 +607,79 @@ def test_scanner_probe_checks_the_protocol(answer, ready):
             assert await scanner_ready("127.0.0.1", port) is ready
 
     asyncio.run(run())
+
+
+def test_embedding_revision_binds_project_and_expiry_and_readiness_is_private(service, monkeypatch):
+    import hashlib
+    from datetime import UTC, datetime, timedelta
+
+    import httpx
+    from pydantic import SecretStr
+
+    from app.embeddings import DIMENSIONS, MODEL, OpenAIEmbeddingProvider
+
+    key, app = service
+    settings = app.state.settings
+    settings.embedding_enabled = True
+    settings.embedding_openai_region = "eu"
+    settings.embedding_openai_project_id = "proj_fictional"
+    settings.embedding_openai_api_key = SecretStr("dummy-never-disclosed")
+    settings.embedding_approved_policy_version = "APPROVED-EU-FICTIONAL"
+    calls = []
+
+    def respond(request):
+        assert request.url == "https://eu.api.openai.com/v1/embeddings"
+        calls.append(request.headers["OpenAI-Project"])
+        return httpx.Response(
+            200,
+            json={
+                "model": MODEL,
+                "usage": {"prompt_tokens": 2},
+                "data": [{"index": 0, "embedding": [1.0] + [0.0] * (DIMENSIONS - 1)}],
+            },
+        )
+
+    def make_provider(*args, **kwargs):
+        return OpenAIEmbeddingProvider(*args, **kwargs, transport=httpx.MockTransport(respond))
+
+    monkeypatch.setattr("app.routes.embeddings.OpenAIEmbeddingProvider", make_provider)
+    with TestClient(app) as client:
+
+        def post(**replacements):
+            body = json.dumps(
+                {
+                    "requestId": "00000000-0000-4000-8000-000000000001",
+                    "configuration": "openai-small-1536-v1",
+                    "policyVersion": "APPROVED-EU-FICTIONAL",
+                    "purpose": "QUERY",
+                    "texts": ["fictional query"],
+                    "projectId": "proj_fictional",
+                    "approvalExpiresAt": (datetime.now(UTC) + timedelta(minutes=2)).isoformat(),
+                    **replacements,
+                }
+            ).encode()
+            signed = token(
+                key, scope=["knowledge:embed"], bodySha256=hashlib.sha256(body).hexdigest()
+            )
+            return client.post(
+                "/internal/knowledge/embed",
+                content=body,
+                headers={"Authorization": "Bearer " + signed},
+            )
+
+        assert post(projectId="proj_other").status_code == 403
+        assert post(approvalExpiresAt="2000-01-01T00:00:00Z").status_code == 403
+        assert post(approvalExpiresAt=None).status_code == 403
+        assert calls == []
+        assert post().status_code == 200
+        assert calls == ["proj_fictional"]
+        assert client.get("/internal/readiness").status_code == 401
+        response = client.get(
+            "/internal/readiness", headers={"Authorization": "Bearer " + token(key)}
+        )
+        assert response.status_code == 200
+        assert response.json()["embedding"]["region"] == "eu"
+        assert response.json()["embedding"]["credentialsConfigured"] is True
+        assert response.json()["providerAccess"] == "UNVERIFIED"
+        for private in ["dummy-never-disclosed", "proj_fictional", "APPROVED-EU-FICTIONAL"]:
+            assert private not in response.text

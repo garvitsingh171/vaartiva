@@ -1,3 +1,4 @@
+import { listGitHubIssues } from './github-mcp.js';
 import { readFile, stat } from 'node:fs/promises';
 import { SignJWT } from 'jose';
 import { createPrivateKey } from 'node:crypto';
@@ -327,6 +328,12 @@ export class GitHubAdapter {
       if (!r.nextPage) break;
     }
     throw new ActionFailure('AUTHORIZATION');
+  }
+  async discoverIssues(secret: GitHubSecret, repositoryId: number, signal: AbortSignal, page = 1) {
+    if (this.transport.mode !== 'live' || process.env.GITHUB_MCP_ENABLED !== 'true')
+      return this.issues(secret, repositoryId, signal, page);
+    const repo = await this.target(secret, repositoryId, signal);
+    return listGitHubIssues(this.transport, secret.userAccessToken, repo, signal, page);
   }
   async issues(secret: GitHubSecret, repositoryId: number, signal: AbortSignal, page = 1) {
     const repo = await this.target(secret, repositoryId, signal);

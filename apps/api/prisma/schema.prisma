@@ -1322,6 +1322,11 @@ model UserNotification {
 }
 
 model EmbeddingConfiguration {
+  processingRegion            String?                       @map("processing_region") @db.VarChar(6)
+  providerProjectId           String?                       @map("provider_project_id") @db.VarChar(100)
+  expiresAt                   DateTime?                     @map("expires_at") @db.Timestamptz(6)
+  reviewHash                  String?                       @map("review_hash") @db.VarChar(64)
+  retentionReference          String?                       @map("retention_reference") @db.VarChar(64)
   processingNotice            String?                       @map("processing_notice") @db.VarChar(4000)
   id                          String                        @id @db.VarChar(64)
   provider                    String                        @default("openai") @db.VarChar(20)
@@ -1378,6 +1383,7 @@ model EmbeddingQueryApproval {
 }
 
 model EmbeddingUsage {
+  policyVersion            String?                @map("policy_version") @db.VarChar(100)
   id                       String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   workspaceId              String                 @map("workspace_id") @db.Uuid
   configurationId          String                 @map("configuration_id") @db.VarChar(64)
@@ -1409,6 +1415,8 @@ model EmbeddingUsage {
 }
 
 model EmbeddingWorkspacePolicy {
+  policyVersion          String?                @map("policy_version") @db.VarChar(100)
+  revokedAt              DateTime?              @map("revoked_at") @db.Timestamptz(6)
   workspaceId            String                 @map("workspace_id") @db.Uuid
   configurationId        String                 @map("configuration_id") @db.VarChar(64)
   approvalReference      String                 @map("approval_reference") @db.VarChar(250)
@@ -2308,7 +2316,7 @@ model AssistantProviderDeployment {
   id                   String                         @id @db.Uuid
   projectId            String                         @map("project_id") @db.VarChar(100)
   model                String                         @db.VarChar(100)
-  region               String                         @default("in") @db.VarChar(2)
+  region               String                         @default("global") @db.VarChar(6)
   approvalReference    String                         @unique @map("approval_reference") @db.VarChar(120)
   entitlementReference String                         @map("entitlement_reference") @db.VarChar(120)
   pricingVersion       String                         @map("pricing_version") @db.VarChar(100)
@@ -2333,7 +2341,7 @@ model AssistantProviderDeployment {
 model AssistantProviderGrant {
   deploymentId        String                      @map("deployment_id") @db.Uuid
   workspaceId         String                      @map("workspace_id") @db.Uuid
-  meetingId           String                      @map("meeting_id") @db.Uuid
+  meetingId           String?                     @map("meeting_id") @db.Uuid
   policyReference     String                      @map("policy_reference") @db.VarChar(250)
   approvalReference   String                      @unique @map("approval_reference") @db.VarChar(120)
   maxRequests         Int                         @map("max_requests")
@@ -2371,28 +2379,4 @@ model AssistantProviderReservation {
   @@index([deploymentId, workspaceId, meetingId], map: "assistant_provider_reservations_deployment_idx")
   @@index([deploymentId, status, expiresAt], map: "assistant_provider_reservations_expiry_idx")
   @@map("assistant_provider_reservations")
-}
-
-model ProviderAcceptanceTrial {
-  id                String    @id @db.Uuid
-  capability        String    @db.VarChar(12)
-  projectId         String    @map("project_id") @db.VarChar(100)
-  fixtureHash       String    @map("fixture_hash") @db.VarChar(64)
-  approvalHash      String    @unique @map("approval_hash") @db.VarChar(64)
-  planHash          String    @map("plan_hash") @db.VarChar(64)
-  budgetMicroUsd    Int       @map("budget_micro_usd")
-  reservedMicroUsd  Int       @map("reserved_micro_usd")
-  estimatedMicroUsd Int?      @map("estimated_micro_usd")
-  inputRate         Int       @map("input_rate")
-  outputRate        Int       @map("output_rate")
-  pricingRef        String    @map("pricing_ref") @db.VarChar(120)
-  expiresAt         DateTime  @map("expires_at") @db.Timestamptz(6)
-  approvedAt        DateTime  @default(dbgenerated("clock_timestamp()")) @map("approved_at") @db.Timestamptz(6)
-  reservedAt        DateTime? @map("reserved_at") @db.Timestamptz(6)
-  settledAt         DateTime? @map("settled_at") @db.Timestamptz(6)
-  revokedAt         DateTime? @map("revoked_at") @db.Timestamptz(6)
-  revocationHash    String?   @map("revocation_hash") @db.VarChar(64)
-  observation       Json?
-
-  @@map("provider_acceptance_trials")
 }

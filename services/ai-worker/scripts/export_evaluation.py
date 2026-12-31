@@ -22,6 +22,9 @@ def artifacts():
     manifest = {
         "schemaVersion": 1,
         "defaults": {d.identifier: configuration_provenance(d) for d in definitions},
+        "openai": {
+            d.identifier: configuration_provenance(d, "specialized-openai") for d in definitions
+        },
         "models": [asdict(m) for m in registry.models.values()],
         "prompts": [
             {

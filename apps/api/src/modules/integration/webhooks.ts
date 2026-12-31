@@ -56,16 +56,8 @@ function configuration(provider: 'github' | 'slack') {
   if (process.env.CONNECTOR_WEBHOOKS_ENABLED !== 'true' || process.env.NODE_ENV === 'production')
     throw new AppError(503, 'PROCESSING_DISABLED', 'Webhook delivery is disabled.');
   const live = process.env.CONNECTOR_PROVIDER_MODE === 'live';
-  if (
-    live &&
-    (process.env.CONNECTOR_REAL_WEBHOOKS_ENABLED !== 'true' ||
-      !process.env.CONNECTOR_OPERATOR_APPROVAL?.trim())
-  )
-    throw new AppError(
-      503,
-      'PROCESSING_DISABLED',
-      'Real webhook delivery requires operator approval.',
-    );
+  if (live && process.env.CONNECTOR_REAL_WEBHOOKS_ENABLED !== 'true')
+    throw new AppError(503, 'PROCESSING_DISABLED', 'Real webhook delivery is disabled.');
   const secret = live
     ? process.env[provider === 'github' ? 'GITHUB_WEBHOOK_SECRET' : 'SLACK_SIGNING_SECRET']
     : process.env.CONNECTOR_WEBHOOK_MOCK_SECRET;

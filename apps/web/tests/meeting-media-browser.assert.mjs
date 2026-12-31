@@ -6,6 +6,8 @@ const execute = promisify(execFile);
 
 /** Explicit supplemental test: owns only this labeled, loopback-bound local SFU container. */
 export async function assertMediaBrowser({ workspaceId, first, secondHost, viewer, image }) {
+  const port = Number(process.env.LIVEKIT_TEST_PORT ?? 57880);
+  assert.ok(Number.isInteger(port) && port >= 1024 && port <= 65533);
   const name = `vaartiva-media-test-${process.pid}`;
   const run = async () => {
     await execute('docker', [
@@ -17,11 +19,11 @@ export async function assertMediaBrowser({ workspaceId, first, secondHost, viewe
       '--label',
       'vaartiva.test=resilience',
       '-p',
-      '127.0.0.1:57880:7880',
+      `127.0.0.1:${port}:7880`,
       '-p',
-      '127.0.0.1:57881:7881',
+      `127.0.0.1:${port + 1}:7881`,
       '-p',
-      '127.0.0.1:57882:57882/udp',
+      `127.0.0.1:${port + 2}:${port + 2}/udp`,
       image,
       '--dev',
       '--bind',
@@ -29,7 +31,7 @@ export async function assertMediaBrowser({ workspaceId, first, secondHost, viewe
       '--node-ip',
       '127.0.0.1',
       '--udp-port',
-      '57882',
+      String(port + 2),
       '--keys',
       'test-media-key: test-media-secret-at-least-32-characters',
     ]);
@@ -37,7 +39,7 @@ export async function assertMediaBrowser({ workspaceId, first, secondHost, viewe
     const deadline = Date.now() + 15000;
     while (true) {
       try {
-        if ((await fetch('http://127.0.0.1:57880')).ok) return;
+        if ((await fetch(`http://127.0.0.1:${port}`)).ok) return;
       } catch {
         /* Wait for this container's listener. */
       }
@@ -512,6 +514,86 @@ export async function assertMediaBrowser({ workspaceId, first, secondHost, viewe
           await room.locator('[data-action=chat] .room-count').waitFor();
           await button(room, 'Chat').click();
           await room.locator('.chat-thread').getByText('Thank you for inviting me.').waitFor();
+          if (process.env.VAARTIVA_TEST_SIX === '1') {
+            // A fresh browser context gives each guest independent cookies and connections.
+            const extra = [];
+            try {
+              for (const name of ['June', 'Kai', 'Noor']) {
+                const ticket = await send('/guest-invitations');
+                assert.equal(ticket.status(), 201);
+                const link = new URL((await ticket.json()).url);
+                const context = await first.context().browser().newContext();
+                const page = await context.newPage();
+                const peer = { context, page };
+                extra.push(peer);
+                page.setDefaultTimeout(20000);
+                await page.goto(origin + link.pathname + link.hash);
+                await page.locator('#guest-name').fill(name);
+                const redemption = page.waitForResponse((res) =>
+                  res.url().endsWith('/invitations/redeem'),
+                );
+                await button(page, 'Request admission').click();
+                peer.id = (await (await redemption).json()).id;
+                await page.getByText(/Waiting for a meeting host/).waitFor();
+                assert.equal((await send('/guests/' + peer.id + '/admit')).status(), 200);
+                await button(page, 'Join meeting').click();
+                await page
+                  .locator('.room-header')
+                  .getByText('Connected', { exact: true })
+                  .waitFor();
+              }
+              const clients = [first, viewer, visitor, ...extra.map((p) => p.page)];
+              await Promise.all(
+                clients.map(async (page) => {
+                  await page.locator('.room-tile').nth(5).waitFor({ state: 'attached' });
+                  assert.equal(await page.locator('.room-tile').count(), 6);
+                }),
+              );
+              await button(room, 'Turn camera on').click();
+              await Promise.all(
+                clients
+                  .slice(1)
+                  .map((page) =>
+                    page.waitForFunction(() =>
+                      [...document.querySelectorAll('.room-tile video')].some(
+                        (video) => video.videoWidth > 0,
+                      ),
+                    ),
+                  ),
+              );
+              // Each page must decode five remote feeds, independently of its local preview.
+              await Promise.all(
+                clients.slice(1).map((page) => button(page, 'Turn camera on').click()),
+              );
+              await Promise.all(
+                clients.map((page) =>
+                  page.waitForFunction(() => {
+                    const videos = document.querySelectorAll(
+                      '.room-tile:not([aria-label="Your participant tile"]) video',
+                    );
+                    return videos.length === 5 && [...videos].every((v) => v.videoWidth > 0);
+                  }),
+                ),
+              );
+              await capture(first, 'six');
+              await Promise.all(clients.map((page) => button(page, 'Turn camera off').click()));
+              console.info(
+                JSON.stringify({
+                  event: 'media.six.browser',
+                  clients: 6,
+                  guests: 4,
+                  cameras: 6,
+                  remoteVideosPerClient: 5,
+                }),
+              );
+            } finally {
+              for (const peer of extra) {
+                if (peer.id) await send('/guests/' + peer.id + '/revoke');
+                await peer.context.close();
+              }
+            }
+            await room.locator('.room-tile').nth(3).waitFor({ state: 'detached' });
+          }
           assert.equal(await button(guestRoom, 'Departure options').count(), 0);
           await button(guestRoom, 'Leave meeting').click();
           await button(visitor, 'Rejoin meeting').waitFor();

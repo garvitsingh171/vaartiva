@@ -344,6 +344,10 @@ export function ActionApproval({
   decide: (decision: 'APPROVED' | 'REJECTED') => void;
 }) {
   const e = p.envelope;
+  const slot =
+    e.payload && typeof e.payload === 'object' && !Array.isArray(e.payload)
+      ? e.payload.availability
+      : undefined;
   return (
     <article className="form-stack" aria-label={`Action proposal ${p.id}`}>
       <h3>
@@ -361,6 +365,16 @@ export function ActionApproval({
       <p>
         Connector: {e.connectorId} ({e.connectorVersion}). Expires: {e.expiresAt}
       </p>
+      {e.connectorId === 'google-calendar' && (
+        <p role="status">
+          {slot === 'BUSY'
+            ? 'This time overlaps an event on the selected calendar.'
+            : slot === 'FREE'
+              ? 'The selected calendar was free when this proposal was prepared.'
+              : 'Calendar availability could not be verified.'}{' '}
+          Attendee calendars were not checked.
+        </p>
+      )}
       <details open>
         <summary>Exact action details</summary>
         <pre className="whitespace-pre-wrap break-all">{JSON.stringify(e.payload, null, 2)}</pre>

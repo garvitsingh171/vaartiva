@@ -50,7 +50,6 @@ coverage
 # Mobile artifacts
 **/.expo
 apps/mobile/**
-!apps/mobile/package.json
 
 # IDE and operating system
 .vscode

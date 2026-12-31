@@ -70,8 +70,8 @@ export function connectorSetupIssue(
   if (
     env.CONNECTOR_PROVIDER_MODE !== 'live' ||
     env.CONNECTOR_REAL_READS_ENABLED !== 'true' ||
-    !env.CONNECTOR_OPERATOR_APPROVAL?.trim() ||
-    env.NODE_ENV === 'production'
+    (env.NODE_ENV === 'production' &&
+      !['github', 'google-calendar', 'google-drive', 'gmail'].includes(d.id))
   )
     return 'OPERATOR_APPROVAL_REQUIRED';
   const prefix = d.id === 'github' ? 'GITHUB_APP' : d.id.replaceAll('-', '_').toUpperCase();

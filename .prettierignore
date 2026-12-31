@@ -11,8 +11,6 @@ coverage/
 packages/design-tokens/tokens.json
 /README.md
 /docs/
-/docs/design/UI_KIT_PREVIEW.html
-/docs/design/DESIGN_TOKENS.md
 /packages/design-tokens/tokens.css
 /packages/contracts/openapi/ai-worker.json
 /apps/api/src/database/generated/

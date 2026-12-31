@@ -1,4 +1,4 @@
-"""OpenAI Responses and Speech transports for the existing meeting worker."""
+"""OpenAI Responses transport for the existing meeting worker."""
 
 import asyncio
 import json
@@ -8,12 +8,11 @@ import re
 import time
 from collections.abc import AsyncIterator
 from contextlib import aclosing
-from typing import Any, Literal
+from typing import Any
 
 import httpx
 
 from app.assistant_providers import (
-    AudioChunk,
     InferenceInput,
     ProviderFailure,
     SourceTool,
@@ -21,8 +20,7 @@ from app.assistant_providers import (
     Usage,
 )
 
-TEXT_ORIGIN = "https://in.api.openai.com"
-SPEECH_ORIGINS = {"us": "https://us.api.openai.com", "eu": "https://eu.api.openai.com"}
+TEXT_ORIGIN = "https://api.openai.com"
 MODEL_ID = re.compile(r"[a-z0-9][a-z0-9._-]{0,99}")
 MAX_EVENT_BYTES = 131072
 MAX_STREAM_BYTES = 2_000_000
@@ -390,51 +388,3 @@ class OpenAILanguageModel(OpenAITransport):
                     }:
                         raise ProviderFailure("INVALID_PROVIDER_RESPONSE")
         raise ProviderFailure("INVALID_PROVIDER_RESPONSE")
-
-
-class OpenAITextToSpeech(OpenAITransport):
-    provider_id = "openai"
-
-    def __init__(
-        self,
-        api_key: str,
-        model: str,
-        voice: str,
-        region: Literal["us", "eu"],
-        *,
-        cooldown: ProviderCooldown | None = None,
-        transport: httpx.AsyncBaseTransport | None = None,
-    ) -> None:
-        if region not in SPEECH_ORIGINS or not MODEL_ID.fullmatch(voice):
-            raise ValueError("OpenAI speech requires an explicit supported region and voice")
-        self.url = SPEECH_ORIGINS[region] + "/v1/audio/speech"
-        self.voice = voice
-        super().__init__(api_key, model, cooldown=cooldown, transport=transport)
-
-    async def stream(self, text: str) -> AsyncIterator[AudioChunk]:
-        if not text.strip() or len(text.encode()) > 4096:
-            raise ProviderFailure("INVALID_PROVIDER_RESPONSE")
-        payload = {
-            "model": self.model,
-            "voice": self.voice,
-            "input": text,
-            "response_format": "pcm",
-            "stream_format": "audio",
-        }
-        pending = bytearray()
-        total = 0
-        async with aclosing(
-            self.stream_response(self.url, payload, {"audio/pcm", "application/octet-stream"})
-        ) as chunks:
-            async for chunk in chunks:
-                total += len(chunk)
-                if total > 24000 * 2 * 30:
-                    raise ProviderFailure("INVALID_PROVIDER_RESPONSE")
-                pending.extend(chunk)
-                while len(pending) >= 960:
-                    yield AudioChunk(bytes(pending[:960]))
-                    del pending[:960]
-        if not total or len(pending) % 2:
-            raise ProviderFailure("INVALID_PROVIDER_RESPONSE")
-        if pending:
-            yield AudioChunk(bytes(pending))
