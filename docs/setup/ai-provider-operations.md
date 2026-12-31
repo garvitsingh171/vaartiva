@@ -2,7 +2,7 @@
 
 Start in [basic meeting mode](external-services-setup.md). Keep the worker provider switches off and keys unset. Use the deployment secret manager for any future provider keys. Keep keys off the web service, out of artifacts and telemetry, and separate by deployment and capability. The [engineering follow-up](../audits/ai-engineering-follow-up.md) records current acceptance and approval requirements.
 
-For the actual Vaartiva Global and Deepgram accounts, follow the [separate account acceptance workflow](provider-account-acceptance.md).
+For the actual Vaartiva Global and Deepgram accounts, follow the [separate account acceptance workflow](provider-account-acceptance.md). Use [environment profiles](ai-environment-profiles.md) and the [embedding operator workflow](embedding-activation.md) for workspace processing.
 
 ## Configuration and ownership
 
@@ -13,7 +13,7 @@ For the actual Vaartiva Global and Deepgram accounts, follow the [separate accou
 | Worker | `TRANSCRIPTION_API_URL`, `TRANSCRIPTION_LIVEKIT_URL`, `TRANSCRIPT_PRODUCER_KEY`, `TRANSCRIPTION_COST_PER_MINUTE_MICRO_USD` | Explicit API and LiveKit origins with TLS in production, the shared producer credential and the reviewed rate if configured. Deployment policy records its own approved rate and limits. |
 | API | `AI_WORKER_INTERNAL_URL`, `SERVICE_AUTH_KEY_ID`, `SERVICE_AUTH_PRIVATE_KEY_FILE`, `TRANSCRIPT_PRODUCER_KEY`, `TRANSCRIPT_GRANT_SECRET` | Private worker endpoint, Ed25519 signing identity and independent secrets for the indicated workflows. Workers use `SERVICE_AUTH_PUBLIC_KEYS` with the matching read-only public key. |
 | API and worker | `EMBEDDING_ENABLED` | `false`. Enable both only after transfer, pricing and budgets are approved. |
-| Worker | `EMBEDDING_OPENAI_API_KEY`, `EMBEDDING_OPENAI_REGION`, `EMBEDDING_APPROVED_POLICY_VERSION` | Required together when embeddings are enabled. Set `eu`, `us` or `global` only for the explicitly approved endpoint. The signed policy version must exactly match the worker setting and start with `APPROVED-EU-`, `APPROVED-US-` or `APPROVED-GLOBAL-` respectively. |
+| Worker | `EMBEDDING_OPENAI_API_KEY`, `EMBEDDING_OPENAI_PROJECT_ID`, `EMBEDDING_OPENAI_REGION`, `EMBEDDING_APPROVED_POLICY_VERSION` | Required together when embeddings are enabled. Set `eu`, `us` or `global` only for the explicitly approved endpoint. The signed policy version must exactly match the worker setting and start with `APPROVED-EU-`, `APPROVED-US-` or `APPROVED-GLOBAL-` respectively. |
 | Worker | `EMBEDDING_TIMEOUT_SECONDS` | Optional, defaults to 20. Processing has bounded concurrency and request size. |
 | Worker | `ASSISTANT_PROVIDER`, `ASSISTANT_ENABLED`, `ASSISTANT_VOICE_ENABLED` | `disabled`, `false`, `false`. Use `openai` with the assistant disabled for staging. Enable only under an approved India deployment revision. Use `mock` only on isolated development fixtures. |
 | Worker | `ASSISTANT_OPENAI_API_KEY`, `ASSISTANT_OPENAI_MODEL`, `ASSISTANT_MAX_OUTPUT_TOKENS` | Optional staging settings for India Responses. Model candidate `gpt-6-luna`. Token cap defaults to 2048, with 16–8192 accepted for OpenAI. |

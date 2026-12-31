@@ -29,6 +29,7 @@ class Settings(BaseSettings):
 
     embedding_enabled: bool = False
     embedding_openai_api_key: SecretStr = SecretStr("")
+    embedding_openai_project_id: str = Field(default="", pattern=r"^(?:proj_[A-Za-z0-9_-]{1,95})?$")
     embedding_openai_region: Literal["", "us", "eu", "global"] = ""
     embedding_approved_policy_version: str = ""
     embedding_timeout_seconds: int = Field(default=20, ge=1, le=30)

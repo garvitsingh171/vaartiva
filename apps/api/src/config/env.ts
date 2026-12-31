@@ -105,8 +105,15 @@ function parseSettings(environment: NodeJS.ProcessEnv): ApiEnvironment {
       throw new Error(`${name} must be true or false.`);
   if (environment.NODE_ENV === 'production' && environment.MULTI_AGENT_ENABLED === 'true')
     throw new Error('Production multi-agent activation is not approved.');
-  if (environment.NODE_ENV === 'production' && environment.FACILITATION_ENABLED === 'true')
-    throw new Error('Production facilitation activation is not approved.');
+  if (
+    environment.NODE_ENV === 'production' &&
+    environment.FACILITATION_ENABLED === 'true' &&
+    (environment.ASSISTANT_PROVIDER !== 'openai' ||
+      !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(
+        environment.ASSISTANT_OPENAI_DEPLOYMENT_ID ?? '',
+      ))
+  )
+    throw new Error('FACILITATION_ENABLED requires a configured India assistant deployment.');
   if (!['mock', 'live'].includes(environment.CONNECTOR_PROVIDER_MODE ?? 'mock'))
     throw new Error('CONNECTOR_PROVIDER_MODE must be mock or live.');
   const embeddingEnabled = environment.EMBEDDING_ENABLED === 'true';

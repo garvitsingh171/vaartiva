@@ -1,3 +1,4 @@
+import { parseEnvironment } from '../../config/env.js';
 import type { PrismaClient } from '../../database/client.js';
 import type { AuthPrincipal } from '../../auth/require-auth.js';
 import { withKnowledge, knowledgeVersion, knowledgeUnavailable } from './knowledge.service.js';
@@ -77,7 +78,15 @@ export function embeddingProcessingNotice(db: PrismaClient, p: AuthPrincipal, w:
     const [row] = await tx.$queryRaw<
       { notice: unknown }[]
     >`SELECT vaartiva_embedding_processing_notice(${w}::uuid,${embeddingConfiguration}) AS notice`;
-    return { policy: row?.notice ?? null };
+    const policy = row?.notice ?? null;
+    return {
+      policy,
+      status: !policy
+        ? 'WORKSPACE_AUTHORIZATION_REQUIRED'
+        : parseEnvironment().embeddingEnabled
+          ? 'AVAILABLE_FOR_REVIEW'
+          : 'RUNTIME_DISABLED',
+    };
   });
 }
 
@@ -96,6 +105,9 @@ export function embeddingVersionStatus(
       },
       select: { policyVersion: true, revokedAt: true },
     });
+    const [current] = await tx.$queryRaw<{ policy: string | null }[]>`
+      SELECT vaartiva_embedding_processing_notice(${w}::uuid,${embeddingConfiguration})->>'policyVersion' AS policy
+    `;
     const jobs = await tx.knowledgeEmbeddingJob.findMany({
       where: { configurationId: embeddingConfiguration, knowledgeIngestionRuns: { versionId: v } },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -105,7 +117,7 @@ export function embeddingVersionStatus(
     return {
       configuration: embeddingConfiguration,
       approval: {
-        approved: approval?.revokedAt === null,
+        approved: approval?.revokedAt === null && approval.policyVersion === current?.policy,
         policyVersion: approval?.policyVersion ?? null,
       },
       jobs,

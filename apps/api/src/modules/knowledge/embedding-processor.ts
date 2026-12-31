@@ -4,14 +4,24 @@ import { digest } from './knowledge-validation.js';
 
 export const embeddingConfiguration = 'openai-small-1536-v1';
 export const embeddingDimensions = 1536;
-export interface EmbeddingJob {
+export interface EmbeddingAuthorization {
+  policyVersion: string;
+  projectId?: string | null;
+  approvalExpiresAt?: string | null;
+}
+
+export interface EmbeddingJob extends EmbeddingAuthorization {
   id: string;
   runId: string;
   configuration: string;
   leaseToken: string;
   requestId: string;
-  policyVersion: string;
   chunks: { index: number; text: string; contentHash: string }[];
+}
+export interface EmbeddingInput extends EmbeddingAuthorization {
+  requestId: string;
+  purpose: 'DOCUMENT' | 'QUERY';
+  texts: string[];
 }
 export class EmbeddingFailure extends Error {
   constructor(
@@ -52,12 +62,7 @@ const permanentCodes = new Set([
 ]);
 export async function invokeEmbeddingWorker(
   config: WorkerConfig,
-  input: {
-    requestId: string;
-    policyVersion: string;
-    purpose: 'DOCUMENT' | 'QUERY';
-    texts: string[];
-  },
+  input: EmbeddingInput,
 ): Promise<{ vectors: number[][]; inputTokens: number }> {
   const body = JSON.stringify({ ...input, configuration: embeddingConfiguration });
   let token: string;
@@ -127,12 +132,7 @@ export async function invokeEmbeddingWorker(
 /** Claims/reserves one bounded batch. The worker never receives database credentials. */
 export async function processOneEmbedding(
   database: pg.Pool,
-  invoke: (input: {
-    requestId: string;
-    policyVersion: string;
-    purpose: 'DOCUMENT' | 'QUERY';
-    texts: string[];
-  }) => Promise<{ vectors: number[][]; inputTokens: number }>,
+  invoke: (input: EmbeddingInput) => Promise<{ vectors: number[][]; inputTokens: number }>,
 ): Promise<'idle' | 'processed'> {
   const claimed = await database.query<{ job: EmbeddingJob | { blocked: true } | null }>(
     'SELECT vaartiva_claim_embedding() AS job',
@@ -149,6 +149,8 @@ export async function processOneEmbedding(
     const result = await invoke({
       requestId: job.requestId,
       policyVersion: job.policyVersion,
+      projectId: job.projectId ?? undefined,
+      approvalExpiresAt: job.approvalExpiresAt ?? undefined,
       purpose: 'DOCUMENT',
       texts: job.chunks.map((c) => c.text),
     });

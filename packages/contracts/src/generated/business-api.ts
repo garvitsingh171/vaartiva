@@ -18552,12 +18552,23 @@ export interface operations {
             policy: null | {
               /** @constant */
               configuration: 'openai-small-1536-v1';
+              /** Format: date-time */
+              expiresAt?: string | null;
+              /** @constant */
+              model?: 'text-embedding-3-small';
               notice: string;
               policyVersion: string;
               /** @constant */
               provider: 'openai';
               queryApproved: boolean;
+              /** @enum {string|null} */
+              region?: 'us' | 'eu' | 'global' | null;
             };
+            /** @enum {string} */
+            status:
+              | 'WORKSPACE_AUTHORIZATION_REQUIRED'
+              | 'AVAILABLE_FOR_REVIEW'
+              | 'RUNTIME_DISABLED';
           };
         };
       };

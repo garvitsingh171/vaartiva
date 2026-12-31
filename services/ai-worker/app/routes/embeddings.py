@@ -1,10 +1,11 @@
 import asyncio
 import hashlib
+from datetime import UTC, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from app.embeddings import CONFIGURATION, DIMENSIONS, MODEL, EmbeddingError, OpenAIEmbeddingProvider
 from app.security.service_auth import ServicePrincipal, authenticate
@@ -18,6 +19,8 @@ class EmbeddingRequest(BaseModel):
     requestId: UUID
     configuration: Literal["openai-small-1536-v1"]
     policyVersion: str = Field(min_length=10, max_length=100)
+    projectId: str | None = Field(default=None, pattern=r"^proj_[A-Za-z0-9_-]{1,95}$")
+    approvalExpiresAt: AwareDatetime | None = None
     purpose: Literal["DOCUMENT", "QUERY"]
     texts: list[str] = Field(min_length=1, max_length=16)
 
@@ -60,16 +63,23 @@ async def embed_knowledge(
         job = EmbeddingRequest.model_validate_json(body)
     except ValueError:
         raise HTTPException(400, "INVALID_INPUT") from None
-    if job.policyVersion != settings.embedding_approved_policy_version:
+    if (
+        job.policyVersion != settings.embedding_approved_policy_version
+        or (job.projectId or "") != settings.embedding_openai_project_id
+        or (job.approvalExpiresAt is None) != (job.projectId is None)
+    ):
         raise HTTPException(403, "PROCESSING_NOT_APPROVED")
     acquired = False
     try:
         await asyncio.wait_for(capacity.acquire(), timeout=2)
         acquired = True
+        if job.approvalExpiresAt and job.approvalExpiresAt <= datetime.now(UTC):
+            raise HTTPException(403, "PROCESSING_NOT_APPROVED")
         provider = OpenAIEmbeddingProvider(
             settings.embedding_openai_api_key.get_secret_value(),
             settings.embedding_timeout_seconds,
             region=region,
+            project_id=settings.embedding_openai_project_id,
         )
         result = await asyncio.wait_for(
             provider.embed(job.texts, job.purpose), timeout=settings.embedding_timeout_seconds

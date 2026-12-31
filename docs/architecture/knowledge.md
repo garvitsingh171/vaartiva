@@ -443,7 +443,7 @@ worker also requires `EMBEDDING_OPENAI_API_KEY`, `EMBEDDING_OPENAI_REGION` and
 body-bound authentication are reused with the separate `knowledge:embed`
 capability. Parser/embedding workers have no business DB or storage credentials.
 
-Enabling a flag alone is insufficient. A database operator must install a reviewed
+Enabling a flag alone is insufficient. A database operator uses the [embedding approval CLI](../setup/embedding-activation.md) to install a reviewed
 configuration with provider approval reference, user-facing processing notice,
 policy version, dated pricing source/version, exact micro-USD/token unit rate,
 and positive daily/monthly global budgets. A separate workspace policy enables

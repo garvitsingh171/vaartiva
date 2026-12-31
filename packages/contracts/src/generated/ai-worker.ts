@@ -189,6 +189,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/internal/readiness': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Inspect local configuration without provider requests */
+    get: operations['getAiWorkerReadiness'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/internal/transcription/capabilities': {
     parameters: {
       query?: never;
@@ -881,6 +898,8 @@ export interface operations {
     requestBody: {
       content: {
         'application/json': {
+          /** Approvalexpiresat */
+          approvalExpiresAt?: string | null;
           /**
            * Configuration
            * @constant
@@ -888,6 +907,8 @@ export interface operations {
           configuration: 'openai-small-1536-v1';
           /** Policyversion */
           policyVersion: string;
+          /** Projectid */
+          projectId?: string | null;
           /**
            * Purpose
            * @enum {string}
@@ -988,6 +1009,26 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['KnowledgeReadiness'];
+        };
+      };
+    };
+  };
+  getAiWorkerReadiness: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
         };
       };
     };

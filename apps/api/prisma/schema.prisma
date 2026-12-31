@@ -1322,6 +1322,11 @@ model UserNotification {
 }
 
 model EmbeddingConfiguration {
+  processingRegion            String?                       @map("processing_region") @db.VarChar(6)
+  providerProjectId           String?                       @map("provider_project_id") @db.VarChar(100)
+  expiresAt                   DateTime?                     @map("expires_at") @db.Timestamptz(6)
+  reviewHash                  String?                       @map("review_hash") @db.VarChar(64)
+  retentionReference          String?                       @map("retention_reference") @db.VarChar(64)
   processingNotice            String?                       @map("processing_notice") @db.VarChar(4000)
   id                          String                        @id @db.VarChar(64)
   provider                    String                        @default("openai") @db.VarChar(20)
@@ -1378,6 +1383,7 @@ model EmbeddingQueryApproval {
 }
 
 model EmbeddingUsage {
+  policyVersion            String?                @map("policy_version") @db.VarChar(100)
   id                       String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   workspaceId              String                 @map("workspace_id") @db.Uuid
   configurationId          String                 @map("configuration_id") @db.VarChar(64)
@@ -1409,6 +1415,8 @@ model EmbeddingUsage {
 }
 
 model EmbeddingWorkspacePolicy {
+  policyVersion          String?                @map("policy_version") @db.VarChar(100)
+  revokedAt              DateTime?              @map("revoked_at") @db.Timestamptz(6)
   workspaceId            String                 @map("workspace_id") @db.Uuid
   configurationId        String                 @map("configuration_id") @db.VarChar(64)
   approvalReference      String                 @map("approval_reference") @db.VarChar(250)

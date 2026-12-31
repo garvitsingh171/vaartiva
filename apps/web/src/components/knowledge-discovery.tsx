@@ -654,11 +654,16 @@ function ProcessingApproval({
   source?: KnowledgeSearchResult;
   onClose: () => void;
 }) {
-  const [policy, setPolicy] = useState<{
-      policyVersion: string;
-      notice: string;
-      queryApproved: boolean;
-    } | null>(null),
+  type ProcessingPolicy = {
+    policyVersion: string;
+    notice: string;
+    queryApproved: boolean;
+    model?: string;
+    region?: 'us' | 'eu' | 'global' | null;
+    expiresAt?: string | null;
+  };
+  const [policy, setPolicy] = useState<ProcessingPolicy | null>(null),
+    [runtimeDisabled, setRuntimeDisabled] = useState(false),
     [loaded, setLoaded] = useState(false),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false),
@@ -666,10 +671,12 @@ function ProcessingApproval({
   useEffect(() => {
     const abort = new AbortController();
     businessRequest<{
-      policy: { policyVersion: string; notice: string; queryApproved: boolean } | null;
+      policy: ProcessingPolicy | null;
+      status?: string;
     }>(`${base}/processing-policy`, { signal: abort.signal })
       .then((data) => {
         setPolicy(data.policy);
+        setRuntimeDisabled(data.status === 'RUNTIME_DISABLED');
         setLoaded(true);
       })
       .catch(() => {
@@ -706,11 +713,24 @@ function ProcessingApproval({
       </h3>
       {!loaded && <p role="status">Loading processing notice…</p>}
       {loaded && !policy && !error && (
-        <p>External processing is not configured for this workspace.</p>
+        <p>
+          External processing requires a current deployment and workspace grant. Keyword search is
+          available.
+        </p>
       )}
       {error && <p role="alert">{error}</p>}
       {policy && !done && (
         <>
+          {policy.region && (
+            <p className="text-sm">
+              {policy.model ?? 'OpenAI embeddings'} ·{' '}
+              {{ us: 'United States', eu: 'Europe', global: 'Global processing' }[policy.region]}
+              {policy.expiresAt ? ` · Expires ${new Date(policy.expiresAt).toLocaleString()}` : ''}
+            </p>
+          )}
+          {runtimeDisabled && (
+            <p role="status">Embedding requests are paused on this deployment.</p>
+          )}
           <p className="mt-3 whitespace-pre-wrap text-sm">{policy.notice}</p>
           <p className="mt-3 text-sm">
             {source
