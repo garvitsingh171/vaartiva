@@ -5,6 +5,10 @@ import json
 import os
 import sys
 
+import httpx
+
+from app.assistant_deepgram import DeepgramTextToSpeech
+from app.assistant_openai import OpenAILanguageModel
 from app.assistant_providers import AudioChunk, ProviderFailure, TextDelta, Usage
 from app.assistant_runtime import AgentControl, AssistantRuntime, StartAgentJob
 from app.config import Settings
@@ -13,6 +17,7 @@ from app.config import Settings
 async def scenario():
     job = StartAgentJob.model_validate_json(sys.stdin.read())
     closed = asyncio.Event()
+    india_voice = job.provider_id == "openai" and os.environ.get("ASSISTANT_TEST_FLUX") == "1"
 
     class Room:
         name, identity, connected = job.room_name, job.identity, True
@@ -94,6 +99,22 @@ async def scenario():
         assistant_api_url=os.environ["ASSISTANT_API_URL"],
         assistant_livekit_url="ws://media.test",
         transcript_producer_key=os.environ["TRANSCRIPT_PRODUCER_KEY"],
+        **(
+            {
+                "assistant_provider": "openai",
+                "assistant_openai_deployment_id": job.deployment_id,
+                "assistant_openai_project_id": "proj_synthetic",
+                "assistant_openai_model": "synthetic-model",
+                "assistant_openai_api_key": "synthetic-key",
+                "assistant_openai_max_input_bytes": 4096,
+                "assistant_max_output_tokens": 64,
+                "assistant_voice_enabled": india_voice,
+                "assistant_deepgram_speech_api_key": "synthetic-flux-key",
+                "assistant_deepgram_speech_model": "flux-rajesh-hi",
+            }
+            if job.provider_id == "openai"
+            else {}
+        ),
     )
     control = Control(settings, job)
 
@@ -109,8 +130,93 @@ async def scenario():
         async def aclose(self):
             print(f"VOICE_CLOSED:{control.busy}", flush=True)
 
-    runtime = AssistantRuntime(settings, Media(), Model, lambda *_args: control, Voice)
-    runtime.provider_id = "synthetic-test"
+    async def mock_openai(request):
+        assert request.url == "https://in.api.openai.com/v1/responses"
+        assert request.headers["openai-project"] == "proj_synthetic"
+        data = json.loads(request.content)
+        assert data["model"] == "synthetic-model" and data["max_output_tokens"] == 64
+        question = json.loads(data["input"][0]["content"])["question"]
+        print("PROVIDER_RESERVED", flush=True)
+        if question == "WAIT":
+            await asyncio.Event().wait()
+        response = [
+            {"type": "response.output_text.delta", "delta": "Synthetic approved answer."},
+            {
+                "type": "response.completed",
+                "response": {
+                    "status": "completed",
+                    "usage": {"input_tokens": 12, "output_tokens": 8},
+                },
+            },
+        ]
+        return httpx.Response(
+            200,
+            headers={"content-type": "text/event-stream"},
+            text="".join(f"data: {json.dumps(event)}\n\n" for event in response),
+        )
+
+    def openai_model():
+        return OpenAILanguageModel(
+            "synthetic-key",
+            "synthetic-model",
+            max_tokens=64,
+            max_input_bytes=4096,
+            project_id="proj_synthetic",
+            transport=httpx.MockTransport(mock_openai),
+        )
+
+    def india_speech():
+        speech_id = "synthetic-speech"
+        voice = "flux-rajesh-hi"
+
+        class Wire:
+            def __init__(self):
+                self.messages = iter(
+                    (
+                        json.dumps({"type": "Connected", "model_name": voice}),
+                        json.dumps({"type": "SpeechStarted", "speech_id": speech_id}),
+                        bytes(960),
+                        json.dumps(
+                            {
+                                "type": "SpeechMetadata",
+                                "speech_id": speech_id,
+                                "billable_character_count": 17,
+                            }
+                        ),
+                    )
+                )
+
+            async def send(self, message):
+                data = json.loads(message)
+                assert data["type"] in {"Speak", "Flush"}
+                if data["type"] == "Speak":
+                    assert data["text"] == "Synthetic approved answer."
+
+            async def recv(self):
+                return next(self.messages)
+
+            async def close(self):
+                print("FLUX_CLOSED", flush=True)
+
+        async def connect(url, key, timeout):
+            assert (
+                url
+                == "wss://api.in.deepgram.com/v2/speak?model=flux-rajesh-hi&encoding=linear16&sample_rate=24000&mip_opt_out=true"
+            )
+            assert key == "synthetic-flux-key" and timeout == 3
+            return Wire()
+
+        return DeepgramTextToSpeech("synthetic-flux-key", voice, connector=connect)
+
+    real_adapter = job.provider_id == "openai"
+    runtime = AssistantRuntime(
+        settings,
+        Media(),
+        openai_model if real_adapter else Model,
+        lambda *_args: control,
+        india_speech if india_voice else None if real_adapter else Voice,
+    )
+    runtime.provider_id = job.provider_id
     try:
         await runtime.start(job)
         await asyncio.wait_for(closed.wait(), 30)

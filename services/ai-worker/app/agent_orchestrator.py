@@ -138,14 +138,13 @@ class Orchestrator:
             _, _model, prompt = configuration_registry().resolve(
                 *self.configuration, definition, offline=self.offline
             )
+            schema = definition.output.model_json_schema()
             instructions = prompt.render(
                 {
                     "agent": definition.identifier,
                     "agent_version": definition.version,
                     "prompt_version": prompt.version,
-                    "schema": json.dumps(
-                        definition.output.model_json_schema(), separators=(",", ":")
-                    ),
+                    "schema": json.dumps(schema, separators=(",", ":")),
                 }
             )
             context = tuple(
@@ -163,7 +162,12 @@ class Orchestrator:
             try:
                 response = await generate(
                     self.factory,
-                    InferenceInput(request.payload.question, context, instructions=instructions),
+                    InferenceInput(
+                        request.payload.question,
+                        context,
+                        instructions=instructions,
+                        output_schema=schema,
+                    ),
                     deadline - asyncio.get_running_loop().time(),
                 )
             except ProviderFailure as error:

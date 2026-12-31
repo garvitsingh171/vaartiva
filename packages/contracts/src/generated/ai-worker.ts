@@ -236,6 +236,8 @@ export interface components {
        * @default false
        */
       configured: boolean;
+      /** Deploymentid */
+      deploymentId?: string | null;
       /**
        * Facilitationavailable
        * @default false
@@ -246,6 +248,8 @@ export interface components {
        * @default false
        */
       localSyntheticAuthorized: boolean;
+      /** Model */
+      model?: string | null;
       /** Providerid */
       providerId: string | null;
       /**
@@ -263,6 +267,10 @@ export interface components {
        * @default false
        */
       voiceConfigured: boolean;
+      /** Voicemodel */
+      voiceModel?: string | null;
+      /** Voiceregion */
+      voiceRegion?: string | null;
     };
     /** CancelAccepted */
     CancelAccepted: {
@@ -759,6 +767,8 @@ export interface operations {
     requestBody: {
       content: {
         'application/json': {
+          /** Deploymentid */
+          deploymentId?: string | null;
           /**
            * Dispatchid
            * Format: uuid

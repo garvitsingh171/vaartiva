@@ -9,6 +9,16 @@ export function orderedTranscript(events: FinalCaption[]) {
       a.id.localeCompare(b.id),
   );
 }
+export function ownCaptionDraft(events: FinalCaption[], identity: string, now: number) {
+  if (!/^[ra]_/.test(identity)) return null;
+  const latest = orderedTranscript(events.filter((event) => event.identity === identity)).at(-1);
+  if (!latest || latest.kind !== 'FINAL' || !latest.endedAt || !latest.text) return null;
+  const age = now - Date.parse(latest.endedAt);
+  const text = latest.text.trim();
+  return age >= 0 && age <= 12000 && text && Array.from(text).length <= 2000
+    ? { text, expiresAt: Date.parse(latest.endedAt) + 12000 }
+    : null;
+}
 export function reconcileCaptions(
   previous: PartialCaption[],
   incoming: PartialCaption[],

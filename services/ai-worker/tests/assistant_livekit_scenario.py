@@ -1,8 +1,10 @@
 """Opt-in official RTC/SFU acceptance using synthetic PCM, no external providers."""
 
 import asyncio
+import json
 import math
 import os
+import sys
 import time
 from array import array
 from uuid import uuid4
@@ -10,12 +12,15 @@ from uuid import uuid4
 import httpx
 import jwt
 from livekit import rtc
+from livekit.rtc._ffi_client import FfiClient
 
+from app.assistant_deepgram import DeepgramTextToSpeech
 from app.assistant_media import LiveKitAgentMedia
-from app.assistant_providers import AudioChunk
+from app.assistant_openai import OpenAITextToSpeech
+from app.assistant_providers import speak
 
 
-async def scenario():
+async def scenario(*, india_voice=False):
     url = os.environ["LIVEKIT_TRANSCRIPTION_TEST_URL"]
     if url != "ws://127.0.0.1:56380":
         raise ValueError("Acceptance requires the isolated synthetic local SFU")
@@ -96,17 +101,65 @@ async def scenario():
             assert result.status_code == 200
         output = await agent.audio_output()
 
-        async def send():
-            for frame in range(50):
-                samples = array(
-                    "h",
+        samples = array(
+            "h", (round(4000 * math.sin(2 * math.pi * 440 * n / 24000)) for n in range(24000))
+        )
+        if sys.byteorder != "little":
+            samples.byteswap()
+
+        def reply(request: httpx.Request) -> httpx.Response:
+            assert request.url == "https://eu.api.openai.com/v1/audio/speech"
+            return httpx.Response(
+                200, headers={"content-type": "audio/pcm"}, content=samples.tobytes()
+            )
+
+        class FluxWire:
+            def __init__(self):
+                self.messages = iter(
                     (
-                        round(4000 * math.sin(2 * math.pi * 440 * (frame * 480 + n) / 24000))
-                        for n in range(480)
-                    ),
+                        '{"type":"Connected","model_name":"flux-rajesh-hi"}',
+                        '{"type":"SpeechStarted","speech_id":"synthetic"}',
+                        samples.tobytes(),
+                        '{"type":"SpeechMetadata","speech_id":"synthetic","billable_character_count":20}',
+                    )
                 )
-                await output.publish(AudioChunk(samples.tobytes()))
-            await output.finish()
+
+            async def send(self, text):
+                assert json.loads(text)["type"] in {"Speak", "Flush"}
+
+            async def recv(self):
+                return next(self.messages)
+
+            async def close(self):
+                pass
+
+        async def flux_connect(url, key, timeout):
+            assert url.startswith("wss://api.in.deepgram.com/v2/speak?")
+            assert "mip_opt_out=true" in url and key == "synthetic-flux" and timeout == 3
+            return FluxWire()
+
+        def voice():
+            if india_voice:
+                return DeepgramTextToSpeech(
+                    "synthetic-flux", "flux-rajesh-hi", connector=flux_connect
+                )
+            return OpenAITextToSpeech(
+                "synthetic-key",
+                "speech-fixture",
+                "marin",
+                "eu",
+                transport=httpx.MockTransport(reply),
+            )
+
+        async def send():
+            nonlocal output
+            owned, output = output, None
+            await speak(
+                voice,
+                "Synthetic receipt. तकनीकी परीक्षण।",
+                owned,
+                authorized=True,
+            )
 
         async def receive():
             await subscribed.wait()
@@ -118,21 +171,35 @@ async def scenario():
         async with asyncio.timeout(15):
             await asyncio.gather(send(), receive())
             assert sum(received) > 0
-            await output.clear()
-            output = None
             await unpublished.wait()
         assert not agent.transport.room.local_participant.track_publications
     finally:
+        listener.off("track_subscribed", track_subscribed)
+        listener.off("track_unpublished", track_unpublished)
         if output is not None:
             await output.clear()
         if stream is not None:
             await stream.aclose()
+            stream = None
         if agent is not None:
             await agent.aclose()
             assert not agent.connected
+            agent = None
         await listener.disconnect()
 
 
 if __name__ == "__main__":
-    asyncio.run(scenario())
-    print("Synthetic assistant RTC presence, audio delivery and cleanup passed")
+    india_voice = sys.argv[1:] == ["--flux"]
+
+    async def main():
+        try:
+            await scenario(india_voice=india_voice)
+        finally:
+            # The native runtime can call back during interpreter shutdown.
+            # Finish its shutdown with the test event loop still running.
+            if FfiClient._instance is not None:
+                await asyncio.to_thread(FfiClient._instance._dispose)
+
+    asyncio.run(main())
+    provider = "India Flux" if india_voice else "OpenAI"
+    print(f"Mock {provider} speech over local LiveKit publication and cleanup passed")

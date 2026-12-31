@@ -18,6 +18,10 @@ def test_assistant_capability_is_separate_and_disabled_by_default(service):
         assert result.json() == {
             "available": False,
             "providerId": None,
+            "model": None,
+            "deploymentId": None,
+            "voiceRegion": None,
+            "voiceModel": None,
             "voiceAvailable": False,
             "voiceConfigured": False,
             "configured": False,

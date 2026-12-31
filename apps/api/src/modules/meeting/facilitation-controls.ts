@@ -4,6 +4,7 @@ import type { PrismaClient } from '../../database/client.js';
 import { AppError } from '../../middleware/app-error.js';
 import { aiState, withAssistant, type AiAuthority } from './assistant.service.js';
 import { facilitatorSnapshot } from './facilitator.service.js';
+import { openAiApproval } from './assistant-worker.js';
 export type FacilitationPurpose = 'PROACTIVE_FACILITATION' | 'KEYWORD_ACTIVATION';
 export interface FacilitationStatus {
   keywordPhrases: string[];
@@ -36,13 +37,22 @@ export function requireLocalFacilitation() {
       'Facilitation is available only in explicitly enabled synthetic local mode.',
     );
 }
+export async function proactiveSpeechApproved(
+  db: PrismaClient,
+  scope: Pick<AiAuthority, 'principal' | 'meetingId' | 'sessionId'>,
+  deployment?: string,
+) {
+  if (process.env.FACILITATION_ENABLED !== 'true') return false;
+  const approval = await openAiApproval(db, scope, deployment);
+  return approval?.proactive === true && Boolean(approval.speechModel);
+}
 export async function facilitationStatus(
   db: PrismaClient,
   p: AuthPrincipal,
   mid: string,
   sid: string,
 ) {
-  await aiState(db, p, mid, sid);
+  const state = await aiState(db, p, mid, sid);
   const status = await withAssistant(
     db,
     p,
@@ -54,7 +64,19 @@ export async function facilitationStatus(
         >`SELECT vaartiva_facilitation_status(${sid}::uuid) AS s`
       )[0]!.s,
   );
-  return { ...status, localOnly: true as const, available: facilitationRuntimeEnabled() };
+  const local = state.providerId !== 'openai' && facilitationRuntimeEnabled();
+  const approved = await proactiveSpeechApproved(db, {
+    principal: p,
+    meetingId: mid,
+    sessionId: sid,
+  });
+  return {
+    ...status,
+    localOnly: !approved,
+    available: local || approved,
+    keywordAllowed: local && status.keywordAllowed,
+    proactiveAllowed: (local || approved) && status.proactiveAllowed,
+  };
 }
 export async function setFacilitation(
   db: PrismaClient,
@@ -65,7 +87,12 @@ export async function setFacilitation(
   proactive: boolean,
   keyword: boolean,
 ) {
-  if (proactive || keyword) requireLocalFacilitation();
+  if (
+    keyword ||
+    (proactive &&
+      !(await proactiveSpeechApproved(db, { principal: p, meetingId: mid, sessionId: sid })))
+  )
+    requireLocalFacilitation();
   await aiState(db, p, mid, sid);
   await withAssistant(
     db,
@@ -91,7 +118,12 @@ export async function decideFacilitation(
   requestId: string,
   revision: string,
 ) {
-  if (decision === 'GRANTED') requireLocalFacilitation();
+  if (
+    decision === 'GRANTED' &&
+    (purpose === 'KEYWORD_ACTIVATION' ||
+      !(await proactiveSpeechApproved(db, { principal: p, meetingId: mid, sessionId: sid })))
+  )
+    requireLocalFacilitation();
   await aiState(db, p, mid, sid);
   await withAssistant(
     db,
@@ -103,7 +135,10 @@ export async function decideFacilitation(
   return facilitationStatus(db, p, mid, sid);
 }
 export async function queueProactiveSuggestion(db: PrismaClient, g: AiAuthority) {
-  if (!facilitationRuntimeEnabled()) return false;
+  const available = g.openAiDeploymentId
+    ? await proactiveSpeechApproved(db, g, g.openAiDeploymentId)
+    : facilitationRuntimeEnabled();
+  if (!available) return false;
   const reserved = await withAssistant(
     db,
     g.principal,

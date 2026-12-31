@@ -188,7 +188,9 @@ CI's safe EICAR scanner fixture are described in the [knowledge operating contra
 
 `app/embeddings.py` implements the single disabled-by-default OpenAI adapter.
 `/internal/knowledge/embed` requires a body-bound `knowledge:embed` API token and
-matching approved policy version. The worker owns provider HTTPS communication,
+matching region-bound approved policy version. Configure the endpoint and approval
+together using the [provider runbook](../../docs/setup/ai-provider-operations.md#knowledge-embeddings-and-retrieval).
+The worker owns provider HTTPS communication,
 finite/dimension/order validation and bounded inputs. It owns no durable usage,
 consent, authorization, queue or database credentials. Those remain API-owned.
 The Python `httpx` dependency moved from development to runtime without upgrading
@@ -252,13 +254,12 @@ consent and current audience checks. Text streams through ordered checked snapsh
 TTS failure preserves the approved completed text. AI never subscribes to human audio.
 
 `ASSISTANT_ENABLED=false`, `ASSISTANT_PROVIDER=disabled` and
-`ASSISTANT_VOICE_ENABLED=false` are the defaults. Production enabled startup is
-rejected pending explicit activation. Google REST adapters have credential-free
-HTTP acceptance tests. Tokyo (`asia-northeast1`) LLM and Singapore
-(`asia-southeast1`) TTS configuration is approved under ADR-0008; lazy factories
-load no credentials and make no requests while disabled. Enabling real Google
-processing still fails closed pending separate activation approval. No
-region/global/provider fallback exists.
+`ASSISTANT_VOICE_ENABLED=false` are defaults. OpenAI Responses uses the fixed India
+origin. Enabled execution requires the same approved deployment revision, configured
+project, model and caps on the worker and API. The API reserves budget before dispatch.
+Public speech uses India Deepgram Flux under separate synthesis and playback authority.
+The OpenAI Speech adapter remains available for staging configuration only. See the
+[operator runbook](../../docs/setup/ai-provider-operations.md#india-assistant-activation-and-bounded-acceptance).
 
 Optional barge-in uses speaker metadata from the existing consented transcription
 subscriber; the public AI retains no subscription permission. Both API and worker
@@ -275,7 +276,7 @@ mock audio only; it does not simulate meaningful synthesized speech. Real user
 content must not be used in implementation tests. Do not switch production to
 `test`/`development` to bypass activation gates.
 
-Run `uv run --locked pytest tests/test_assistant.py tests/test_assistant_google.py
+Run `uv run --locked pytest tests/test_assistant.py tests/test_assistant_openai.py
  tests/test_assistant_service.py` from this directory (on one shell line). API
 `db:test` includes the real API/PostgreSQL/Python synthetic text scenario. CI runs
 `tests/assistant_livekit_scenario.py` after the existing transcription SFU scenario;
@@ -339,4 +340,4 @@ Authenticated assistant/transcription capabilities distinguish configured adapte
 runtime enablement and explicit local synthetic authorization. See the
 [workspace governance operating contract](../../docs/architecture/workspace-ai-governance.md).
 The local marker requires development and mock; it neither grants participant consent
-nor changes the existing Google activation block or Deepgram processing requirements.
+nor supplies an India assistant approval or Deepgram processing authority.

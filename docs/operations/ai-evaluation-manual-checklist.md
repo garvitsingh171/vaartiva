@@ -62,9 +62,9 @@ dataset can pass `--require-complete`; its scope remains that dataset only.
 ## Operator setup after approval
 
 - [ ] Provision a nonproduction project/account with billing and only the approved
-  APIs/regions, least-privilege IAM and managed credentials. For the existing
-  Google adapter the project setting is `ASSISTANT_GOOGLE_PROJECT`; ADC discovery
-  is lazy and must remain unused until authorized execution.
+  APIs and regions, least-privilege IAM and managed credentials. Use the
+  [AI provider runbook](../setup/ai-provider-operations.md) to verify the project,
+  region, supported model, restricted key and data controls.
 - [ ] Keep credentials in the operator's secret manager/local secure environment.
   Do not paste secret keys into chat, fixtures, committed `.env` files or reports.
 - [ ] Provision provider-side spending controls and review tariff version/effective

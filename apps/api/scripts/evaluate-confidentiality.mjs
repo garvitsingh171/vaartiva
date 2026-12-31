@@ -87,7 +87,7 @@ async function providerPolicy() {
       'services/ai-worker',
       '--locked',
       'pytest',
-      'tests/test_assistant_google.py',
+      'tests/test_assistant_openai.py',
       'tests/test_service_auth.py',
       '-q',
     ],

@@ -2,6 +2,10 @@
 
 Date: 15 December 2026. Scope: VRT-106, VRT-108, VRT-109, VRT-110, VRT-111.
 
+This report records the December 15 implementation. See the
+[Deepgram and OpenAI migration](../audits/ai-provider-migration.md) for current
+provider transports, configuration and verification.
+
 ## 1. Executive summary
 
 Implemented a connected web/API/Python assistant: captions and transcript history,

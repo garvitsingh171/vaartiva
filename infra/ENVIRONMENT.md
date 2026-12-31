@@ -8,13 +8,13 @@ Workspace **AI & Intelligence** settings now manage eligible preferences without
 See the [governance setup and boundaries](../docs/architecture/workspace-ai-governance.md#safe-local-setup).
 Local synthetic self-service requires the explicit authorization marker in infrastructure,
 API and worker configuration, an operator-selected synthetic retention limit, and authenticated
-worker availability. Defaults remain disabled; Google credentials remain optional.
+worker availability. Defaults remain disabled. Provider credentials are optional in basic meeting mode.
 
-| Setting                              | Owned files                                              | Default and scope                                                                                                                      |
-| ------------------------------------ | -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `AI_LOCAL_SYNTHETIC_AUTHORIZATION`   | `infra/.env`, `apps/api/.env`, `services/ai-worker/.env` | `disabled`; explicit `local-synthetic-only` permits eligible synthetic self-service only in development with mock selected.            |
-| `AI_LOCAL_SYNTHETIC_MAX_AGE_SECONDS` | `infra/.env`                                             | Unset; explicit 60–86400 second synthetic ceiling required when authorizing local deployment eligibility.                              |
-| `ASSISTANT_PROVIDER`                 | The same three files                                     | `disabled`; the explicit local authorization CLI checks `mock` before provisioning synthetic eligibility. This never activates Google. |
+| Setting                              | Owned files                                              | Default and scope                                                                                                                                    |
+| ------------------------------------ | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AI_LOCAL_SYNTHETIC_AUTHORIZATION`   | `infra/.env`, `apps/api/.env`, `services/ai-worker/.env` | `disabled`; explicit `local-synthetic-only` permits eligible synthetic self-service only in development with mock selected.                          |
+| `AI_LOCAL_SYNTHETIC_MAX_AGE_SECONDS` | `infra/.env`                                             | Unset; explicit 60–86400 second synthetic ceiling required when authorizing local deployment eligibility.                                            |
+| `ASSISTANT_PROVIDER`                 | The same three files                                     | `disabled`; the explicit local authorization CLI checks `mock` before provisioning synthetic eligibility. This authorizes synthetic processing only. |
 
 `db-init` applies schema migrations only. Setting these flags does not create or
 revoke the deployment grant on startup. Run the existing
@@ -500,6 +500,8 @@ KNOWLEDGE_PROCESS_TIMEOUT_SECONDS=60
 # in the API-owned database and the corresponding user processing decision exists.
 EMBEDDING_ENABLED=false
 EMBEDDING_OPENAI_API_KEY=
+# Explicit us, eu or global under a region-bound policy.
+EMBEDDING_OPENAI_REGION=
 EMBEDDING_APPROVED_POLICY_VERSION=
 EMBEDDING_TIMEOUT_SECONDS=20
 
@@ -523,7 +525,7 @@ TRANSCRIPTION_PROVIDER_TIMEOUT_SECONDS=1
 TRANSCRIPTION_API_TIMEOUT_SECONDS=0.4
 TRANSCRIPTION_RETRY_ATTEMPTS=3
 
-# Interactive assistant; production processing is hard-disabled pending activation.
+# Interactive assistant defaults off. India execution requires reviewed deployment and meeting grants.
 ASSISTANT_ENABLED=false
 ASSISTANT_PROVIDER=disabled
 AI_LOCAL_SYNTHETIC_AUTHORIZATION=disabled
@@ -547,16 +549,19 @@ ASSISTANT_MAX_OUTPUT_TOKENS=2048
 # ASSISTANT_API_URL=http://127.0.0.1:5000
 # ASSISTANT_LIVEKIT_URL=ws://127.0.0.1:7880
 # Reuses TRANSCRIPT_PRODUCER_KEY and body-bound Ed25519 assistant:manage grants.
-# Approved configuration: Tokyo LLM + Singapore TTS (ADR-0008). No region fallback.
-# Configuration does not activate real processing. Keep ASSISTANT_ENABLED=false;
-# Google runtime activation and any paid/real-data tests need separate approval.
-ASSISTANT_GOOGLE_MODEL=gemini-3.8-flash
-ASSISTANT_GOOGLE_REGION=asia-northeast1
-ASSISTANT_TTS_REGION=asia-southeast1
-ASSISTANT_TTS_LANGUAGE=en-IN
-ASSISTANT_TTS_VOICE=en-IN-Chirp3-HD-Aoede
-# Alternate approved Hindi voice: hi-IN-Chirp3-HD-Aoede
-# ASSISTANT_GOOGLE_PROJECT=your-project-id
+# Stage OpenAI only with the assistant disabled. Text uses the fixed India origin.
+# ASSISTANT_OPENAI_API_KEY=
+# ASSISTANT_OPENAI_MODEL=gpt-6-luna
+# ASSISTANT_OPENAI_DEPLOYMENT_ID=
+# ASSISTANT_OPENAI_PROJECT_ID=
+# ASSISTANT_OPENAI_MAX_INPUT_BYTES=16000
+# ASSISTANT_DEEPGRAM_SPEECH_API_KEY=
+# ASSISTANT_DEEPGRAM_SPEECH_MODEL=flux-rajesh-hi
+# Speech uses a dedicated project key. Requires explicit approval for US/EU processing.
+# ASSISTANT_OPENAI_SPEECH_API_KEY=
+# ASSISTANT_OPENAI_SPEECH_MODEL=gpt-4o-mini-tts
+# ASSISTANT_OPENAI_SPEECH_REGION=eu
+# ASSISTANT_OPENAI_VOICE=marin
 
 # Specialized document-backed drafts; local mock only. Real/production activation is blocked.
 AGENTS_ENABLED=false
@@ -577,6 +582,7 @@ FACILITATION_ENABLED=false
 | `SERVICE_AUTH_PUBLIC_KEYS`                | Optional; feature-dependent; `{"local-knowledge":"/absolute/path/service-ed25519.pub.pem"}`; JSON object                                                        | Trusted Ed25519 public key IDs and PEM paths as JSON                                                                                                | JSON key-id to PEM file path; container needs explicit read-only public-key mount |
 | `EMBEDDING_ENABLED`                       | Optional; feature-dependent; `false`; boolean true/false                                                                                                        | Explicit embedding activation gate; false does not grant processing consent                                                                         | Same value                                                                        |
 | `EMBEDDING_OPENAI_API_KEY`                | Optional; feature-dependent; `unset`; string                                                                                                                    | Embedding openai api key; obtain from OpenAI project API credentials; approved provider policy and pricing also required                            | Same value                                                                        |
+| `EMBEDDING_OPENAI_REGION`                 | Required when embeddings are enabled                                                                                                                            | `us`, `eu` or `global` under the exact matching signed policy                                                                                       | Same value                                                                        |
 | `EMBEDDING_APPROVED_POLICY_VERSION`       | Optional; feature-dependent; `unset`; string                                                                                                                    | Embedding approved policy version                                                                                                                   | Same value                                                                        |
 | `EMBEDDING_TIMEOUT_SECONDS`               | Optional; feature-dependent; `20`; integer (bounds enforced by runtime)                                                                                         | Embedding timeout seconds                                                                                                                           | Same value                                                                        |
 | `TRANSCRIPTION_ENABLED`                   | Optional; feature-dependent; `false`; boolean true/false                                                                                                        | Explicit transcription activation gate; false does not grant processing consent                                                                     | Same value                                                                        |
@@ -610,12 +616,12 @@ FACILITATION_ENABLED=false
 | `ASSISTANT_MAX_OUTPUT_TOKENS`             | Optional; feature-dependent; `2048`; integer (bounds enforced by runtime)                                                                                       | Assistant max output tokens                                                                                                                         | Same value                                                                        |
 | `ASSISTANT_API_URL`                       | Optional; feature-dependent; `http://127.0.0.1:5000`; origin/URL as shown; no embedded credentials except PostgreSQL URLs                                       | Assistant api url                                                                                                                                   | host http://127.0.0.1:5000; Docker http://api:5000                                |
 | `ASSISTANT_LIVEKIT_URL`                   | Optional; feature-dependent; `ws://127.0.0.1:7880`; origin/URL as shown; no embedded credentials except PostgreSQL URLs                                         | Assistant livekit url                                                                                                                               | host ws://127.0.0.1:7880; Docker ws://livekit:7880                                |
-| `ASSISTANT_GOOGLE_MODEL`                  | Optional; feature-dependent; `gemini-3.8-flash`; string                                                                                                         | Assistant google model                                                                                                                              | Same value                                                                        |
-| `ASSISTANT_GOOGLE_REGION`                 | Optional; feature-dependent; `asia-northeast1`; string                                                                                                          | Assistant google region                                                                                                                             | Same value                                                                        |
-| `ASSISTANT_TTS_REGION`                    | Optional; feature-dependent; `asia-southeast1`; string                                                                                                          | Assistant tts region                                                                                                                                | Same value                                                                        |
-| `ASSISTANT_TTS_LANGUAGE`                  | Optional; feature-dependent; `en-IN`; string                                                                                                                    | Assistant tts language                                                                                                                              | Same value                                                                        |
-| `ASSISTANT_TTS_VOICE`                     | Optional; feature-dependent; `en-IN-Chirp3-HD-Aoede`; string                                                                                                    | Assistant tts voice                                                                                                                                 | Same value                                                                        |
-| `ASSISTANT_GOOGLE_PROJECT`                | Optional; feature-dependent; `your-project-id`; string                                                                                                          | Assistant google project; obtain from Google Cloud project with approved regional services; real processing remains blocked                         | Same value                                                                        |
+| `ASSISTANT_OPENAI_API_KEY`                | Optional staged secret                                                                                                                                          | Restricted project key for India Responses                                                                                                          | Secret manager                                                                    |
+| `ASSISTANT_OPENAI_MODEL`                  | Optional model ID                                                                                                                                               | Reviewed Responses model such as `gpt-6-luna`                                                                                                       | Same value                                                                        |
+| `ASSISTANT_OPENAI_SPEECH_API_KEY`         | Optional staged secret                                                                                                                                          | Dedicated restricted Speech project key                                                                                                             | Secret manager                                                                    |
+| `ASSISTANT_OPENAI_SPEECH_MODEL`           | Optional model ID                                                                                                                                               | Reviewed Speech model                                                                                                                               | Same value                                                                        |
+| `ASSISTANT_OPENAI_SPEECH_REGION`          | Optional, `us` or `eu`                                                                                                                                          | Explicit processing region for Speech                                                                                                               | Same value                                                                        |
+| `ASSISTANT_OPENAI_VOICE`                  | Optional voice ID                                                                                                                                               | Voice confirmed for the speech model                                                                                                                | Same value                                                                        |
 | `AGENTS_ENABLED`                          | Optional; feature-dependent; `false`; boolean true/false                                                                                                        | Explicit agents activation gate; false does not grant processing consent                                                                            | Same value                                                                        |
 | `FACILITATION_ENABLED`                    | Optional; feature-dependent; `false`; boolean true/false                                                                                                        | Explicit facilitation activation gate; false does not grant processing consent                                                                      | Same value                                                                        |
 
@@ -655,7 +661,7 @@ COLLABORATION_GRANT_SECRET=replace-with-the-same-local-api-grant-secret
 ## External setup and flags
 
 Local email/password auth, private Moto protocol tests, scoped collaboration and local media need no cloud account. Existing Google sign-in credentials are preserved; both GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are needed to enable sign-in, with the exact Better Auth callback at the localhost:3000 public origin. Calendar, Drive, Gmail and Meet each use their separate existing OAuth clients/scopes; do not reuse sign-in permissions as connector consent. Optional GitHub/Notion/Slack/Jira settings belong only in apps/api/.env. Keep all real-read/action/webhook flags false and operator approval unset during this task. R2 credentials come from Cloudflare R2 bucket-scoped S3 API tokens and are optional until intentional external deployment/testing.
-Knowledge processing additionally needs ClamAV (knowledge profile), API Ed25519 signing configuration, the worker public-key trust map, explicit read-only container key mounts, and the existing source/processing policy gates. Do not enable it merely because worker health passes. Embeddings additionally require approved DB provider/region/pricing/workspace policies and exact-version/query approvals. Deepgram transcription remains off; India endpoint and required opt-out stay enforced. Real Google assistant processing remains code-blocked even if regional project settings exist. The default stack does not require these optional keys. See existing [service authentication](../docs/architecture/service-authentication.md), [knowledge](../docs/architecture/knowledge.md), [transcription](../docs/architecture/transcription-pipeline.md), and [connector](../docs/architecture/connectors-and-approvals.md) contracts for activation requirements.
+Knowledge processing additionally needs ClamAV (knowledge profile), API Ed25519 signing configuration, the worker public-key trust map, explicit read-only container key mounts, and the existing source/processing policy gates. Do not enable it merely because worker health passes. Embeddings additionally require approved DB provider/region/pricing/workspace policies and exact-version/query approvals. Deepgram transcription remains off; India endpoint and required opt-out stay enforced. India assistant execution requires the configured operator deployment and meeting grant. See the [AI provider runbook](../docs/setup/ai-provider-operations.md). The default stack does not require these optional keys. See existing [service authentication](../docs/architecture/service-authentication.md), [knowledge](../docs/architecture/knowledge.md), [transcription](../docs/architecture/transcription-pipeline.md), and [connector](../docs/architecture/connectors-and-approvals.md) contracts for activation requirements.
 Test-only overrides (for example LIVEKIT_TRANSCRIPTION_TEST_URL and KNOWLEDGE_TEST_SCANNER_PORT) remain in CI/test fixtures and are not required runtime configuration. Toolchain options such as UV_CACHE_DIR, PATH and NODE_OPTIONS are process/tool settings, not business application settings.
 
 ## Integration-test prerequisites

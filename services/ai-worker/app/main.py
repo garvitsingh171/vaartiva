@@ -5,9 +5,9 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.agent_mock import MockAgentModel
-from app.assistant_google import GoogleAccessTokens, GoogleTextToSpeech, VertexLanguageModel
 from app.assistant_media import AgentMedia, LiveKitAgentMedia
 from app.assistant_mock import MockLanguageModel, MockTextToSpeech
+from app.assistant_openai import OpenAILanguageModel, OpenAITextToSpeech, ProviderCooldown
 from app.assistant_providers import LanguageModel, TextToSpeech
 from app.assistant_runtime import AssistantRuntime
 from app.config import Settings
@@ -77,34 +77,68 @@ def create_app(
         llm_factory, assistant_provider_id = MockLanguageModel, MockLanguageModel.provider_id
         if application_settings.assistant_voice_enabled:
             tts_factory = MockTextToSpeech
-    elif application_settings.assistant_provider == "google":
-        if llm_factory is not None or tts_factory is not None:
-            raise ValueError("Choose configured or injected providers, not both")
-        # Factories are lazy: configuring the approved regions performs no ADC
-        # lookup or provider I/O. Settings still rejects real runtime activation.
-        tokens = GoogleAccessTokens()
-
-        def google_model():
-            return VertexLanguageModel(
-                application_settings.assistant_google_project,
-                application_settings.assistant_google_region,
-                application_settings.assistant_google_model,
-                tokens,
-                max_tokens=application_settings.assistant_max_output_tokens,
+    elif application_settings.assistant_provider == "openai":
+        if (
+            application_settings.ai_worker_env == "test"
+            and application_settings.assistant_enabled
+            and (
+                llm_factory is None
+                or application_settings.assistant_voice_enabled
+                and tts_factory is None
             )
+        ):
+            raise ValueError("Enabled OpenAI tests require an injected transport")
+        assistant_provider_id = OpenAILanguageModel.provider_id
+        key = application_settings.assistant_openai_api_key.get_secret_value()
+        model = application_settings.assistant_openai_model
+        if key and model and llm_factory is None:
+            text_cooldown = ProviderCooldown()
 
-        llm_factory, assistant_provider_id = google_model, VertexLanguageModel.provider_id
-        if application_settings.assistant_voice_enabled:
-
-            def google_voice():
-                return GoogleTextToSpeech(
-                    f"https://{application_settings.assistant_tts_region}-texttospeech.googleapis.com",
-                    application_settings.assistant_tts_voice,
-                    application_settings.assistant_tts_language,
-                    tokens,
+            def openai_model() -> LanguageModel:
+                return OpenAILanguageModel(
+                    key,
+                    model,
+                    max_tokens=application_settings.assistant_max_output_tokens,
+                    max_input_bytes=application_settings.assistant_openai_max_input_bytes,
+                    project_id=application_settings.assistant_openai_project_id,
+                    cooldown=text_cooldown,
                 )
 
-            tts_factory = google_voice
+            llm_factory = openai_model
+        speech_key = application_settings.assistant_openai_speech_api_key.get_secret_value()
+        speech_model = application_settings.assistant_openai_speech_model
+        voice = application_settings.assistant_openai_voice
+        region = application_settings.assistant_openai_speech_region
+        if application_settings.assistant_enabled and application_settings.assistant_voice_enabled:
+            from app.assistant_deepgram import DeepgramTextToSpeech
+
+            def india_voice() -> TextToSpeech:
+                return DeepgramTextToSpeech(
+                    application_settings.assistant_deepgram_speech_api_key.get_secret_value(),
+                    application_settings.assistant_deepgram_speech_model,
+                )
+
+            if tts_factory is None:
+                tts_factory = india_voice
+        elif (
+            speech_key
+            and application_settings.assistant_voice_enabled
+            and speech_model
+            and voice
+            and region
+        ):
+            speech_cooldown = ProviderCooldown()
+
+            def openai_voice() -> TextToSpeech:
+                return OpenAITextToSpeech(
+                    speech_key,
+                    speech_model,
+                    voice,
+                    region,
+                    cooldown=speech_cooldown,
+                )
+
+            tts_factory = openai_voice
     assistant = AssistantRuntime(
         application_settings,
         assistant_media or LiveKitAgentMedia(),
@@ -140,7 +174,12 @@ def create_app(
         openapi_url="/openapi.json" if documentation_enabled else None,
     )
     app.state.agent_factory = (
-        MockAgentModel if application_settings.assistant_provider == "mock" else llm_factory
+        MockAgentModel
+        if application_settings.assistant_provider == "mock"
+        else llm_factory
+        if application_settings.ai_worker_env == "test"
+        and application_settings.assistant_provider == "disabled"
+        else None
     )
     app.state.agent_slots = asyncio.Semaphore(2)
     app.state.agent_cancellations = {}

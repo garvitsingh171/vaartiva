@@ -2,7 +2,7 @@
 import { AssistantResponse } from './assistant-response';
 import { SurfaceDialog } from './surface-dialog';
 import { AgentActionProposal } from './agent-action-proposal';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AgentDelegationControls } from './agent-delegation-controls';
 import {
   validPrivateSnapshot,
@@ -11,14 +11,32 @@ import {
 import type { EvidenceReference, EvidenceResolution } from '@vaartiva/contracts/knowledge';
 import { businessRequest } from '../lib/account-api';
 
+function speechText(message: PrivateAssistantSnapshot['messages'][number]) {
+  if (message.status !== 'COMPLETED' || !message.response) return '';
+  return [
+    ...(message.response.claims?.map((claim) => claim.text) ?? []),
+    ...(message.response.candidates?.flatMap(({ title, problem, proposed_decision }) => [
+      title,
+      problem,
+      proposed_decision,
+    ]) ?? []),
+    ...message.response.limitations,
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .trim();
+}
+
 export function PrivateAssistant({
   workspaceId,
   meetingId,
   occurrenceId,
+  readAloudActive = false,
 }: {
   workspaceId: string;
   meetingId: string;
   occurrenceId?: string;
+  readAloudActive?: boolean;
 }) {
   const base = `/api/business/workspaces/${workspaceId}/private-assistant`;
   const [conversations, setConversations] = useState<{ id: string; createdAt: string }[]>([]),
@@ -37,6 +55,70 @@ export function PrivateAssistant({
   const [whisper, setWhisper] = useState(false),
     [delegationOpen, setDelegationOpen] = useState(false),
     [delegationId, setDelegationId] = useState<string | undefined>(undefined);
+  const [playing, setPlaying] = useState<string | null>(null);
+  const [speechError, setSpeechError] = useState('');
+  const reading = useRef<{ id: string; text: string; utterance: SpeechSynthesisUtterance } | null>(
+    null,
+  );
+  const stopReading = useCallback(() => {
+    const current = reading.current;
+    if (!current) return;
+    reading.current = null;
+    current.utterance.onend = null;
+    current.utterance.onerror = null;
+    window.speechSynthesis.cancel();
+    setPlaying(null);
+  }, []);
+  useEffect(() => {
+    const stopWhenHidden = () => {
+      if (document.hidden) stopReading();
+    };
+    document.addEventListener('visibilitychange', stopWhenHidden);
+    return () => {
+      document.removeEventListener('visibilitychange', stopWhenHidden);
+      stopReading();
+    };
+  }, [stopReading]);
+  useEffect(() => {
+    const current = reading.current;
+    const message = snapshot?.messages.find((item) => item.id === current?.id);
+    if (current && (!readAloudActive || !message || speechText(message) !== current.text))
+      stopReading();
+  }, [readAloudActive, snapshot, stopReading]);
+
+  function readAloud(id: string, text: string) {
+    if (!readAloudActive || document.hidden) return;
+    setSpeechError('');
+    const synth = window.speechSynthesis;
+    const language = /\p{Script=Devanagari}/u.test(text) ? 'hi' : 'en';
+    const voices = synth?.getVoices().filter((voice) => voice.localService === true) ?? [];
+    const voice =
+      voices.find((candidate) => candidate.lang.toLowerCase() === language + '-in') ??
+      voices.find((candidate) => candidate.lang.toLowerCase().split('-')[0] === language);
+    if (!voice || !window.SpeechSynthesisUtterance) {
+      setSpeechError('Install an on-device voice for this language to use read-aloud.');
+      return;
+    }
+    stopReading();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.voice = voice;
+    utterance.lang = voice.lang;
+    reading.current = { id, text, utterance };
+    const finish = () => {
+      if (reading.current?.utterance !== utterance) return;
+      reading.current = null;
+      setPlaying(null);
+    };
+    utterance.onend = finish;
+    utterance.onerror = () => {
+      if (reading.current?.utterance !== utterance) return;
+      finish();
+      setSpeechError('On-device playback failed.');
+    };
+    setPlaying(id);
+    synth.speak(utterance);
+  }
+
   const selectedEvidence = useRef<string | null>(null);
   const pending = useRef<{
       id: string;
@@ -95,6 +177,7 @@ export function PrivateAssistant({
     const source = new EventSource(`${base}/${selected}/events`);
     const clear = () => {
       if (active) {
+        stopReading();
         setSnapshot(null);
         setEvidence('');
         selectedEvidence.current = null;
@@ -175,12 +258,13 @@ export function PrivateAssistant({
     return () => {
       active = false;
       source.close();
+      stopReading();
       identityAbort.abort();
       clearTimeout(identityTimer);
       window.removeEventListener('offline', clear);
       window.removeEventListener('focus', focus);
     };
-  }, [base, selected, workspaceId, meetingId, occurrenceId, retry]);
+  }, [base, selected, workspaceId, meetingId, occurrenceId, retry, stopReading]);
   async function command(operation: (signal: AbortSignal) => Promise<void>) {
     if (lock.current) return;
     lock.current = true;
@@ -249,6 +333,7 @@ export function PrivateAssistant({
   }
   async function remove() {
     if (!selected) return;
+    stopReading();
     await command(async (signal) => {
       await businessRequest(`${base}/${selected}`, { method: 'DELETE', signal });
       pending.current = null;
@@ -340,6 +425,12 @@ export function PrivateAssistant({
       </button>
       {selected && (
         <>
+          {speechError && <p role="status">{speechError}</p>}
+          {!readAloudActive && snapshot?.messages.some((message) => speechText(message)) && (
+            <p className="text-sm">
+              Mute your microphone and stop screen sharing to use private read-aloud.
+            </p>
+          )}
           <button
             type="button"
             className="text-button"
@@ -372,9 +463,7 @@ export function PrivateAssistant({
                       ? 'Response unavailable under current processing or source permissions.'
                       : m.status}
                 </p>
-                {m.destination === 'PRIVATE_WHISPER_TEXT' && (
-                  <p>Private whisper · only you · private audio unavailable</p>
-                )}
+                {m.destination === 'PRIVATE_WHISPER_TEXT' && <p>Private whisper · only you</p>}
                 {m.representation && <p>{m.representation}</p>}
                 {m.simulation && <p className="text-sm">Synthetic local simulation.</p>}
                 {m.response?.claims?.map((c, i) => (
@@ -404,6 +493,18 @@ export function PrivateAssistant({
                     {s}
                   </p>
                 ))}
+                {speechText(m) && (
+                  <button
+                    type="button"
+                    className="text-button"
+                    disabled={!readAloudActive}
+                    onClick={() =>
+                      playing === m.id ? stopReading() : readAloud(m.id, speechText(m))
+                    }
+                  >
+                    {playing === m.id ? 'Stop read-aloud' : 'Read aloud on this device'}
+                  </button>
+                )}
                 {m.sources.map((s) => (
                   <button
                     key={s.reference}

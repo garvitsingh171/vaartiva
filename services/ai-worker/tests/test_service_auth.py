@@ -506,7 +506,7 @@ def test_embedding_capability_body_binding_policy_and_disabled_default(service, 
         {
             "requestId": "00000000-0000-4000-8000-000000000001",
             "configuration": "openai-small-1536-v1",
-            "policyVersion": "APPROVED-TEST",
+            "policyVersion": "APPROVED-EU-TEST",
             "purpose": "QUERY",
             "texts": ["private query"],
         }
@@ -533,14 +533,15 @@ def test_embedding_capability_body_binding_policy_and_disabled_default(service, 
 
         assert request().status_code == 503
         app.state.settings.embedding_enabled = True
-        app.state.settings.embedding_approved_policy_version = "APPROVED-TEST"
+        app.state.settings.embedding_openai_region = "eu"
+        app.state.settings.embedding_approved_policy_version = "APPROVED-EU-TEST"
         from pydantic import SecretStr
 
         app.state.settings.embedding_openai_api_key = SecretStr("test-only")
         assert request(bodySha256="0" * 64).status_code == 401
-        app.state.settings.embedding_approved_policy_version = "APPROVED-OTHER"
+        app.state.settings.embedding_approved_policy_version = "APPROVED-EU-OTHER"
         assert request().status_code == 403
-        app.state.settings.embedding_approved_policy_version = "APPROVED-TEST"
+        app.state.settings.embedding_approved_policy_version = "APPROVED-EU-TEST"
         response = request()
         assert response.status_code == 200
         assert response.json()["dimensions"] == DIMENSIONS

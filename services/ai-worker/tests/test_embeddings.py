@@ -7,6 +7,7 @@ from pydantic import ValidationError
 
 from app.config import Settings
 from app.embeddings import (
+    CONFIGURATION,
     DIMENSIONS,
     MODEL,
     EmbeddingError,
@@ -25,9 +26,9 @@ def result(count=1):
 
 def invoke(handler, texts=None, purpose="DOCUMENT"):
     return asyncio.run(
-        OpenAIEmbeddingProvider("test-only", transport=httpx.MockTransport(handler)).embed(
-            texts or ["budget"], purpose
-        )
+        OpenAIEmbeddingProvider(
+            "test-only", region="global", transport=httpx.MockTransport(handler)
+        ).embed(texts or ["budget"], purpose)
     )
 
 
@@ -110,3 +111,33 @@ def test_disabled_default_and_fail_closed_settings():
     assert not Settings(_env_file=None).embedding_enabled
     with pytest.raises(ValidationError):
         Settings(_env_file=None, embedding_enabled=True)
+
+
+def test_embedding_region_must_be_reviewed_and_explicit():
+    for region in ("", "in", "us", "global", "https://other.invalid"):
+        with pytest.raises(ValueError):
+            Settings(
+                _env_file=None,
+                embedding_enabled=True,
+                embedding_openai_api_key="synthetic",
+                embedding_approved_policy_version="APPROVED-EU-REVIEWED",
+                embedding_openai_region=region,
+            )
+    assert Settings(
+        _env_file=None,
+        embedding_enabled=True,
+        embedding_openai_api_key="synthetic",
+        embedding_approved_policy_version="APPROVED-EU-REVIEWED",
+        embedding_openai_region="eu",
+    ).embedding_enabled
+
+    def reply(request):
+        assert request.url == "https://eu.api.openai.com/v1/embeddings"
+        assert request.headers["Authorization"] == "Bearer test-only"
+        return httpx.Response(200, json=result(1))
+
+    provider = OpenAIEmbeddingProvider(
+        "test-only", region="eu", transport=httpx.MockTransport(reply)
+    )
+    response = asyncio.run(provider.embed(["synthetic"], "QUERY"))
+    assert response.dimensions == DIMENSIONS and response.configuration == CONFIGURATION

@@ -7,6 +7,7 @@ import { businessRequest } from '../lib/account-api';
 import { Icon } from './icon';
 import { AssistantSpeechConsent } from './assistant-speech-consent';
 import { reconcileAssistantSnapshot, assistantStatus } from '../lib/assistant-state';
+import type { ownCaptionDraft } from '../lib/caption-state';
 
 type Interaction = components['schemas']['PublicAiInteraction'];
 export function AskVaartiva({
@@ -17,6 +18,7 @@ export function AskVaartiva({
   ended,
   voiceAvailable = false,
   reviewPrivacy,
+  spokenDraft,
 }: {
   meetingId: string;
   sessionId: string;
@@ -25,6 +27,7 @@ export function AskVaartiva({
   ended: boolean;
   voiceAvailable?: boolean;
   reviewPrivacy?: () => void;
+  spokenDraft?: ReturnType<typeof ownCaptionDraft>;
 }) {
   const base = `/api/business/meetings/${meetingId}/assistant/interactions`;
   const [voiced, setVoiced] = useState(false);
@@ -318,6 +321,18 @@ export function AskVaartiva({
           </blockquote>
         )}
         <form className="form-stack mt-3" onSubmit={(event) => void submit(event)}>
+          {spokenDraft && available && !ended && (
+            <button
+              type="button"
+              className="text-button"
+              disabled={busy || Boolean(draft.trim())}
+              onClick={() => {
+                if (Date.now() <= spokenDraft.expiresAt) setDraft(spokenDraft.text);
+              }}
+            >
+              Review my latest spoken line as a question
+            </button>
+          )}
           <label htmlFor="ask-vaartiva-input">Public question for Vaartiva</label>
           <textarea
             id="ask-vaartiva-input"

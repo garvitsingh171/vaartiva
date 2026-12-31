@@ -21,7 +21,7 @@ export function validFacilitationStatus(v) {
       'ended',
       'available',
     ].every((k) => typeof v[k] === 'boolean') &&
-    v.localOnly === true &&
+    (v.localOnly === true || (v.localOnly === false && v.keywordAllowed === false)) &&
     Array.isArray(v.keywordPhrases) &&
     v.keywordPhrases.length > 0 &&
     v.keywordPhrases.length <= 3 &&

@@ -10,8 +10,7 @@ export const workspaceAiReasonText: Record<components['schemas']['WorkspaceAiRea
   PROVIDER_NOT_CONFIGURED: 'Provider configuration is missing.',
   REGIONAL_VALIDATION_REQUIRED:
     'India configuration and model-improvement opt-out must be verified.',
-  GOOGLE_ACTIVATION_BLOCKED:
-    'Real Google processing remains blocked pending separate activation approval and billing setup.',
+  GOOGLE_ACTIVATION_BLOCKED: 'This workspace still has a retired Google Cloud AI policy.',
   FEATURE_DISABLED: 'This feature is not enabled in the current deployment.',
   DEPENDENCY_DISABLED: 'The required workspace capability is disabled.',
   MEETING_HOST_REQUEST_REQUIRED: 'The meeting host must request or retry this capability.',

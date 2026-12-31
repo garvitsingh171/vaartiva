@@ -113,6 +113,18 @@ test(
     const query = (i, fn) => f.as(i, fn);
     const column = async (sql, args) => Object.values((await f.owner.query(sql, args)).rows[0])[0];
     assert.equal((await operator(f, 'deploy', { config, apply: false })).deploymentId, null);
+    await assert.rejects(
+      operator(f, 'deploy', {
+        apply: false,
+        config: {
+          ...config,
+          rateMicroUsd: 350_000,
+          dailyMicroUsd: 1_000_000,
+          workspaceDailyMicroUsd: 1_000_000,
+        },
+      }),
+      /whole deployment/,
+    );
     assert.equal(await column('SELECT count(*) FROM transcription_deployments'), '0');
     const { deploymentId } = await operator(f, 'deploy', { config });
     await assert.rejects(

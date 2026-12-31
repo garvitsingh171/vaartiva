@@ -46,7 +46,8 @@ async def embed_knowledge(
     request: Request, principal: Annotated[ServicePrincipal, Depends(authenticate)]
 ) -> EmbeddingResponse:
     settings = request.app.state.settings
-    if not settings.embedding_enabled:
+    region = settings.embedding_openai_region
+    if not settings.embedding_enabled or not region:
         raise HTTPException(503, "PROCESSING_DISABLED")
     body = bytearray()
     async for part in request.stream():
@@ -68,6 +69,7 @@ async def embed_knowledge(
         provider = OpenAIEmbeddingProvider(
             settings.embedding_openai_api_key.get_secret_value(),
             settings.embedding_timeout_seconds,
+            region=region,
         )
         result = await asyncio.wait_for(
             provider.embed(job.texts, job.purpose), timeout=settings.embedding_timeout_seconds

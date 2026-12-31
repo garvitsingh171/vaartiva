@@ -5737,8 +5737,7 @@ export interface components {
       keywordAllowed: boolean;
       keywordEnabled: boolean;
       keywordPhrases: ('hey vaartiva' | 'हे वार्तिवा' | 'हे वार्टीवा')[];
-      /** @constant */
-      localOnly: true;
+      localOnly: boolean;
       /** Format: uuid */
       meetingId: string;
       notice: string;
@@ -7613,7 +7612,7 @@ export interface components {
       approvalRequired: boolean;
       configured: boolean | null;
       /** @enum {string} */
-      id: 'mock-local' | 'google' | 'deepgram';
+      id: 'mock-local' | 'google' | 'openai' | 'openai-voice' | 'deepgram' | 'deepgram-voice';
       /** @enum {string} */
       mode: 'SYNTHETIC' | 'EXTERNAL';
       model: string | null;
@@ -8993,6 +8992,7 @@ export interface operations {
             | 'AUDIO_TIMEOUT'
             | 'TURN_TIMEOUT'
             | 'PROVIDER_RATE_LIMITED'
+            | 'BUDGET_EXHAUSTED'
             | 'PROVIDER_UNAVAILABLE'
             | 'INVALID_PROVIDER_RESPONSE'
             | 'CONTEXT_UNAVAILABLE'

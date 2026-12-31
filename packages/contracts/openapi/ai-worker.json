@@ -12,6 +12,18 @@
             "title": "Configured",
             "type": "boolean"
           },
+          "deploymentId": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deploymentid"
+          },
           "facilitationAvailable": {
             "default": false,
             "title": "Facilitationavailable",
@@ -21,6 +33,17 @@
             "default": false,
             "title": "Localsyntheticauthorized",
             "type": "boolean"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
           },
           "providerId": {
             "anyOf": [
@@ -47,6 +70,28 @@
             "default": false,
             "title": "Voiceconfigured",
             "type": "boolean"
+          },
+          "voiceModel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voicemodel"
+          },
+          "voiceRegion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voiceregion"
           }
         },
         "required": [
@@ -997,6 +1042,18 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "deploymentId": {
+                    "anyOf": [
+                      {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Deploymentid"
+                  },
                   "dispatchId": {
                     "format": "uuid",
                     "title": "Dispatchid",

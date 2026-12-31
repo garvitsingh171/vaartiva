@@ -88,7 +88,7 @@ The deployment config is a JSON object. Use these fields and reviewed values.
 | `dailyMicroUsd`, `workspaceDailyMicroUsd` | Reviewed UTC-day deployment and workspace budgets. Both must cover at least one reservation. |
 | `maxMeetings`, `maxStreams`, `maxWorkspaceStreams`, `maxMeetingStreams` | Concurrent meetings and streams. The per-meeting ceiling is currently six, with tighter reviewed values supported. Set all limits to match contract entitlement and measured worker capacity. |
 | `maxMeetingAudioSeconds` | Cumulative reserved audio across streams for one media session, at most 86,400 seconds |
-| `syntheticAudioSeconds` | Synthetic mode only. Set 300 or fewer for one reviewed test window. |
+| `syntheticAudioSeconds` | Synthetic mode only. Set 300 or fewer for one reviewed test window. The CLI caps the sum of lifetime stream reservations at 1,000,000 micro-USD. |
 
 The workspace config has exactly three fields. Set `retentionSeconds` within
 the deployment limit, `allowSavedTranscripts` to the reviewed Boolean choice, and
@@ -97,6 +97,8 @@ deletion instructions. Start the supervised test with saved transcripts disabled
 unless the review explicitly includes saved text.
 
 ## Supervised local acceptance
+
+For the Vaartiva project, use the [separately reviewed caption and saved-text trials](../setup/provider-account-acceptance.md#deepgram-india-captions-and-saved-transcription).
 
 1. Have the owner invite a second registered test account from workspace
    **Members**. The second user verifies their email and accepts membership.

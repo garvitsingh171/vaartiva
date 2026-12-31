@@ -107,3 +107,13 @@ The [implementation report](../interactive-assistant-report.md) separates passin
 local tests/SFU acceptance from unexecuted real-provider/deployment checks.
 No model-selection alias automatically follows future releases. Environment IDs
 remain pinned and must be revalidated against lifecycle and regional documentation.
+
+## Subsequent implementation
+
+The [Deepgram and OpenAI migration](../../audits/ai-provider-migration.md)
+retired the executable Google Cloud assistant transports. The approval recorded
+above remains historical and conveys no OpenAI processing authority.
+
+The [India assistant engineering follow-up](../../audits/ai-engineering-follow-up.md)
+implements an operator-authorized pathway for India Responses and India Flux.
+Every use requires a separately reviewed activation and processing approval.

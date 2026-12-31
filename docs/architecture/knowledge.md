@@ -429,13 +429,16 @@ accumulating unbounded buffers.
 One adapter uses OpenAI `text-embedding-3-small`, 1536 dimensions, cosine distance,
 and configuration `openai-small-1536-v1`. Document and query text use the identical
 model space; there is no document/query prefix transformation. The adapter makes
-HTTPS requests to the fixed OpenAI endpoint, never a client-selected URL. It has
-no production fake fallback. Model/dimension/input behavior follows the
+HTTPS requests to the OpenAI endpoint allowlisted for the reviewed US, EU or
+global policy. Model/dimension/input behavior follows the
 [OpenAI embedding guide](https://developers.openai.com/api/docs/guides/embeddings).
+The [operator runbook](../setup/ai-provider-operations.md#knowledge-embeddings-and-retrieval)
+describes the India processing limitation and endpoint review.
 
 Both API `EMBEDDING_ENABLED` and worker `EMBEDDING_ENABLED` default false. The
-worker also requires `EMBEDDING_OPENAI_API_KEY`,
-`EMBEDDING_APPROVED_POLICY_VERSION=APPROVED-...`, and validates
+worker also requires `EMBEDDING_OPENAI_API_KEY`, `EMBEDDING_OPENAI_REGION` and
+`EMBEDDING_APPROVED_POLICY_VERSION` matching the signed policy with prefix
+`APPROVED-US-`, `APPROVED-EU-` or `APPROVED-GLOBAL-`. It validates
 `EMBEDDING_TIMEOUT_SECONDS` (1–30, default 20). API worker URL, Ed25519 keys and
 body-bound authentication are reused with the separate `knowledge:embed`
 capability. Parser/embedding workers have no business DB or storage credentials.

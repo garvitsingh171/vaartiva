@@ -1917,6 +1917,14 @@ export default function MeetingMediaConnection({
               indicator={indicator}
               connection={view.connection}
               names={speakerNames}
+              localIdentity={view.connection === 'connected' ? local : undefined}
+              privatePlaybackAllowed={
+                view.connection === 'connected' &&
+                !microphone &&
+                !sharing &&
+                operation !== 'microphone' &&
+                operation !== 'sharing-start'
+              }
               onIdentity={setAiIdentity}
               tool={tool}
               openPanel={selectPanel}

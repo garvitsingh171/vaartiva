@@ -9,11 +9,13 @@ import { AskVaartiva } from './ask-vaartiva';
 import { PrivateAssistant } from './private-assistant';
 import { FacilitationControls } from './facilitation-controls';
 import { workspaceAiReasonText } from '../lib/workspace-ai-state';
+import type { ownCaptionDraft } from '../lib/caption-state';
 
 type Status = components['schemas']['AssistantStatus'];
 export function MeetingAssistant({
   meetingId,
   names,
+  localIdentity,
   onIdentity,
   onStatus,
   reviewPrivacy,
@@ -22,6 +24,7 @@ export function MeetingAssistant({
   displayCaptions,
   onCaptions,
   captureSessionId,
+  privateReadAloudActive = false,
   docked = false,
 }: {
   onStatus?: (s: Status | null) => void;
@@ -29,17 +32,20 @@ export function MeetingAssistant({
   displayCaptions?: boolean;
   onCaptions?: (value: boolean) => void;
   captureSessionId?: string;
+  privateReadAloudActive?: boolean;
   docked?: boolean;
   section?: MeetingTool;
   captionTarget?: HTMLDivElement | null;
   meetingId: string;
   names: Readonly<Record<string, string>>;
+  localIdentity?: string;
   onIdentity: (identity: string | null) => void;
 }) {
   const base = `/api/business/meetings/${meetingId}/assistant`;
   const [publicOpen, setPublicOpen] = useState(false);
   const [visitedPrivate, setVisitedPrivate] = useState(false);
   const [privateOpen, setPrivateOpen] = useState(false);
+  const [spokenDraft, setSpokenDraft] = useState<ReturnType<typeof ownCaptionDraft>>(null);
   const [status, setStatus] = useState<Status | null>(null),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false),
@@ -152,6 +158,8 @@ export function MeetingAssistant({
             meetingId={meetingId}
             sessionId={captionSessionId}
             names={names}
+            localIdentity={localIdentity}
+            onOwnCaption={setSpokenDraft}
             ended={s?.sessionId === captionSessionId && s.ended}
             startedAt={s?.sessionId === captionSessionId ? s.startedAt : null}
           />
@@ -265,6 +273,7 @@ export function MeetingAssistant({
                     key={`${s.workspaceId}:${meetingId}:${s.occurrenceId ?? 'meeting'}`}
                     workspaceId={s.workspaceId}
                     meetingId={meetingId}
+                    readAloudActive={privateOpen && privateReadAloudActive}
                     occurrenceId={s.occurrenceId ?? undefined}
                   />
                 )}
@@ -283,6 +292,9 @@ export function MeetingAssistant({
                   }
                   ended={s.ended}
                   voiceAvailable={status.voiceAvailable}
+                  spokenDraft={
+                    localIdentity && s.sessionId === captionSessionId ? spokenDraft : null
+                  }
                 />
               </div>
             </div>
