@@ -5,6 +5,7 @@ import json
 from dataclasses import replace
 from uuid import uuid4
 
+import httpx
 import pytest
 from pydantic import ValidationError
 
@@ -17,7 +18,8 @@ from app.agent_contracts import (
 )
 from app.agent_orchestrator import Orchestrator
 from app.agent_registry import AgentError, Registry, default_registry
-from app.assistant_providers import TextDelta
+from app.assistant_openai import OpenAILanguageModel
+from app.assistant_providers import TextDelta, Usage
 from app.assistant_runtime import Citation, Evidence
 
 
@@ -146,6 +148,51 @@ def test_success_evidence_mapping_unknown_usage_and_close():
     assert result.sources[0].evidence.type == "DOCUMENT_VERSION"
     assert result.usage.input_tokens is None
     assert p.closed and p.calls == 1
+
+
+@pytest.mark.parametrize("reference", ["source-0", "source-3"])
+def test_openai_structured_reply_uses_existing_evidence_validation(reference):
+    output = {**ANSWER, "claims": [{"text": "The proposal is disputed.", "evidence": [reference]}]}
+
+    def reply(request):
+        assert request.url == "https://in.api.openai.com/v1/responses"
+        payload = json.loads(request.content)
+        assert payload["text"]["format"]["strict"] is True
+        documents = json.loads(payload["input"][0]["content"])["context"]
+        assert len(documents) == 1 and "A proposal remains disputed." in documents[0]
+        events = [
+            {"type": "response.output_text.delta", "delta": json.dumps(output)},
+            {
+                "type": "response.completed",
+                "response": {
+                    "status": "completed",
+                    "usage": {"input_tokens": 20, "output_tokens": 8},
+                },
+            },
+        ]
+        return httpx.Response(
+            200,
+            headers={"content-type": "text/event-stream"},
+            content="".join(f"data: {json.dumps(event)}\n\n" for event in events),
+        )
+
+    def run():
+        return execute(
+            provider=OpenAILanguageModel(
+                "synthetic-key",
+                "synthetic-model",
+                max_tokens=128,
+                transport=httpx.MockTransport(reply),
+            )
+        )
+
+    if reference == "source-0":
+        result = run()
+        assert result.output.claims[0].evidence == ("source-0",)
+        assert result.usage == Usage(20, 8)
+    else:
+        with pytest.raises(AgentError, match="INVALID_EVIDENCE"):
+            run()
 
 
 @pytest.mark.parametrize(

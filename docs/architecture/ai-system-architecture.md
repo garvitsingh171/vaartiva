@@ -1,6 +1,6 @@
 # Meeting intelligence and data boundaries
 
-This operating map describes the code in this checkout. The [provider matrix](provider-integration-matrix.md) separates available adapters from activation authority. Start with [workspace governance](workspace-ai-governance.md) and the accepted ADRs before changing a transport or purpose.
+This operating map describes the code in this checkout. The [provider matrix](provider-integration-matrix.md) separates available adapters from activation authority. Start with [workspace governance](workspace-ai-governance.md) and the accepted ADRs before changing a transport or purpose. The [provider runbook](../setup/ai-provider-operations.md) covers Deepgram and OpenAI setup and recovery.
 
 ## Request and trust boundaries
 

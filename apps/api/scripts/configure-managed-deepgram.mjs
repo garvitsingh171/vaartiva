@@ -60,11 +60,18 @@ function validateDeployment(config, mode) {
       expiry <= Date.now() + (mode === 'synthetic' ? 1 : 366) * 86400000,
     'Use a future UTC expiry within 24 hours for synthetic or 366 days for production.',
   );
-  if (mode === 'synthetic')
+  if (mode === 'synthetic') {
     requireApproval(
       integer(config.syntheticAudioSeconds, config.reservationSeconds, 300),
       'Synthetic approval allows at most 300 cumulative seconds of reserved audio.',
     );
+    const reservedStreams = Math.floor(config.syntheticAudioSeconds / config.reservationSeconds);
+    const unitCost = Math.ceil((config.reservationSeconds * config.rateMicroUsd) / 60);
+    requireApproval(
+      config.dailyMicroUsd <= 1_000_000 && reservedStreams * unitCost <= 1_000_000,
+      'Synthetic approval allows at most 1000000 micro-USD across the whole deployment.',
+    );
+  }
 }
 
 export async function configureManagedDeepgram(db, command) {

@@ -19,7 +19,7 @@ def test_local_self_service_cannot_be_authorized_in_other_environments(environme
         )
 
 
-@pytest.mark.parametrize("provider", ["google", "disabled"])
+@pytest.mark.parametrize("provider", ["openai", "google", "disabled"])
 def test_local_authorization_never_grants_external_or_unspecified_provider(provider):
     with pytest.raises(ValidationError):
         Settings(
@@ -56,7 +56,7 @@ def test_mock_capability_reports_separate_configuration_runtime_and_authorizatio
             assert "credential" not in response.text.lower()
 
 
-def test_missing_google_project_and_credentials_do_not_block_independent_settings(service):
+def test_optional_legacy_google_selection_does_not_block_independent_settings(service):
     prior, token = service
     settings = Settings(
         _env_file=None,

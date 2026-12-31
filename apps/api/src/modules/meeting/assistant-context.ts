@@ -106,6 +106,7 @@ export async function assemblePublicContext(
   db: PrismaClient,
   g: AiAuthority,
   prompt: string,
+  providerBounds?: { maxInputBytes: number; maxOutputTokens: number },
 ): Promise<AssembledContext> {
   const started = performance.now(),
     config = parseEnvironment();
@@ -117,7 +118,11 @@ export async function assemblePublicContext(
   const candidates = await withAssistant(db, g.principal, g.meetingId, async (tx) => {
     check();
     await tx.$queryRaw`SELECT set_config('statement_timeout',${String(config.assistantContextTimeoutMs)},true)`;
-    const filter = { meetingId: g.meetingId, publicSessionId: g.sessionId };
+    const filter = {
+      meetingId: g.meetingId,
+      publicSessionId: g.sessionId,
+      excludeTranscripts: state.providerId === 'openai',
+    };
     const lexical = await retrieveLexical(
       tx,
       state.workspaceId,
@@ -127,6 +132,7 @@ export async function assemblePublicContext(
       },
       'lexical',
     );
+    if (filter.excludeTranscripts) return lexical.slice(0, 8);
     const recent = await tx.$queryRaw<KnowledgeCandidate[]>(Prisma.sql`
       SELECT ${candidateFields} ${authorizedKnowledgeChunks(state.workspaceId, { ...filter, transcriptsOnly: true })}
       ORDER BY (vaartiva_transcript_provenance(v.id)->>'startedAt') DESC,d.id,k.index LIMIT 8`);
@@ -161,7 +167,21 @@ export async function assemblePublicContext(
     });
   }
   check();
-  const result = selectContext(prompt, items, config.assistantContextBudget);
+  const baseline = config.assistantContextBudget;
+  const result = selectContext(
+    prompt,
+    items,
+    providerBounds
+      ? {
+          ...baseline,
+          total: Math.min(
+            baseline.total,
+            providerBounds.maxInputBytes + providerBounds.maxOutputTokens,
+          ),
+          output: providerBounds.maxOutputTokens,
+        }
+      : baseline,
+  );
   result.metadata.assemblyDurationMs = Math.ceil(performance.now() - started);
   return result;
 }

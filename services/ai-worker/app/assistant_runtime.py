@@ -37,6 +37,7 @@ class StartAgentJob(BaseModel):
     identity: str = Field(min_length=1, max_length=100)
     room_name: str = Field(alias="roomName", min_length=1, max_length=100)
     provider_id: str = Field(alias="providerId", min_length=1, max_length=100)
+    deployment_id: UUID | None = Field(default=None, alias="deploymentId")
     media_url: str = Field(alias="mediaUrl", max_length=500)
     media_token: SecretStr = Field(alias="mediaToken")
     grant: SecretStr
@@ -126,6 +127,7 @@ class AgentControl:
         self.job = job
         self.grant = job.grant
         self.owner = uuid4()
+        self.speech_model = settings.assistant_deepgram_speech_model
         self.client = httpx.AsyncClient(
             base_url=settings.assistant_api_url,
             timeout=0.5,
@@ -178,6 +180,23 @@ class AgentControl:
 
         return result.get("accepted") is True and result.get("speak") is True
 
+    async def reserve_text(self, work: Work, settings: Settings) -> None:
+        result = await self.request(
+            "reserve-text",
+            {"ownerToken": str(self.owner), "requestId": str(work.id)},
+        )
+        expected = {
+            "status": "RESERVED",
+            "model": settings.assistant_openai_model,
+            "projectId": settings.assistant_openai_project_id,
+            "maxInputBytes": settings.assistant_openai_max_input_bytes,
+            "maxOutputTokens": settings.assistant_max_output_tokens,
+        }
+        if result.get("status") == "BUDGET_EXHAUSTED":
+            raise ProviderFailure("BUDGET_EXHAUSTED")
+        if result != expected:
+            raise ProviderFailure("PROVIDER_UNAVAILABLE")
+
     async def partial(self, work: Work, revision: int, text: str):
         result = await self.request(
             "partial",
@@ -210,7 +229,22 @@ class AgentControl:
                 "published": published,
             },
         )
-        return result.get("accepted") is True
+        return result.get("accepted") is True and (
+            published
+            or self.job.provider_id != "openai"
+            or result.get("speechModel") == self.speech_model
+        )
+
+    async def speech_usage(self, work: Work, sequence: int, characters: int) -> None:
+        await self.request(
+            "speech-usage",
+            {
+                "ownerToken": str(self.owner),
+                "requestId": str(work.id),
+                "sequence": sequence,
+                "characters": characters,
+            },
+        )
 
     async def voice(self, work: Work, *, finished: bool = False, failed: bool = False):
         before = time.monotonic()
@@ -364,6 +398,9 @@ class AgentSession:
                     raise ProviderFailure("INVALID_PROVIDER_RESPONSE")
                 result = GeneratedResponse(work.deterministic_text, Usage(0, 0))
             else:
+                if self.job.provider_id == "openai":
+                    await self.control.reserve_text(work, self.settings)
+                    self.check_output(work)
                 result = await generate(
                     self.factory,
                     InferenceInput(
@@ -459,7 +496,7 @@ class AgentSession:
                 async def clear(self):
                     await output.clear()
 
-            await speak(
+            billed = await speak(
                 self.tts_factory,
                 text,
                 AuthorizedOutput(),
@@ -468,6 +505,8 @@ class AgentSession:
                 inactivity_timeout=self.settings.assistant_audio_inactivity_seconds,
                 publication_timeout=self.settings.assistant_publication_seconds,
             )
+            if self.job.provider_id == "openai" and segment is not None and billed is not None:
+                await self.control.speech_usage(work, segment[0], billed)
             failed = False
         except asyncio.CancelledError:
             raise
@@ -573,6 +612,8 @@ class AssistantRuntime:
             or job.identity != f"ai_{job.session_id}_{job.generation}"
             or job.media_url != self.settings.assistant_livekit_url
             or job.provider_id != self.provider_id
+            or job.provider_id == "openai"
+            and job.deployment_id != self.settings.assistant_openai_deployment_id
         ):
             raise AgentFailure("Assistant disabled or invalid job")
         async with self.lock:

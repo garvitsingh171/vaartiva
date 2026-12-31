@@ -2,6 +2,8 @@
 
 **30 December 2026 · NO-GO for public release. GO for isolated synthetic testing.** The checkout reviewed was based on `ad2fec8` and already included uncommitted development, including migration directories. The results below apply to the combined working tree. They do not certify a published revision or a deployed environment.
 
+See the subsequent [Deepgram and OpenAI migration report](../audits/ai-provider-migration.md) for current AI provider verification and deployment decisions.
+
 ## Executive summary
 
 The web-first system already had substantial meeting, privacy, AI, retrieval and integration implementations. The audit found missing runtime privilege checks, weak deployment defaults, capture states that could mask failure, ingestion without a working scanner, stale evidence after source withdrawal, ambiguous connector readiness and a reproducible process shutdown leak. The fixes preserve the API's authority, existing database history, human approval, and separate processing purposes. No production provider was activated. No shared database was migrated, reset or used for acceptance.

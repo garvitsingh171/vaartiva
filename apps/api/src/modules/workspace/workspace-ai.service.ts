@@ -7,7 +7,7 @@ import type { KnowledgeGovernancePolicy, Prisma } from '../../database/generated
 import { withAuthorizationContext } from '../../database/authorization-context.js';
 import { AppError } from '../../middleware/app-error.js';
 import { object } from '../meeting/agenda.routes.js';
-import { assistantCapability } from '../meeting/assistant-worker.js';
+import { assistantCapability, configuredOpenAiDeployment } from '../meeting/assistant-worker.js';
 import { transcriptionCapabilities } from '../meeting/transcription-worker.js';
 import { deepgramScopeEnabled } from '../meeting/transcription-grant.js';
 import { knowledgeDatabaseCode } from '../knowledge/knowledge.service.js';
@@ -133,11 +133,27 @@ async function readPolicy(db: PrismaClient, principal: AuthPrincipal, workspaceI
         ? await tx.$queryRaw<{ mode: string | null }[]>`
             SELECT vaartiva_managed_transcription_mode(${workspaceId}::uuid) AS mode`
         : [];
+      const openAiDeployment = configuredOpenAiDeployment();
+      const [openAi] =
+        openAiDeployment && policy?.publicAiProviderId === 'openai'
+          ? await tx.$queryRaw<
+              {
+                approval: {
+                  model: string;
+                  speechModel: string | null;
+                  proactive: boolean | null;
+                } | null;
+              }[]
+            >`
+            SELECT vaartiva_workspace_openai_readiness(${workspaceId}::uuid,${openAiDeployment}::uuid) AS approval`
+          : [];
       return {
         policy,
         managed,
         deepgramApproved: deepgramScopeEnabled(Boolean(managed), deployment?.mode ?? null),
         localMaxAge: local?.maxAge ?? null,
+        openAi: openAi?.approval ?? null,
+        openAiDeployment,
         canManage: evaluatePolicy({ action: 'workspace.ai.manage', ...facts }).allowed,
       };
     },
@@ -200,6 +216,17 @@ export async function workspaceAiSettings(
     prefs.publicAiMaxAgeSeconds = current.localMaxAge;
   }
   const selected = current.policy?.publicAiProviderId ?? (localAuthorized ? 'mock-local' : null);
+  const openAiReady =
+    current.openAi !== null &&
+    assistant.available &&
+    assistant.providerId === 'openai' &&
+    assistant.deploymentId === current.openAiDeployment &&
+    assistant.model === current.openAi.model;
+  const indiaSpeechReady =
+    openAiReady &&
+    Boolean(current.openAi?.speechModel) &&
+    assistant.voiceModel === current.openAi?.speechModel &&
+    assistant.voiceRegion === 'in';
   const assistantReasons: Reason[] = [];
   if (selected === 'mock-local' && !localAuthorized)
     assistantReasons.push('LOCAL_AUTHORIZATION_REQUIRED');
@@ -210,8 +237,13 @@ export async function workspaceAiSettings(
       assistant.runtimeEnabled === false ? 'RUNTIME_DISABLED' : 'WORKER_UNAVAILABLE',
     );
   if (selected && assistant.providerId !== selected) assistantReasons.push('PROVIDER_MISMATCH');
-  // Real conversational activation remains blocked by ADR-0008, independently of credentials.
-  if (selected !== 'mock-local') assistantReasons.push('GOOGLE_ACTIVATION_BLOCKED');
+  if (selected !== 'mock-local' && (selected !== 'openai' || !current.openAi))
+    assistantReasons.push('OPERATOR_APPROVAL_REQUIRED');
+  if (selected === 'openai' && current.openAi && assistant.available && !openAiReady)
+    assistantReasons.push('PROVIDER_MISMATCH');
+  if (selected === 'google-vertex') assistantReasons.push('GOOGLE_ACTIVATION_BLOCKED');
+  if (assistant.providerId === 'openai' && assistant.configured === false)
+    assistantReasons.push('PROVIDER_NOT_CONFIGURED');
   const transcriptionReasons: Reason[] = [];
   if (transcription.configured === false) transcriptionReasons.push('PROVIDER_NOT_CONFIGURED');
   if (!transcription.available)
@@ -220,10 +252,14 @@ export async function workspaceAiSettings(
     );
   if (managed && !transcription.managedRuntimeEnabled)
     transcriptionReasons.push('RUNTIME_DISABLED');
-  if (transcription.providerId !== 'deepgram') transcriptionReasons.push('PROVIDER_MISMATCH');
-  if (!transcription.regionalValidation || !transcription.modelImprovementOptOut)
+  if (transcription.providerId && transcription.providerId !== 'deepgram')
+    transcriptionReasons.push('PROVIDER_MISMATCH');
+  if (
+    transcription.providerId === 'deepgram' &&
+    (!transcription.regionalValidation || !transcription.modelImprovementOptOut)
+  )
     transcriptionReasons.push('REGIONAL_VALIDATION_REQUIRED');
-  const assistantAvailable = assistantReasons.length === 0 && localReady;
+  const assistantAvailable = assistantReasons.length === 0 && (localReady || openAiReady);
   const transcriptionAvailable = transcriptionReasons.length === 0;
   const capabilities: Capability[] = aiBooleanFields.map((key) => {
     const capture = [
@@ -243,12 +279,22 @@ export async function workspaceAiSettings(
       reasons.push('PROVIDER_MISMATCH');
     if (key === 'publicAiVoiceAllowed')
       runtimeAvailable = runtimeAvailable && assistant.voiceAvailable === true;
-    if (key === 'publicAiVoiceAllowed' && !assistant.voiceAvailable)
+    if (
+      key === 'publicAiVoiceAllowed' &&
+      (!assistant.voiceAvailable || (selected === 'openai' && !indiaSpeechReady))
+    )
+      reasons.push('FEATURE_DISABLED');
+    if (key === 'transcriptAiContextAllowed' && selected === 'openai')
       reasons.push('FEATURE_DISABLED');
     if (key === 'keywordActivationAllowed' || key === 'proactiveFacilitationAllowed') {
+      const local = process.env.ASSISTANT_PROVIDER === 'mock';
+      const approvedSpeech =
+        key === 'proactiveFacilitationAllowed' &&
+        indiaSpeechReady &&
+        current.openAi?.proactive === true;
       if (
         process.env.FACILITATION_ENABLED !== 'true' ||
-        process.env.ASSISTANT_PROVIDER !== 'mock' ||
+        !(local || approvedSpeech) ||
         !assistant.facilitationAvailable
       )
         reasons.push('FEATURE_DISABLED');
@@ -318,16 +364,45 @@ export async function workspaceAiSettings(
           ],
     },
     {
-      id: 'google',
-      name: 'Google conversational AI and voice',
-      model: 'gemini-3.8-flash · Chirp 3 HD Aoede',
-      region: 'Tokyo (AI) · Singapore (voice)',
+      id: 'openai',
+      name: 'OpenAI text assistant',
+      model: assistant.providerId === 'openai' ? (assistant.model ?? null) : null,
+      region: 'India · regional project required',
       mode: 'EXTERNAL',
-      configured: null,
-      runtimeAvailable: false,
-      approvalRequired: true,
-      reasons: ['GOOGLE_ACTIVATION_BLOCKED', 'OPERATOR_APPROVAL_REQUIRED'],
+      configured: assistant.providerId === 'openai' ? (assistant.configured ?? null) : false,
+      runtimeAvailable: openAiReady,
+      approvalRequired: !current.openAi,
+      reasons: openAiReady ? [] : [...assistantReasons],
     },
+    indiaSpeechReady
+      ? {
+          id: 'deepgram-voice',
+          name: 'Deepgram India speech',
+          model: assistant.voiceModel ?? null,
+          region: 'India',
+          mode: 'EXTERNAL',
+          configured: true,
+          runtimeAvailable: true,
+          approvalRequired: false,
+          reasons: [],
+        }
+      : {
+          id: 'openai-voice',
+          name: 'OpenAI speech',
+          model: null,
+          region:
+            assistant.voiceRegion === 'eu'
+              ? 'Europe'
+              : assistant.voiceRegion === 'us'
+                ? 'United States'
+                : 'Europe or United States · separate approval',
+          mode: 'EXTERNAL',
+          configured:
+            assistant.providerId === 'openai' ? (assistant.voiceConfigured ?? null) : false,
+          runtimeAvailable: false,
+          approvalRequired: true,
+          reasons: ['OPERATOR_APPROVAL_REQUIRED'],
+        },
     {
       id: 'deepgram',
       name: 'Deepgram transcription',

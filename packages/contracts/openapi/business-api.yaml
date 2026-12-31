@@ -12938,6 +12938,7 @@ paths:
                       AUDIO_TIMEOUT,
                       TURN_TIMEOUT,
                       PROVIDER_RATE_LIMITED,
+                      BUDGET_EXHAUSTED,
                       PROVIDER_UNAVAILABLE,
                       INVALID_PROVIDER_RESPONSE,
                       CONTEXT_UNAVAILABLE,
@@ -13697,7 +13698,12 @@ components:
         'additionalProperties': false,
         'properties':
           {
-            'id': { 'type': 'string', 'enum': ['mock-local', 'google', 'deepgram'] },
+            'id':
+              {
+                'type': 'string',
+                'enum':
+                  ['mock-local', 'google', 'openai', 'openai-voice', 'deepgram', 'deepgram-voice'],
+              },
             'name': { 'type': 'string' },
             'model': { 'type': ['string', 'null'] },
             'region': { 'type': ['string', 'null'] },
@@ -13791,7 +13797,7 @@ components:
               {
                 'type': 'array',
                 'items': { '$ref': '#/components/schemas/WorkspaceAiProvider' },
-                'maxItems': 3,
+                'maxItems': 4,
               },
             'participantConsent': { 'type': 'string', 'enum': ['MEETING_SPECIFIC'] },
             'processing': { 'type': 'string', 'enum': ['MEETING_SPECIFIC'] },
@@ -15098,7 +15104,7 @@ components:
                       },
                   },
               },
-            'localOnly': { 'type': 'boolean', 'const': true },
+            'localOnly': { 'type': 'boolean' },
             'proactiveEnabled': { 'type': 'boolean' },
             'keywordEnabled': { 'type': 'boolean' },
             'proactiveAllowed': { 'type': 'boolean' },

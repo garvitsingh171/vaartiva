@@ -16,6 +16,7 @@ export interface AiAuthority {
   sessionId: string;
   generation: number;
   dispatchId: string;
+  openAiDeploymentId?: string;
 }
 export function withAssistant<T>(
   db: PrismaClient,

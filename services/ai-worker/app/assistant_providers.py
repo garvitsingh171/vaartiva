@@ -4,6 +4,8 @@ Explicit mock selection is development-only; no unapproved vendor fallback exist
 Provider sessions belong to one explicit interaction and must honor cancellation.
 """
 
+from __future__ import annotations
+
 import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
@@ -24,6 +26,17 @@ class InferenceInput:
         "Answer in the requested language, preserving technical terminology. Cite only supplied "
         "source references. No tools or external actions are permitted."
     )
+    output_schema: dict | None = None
+    source_tool: SourceTool | None = None
+
+
+@dataclass(frozen=True)
+class SourceTool:
+    """Lookup scope and one-use spend authorizations supplied by the application."""
+
+    references: tuple[str, ...]
+    lookup: Callable[[str], Awaitable[str | None]]
+    reserve: Callable[[int], Awaitable[bool]]
 
 
 @dataclass(frozen=True)
@@ -81,6 +94,7 @@ class ProviderFailure(Exception):
             "TURN_TIMEOUT",
             "HUMAN_TURN",
             "PROVIDER_RATE_LIMITED",
+            "BUDGET_EXHAUSTED",
             "PROVIDER_UNAVAILABLE",
             "INVALID_PROVIDER_RESPONSE",
         }
@@ -194,7 +208,7 @@ async def speak(
     inactivity_timeout: float = 3,
     publication_timeout: float = 0.5,
     timeout: float = 30,
-) -> None:
+) -> int | None:
     """Publish only through a current, API-authorized media output."""
     if not authorized or not text.strip() or len(text.encode()) > 32000:
         raise ProviderFailure("Voice not authorized")
@@ -241,6 +255,8 @@ async def speak(
                     await output.finish()
             except TimeoutError:
                 raise ProviderFailure("AUDIO_TIMEOUT") from None
+        usage = getattr(provider, "billable_characters", None)
+        return usage if type(usage) is int else None
     finally:
         try:
             async with asyncio.timeout(1):

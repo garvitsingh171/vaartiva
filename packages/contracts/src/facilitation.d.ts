@@ -14,7 +14,7 @@ export interface FacilitationStatus {
   canManage: boolean;
   ended: boolean;
   available: boolean;
-  localOnly: true;
+  localOnly: boolean;
   consents: Record<
     FacilitationPurpose,
     { decision: 'GRANTED' | 'DENIED' | 'WITHDRAWN' | 'UNKNOWN'; revision: string }

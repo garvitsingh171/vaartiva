@@ -21,6 +21,10 @@ router = APIRouter(prefix="/internal/assistant", tags=["assistant"])
 class AssistantCapabilities(BaseModel):
     available: bool
     providerId: str | None
+    model: str | None = None
+    deploymentId: UUID | None = None
+    voiceRegion: str | None = None
+    voiceModel: str | None = None
     voiceAvailable: bool = False
     voiceConfigured: bool = False
     configured: bool = False
@@ -37,9 +41,27 @@ class DispatchAccepted(BaseModel):
 @router.get("/capabilities", response_model=AssistantCapabilities)
 def capabilities(request: Request, _principal: Annotated[ServicePrincipal, Depends(authenticate)]):
     runtime: AssistantRuntime = request.app.state.assistant
+    india_voice = (
+        runtime.provider_id == "openai"
+        and runtime.available
+        and runtime.settings.assistant_voice_enabled
+        and runtime.tts_factory is not None
+    )
     return AssistantCapabilities(
         available=runtime.available,
         providerId=runtime.provider_id,
+        deploymentId=runtime.settings.assistant_openai_deployment_id
+        if runtime.provider_id == "openai"
+        else None,
+        model=(runtime.settings.assistant_openai_model or None)
+        if runtime.provider_id == "openai"
+        else None,
+        voiceRegion="in"
+        if india_voice
+        else (runtime.settings.assistant_openai_speech_region or None)
+        if runtime.provider_id == "openai"
+        else None,
+        voiceModel=runtime.settings.assistant_deepgram_speech_model if india_voice else None,
         voiceAvailable=runtime.available and runtime.tts_factory is not None,
         voiceConfigured=runtime.tts_factory is not None,
         configured=runtime.factory is not None,

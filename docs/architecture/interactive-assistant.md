@@ -8,7 +8,7 @@ authentication, transcription and transcript-knowledge completion, interactive
 assistant implementation/report, knowledge access, consent/retention/security
 policies, SLOs, manifests, environment examples, CI, Prisma schema and migration
 history. Code inspected: assistant routes/service/worker/voice, knowledge
-retrieval/evidence, Python runtime/provider/media/Google adapters and tests,
+retrieval/evidence, Python runtime/provider/media adapters and tests,
 database assistant/transcription fixtures, shared OpenAPI and web Ask controls.
 
 Existing API-owned interactions and media-session SQL locks are authoritative;
@@ -73,12 +73,11 @@ API but no web presentation. There is no public AI identity, conversational
 provider, dispatcher or Ask interaction persistence. Knowledge retrieval currently
 authorizes the requester, which alone cannot authorize public disclosure.
 
-Approved implementation providers: existing Deepgram Nova-3 India STT, Google
-Vertex Gemini Flash and Google Cloud TTS. Production processing stays disabled.
-[ADR-0008](./adr/ADR-0008-conversational-providers.md) records the exact supported
-replacement IDs, official pricing/lifecycle, and the Mumbai availability blockers.
-Tokyo LLM and Singapore TTS configuration was explicitly approved on 15 December
-2026. Real processing requires separate activation approval; no fallback exists.
+Deepgram Nova-3 handles India speech recognition. The provider migration
+implements India OpenAI Responses and explicitly regional Speech transports.
+The [migration report](../audits/ai-provider-migration.md) records current regional
+findings and activation gates. [ADR-0008](./adr/ADR-0008-conversational-providers.md)
+records the earlier Google configuration decision.
 Explicit development-only mock selection is supported; production rejects it.
 
 Plan and ownership, in order:
@@ -274,11 +273,11 @@ remove a replacement generation. Meeting termination also uses existing room
 cleanup and the worker's lease/disconnect path.
 
 `ASSISTANT_PROVIDER=mock` is an explicit development/test choice, never a fallback.
-Mock text is deterministic; mock speech is clearly disclosed silence. Concrete
-Google REST adapters and lazy ADC have HTTP-only acceptance tests. ADR-0008 now
-permits Tokyo LLM and Singapore TTS configuration, with lazy factories that do not
-load credentials or make requests while disabled. Real Google processing and
-enabled production assistant startup are rejected; no real data has been processed.
+Mock text is deterministic and mock speech emits clearly disclosed silence.
+OpenAI transports have isolated HTTP tests. The worker accepts staged OpenAI
+configuration with the assistant disabled. Live activation needs a separate
+review, bounded spend authorization and supervised acceptance. See the
+[operator runbook](../setup/ai-provider-operations.md).
 
 ### Retention, configuration and operations
 
@@ -394,7 +393,7 @@ sequenceDiagram
     Worker->>RTC: Publish with per-frame permit checks
     Worker->>RTC: Drain on success; clear/unpublish on exit
     Worker->>API: Finish speech and revoke permission
-    Note over API,TTS: Production and real regional Google calls remain blocked
+    Note over API,TTS: Real assistant processing requires separate activation
 ```
 
 ```mermaid

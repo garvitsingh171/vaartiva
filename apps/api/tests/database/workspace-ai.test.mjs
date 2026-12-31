@@ -59,7 +59,7 @@ async function providers(t) {
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
   });
-  const state = { assistant: true, local: true, transcription: false };
+  const state = { assistant: true, local: true, transcription: false, stagedOpenAI: false };
   const originalFetch = globalThis.fetch;
   t.mock.method(globalThis, 'fetch', async (url, init) => {
     if (!String(url).startsWith('http://worker.test/')) {
@@ -90,16 +90,27 @@ async function providers(t) {
             regionalValidation: state.transcription,
             modelImprovementOptOut: state.transcription,
           }
-        : {
-            available: state.assistant,
-            providerId: 'mock-local',
-            voiceAvailable: true,
-            voiceConfigured: true,
-            configured: true,
-            runtimeEnabled: state.assistant,
-            localSyntheticAuthorized: state.local,
-            facilitationAvailable: false,
-          },
+        : state.stagedOpenAI
+          ? {
+              available: false,
+              providerId: 'openai',
+              model: 'gpt-6-luna',
+              voiceRegion: 'eu',
+              voiceAvailable: false,
+              voiceConfigured: true,
+              configured: true,
+              runtimeEnabled: false,
+            }
+          : {
+              available: state.assistant,
+              providerId: 'mock-local',
+              voiceAvailable: true,
+              voiceConfigured: true,
+              configured: true,
+              runtimeEnabled: state.assistant,
+              localSyntheticAuthorized: state.local,
+              facilitationAvailable: false,
+            },
     );
   });
   return state;
@@ -149,6 +160,18 @@ test(
     assert.equal(result.body.status, 'MISSING');
     assert.equal(result.body.preferences.publicAiAllowed, false);
     assert.equal(result.body.canManage, true);
+    provider.stagedOpenAI = true;
+    const staged = await get();
+    assertAccessContract(contract, 'get', staged);
+    assert.equal(staged.body.providers.find((p) => p.id === 'openai').model, 'gpt-6-luna');
+    for (const id of ['openai', 'openai-voice']) {
+      const candidate = staged.body.providers.find((p) => p.id === id);
+      assert.equal(candidate.configured, true);
+      assert.equal(candidate.runtimeAvailable, false);
+      assert.equal(candidate.approvalRequired, true);
+    }
+    assert.equal((await patch(command(0, { publicAiAllowed: true }))).status, 409);
+    provider.stagedOpenAI = false;
     assert.equal(
       (await f.owner.query('SELECT count(*) FROM knowledge_governance_policies')).rows[0].count,
       '0',

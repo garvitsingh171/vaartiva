@@ -45,6 +45,8 @@ import {
   cancelAssistantTurn,
   issueAssistantGrant,
   verifyAssistantGrant,
+  configuredOpenAiDeployment,
+  openAiApproval,
 } from './assistant-worker.js';
 
 const field = (v: unknown) => id(typeof v === 'string' ? v : undefined, 'assistant ID');
@@ -279,9 +281,17 @@ export function createAssistantRouters(deps: {
         )[0]!.state,
     );
     const capability = await assistantCapability();
+    const approval =
+      state?.providerId === 'openai'
+        ? await openAiApproval(db, { principal: p, meetingId: mid, sessionId: state.sessionId })
+        : null;
     const deploymentAllowed =
-      state?.providerId !== 'mock-local' ||
-      (localSyntheticAiConfigured() && capability.localSyntheticAuthorized === true);
+      state?.providerId === 'openai'
+        ? approval !== null &&
+          capability.deploymentId === configuredOpenAiDeployment() &&
+          capability.model === approval.model
+        : state?.providerId !== 'mock-local' ||
+          (localSyntheticAiConfigured() && capability.localSyntheticAuthorized === true);
     const unavailableReasons: components['schemas']['WorkspaceAiReason'][] = [];
     if (!state?.allowed)
       unavailableReasons.push(
@@ -291,7 +301,13 @@ export function createAssistantRouters(deps: {
       unavailableReasons.push(
         capability.runtimeEnabled === false ? 'RUNTIME_DISABLED' : 'WORKER_UNAVAILABLE',
       );
-    if (!deploymentAllowed) unavailableReasons.push('LOCAL_AUTHORIZATION_REQUIRED');
+    if (!deploymentAllowed && state?.providerId === 'mock-local')
+      unavailableReasons.push('LOCAL_AUTHORIZATION_REQUIRED');
+    if (capability.providerId === 'openai') {
+      if (!deploymentAllowed || state?.providerId !== 'openai')
+        unavailableReasons.push('OPERATOR_APPROVAL_REQUIRED');
+      if (!capability.configured) unavailableReasons.push('PROVIDER_NOT_CONFIGURED');
+    }
     if (state?.providerId && capability.providerId !== state.providerId)
       unavailableReasons.push('PROVIDER_MISMATCH');
     if (state && ['ABSENT', 'STOPPED', 'FAILED', 'UNAVAILABLE'].includes(state.state))
@@ -306,7 +322,11 @@ export function createAssistantRouters(deps: {
           capability.providerId === state.providerId,
       ),
       voiceAvailable:
-        deploymentAllowed && capability.voiceAvailable === true && state?.speechEnabled === true,
+        deploymentAllowed &&
+        capability.voiceAvailable === true &&
+        state?.speechEnabled === true &&
+        (state.providerId !== 'openai' ||
+          (Boolean(approval?.speechModel) && capability.voiceModel === approval?.speechModel)),
     });
   });
   meeting.put('/:meetingId/assistant', async (req, res) => {
@@ -321,9 +341,17 @@ export function createAssistantRouters(deps: {
     const before = await aiState(db, p, mid, sid);
     if (data.enabled) {
       const c = await assistantCapability();
+      const approval =
+        before.providerId === 'openai'
+          ? await openAiApproval(db, { principal: p, meetingId: mid, sessionId: sid })
+          : null;
       if (
         !c.available ||
         c.providerId !== before.providerId ||
+        (c.providerId === 'openai' &&
+          (!approval ||
+            c.deploymentId !== configuredOpenAiDeployment() ||
+            c.model !== approval.model)) ||
         (c.providerId === 'mock-local' &&
           (!localSyntheticAiConfigured() || c.localSyntheticAuthorized !== true))
       )
@@ -428,9 +456,22 @@ export function createAssistantRouters(deps: {
       text = question(data.question);
     if (data.voiceRequested !== undefined && typeof data.voiceRequested !== 'boolean')
       throw new AppError(400, 'BAD_REQUEST', 'Invalid speech request.');
-    if (data.voiceRequested && !(await assistantCapability()).voiceAvailable)
-      throw new AppError(503, 'AI_UNAVAILABLE', 'Speech provider unavailable.');
     const currentState = await aiState(db, p, mid, sid);
+    const approval =
+      currentState.providerId === 'openai'
+        ? await openAiApproval(db, { principal: p, meetingId: mid, sessionId: sid })
+        : null;
+    if (currentState.providerId === 'openai' && !approval)
+      throw new AppError(503, 'AI_UNAVAILABLE', 'OpenAI text approval is unavailable.');
+    if (data.voiceRequested) {
+      const capability = await assistantCapability();
+      if (
+        !capability.voiceAvailable ||
+        (currentState.providerId === 'openai' &&
+          (!approval?.speechModel || capability.voiceModel !== approval.speechModel))
+      )
+        throw new AppError(503, 'AI_UNAVAILABLE', 'Speech provider unavailable.');
+    }
     if (currentState.providerId === 'mock-local' && !localSyntheticAiConfigured())
       throw new AppError(
         503,
@@ -491,6 +532,17 @@ export function createAssistantRouters(deps: {
     if (typeof data.connected !== 'boolean')
       throw new AppError(400, 'BAD_REQUEST', 'Connection confirmation required.');
     const state = await aiState(db, g.principal, g.meetingId, g.sessionId);
+    const providerApproval = g.openAiDeploymentId
+      ? await openAiApproval(db, g, g.openAiDeploymentId)
+      : null;
+    if (state.providerId === 'openai' && !providerApproval)
+      throw new AppError(503, 'AI_UNAVAILABLE', 'OpenAI deployment approval is unavailable.');
+    const proactiveAvailable =
+      state.providerId === 'openai'
+        ? process.env.FACILITATION_ENABLED === 'true' &&
+          providerApproval?.proactive === true &&
+          Boolean(providerApproval.speechModel)
+        : facilitationRuntimeEnabled();
     if (state.providerId === 'mock-local' && !localSyntheticAiConfigured())
       throw new AppError(
         503,
@@ -521,6 +573,7 @@ export function createAssistantRouters(deps: {
         check = await aiWork(db, g, owner, 'check', rid);
       current = Boolean(
         check &&
+          (check.invocationKind !== 'PROACTIVE' || proactiveAvailable) &&
           (!check.agentInstanceId || multiAgentEnabled()) &&
           (await publicSourcesCurrent(db, g, check.sources ?? [])),
       );
@@ -532,7 +585,7 @@ export function createAssistantRouters(deps: {
       if (
         work?.invocationKind &&
         work.invocationKind !== 'EXPLICIT' &&
-        !facilitationRuntimeEnabled()
+        (work.invocationKind === 'PROACTIVE' ? !proactiveAvailable : !facilitationRuntimeEnabled())
       ) {
         await aiWork(db, g, owner, 'fail', work.id);
         work = null;
@@ -549,7 +602,7 @@ export function createAssistantRouters(deps: {
                 items: [],
                 metadata: { visibility: 'PUBLIC_MEETING', provenance: 'structured_rule' },
               }
-            : await assemblePublicContext(db, g, work.prompt);
+            : await assemblePublicContext(db, g, work.prompt, providerApproval ?? undefined);
         } catch {
           await withAssistant(
             db,
@@ -592,7 +645,7 @@ export function createAssistantRouters(deps: {
     }
     res.json({
       validForMs: lease.validForMs,
-      ...(facilitationRuntimeEnabled()
+      ...(proactiveAvailable
         ? {
             turnClearMs: await withAssistant(
               db,
@@ -614,6 +667,46 @@ export function createAssistantRouters(deps: {
       identity: state.identity,
     });
   });
+  internal.post('/reserve-text', async (req, res) => {
+    const data = object(req.body, ['ownerToken', 'requestId']);
+    const g = await verifyAssistantGrant(/^Bearer (.+)$/.exec(req.get('authorization') ?? '')?.[1]),
+      owner = field(data.ownerToken),
+      rid = field(data.requestId),
+      deployment = g.openAiDeploymentId;
+    const approval = deployment ? await openAiApproval(db, g, deployment) : null;
+    if (!deployment || !approval) {
+      res.json({ status: 'DENIED' });
+      return;
+    }
+    const current = await aiWork(db, g, owner, 'check', rid);
+    if (!current || !(await publicSourcesCurrent(db, g, current.sources ?? []))) {
+      res.json({ status: 'DENIED' });
+      return;
+    }
+    const [result] = await withAssistant(
+      db,
+      g.principal,
+      g.meetingId,
+      (tx) =>
+        tx.$queryRaw<
+          { status: string }[]
+        >`SELECT vaartiva_reserve_openai_turn(${g.sessionId}::uuid,${g.dispatchId}::uuid,${g.generation}::integer,${owner}::uuid,${rid}::uuid,${deployment}::uuid) AS status`,
+    );
+    if (result.status !== 'RESERVED')
+      console.warn(
+        JSON.stringify({
+          event: 'assistant.provider.reservation_denied',
+          requestId: rid,
+          status: result.status,
+        }),
+      );
+    const { model, projectId, maxInputBytes, maxOutputTokens } = approval;
+    res.json(
+      result.status === 'RESERVED'
+        ? { status: result.status, model, projectId, maxInputBytes, maxOutputTokens }
+        : result,
+    );
+  });
   internal.post('/complete', async (req, res) => {
     const data = object(req.body, ['ownerToken', 'requestId', 'text', 'usage', 'failed']),
       g = await verifyAssistantGrant(/^Bearer (.+)$/.exec(req.get('authorization') ?? '')?.[1]),
@@ -621,6 +714,11 @@ export function createAssistantRouters(deps: {
       rid = field(data.requestId);
     if (typeof data.failed !== 'boolean')
       throw new AppError(400, 'BAD_REQUEST', 'Completion state required.');
+    if (g.openAiDeploymentId && !(await openAiApproval(db, g, g.openAiDeploymentId))) {
+      await aiWork(db, g, owner, 'fail', rid);
+      res.json({ accepted: false });
+      return;
+    }
     const check = await aiWork(db, g, owner, 'check', rid);
     if (!check || !(await publicSourcesCurrent(db, g, check.sources ?? []))) {
       await aiWork(db, g, owner, 'fail', rid);
@@ -693,6 +791,7 @@ export function createAssistantRouters(deps: {
         'AUDIO_TIMEOUT',
         'TURN_TIMEOUT',
         'PROVIDER_RATE_LIMITED',
+        'BUDGET_EXHAUSTED',
         'PROVIDER_UNAVAILABLE',
         'INVALID_PROVIDER_RESPONSE',
         'CONTEXT_UNAVAILABLE',
@@ -738,18 +837,54 @@ export function createAssistantRouters(deps: {
     if (typeof data.published !== 'boolean' || end <= start || end - start > 1000)
       throw new AppError(400, 'BAD_REQUEST', 'Invalid segment.');
     const published = data.published;
-    const accepted = await withAssistant(
+    const deployment = g.openAiDeploymentId;
+    const approval = deployment ? await openAiApproval(db, g, deployment) : null;
+    if (deployment && !approval?.speechModel) {
+      res.json({ accepted: false });
+      return;
+    }
+    const result = await withAssistant(db, g.principal, g.meetingId, async (tx) => {
+      const [segment] = await tx.$queryRaw<
+        { accepted: boolean }[]
+      >`SELECT vaartiva_ai_segment(${g.sessionId}::uuid,${g.dispatchId}::uuid,${g.generation}::integer,${owner}::uuid,${rid}::uuid,${sequence}::integer,${start}::integer,${end}::integer,${published}) AS accepted`;
+      if (!deployment || !segment.accepted || published) return segment;
+      const [reservation] = await tx.$queryRaw<
+        { status: string }[]
+      >`SELECT vaartiva_reserve_assistant_speech(${g.sessionId}::uuid,${g.dispatchId}::uuid,${g.generation}::integer,${owner}::uuid,${rid}::uuid,${deployment}::uuid,${sequence}::integer) AS status`;
+      return reservation.status === 'RESERVED'
+        ? { accepted: true, speechModel: approval?.speechModel }
+        : { accepted: false, status: reservation.status };
+    });
+    res.json(result);
+  });
+  internal.post('/speech-usage', async (req, res) => {
+    const data = object(req.body, ['ownerToken', 'requestId', 'sequence', 'characters']);
+    const g = await verifyAssistantGrant(/^Bearer (.+)$/.exec(req.get('authorization') ?? '')?.[1]),
+      owner = field(data.ownerToken),
+      rid = field(data.requestId),
+      { sequence, characters } = data;
+    if (
+      !g.openAiDeploymentId ||
+      typeof sequence !== 'number' ||
+      !Number.isSafeInteger(sequence) ||
+      sequence < 0 ||
+      sequence > 63 ||
+      typeof characters !== 'number' ||
+      !Number.isSafeInteger(characters) ||
+      characters < 1 ||
+      characters > 4000
+    )
+      throw new AppError(400, 'BAD_REQUEST', 'Invalid speech usage.');
+    const [result] = await withAssistant(
       db,
       g.principal,
       g.meetingId,
-      async (tx) =>
-        (
-          await tx.$queryRaw<
-            { accepted: boolean }[]
-          >`SELECT vaartiva_ai_segment(${g.sessionId}::uuid,${g.dispatchId}::uuid,${g.generation}::integer,${owner}::uuid,${rid}::uuid,${sequence}::integer,${start}::integer,${end}::integer,${published}) AS accepted`
-        )[0]?.accepted === true,
+      (tx) =>
+        tx.$queryRaw<
+          { accepted: boolean }[]
+        >`SELECT vaartiva_measure_assistant_speech(${g.sessionId}::uuid,${g.dispatchId}::uuid,${g.generation}::integer,${owner}::uuid,${rid}::uuid,${sequence}::integer,${characters}::integer) AS accepted`,
     );
-    res.json({ accepted });
+    res.json(result);
   });
   internal.post('/partial', async (req, res) => {
     const data = object(req.body, ['ownerToken', 'requestId', 'revision', 'text']),
@@ -767,6 +902,10 @@ export function createAssistantRouters(deps: {
       /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(data.text)
     )
       throw new AppError(400, 'BAD_REQUEST', 'Invalid response fragment.');
+    if (g.openAiDeploymentId && !(await openAiApproval(db, g, g.openAiDeploymentId))) {
+      res.json({ accepted: false });
+      return;
+    }
     const current = await aiWork(db, g, owner, 'check', rid);
     if (!current || !(await publicSourcesCurrent(db, g, current.sources ?? []))) {
       res.json({ accepted: false });
@@ -807,7 +946,10 @@ export function createAssistantRouters(deps: {
       );
       res.json({ accepted, validForMs: 0 });
     } else {
-      const accepted = await voicePermission(db, g, owner, rid, true);
+      const approved =
+        !g.openAiDeploymentId ||
+        Boolean((await openAiApproval(db, g, g.openAiDeploymentId))?.speechModel);
+      const accepted = await voicePermission(db, g, owner, rid, approved);
       res.json({ accepted, validForMs: accepted ? 500 : 0 });
     }
   });

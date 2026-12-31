@@ -1,0 +1,35 @@
+{
+  "text": {
+    "model": "gpt-6-luna",
+    "inputTokens": 2048,
+    "outputTokens": 128,
+    "fact": "In a fictional expedition, the paper lantern is cobalt.",
+    "question": "What color is the paper lantern? Reply with the color alone.",
+    "expected": "cobalt",
+    "billableInputCeiling": 1050000,
+    "inputRateFloor": 250000,
+    "outputRateFloor": 750000
+  },
+  "embedding": {
+    "model": "text-embedding-3-small",
+    "inputTokens": 2048,
+    "outputTokens": 0,
+    "inputs": [
+      "A fictional spacecraft uses a cobalt lantern to mark its airlock.",
+      "एक काल्पनिक अंतरिक्षयान अपने प्रवेश द्वार को कोबाल्ट रंग की लालटेन से चिह्नित करता है।",
+      "A fictional café on the moon serves cold lemon tea."
+    ],
+    "billableInputCeiling": 24576,
+    "inputRateFloor": 20000,
+    "outputRateFloor": 0
+  },
+  "speech": {
+    "model": "gpt-realtime-2.1-mini",
+    "inputTokens": 4096,
+    "outputTokens": 256,
+    "script": "This is a synthetic voice check. काल्पनिक नीली लालटेन प्रवेश द्वार पर है।",
+    "billableInputCeiling": 128000,
+    "inputRateFloor": 600000,
+    "outputRateFloor": 20000000
+  }
+}

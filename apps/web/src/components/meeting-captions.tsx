@@ -8,6 +8,7 @@ import {
   captureStatusText,
   orderedTranscript,
   reconcileCaptions,
+  ownCaptionDraft,
   transcriptTime,
   type FinalCaption,
   type PartialCaption,
@@ -140,6 +141,8 @@ export function MeetingCaptions({
   names,
   ended,
   startedAt,
+  localIdentity,
+  onOwnCaption,
 }: {
   captionTarget?: HTMLDivElement | null;
   displayCaptions?: boolean;
@@ -150,6 +153,8 @@ export function MeetingCaptions({
   names: SpeakerNames;
   ended: boolean;
   startedAt: string | null;
+  localIdentity?: string;
+  onOwnCaption?: (draft: ReturnType<typeof ownCaptionDraft>) => void;
 }) {
   const [size, setSize] = useState('1.05rem');
   const [localVisible, setVisible] = useState(false);
@@ -213,6 +218,11 @@ export function MeetingCaptions({
         setCapture(status);
         const finals = live.finals ?? [];
         setLiveFinals(finals);
+        onOwnCaption?.(
+          status.state === 'ACTIVE' && status.myDecision === 'GRANTED'
+            ? ownCaptionDraft(finals, localIdentity ?? '', Date.now())
+            : null,
+        );
         setPartials((previous) => reconcileCaptions(previous, live.partials, finals, Date.now()));
         setError('');
       } catch (cause) {
@@ -232,6 +242,7 @@ export function MeetingCaptions({
         setHistoryError('');
         setLegacy(false);
         setLiveFinals([]);
+        onOwnCaption?.(null);
         setPartials([]);
       } finally {
         if (!abort.signal.aborted) {
@@ -244,8 +255,9 @@ export function MeetingCaptions({
     return () => {
       abort.abort();
       clearTimeout(timer);
+      onOwnCaption?.(null);
     };
-  }, [base, sessionId, ended, retry]);
+  }, [base, sessionId, ended, retry, localIdentity, onOwnCaption]);
 
   const canReadHistory = ended || historyAvailable;
   useEffect(() => {

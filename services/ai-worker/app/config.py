@@ -1,8 +1,11 @@
-from typing import Literal
+from typing import Annotated, Literal
 from urllib.parse import urlsplit
+from uuid import UUID
 
 from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+ProviderIdentifier = Annotated[str, Field(pattern=r"^(?:[a-z0-9][a-z0-9._-]{0,99})?$")]
 
 
 class Settings(BaseSettings):
@@ -26,21 +29,29 @@ class Settings(BaseSettings):
 
     embedding_enabled: bool = False
     embedding_openai_api_key: SecretStr = SecretStr("")
+    embedding_openai_region: Literal["", "us", "eu", "global"] = ""
     embedding_approved_policy_version: str = ""
     embedding_timeout_seconds: int = Field(default=20, ge=1, le=30)
 
     facilitation_enabled: bool = False
     agents_enabled: bool = False
     assistant_enabled: bool = False
-    assistant_provider: Literal["disabled", "mock", "google"] = "disabled"
+    assistant_provider: Literal["disabled", "mock", "openai", "google"] = "disabled"
     ai_local_synthetic_authorization: Literal["disabled", "local-synthetic-only"] = "disabled"
     assistant_voice_enabled: bool = False
-    assistant_google_project: str = ""
-    assistant_google_model: str = "gemini-3.8-flash"
-    assistant_google_region: str = "asia-northeast1"
-    assistant_tts_region: str = "asia-southeast1"
-    assistant_tts_language: Literal["en-IN", "hi-IN"] = "en-IN"
-    assistant_tts_voice: str = "en-IN-Chirp3-HD-Aoede"
+    assistant_openai_api_key: SecretStr = SecretStr("")
+    assistant_openai_model: ProviderIdentifier = ""
+    assistant_openai_project_id: str = Field(default="", pattern=r"^(?:proj_[A-Za-z0-9_-]{1,95})?$")
+    assistant_openai_deployment_id: UUID | None = None
+    assistant_openai_max_input_bytes: int = Field(default=16000, ge=1024, le=32000)
+    assistant_openai_speech_api_key: SecretStr = SecretStr("")
+    assistant_openai_speech_model: ProviderIdentifier = ""
+    assistant_openai_voice: ProviderIdentifier = ""
+    assistant_openai_speech_region: Literal["", "us", "eu"] = ""
+    assistant_deepgram_speech_api_key: SecretStr = SecretStr("")
+    assistant_deepgram_speech_model: str = Field(
+        default="", max_length=100, pattern=r"^(?:flux-[a-z0-9-]+-(?:en|hi))?$"
+    )
     assistant_max_output_tokens: int = Field(default=2048, ge=1, le=8192)
     assistant_api_url: str = ""
     assistant_livekit_url: str = ""
@@ -63,37 +74,49 @@ class Settings(BaseSettings):
         ):
             raise ValueError("Local synthetic authorization requires development and mock provider")
         if self.facilitation_enabled and (
-            self.ai_worker_env == "production" or self.assistant_provider != "mock"
+            not (
+                self.assistant_provider == "mock"
+                and self.ai_worker_env != "production"
+                or self.assistant_provider == "openai"
+                and self.assistant_enabled
+                and self.assistant_voice_enabled
+            )
         ):
-            raise ValueError("Facilitation requires explicitly enabled local mock processing")
+            raise ValueError("Facilitation requires local mock or approved India speech")
         if self.agents_enabled and (
             self.ai_worker_env == "production"
-            or self.assistant_provider == "google"
-            or self.assistant_provider == "disabled"
-            and self.ai_worker_env != "test"
+            or self.assistant_provider
+            not in ({"mock", "disabled"} if self.ai_worker_env == "test" else {"mock"})
         ):
             raise ValueError("Agent processing requires local mock or injected test provider")
         if self.ai_worker_env == "production" and self.assistant_provider == "mock":
             raise ValueError("Mock providers cannot be selected in production")
-        if self.assistant_provider == "google" and (
-            self.assistant_google_region != "asia-northeast1"
-            or self.assistant_google_model != "gemini-3.8-flash"
-            or self.assistant_tts_region != "asia-southeast1"
-            or self.assistant_tts_voice != self.assistant_tts_language + "-Chirp3-HD-Aoede"
-        ):
-            raise ValueError(
-                "Google configuration must use the approved Tokyo model and Singapore voice"
-            )
+        if self.assistant_provider == "openai" and self.assistant_max_output_tokens < 16:
+            raise ValueError("OpenAI Responses requires at least 16 output tokens")
         if not self.assistant_enabled:
             return self
-        if self.ai_worker_env == "production":
-            raise ValueError("Production conversational processing has not been activated")
+        if self.assistant_provider == "openai":
+            if (
+                self.ai_worker_env == "development"
+                or not self.assistant_openai_deployment_id
+                or not self.assistant_openai_project_id
+                or not self.assistant_openai_model
+                or not self.assistant_openai_api_key.get_secret_value()
+            ):
+                raise ValueError(
+                    "OpenAI processing requires a separate regional and activation decision"
+                )
+            if self.assistant_voice_enabled and (
+                not self.assistant_deepgram_speech_api_key.get_secret_value()
+                or not self.assistant_deepgram_speech_model
+                or self.assistant_openai_speech_region
+            ):
+                raise ValueError("Enabled voice requires the separate India Flux configuration")
         if self.assistant_provider == "google":
-            raise ValueError(
-                "Regional configuration is approved; real Google processing requires "
-                "separate activation approval"
-            )
-        if self.ai_worker_env != "test" and self.assistant_provider != "mock":
+            raise ValueError("Google Cloud conversational runtime was retired")
+        if self.ai_worker_env == "production" and self.assistant_provider != "openai":
+            raise ValueError("Production conversational processing has not been activated")
+        if self.ai_worker_env == "development" and self.assistant_provider != "mock":
             raise ValueError("Development requires an explicitly selected mock provider")
         if len(self.transcript_producer_key.get_secret_value().encode()) < 32:
             raise ValueError("Assistant requires the existing producer credential")
@@ -110,6 +133,8 @@ class Settings(BaseSettings):
                 or url.query
                 or url.fragment
                 or url.path not in ("", "/")
+                or self.ai_worker_env == "production"
+                and url.scheme != schemes[1]
             ):
                 raise ValueError("Assistant requires explicit service origins")
         return self
@@ -160,10 +185,15 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def embedding_configuration(self):
+        region = self.embedding_openai_region
+        policy_prefix = f"APPROVED-{region.upper()}-"
         if self.embedding_enabled and (
             not self.embedding_openai_api_key.get_secret_value()
-            or not self.embedding_approved_policy_version.startswith("APPROVED-")
-            or len(self.embedding_approved_policy_version) > 100
+            or not region
+            or not self.embedding_approved_policy_version.startswith(policy_prefix)
+            or not len(policy_prefix) < len(self.embedding_approved_policy_version) <= 100
         ):
-            raise ValueError("Embedding requires a provider credential and approved policy version")
+            raise ValueError(
+                "Embedding requires a credential and region-bound approved policy version"
+            )
         return self

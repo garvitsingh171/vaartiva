@@ -47,6 +47,8 @@ export function assistantStatus(item: Interaction): string {
   if (item.status === 'CANCELLED')
     return item.failureCode === 'INTERRUPTED' ? 'Interrupted' : 'Cancelled';
   if (item.status === 'TIMED_OUT') return 'Response timed out. Retry with a new question request.';
+  if (item.status === 'FAILED' && item.failureCode === 'BUDGET_EXHAUSTED')
+    return 'The approved assistant spending limit has been reached.';
   if (item.status === 'FAILED')
     return item.failureCode === 'CONTEXT_UNAVAILABLE'
       ? 'Context is no longer available. Refresh permissions before retrying.'

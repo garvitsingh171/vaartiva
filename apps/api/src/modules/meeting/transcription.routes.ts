@@ -29,7 +29,7 @@ import {
 import { transcriptionCapabilities, startTranscriptionWorker } from './transcription-worker.js';
 import { cancelAssistantTurn } from './assistant-worker.js';
 import { parseEnvironment } from '../../config/env.js';
-import { facilitationRuntimeEnabled } from './facilitation-controls.js';
+import { facilitationRuntimeEnabled, proactiveSpeechApproved } from './facilitation-controls.js';
 
 function inputId(value: unknown, label: string) {
   return id(typeof value === 'string' ? value : undefined, label);
@@ -353,8 +353,9 @@ export function createCaptureIngressRouter(db: PrismaClient) {
     const tracks = await reconcileAudioTracks(db, g.principal, g.workspaceId, g.sessionId).catch(
       translate,
     );
+    const observerEnabled = facilitationRuntimeEnabled() || (await proactiveSpeechApproved(db, g));
     const observer =
-      facilitationRuntimeEnabled() &&
+      observerEnabled &&
       (await withKnowledge(
         db,
         g.principal,
@@ -368,13 +369,13 @@ export function createCaptureIngressRouter(db: PrismaClient) {
       ));
     res.json({
       tracks: await Promise.all(tracks.map((t) => scope(g, t.id))),
-      ...(facilitationRuntimeEnabled() ? { facilitationObserverMs: observer ? 500 : 0 } : {}),
+      ...(observerEnabled ? { facilitationObserverMs: observer ? 500 : 0 } : {}),
     });
   });
   router.post('/turn-observation', async (req, res) => {
     const g = await grant(req);
     await captureContext(db, g);
-    if (!facilitationRuntimeEnabled()) {
+    if (!facilitationRuntimeEnabled() && !(await proactiveSpeechApproved(db, g))) {
       res.json({ accepted: false });
       return;
     }

@@ -26,6 +26,8 @@ export function MeetingTools({
   indicator,
   connection,
   names,
+  localIdentity,
+  privatePlaybackAllowed = false,
   onIdentity,
   tool,
   onSelect,
@@ -44,6 +46,8 @@ export function MeetingTools({
   indicator: HTMLDivElement | null;
   connection: string;
   names: Readonly<Record<string, string>>;
+  localIdentity?: string;
+  privatePlaybackAllowed?: boolean;
   onIdentity: (identity: string | null) => void;
   tool: MeetingTool | null;
   onSelect: (tool: MeetingTool | null) => void;
@@ -191,6 +195,10 @@ export function MeetingTools({
     <MeetingAssistant
       meetingId={meetingId}
       names={names}
+      localIdentity={localIdentity}
+      privateReadAloudActive={
+        privatePlaybackAllowed && (docked ? panel === 'assistant' : tool === 'assistant')
+      }
       onIdentity={onIdentity}
       onStatus={setAssistant}
       reviewPrivacy={() => onSelect('context')}

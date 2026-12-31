@@ -106,8 +106,9 @@ export function FacilitationControls({
     <section className="mt-3 space-y-2" aria-label="Facilitation consent and controls">
       <h3 className="font-semibold">Facilitation consent and controls</h3>
       <p>
-        Synthetic local testing only. Production AI and real microphone keyword detection are
-        disabled.
+        {state?.localOnly === false
+          ? 'Spoken reminders use approved meeting events and require participant consent.'
+          : 'Synthetic local testing only. Production AI and real microphone keyword detection are disabled.'}
       </p>
       {!state && !error && <p role="status">Loading facilitation controls…</p>}
       {error && (
@@ -121,14 +122,15 @@ export function FacilitationControls({
       {state && (
         <>
           <p className="text-sm">{state.notice}</p>
-          <p className="text-sm">
-            Configured synthetic phrases: {state.keywordPhrases.join(' · ')}. A phrase must start a
-            finalized fixture utterance and include a question.
-          </p>
+          {state.localOnly && (
+            <p className="text-sm">
+              Configured synthetic phrases: {state.keywordPhrases.join(' · ')}. A phrase must start
+              a finalized fixture utterance and include a question.
+            </p>
+          )}
           <p role="status">
-            Proactive speech:{' '}
-            {state.proactiveEnabled ? 'enabled for eligible synthetic events' : 'off'}. Keyword
-            fixture activation: {state.keywordEnabled ? 'enabled' : 'off'}.
+            Proactive speech: {state.proactiveEnabled ? 'enabled for eligible events' : 'off'}.
+            Keyword fixture activation: {state.keywordEnabled ? 'enabled' : 'off'}.
           </p>
           {(['PROACTIVE_FACILITATION', 'KEYWORD_ACTIVATION'] as const).map((purpose) => (
             <div key={purpose}>

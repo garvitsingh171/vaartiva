@@ -3,6 +3,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
   orderedTranscript,
+  ownCaptionDraft,
   reconcileCaptions,
   captureStatusText,
 } from '../src/lib/caption-state.ts';
@@ -28,6 +29,18 @@ const final = (id, extra = {}) => ({
   startedAt: '2026-12-14T00:00:00Z',
   endedAt: '2026-12-14T00:00:01Z',
   ...extra,
+});
+test('spoken drafts use only the current viewer’s recent finalized speech', () => {
+  const captions = [
+    final('foreign', { identity: 'r_other', text: 'Other participant' }),
+    final('assistant', { identity: 'ai_room', text: 'Assistant output' }),
+    final('own', { text: 'मेरी समय सीमा कब है?' }),
+  ];
+  const now = Date.parse('2026-12-14T00:00:03Z');
+  expect(ownCaptionDraft(captions, 'r_speaker', now)?.text).toBe('मेरी समय सीमा कब है?');
+  expect(ownCaptionDraft(captions, 'ai_room', now)).toBeNull();
+  expect(ownCaptionDraft(captions, 'r_speaker', now + 12000)).toBeNull();
+  expect(ownCaptionDraft([final('gap', { kind: 'GAP' })], 'r_speaker', now)).toBeNull();
 });
 test('partial replacement, final precedence, stale revisions, expiry and simultaneous speakers', () => {
   const now = Date.parse('2026-12-14T00:00:30Z');

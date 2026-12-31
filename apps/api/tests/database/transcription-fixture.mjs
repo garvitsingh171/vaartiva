@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { discoveryFixture } from './discovery-fixture.mjs';
 import { withAuthorizationContext } from '../../dist/database/authorization-context.js';
 
-export async function transcriptionFixture(t) {
-  const f = await discoveryFixture(t);
+export async function transcriptionFixture(t, workspace) {
+  const f = workspace ?? (await discoveryFixture(t));
   const meetingId = randomUUID(),
     sessionId = randomUUID();
   const participants = [];

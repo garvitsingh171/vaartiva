@@ -13,6 +13,12 @@ MAX_INPUT_BYTES = 8000
 MAX_BATCH_BYTES = 32000
 MAX_BATCH_ITEMS = 16
 Purpose = Literal["DOCUMENT", "QUERY"]
+EmbeddingRegion = Literal["us", "eu", "global"]
+ORIGINS = {
+    "us": "https://us.api.openai.com",
+    "eu": "https://eu.api.openai.com",
+    "global": "https://api.openai.com",
+}
 
 
 class EmbeddingError(Exception):
@@ -54,23 +60,39 @@ def validate_input(texts: list[str], purpose: Purpose) -> int:
 
 
 class OpenAIEmbeddingProvider:
-    def __init__(self, api_key: str, timeout: float = 20, transport=None):
-        if not api_key or not 1 <= timeout <= 30:
+    def __init__(
+        self,
+        api_key: str,
+        timeout: float = 20,
+        *,
+        region: EmbeddingRegion,
+        project_id: str = "",
+        transport: httpx.AsyncBaseTransport | None = None,
+    ):
+        if not api_key or not 1 <= timeout <= 30 or region not in ORIGINS:
             raise EmbeddingError("INVALID_CONFIGURATION")
         self.api_key = api_key
+        self.url = ORIGINS[region] + "/v1/embeddings"
         self.timeout = timeout
         self.transport = transport
+        self.project_id = project_id
 
     async def embed(self, texts: list[str], purpose: Purpose) -> EmbeddingResult:
         upper_tokens = validate_input(texts, purpose)
         try:
             async with httpx.AsyncClient(
-                timeout=self.timeout, follow_redirects=False, transport=self.transport
+                timeout=self.timeout,
+                follow_redirects=False,
+                transport=self.transport,
+                trust_env=False,
             ) as client:
                 async with client.stream(
                     "POST",
-                    "https://api.openai.com/v1/embeddings",
-                    headers={"Authorization": f"Bearer {self.api_key}"},
+                    self.url,
+                    headers={
+                        "Authorization": f"Bearer {self.api_key}",
+                        **({"OpenAI-Project": self.project_id} if self.project_id else {}),
+                    },
                     json={
                         "model": MODEL,
                         "dimensions": DIMENSIONS,
